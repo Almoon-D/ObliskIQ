@@ -5,6 +5,15 @@ All notable changes to ObliskIQ are recorded here. The format follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Every version below 1.0.0 is a
 pre-release; the release workflow publishes each version's section as its release notes.
 
+## [1.8.3] - 2026-11-30
+
+A conversion refused on the paper account (part B, 2026-11-30). No IBKR call.
+
+### Changed
+
+- A write IBKR refuses is logged with what was sent (never the account id) and IBKR's whole
+  answer: its refusal of the conversion was one bare sentence, with nothing to act on.
+
 ## [1.8.2] - 2026-11-30
 
 The analyst replay's first run on the machine was void (DECISIONS D202). No IBKR call.

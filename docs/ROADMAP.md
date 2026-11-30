@@ -111,6 +111,14 @@ Session 4c (D61). Entries before Session 13 are in `docs/archive/ROADMAP_LOG.md`
 
 ## Session log
 
+### A conversion refused on paper (2026-11-30, v1.8.3)
+
+- **Found on the machine:** part B stopped before the FCX buy: IBKR refused the EUR to USD
+  conversion with a bare `Order couldn't be submitted` (docs/knowledge/ibkr-orders.md).
+- **Landed:** a refused write is logged with its body (no account id) and IBKR's whole answer.
+- **Deferred:** the conversion's fix waits for that evidence and the paper account's Forex
+  permission; the owner converts by hand on paper to finish part B.
+
 ### The replay's first run, void (2026-11-30, v1.8.2)
 
 - **Found on the machine:** 344 sheets, 0 calls on stocks: the replay's loader read earnings per
@@ -677,6 +685,7 @@ settles it.
 | Holiday lists for XSHE, XNSE, CHIA, XSPX (blocked until sourced; XNSE holds data only) | 2 | 19a |
 | Precomputed calendars end 2026-12-31 for XSHG, XBOM, XSES (`Calendars.coverage()`); the universe holds data only there (510300 on XSHG), collected in New York's job past that date (D96, D116) | 2 | 19a (a tradable candidate there) |
 | 6509's qualifiers `i` and `v` (FCX `RivB` on the paper session, 2026-11-30) decoded by their first letter as real time; their meaning in IBKR's table (`VERIFY-LIVE(6509 qualifiers i and v)`) | 1.8.1 | the execution test (part B) |
+| Why IBKR refuses a limit conversion with `isCcyConv` and `fxQty` on the paper account (`Order couldn't be submitted`, 2026-11-30), and whether the account has the Forex permission | 1.8.3 | the next paper conversion, with the refusal's body logged |
 | TOPIX pinned to IBKR's `TOPX` (17951297) without a contract-info read: its currency JPY and listing OSE.JPN | 1.8.1 | the next collection on the machine |
 | IBKR market-data flag spellings: `FROZEN_DELAYED` → `frozen`, an unlisted or negated flag → NULL with the raw flag kept (CP's 6509 letter codes are decoded by `ibkr/decode.py`; MCP spellings unchanged) | 2 | T1 or the first command list after it |
 | US stock, US option and Eurex option commission schedules | 2 | T1 (the paper order test), 18 (TCA) |

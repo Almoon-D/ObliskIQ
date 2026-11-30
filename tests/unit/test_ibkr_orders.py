@@ -4,6 +4,7 @@ modify, cancel, whatif and the order body.
 SPDX-License-Identifier: AGPL-3.0-or-later
 """
 
+import logging
 import uuid
 from collections import deque
 from decimal import Decimal
@@ -207,12 +208,22 @@ async def test_the_paper_guard_refuses_a_live_account(order_rig: Any) -> None:
     assert order_rig.broker.cancels == []
 
 
-async def test_a_refusal_is_rejected(order_rig: Any) -> None:
+async def test_a_refusal_is_rejected(order_rig: Any, caplog: pytest.LogCaptureFixture) -> None:
     order_rig.broker.reject_next = "We cannot accept an order at the limit price you selected."
     stored = await order_rig.intent()
-    result = await _place(order_rig, stored, await order_rig.clear(stored.intent))
+    with caplog.at_level(logging.WARNING):
+        result = await _place(order_rig, stored, await order_rig.clear(stored.intent))
     assert result.status is PlacementStatus.REJECTED
     assert "limit price" in result.detail
+    # IBKR's refusals are often one bare sentence: what was sent is logged beside it, never the
+    # account id.
+    (logged,) = [r for r in caplog.records if r.getMessage() == "IBKR refused a write"]
+    sent = str(logged.__dict__["sent"])
+    assert stored.coid in sent
+    assert "orderType" in sent
+    assert "acctId" not in sent
+    assert order_rig.guard.account_id not in sent
+    assert "limit price" in str(logged.__dict__["answer"])
 
 
 async def test_a_reused_coid_is_reported_as_a_duplicate(order_rig: Any) -> None:

@@ -256,3 +256,13 @@ cloud container (docs/knowledge/ibkr.md), so the paper order test (`obliskiq pre
 - **Placement.** The conversion drew the warning `o10164`; the order stayed listed as `Inactive`
   (total and remaining quantity 111.26 for `fxQty` 100, TIF `CLOSE`, no fill) and a cancel by id
   was rejected. The warning's text is not recorded. VERIFY-LIVE(o10164 on a conversion).
+
+## A conversion refused on the paper account (part B, 2026-11-30)
+
+- `SELL` EUR.USD (12087792), `LMT` at most 1.08544, `isCcyConv` with `fxQty` 100, `tif` DAY,
+  16:14 UTC: the preview as a plain order was fine (108.76 USD, commission 1.83); the placement
+  answered `Order couldn't be submitted` with no reply message and nothing listed after. The
+  account held EUR only. The T1 conversion of 2026-10-20 (the same shape) drew `o10164` instead.
+  Whether the paper account has the Forex permission is not read. [CP ✓ 2026-11-30]
+  VERIFY-LIVE(why a conversion is refused).
+
