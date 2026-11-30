@@ -4377,3 +4377,16 @@ Rejected: the replay in the forward store; tickers as of each date (no free sour
 - **Rejected:** raising the staleness threshold (it would hide a hung service) and a cap on a
   job's length (a chain walk is long by nature).
 
+### D202 · The replay's first run is void, and H15 runs again unchanged (§5.10; D191, D199)
+
+- **Found 2026-11-30:** the first run (344 sheets, 0.41 US$) had no call on a stock. The loader
+  read earnings per share under the frames' unit (`USD-per-shares`) where the bulk company facts
+  say `USD/shares`, so every name lacked it and the screen ranked none. Google refused 3,195
+  requests (HTTP 429, the free tier); the refused calls were stored and each sheet recorded
+  done, so `mid` drew one draft and its probe read 0 of 0.
+- **Ruled:** that run is void. Its primary statistic (stock calls) was never observed, so the
+  registration stands as locked; it runs again in a fresh store, the old one kept aside. The
+  secondary reading it showed (39 calls over the equity reference, mean -3.07 %) was seen and
+  is named as seen in the next report. A refused call is now not stored: the run stops and
+  resumes, so a quota spreads the replay over days instead of emptying it.
+

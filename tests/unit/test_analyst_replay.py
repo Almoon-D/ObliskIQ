@@ -281,6 +281,17 @@ def test_company_facts_are_stamped_with_the_day_each_value_was_filed() -> None:
         ("CY2023", 100.0, end_of(date(2024, 2, 20))),
         ("CY2024", 200.0, end_of(date(2025, 2, 20))),
     ]
+    # The screen's earnings per share: the frames' unit USD-per-shares is USD/shares in the bulk
+    # file. Read under the frames' spelling, every name lacked it and the screen ranked none.
+    eps = {
+        "earnings_per_share": FrameInputConfig(
+            taxonomy="us-gaap", tag="EarningsPerShareDiluted", unit="USD-per-shares", kind="annual"
+        )
+    }
+    per_share = {
+        "facts": {"us-gaap": {"EarningsPerShareDiluted": {"units": {"USD/shares": values}}}}
+    }
+    assert [f.value for f in parse_companyfacts(per_share, cik=7, inputs=eps)] == [100.0, 200.0]
     with pytest.raises(DataSourceError, match="another shape"):
         parse_companyfacts(
             {"facts": {"us-gaap": {"Revenues": {"units": {"USD": [{"end": "2024-12-31"}]}}}}},
@@ -904,9 +915,8 @@ async def test_a_probe_answer_is_asked_once_more_then_stored_as_it_came(
             invalid = await probe.ask(
                 "gemini_flash_lite", Question("2025Q1", 2, SHEET, "A", "A", False)
             )
-            failed = await probe.ask(
-                "gemini_flash_lite", Question("2025Q1", 3, SHEET, "B", "B", True)
-            )
+            with pytest.raises(ReplayRefusedError, match=r"ConnectError.*resumes on the next"):
+                await probe.ask("gemini_flash_lite", Question("2025Q1", 3, SHEET, "B", "B", True))
             keyless = Probe(
                 settings, spec, client=client, worker=replay_worker, keys={}, now=lambda: NOW
             )
@@ -919,9 +929,49 @@ async def test_a_probe_answer_is_asked_once_more_then_stored_as_it_came(
         100,
     )
     assert (invalid.status, invalid.probability) == (ExtractionStatus.INVALID, None)
-    assert failed.status is ExtractionStatus.FAILED
-    assert "ConnectError" in (failed.error or "")
-    assert len(await replay_worker.run(replay_repo.probes)) == 3
+    # A call that failed outright is not an answer: nothing of it is stored, so it stays pending.
+    assert len(await replay_worker.run(replay_repo.probes)) == 2
+    pending = await probe.pending(
+        "gemini_flash_lite", [Question("2025Q1", 3, SHEET, "B", "B", True)]
+    )
+    assert len(pending) == 1
+
+
+async def test_a_refused_call_stops_the_run_and_its_sheet_is_asked_again(
+    spec: AnalystReplaySpec,
+    shipped_settings: ObliskConfig,
+    replay_store: Store,
+    replay_worker: StoreWorker,
+) -> None:
+    """A provider refusing (a free tier's quota) is never recorded as a sheet with no calls."""
+    settings = capped(shipped_settings, 100.0)
+    plan = one_sheet_plan(spec, settings)
+    prompt_hash = analyst_prompt_hash(settings, "lite", sections=spec.sheet.sections)
+    scan = {"choices": [{"message": {"role": "assistant", "content": '{"candidates": []}'}}]}
+    with respx.mock(assert_all_called=False) as router:
+        route = router.post(COMPLETIONS).mock(
+            side_effect=[
+                httpx.ConnectError("quota"),
+                httpx.Response(200, json=scan),
+                httpx.Response(200, json=scan),
+            ]
+        )
+        async with httpx.AsyncClient() as client:
+            with pytest.raises(
+                ReplayRefusedError, match=r"call to .* failed: .*ConnectError.*resumes"
+            ):
+                await replayer(settings, plan, client, replay_worker).run([])
+            assert replay_repo.units(replay_store) == []
+            assert (
+                replay_repo.unit_calls(
+                    replay_store, segment="lite", prompt_hash=prompt_hash, sheet_date=CONTROL
+                )
+                == []
+            )
+            again = await replayer(settings, plan, client, replay_worker).run([])
+    assert (again.done, again.interrupted) == (2, 0)  # the refused sheet ran in full
+    assert route.call_count == 3
+    assert {u.state for u in replay_repo.units(replay_store)} == {"ok"}
 
 
 async def test_a_sheet_the_analyst_s_budget_stops_is_recorded_interrupted(

@@ -5,6 +5,18 @@ All notable changes to ObliskIQ are recorded here. The format follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Every version below 1.0.0 is a
 pre-release; the release workflow publishes each version's section as its release notes.
 
+## [1.8.2] - 2026-11-30
+
+The analyst replay's first run on the machine was void (DECISIONS D202). No IBKR call.
+
+### Fixed
+
+- The replay reads earnings per share from the SEC's bulk company facts under their own unit
+  (`USD/shares`): under the frames' spelling every name lacked it, the stock screen ranked
+  none on any sheet, and no call could be on a stock.
+- A call the provider refuses past its retries (a free tier's quota) is no longer stored as a
+  sheet done or a probe answered: `run` and `probe` stop and resume the next time.
+
 ## [1.8.1] - 2026-11-30
 
 Fixes from the owner's paper tests of 2026-11-30 (DECISIONS D201). One read-only contract

@@ -9,8 +9,11 @@ registered sections (``grid/facts.py``), read on the replay's store as of that d
 is the forward analyst with those sections in its hash (a replay segment is never the forward
 one) and every call it makes stored with the record ``replay``. Its valid drafts are recorded as
 refused at no intake (nothing is handed to the thesis book), its dropped ones as dropped, and the
-unit as done. A unit with calls stored and no record was stopped part-way: it is recorded
-``interrupted`` and never run again, so **a stopped run repeats no paid call**.
+unit as done. A call that fails outright (the provider refusing past its retries, a free tier's
+quota for one) is not stored and stops the run: the sheet is asked again on the next ``run``, so
+a refusal is never recorded as a sheet with no calls. A unit with calls stored and no record was
+stopped part-way: it is recorded ``interrupted`` and never run again, so **a stopped run repeats
+no paid call**.
 
 **The budget** (``llm.replay.max_usd``, the owner's). A run is refused when what the replay has
 spent plus the worst case of what it has left would pass it: the worst case of a unit is its scan
@@ -235,6 +238,7 @@ class Replayer:
             now=self._now,
             sections=self._spec.sheet.sections,
             record=REPLAY,
+            halt_on_failure=True,
         )
 
     async def run(self, questions: Sequence[Question]) -> RunReport:
@@ -296,6 +300,12 @@ class Replayer:
         result = await analyst.run(sheet)
         if result.state == "no_key":  # pragma: no cover - the keys are checked before any sheet
             raise ReplayRefusedError(result.reason)
+        if result.state == "failed":
+            raise ReplayRefusedError(
+                f"segment {analyst.segment} on {day.isoformat()}: {result.reason}. Nothing of "
+                "this sheet is recorded; the run stops here and resumes on the next `run` (a "
+                "provider's quota resets, for one)"
+            )
         if result.state == "budget":
             await self._record(analyst, day, side, "interrupted", result.reason, result.cost_usd)
             report.interrupted += 1

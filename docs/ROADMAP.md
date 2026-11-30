@@ -111,6 +111,14 @@ Session 4c (D61). Entries before Session 13 are in `docs/archive/ROADMAP_LOG.md`
 
 ## Session log
 
+### The replay's first run, void (2026-11-30, v1.8.2)
+
+- **Found on the machine:** 344 sheets, 0 calls on stocks: the replay's loader read earnings per
+  share under the wrong unit, so its stock screen ranked no name; 3,195 refusals from Google's
+  free tier were recorded as sheets done (`mid`: one draft, probe 0 of 0).
+- **Landed:** the bulk facts' unit; a refused call stops `run` or `probe` and is asked again
+  (D202). **Owner:** the replay again in a fresh store (docs/RUNBOOK.md, "The analyst's replay").
+
 ### Fixes from the paper tests (2026-11-30, v1.8.1)
 
 - **Found on the machine:** EXV1's paper order passed every step. FCX was refused by the quote
