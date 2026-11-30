@@ -13,7 +13,8 @@ its memory).
 
 Each answer is stored as produced with its cost; a question already answered for a model is
 never asked again. An answer that is not the schema's JSON is asked once more, then counted as
-invalid and unscored.
+invalid and unscored. A call that fails outright (the provider refusing past its retries) is not
+stored and stops the probe: its question stays pending, so a refusal never reads as an answer.
 
 SPDX-License-Identifier: AGPL-3.0-or-later
 """
@@ -34,6 +35,7 @@ from ...config.schema import ObliskConfig
 from ...config.schema_llm import LlmModelConfig
 from ...domain.base import DomainModel
 from ...domain.sources import ExtractionStatus, Probability
+from ...errors import ReplayRefusedError
 from ...llm.analyst_prompts import schema_of
 from ...llm.extractor import TOKENS_PER_PRICE_UNIT
 from ...llm.transport import TRANSPORTS
@@ -261,6 +263,12 @@ class Probe:
                 continue
             status = ExtractionStatus.OK
             break
+        if status is ExtractionStatus.FAILED:
+            # Nothing of it is stored: the question stays pending and is asked on the next run.
+            raise ReplayRefusedError(
+                f"{model.model_id} failed on probe question {question.quarter} #{question.seq}: "
+                f"{problem}. The probe stops here and resumes on the next `probe`"
+            )
         answer = ProbeAnswer(
             provider=model.provider,
             model_id=model.model_id,

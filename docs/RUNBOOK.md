@@ -340,6 +340,11 @@ once. It keeps its own store (`replay.sqlite3` in the data directory), never tou
 forward record, the broker or a gate, and does not disturb `serve`. It needs `SEC_USER_AGENT`
 and `GEMINI_API_KEY` in `.env` (both already there for the stock screen and the analyst).
 
+0. **Only after the void run of 2026-11-30** (DECISIONS D202): with the service and any replay
+   stopped, set the old store aside so the replay starts clean, then do steps 2 to 5 again (the
+   cap stays):
+   `mv "$OBLISK_DATA_DIR/replay.sqlite3" "$OBLISK_DATA_DIR/replay-void-20261130.sqlite3"`
+   (with the data directory your `.env` names, if the variable is not set in the shell).
 1. **The cap**, in US dollars over the whole replay (0 as shipped, so nothing is asked until
    you set it). The commands refuse a step whose worst case would pass it and say how much it
    needs; the worst case is about 150 to 190, what it spends is far less (most scans name few
@@ -353,7 +358,9 @@ and `GEMINI_API_KEY` in `.env` (both already there for the stock screen and the 
 3. **The memory probe** (paid, small): `uv run obliskiq research replay probe`. It asks each
    model whether a stock rose after a date; a quarter it remembers is trimmed from the verdict.
 4. **The replay** (paid): `uv run obliskiq research replay run`. It can be stopped (Ctrl+C) and
-   started again; a sheet stopped half-way is recorded `interrupted` and never paid twice.
+   started again; a sheet stopped half-way is recorded `interrupted` and never paid twice. When
+   the provider refuses (Google's free tier has a daily quota), `probe` or `run` stops and says
+   so: run it again the next day and it resumes where it stopped.
 5. **The report**: `uv run obliskiq research replay report` writes
    `research/reports/analyst-replay.md` and prints it; `uv run obliskiq scoreboard ledger`
    shows the replay beside the forward ledger. Paste both into a Claude session.

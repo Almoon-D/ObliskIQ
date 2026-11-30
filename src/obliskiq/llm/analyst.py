@@ -98,7 +98,7 @@ from .transport import TRANSPORTS, Reply
 
 log = get_logger("llm.analyst")
 
-type RunState = Literal["ok", "no_key", "budget"]
+type RunState = Literal["ok", "no_key", "budget", "failed"]
 #: Reads a candidate's own filings for its dossier, as of a day: one line per section, or why
 #: there are none (``data/events/filing_text.py``).
 type Texts = Callable[[str, date], Awaitable[list[str]]]
@@ -392,6 +392,14 @@ class _Tally:
             self.failed += 1
 
 
+class _Failed(Exception):
+    """A call failed outright and the run halts on it (the replay)."""
+
+    def __init__(self, reason: str) -> None:
+        super().__init__(reason)
+        self.reason = reason
+
+
 class _Stopped(Exception):
     """The budget stops the segment's run."""
 
@@ -425,6 +433,7 @@ class Analyst:
         sections: Sequence[str] = SECTIONS,
         record: CallRecord = FORWARD,
         texts: Texts | None = None,
+        halt_on_failure: bool = False,
     ) -> None:
         llm = settings.llm
         config = llm.analyst
@@ -465,6 +474,9 @@ class Analyst:
         self.prompt_hash = analyst_prompt_hash(settings, segment, sections=sections)
         self.label = segment_label(segment, self.prompt_hash)
         self.record = record
+        #: The replay's runs stop at a call that fails outright (a provider refusing past its
+        #: retries, a free tier's quota for one) and store nothing of it, so it is asked again.
+        self._halt_on_failure = halt_on_failure
         #: A dossier reads its candidate's filings with the sheet's events (D200).
         self._filings = reads_filings(sections)
         self._texts = texts
@@ -501,6 +513,8 @@ class Analyst:
             reviewed = await self._reviews(sheet, tally)
         except _Stopped as stopped:
             return self._result("budget", stopped.reason, tally)
+        except _Failed as failed:
+            return self._result("failed", failed.reason, tally)
         opinions = f"{tally.opinions} second opinions written; " if self.trading else ""
         return self._result("ok", f"{opinions}{drafts}; {reviewed}", tally)
 
@@ -790,6 +804,8 @@ class Analyst:
                 break
         if status is ExtractionStatus.INVALID:
             log.warning("an analyst answer stayed invalid", extra={"problem": problem})
+        if status is ExtractionStatus.FAILED and self._halt_on_failure:
+            raise _Failed(f"a {kind.value} call to {step.model.model_id} failed: {problem}")
         call = AnalystCall(
             call_id=UNSTORED_CALL,
             kind=kind,

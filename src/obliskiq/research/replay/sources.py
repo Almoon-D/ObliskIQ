@@ -176,6 +176,17 @@ def _quarter_ends(year: int) -> list[date]:
     ]
 
 
+#: How a ratio unit is spelled: the frames API's URLs say ``USD-per-shares``, the bulk company
+#: facts' JSON says ``USD/shares``.
+FRAMES_PER: Final = "-per-"
+FACTS_PER: Final = "/"
+
+
+def companyfacts_unit(unit: str) -> str:
+    """A configured frames unit as the bulk company facts spell it."""
+    return unit.replace(FRAMES_PER, FACTS_PER)
+
+
 def parse_companyfacts(
     body: Any, *, cik: int, inputs: Mapping[str, FrameInputConfig]
 ) -> list[StockFact]:
@@ -185,7 +196,8 @@ def parse_companyfacts(
     found: list[StockFact] = []
     for name, frame in inputs.items():
         tag = body["facts"].get(frame.taxonomy, {}).get(frame.tag, {})
-        values = tag.get("units", {}).get(frame.unit, []) if isinstance(tag, dict) else []
+        units = tag.get("units", {}) if isinstance(tag, dict) else {}
+        values = units.get(companyfacts_unit(frame.unit), [])
         for value in values:
             try:
                 end = date.fromisoformat(value["end"])
