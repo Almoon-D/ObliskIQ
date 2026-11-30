@@ -76,6 +76,10 @@ the owner's live account; ObliskIQ's own sessions use the paper account.
   minutes), `Z` frozen (last data at the close, relayed in real time), `Y` frozen delayed, `N` not
   subscribed, `O` the annual market-data API acknowledgement is not signed; then `P` snapshot or
   `p` consolidated, `B` book, `d` performance details. [DOC 2026-10-12]
+- **6509 on a US stock in the paper session reads `RivB`** (FCX, 2026-11-30, the Gateway, with
+  bid, ask and last a cent apart); EXV1 on Xetra reads `RB`. The qualifiers `i` and `v` are not
+  in the table above; the first letter still decides (real time). Before they were decoded, the
+  quote read as having no status and the pre-trade quote policy refused FCX. [CP ✓ 2026-11-30]
 - **Field ids** (IBKR's table): 31 last (prefix `C` previous close, `H` halted), 84 bid, 86 ask,
   85/88 sizes, 87 volume abbreviated (`K`/`M`; 7762 is the exact volume), 7283 option implied vol
   of the underlying (30-day at-the-money), **7633 implied vol of the specific strike**, **7638

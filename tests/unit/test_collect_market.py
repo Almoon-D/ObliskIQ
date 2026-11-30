@@ -188,7 +188,7 @@ async def test_pinned_stock_candidates_are_seeded_as_tradable_shares(rig: Market
 def test_pin_in_file_writes_the_conid_and_keeps_every_comment(config_dir: Path) -> None:
     path = config_dir / "universe.yaml"
     before = path.read_text(encoding="utf-8")
-    universe_module.pin_in_file(path, "TOPIX", 12345)
+    universe_module.pin_in_file(path, "JDEP", 12345)
     after = path.read_text(encoding="utf-8")
     assert after.count("conid: 12345") == 1
     assert len(after.splitlines()) == len(before.splitlines())
@@ -196,7 +196,7 @@ def test_pin_in_file_writes_the_conid_and_keeps_every_comment(config_dir: Path) 
         line for line in before.splitlines() if line.lstrip().startswith("#")
     ]
     with pytest.raises(Exception, match="no `conid: null`"):
-        universe_module.pin_in_file(path, "TOPIX", 1)
+        universe_module.pin_in_file(path, "JDEP", 1)
     with pytest.raises(Exception, match="declared 0 times"):
         universe_module.pin_in_file(path, "NOPE", 1)
 

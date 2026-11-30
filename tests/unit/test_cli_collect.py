@@ -159,7 +159,7 @@ def test_load_universe_reads_every_tradable_candidate_from_yahoo(
     assert status == EXIT_INVALID  # SAN failed, and says so
     assert "  universe_iwda: 3 closes, 2026-10-19 to 2026-10-21" in out
     assert "  universe_san: FAILED: Yahoo has no SAN.MC" in out
-    assert "loaded 52 of 53 listings" in out
+    assert "loaded 54 of 55 listings" in out
     assert ("XDWD.DE", date(2014, 7, 22)) in asked  # Xetra's ETF segment, IBIS2
     assert ("IWDA.L", date(2009, 9, 25)) in asked  # from its inception, after the configured start
     assert ("EXV1.DE", date(2006, 1, 1)) in asked
@@ -287,14 +287,14 @@ def test_collect_runs_a_step_and_the_whole_job_as_run_records(
 def test_pin_writes_a_resolved_conid_into_the_universe_file(
     broker: dict[str, Any], config_dir: Path
 ) -> None:
+    broker["arrange"] = lambda _market: None
+    status, out = _run("universe", "pin", "JDEP")
+    assert status == EXIT_INVALID
+    assert out.startswith("pin stopped: JDEP on")
     broker["arrange"] = lambda market: market.contracts.update({555001: ("JDEP", "AEB", "EUR")})
     status, out = _run("universe", "pin", "JDEP")
     assert (status, out.strip()) == (EXIT_OK, "JDEP pinned to conid 555001 in universe.yaml")
     assert load_config(config_dir).settings.universe.instrument("JDEP").conid == 555001
-    broker["arrange"] = lambda _market: None
-    status, out = _run("universe", "pin", "LISN")
-    assert status == EXIT_INVALID
-    assert out.startswith("pin stopped: LISN on")
 
 
 def test_pin_resolves_a_candidate_for_a_thesis(

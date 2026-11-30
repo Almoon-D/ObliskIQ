@@ -1213,8 +1213,10 @@ universe:
     # N225 measures japan/broad. TOPIX is collected as a breadth cross-check —
     # a price-weighted index and a capitalisation-weighted one disagreeing is
     # itself a signal — but only one instrument may measure a cell.
+    # IBKR names this index TOPX, so the contract search for TOPIX finds nothing; the conid is
+    # IBKR's "TOPIX Index" (IND, OSE.JPN) [MCP ✓ 2026-11-30].
   - symbol: TOPIX
-    conid: null
+    conid: 17951297
     listing_exchange: OSE.JPN
     history_exchange: OSE.JPN
     option_exchange: null
@@ -4354,7 +4356,7 @@ universe:
     # the exchange omitted serves 250 daily bars over 1y and 499 over 2y. Measured both ways before
     # declaring.
   - symbol: BARN
-    conid: null
+    conid: 5800796
     listing_exchange: EBS
     history_exchange: null
     option_exchange: null
@@ -4396,7 +4398,7 @@ universe:
     # history_exchange: [CP ✓ 2026-09-15] as BARN above: EBS on the request answers HTTP 500, the
     # exchange omitted serves 249 daily bars over 1y and 498 over 2y. conid 14802876.
   - symbol: LISN
-    conid: null
+    conid: 14802876
     listing_exchange: EBS
     history_exchange: null
     option_exchange: null

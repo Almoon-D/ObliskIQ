@@ -4365,3 +4365,15 @@ Rejected: the replay in the forward store; tickers as of each date (no free sour
 - **The dossier** reads filings only when the sheet has `events`, so the replay is unchanged;
   fetched on the sheet's own day only, else what was kept by it.
 
+### D201 · The heartbeat beside long jobs, and jobs left too late (§5.14; D47)
+
+- **Found 2026-11-30:** after a laptop sleep the service ran every job missed since, one after
+  another; New York's chain walk alone took 34 minutes, and the status read STALE for hours. The
+  heartbeat is also what manages the protective exits, so starving it is a safety gap.
+- **Ruled:** the heartbeat keeps its cadence beside every job but a cycle (collections,
+  sources, compute, analyst, digest place no order). A cycle runs alone: it and the heartbeat
+  both drive the executor. A job found more than `runtime.catch_up_minutes` late in the loop is
+  recorded missed, the rule the start already applied; the next day's run takes its place.
+- **Rejected:** raising the staleness threshold (it would hide a hung service) and a cap on a
+  job's length (a chain walk is long by nature).
+
