@@ -516,12 +516,33 @@ class OrderClient:
             # Refused before the order was processed: nothing exists at the broker.
             return _NotSent(self._session.redact(str(exc)))
         except (RequestRejectedError, AuthError) as exc:
+            self._log_refusal(label, body, str(exc))
             return Refused(error=self._session.redact(str(exc)), duplicate=False)
         except IbkrError as exc:
             # Any 5xx (a no-data body included), a transport failure mid-flight or an
             # unreadable body: it may exist.
             return UnexpectedAnswer(self._session.redact(str(exc)))
-        return decode_place_answer(answer)
+        decoded = decode_place_answer(answer)
+        if isinstance(decoded, Refused):
+            self._log_refusal(label, body, repr(answer))
+        return decoded
+
+    def _log_refusal(self, label: str, body: Any, answer: str) -> None:
+        """A refused write, with what was sent (no account id) and IBKR's whole answer: its
+        refusals are often one bare sentence, and the order's shape is then the evidence."""
+        sent = [
+            {key: value for key, value in order.items() if key != "acctId"}
+            for order in (body.get("orders", []) if isinstance(body, dict) else [])
+            if isinstance(order, dict)
+        ]
+        log.warning(
+            "IBKR refused a write",
+            extra={
+                "path": label,
+                "sent": self._session.redact(repr(sent)),
+                "answer": self._session.redact(answer),
+            },
+        )
 
     async def _resolve(
         self,
