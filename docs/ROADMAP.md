@@ -111,6 +111,19 @@ Session 4c (D61). Entries before Session 13 are in `docs/archive/ROADMAP_LOG.md`
 
 ## Session log
 
+### Fixes from the paper tests (2026-11-30, v1.8.1)
+
+- **Found on the machine:** EXV1's paper order passed every step. FCX was refused by the quote
+  policy: IBKR's availability code `RivB` carries qualifiers the decoder did not know, so a
+  real-time quote read as having no status. The service ran a 34-minute chain walk after a
+  sleep with no heartbeat. TOPIX's contract search finds nothing (IBKR calls it `TOPX`); JDEP
+  is not listed on AEB.
+- **Landed:** `i` and `v` decoded (the first letter decides); the heartbeat beside non-cycle
+  jobs and late jobs recorded missed (D201); TOPIX pinned to 17951297 through the owner's IBKR
+  connector, BARN and LISN to the machine's pins.
+- **VERIFY-LIVE:** the meaning of `i` and `v` in IBKR's table; TOPIX's contract info (JPY, OSE.JPN)
+  on the next collection; part B (execution test on FCX) can now run.
+
 ### Session 34 — Events and company text (2026-11-27, v1.8.0)
 
 - **Landed:** source `sec_filings` (EDGAR's daily form index, 8-K headers, 424B4 prospectuses)
@@ -600,7 +613,8 @@ it stopped, for every step that logs in (docs/RUNBOOK.md, "What runs").
    "Session 10's sources"), then one `obliskiq collect daily` round: each venue's job after its
    close, the snapshot fields and their availability, the daily bar's stamp, GDELT from the
    machine.
-5. **Conid pinning.** `obliskiq universe pin` for TOPIX, BARN, LISN and JDEP and the resolved
+5. **Conid pinning.** Done 2026-11-30: TOPIX, BARN and LISN pinned; JDEP has no venue (coffee
+   has no live equity proxy, an open universe question). The resolved
    descriptions of the pinned instruments; `run-cycle --mode shadow --dry-run` confirms the
    core's vehicles against IBKR.
 6. **Algos and order types per venue.** `obliskiq universe capabilities --probe`
@@ -654,6 +668,8 @@ settles it.
 | Order window 30 min after the open and 15 before the close | 2 | the first paper fills through TCA (built in 18) |
 | Holiday lists for XSHE, XNSE, CHIA, XSPX (blocked until sourced; XNSE holds data only) | 2 | 19a |
 | Precomputed calendars end 2026-12-31 for XSHG, XBOM, XSES (`Calendars.coverage()`); the universe holds data only there (510300 on XSHG), collected in New York's job past that date (D96, D116) | 2 | 19a (a tradable candidate there) |
+| 6509's qualifiers `i` and `v` (FCX `RivB` on the paper session, 2026-11-30) decoded by their first letter as real time; their meaning in IBKR's table (`VERIFY-LIVE(6509 qualifiers i and v)`) | 1.8.1 | the execution test (part B) |
+| TOPIX pinned to IBKR's `TOPX` (17951297) without a contract-info read: its currency JPY and listing OSE.JPN | 1.8.1 | the next collection on the machine |
 | IBKR market-data flag spellings: `FROZEN_DELAYED` → `frozen`, an unlisted or negated flag → NULL with the raw flag kept (CP's 6509 letter codes are decoded by `ibkr/decode.py`; MCP spellings unchanged) | 2 | T1 or the first command list after it |
 | US stock, US option and Eurex option commission schedules | 2 | T1 (the paper order test), 18 (TCA) |
 | TCA on the first paper fills: the clearance's quote as arrival, the cost model's leg beside each fill (`scoreboard/tca.py`, `obliskiq scoreboard report weekly`) | 18 | the owner's order test and execution test |

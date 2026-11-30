@@ -7,6 +7,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 import asyncio
 import dataclasses
 from datetime import UTC, date, datetime, timedelta
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -19,6 +20,7 @@ from obliskiq.ibkr.schedule_source import IbkrTradingSchedule
 from obliskiq.ibkr.session import SessionAlert, SessionAlertKind
 from obliskiq.orchestration import jobs as jobs_module
 from obliskiq.orchestration.health import read_heartbeat
+from obliskiq.orchestration.schedule import Job
 from obliskiq.orchestration.service import AlertHooks
 from obliskiq.reporting.digest import VenueLine
 from obliskiq.store import orders as repo
@@ -370,3 +372,88 @@ async def test_the_service_collects_each_venue_after_its_close_and_survives_a_fa
     # collected in New York's job.
     assert {"XNYS", "XHKG", "XKRX"} <= set(venues["collect:XNYS"])
     assert any(job.command == "digest" for job in s.service.ran)  # the broken job stopped nothing
+
+
+async def test_after_a_long_sleep_the_heartbeat_comes_first_and_stale_jobs_are_missed(
+    make: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The machine sleeps from 16:59 to 22:00: the heartbeat beats before any job, a collection
+    more than ``catch_up_minutes`` late is recorded missed and never run, a fresher one runs."""
+    s = await make(collect=True)
+    collector = s.service._collector
+    assert collector is not None
+    seen: list[str] = []
+
+    async def recorded(command: str, session_date: date, **kw: Any) -> Any:
+        seen.append(command)
+        return None
+
+    async def beat() -> None:
+        seen.append("beat")
+
+    monkeypatch.setattr(collector, "run", recorded)
+    monkeypatch.setattr(s.service.jobs, "heartbeat", beat)
+    asleep = datetime(2026, 10, 26, 16, 59, tzinfo=UTC)
+    woke = datetime(2026, 10, 26, 22, 0, tzinfo=UTC)
+    sleep_until = s.clock.sleep_until
+    slept: list[bool] = []
+
+    async def sleeps_once(moment: datetime, stop: asyncio.Event) -> None:
+        if not slept:  # the first sleep lasts five hours
+            slept.append(True)
+            s.clock.wall.now = woke
+            return
+        await sleep_until(moment, stop)
+
+    monkeypatch.setattr(s.clock, "sleep_until", sleeps_once)
+    await run_until(s, asleep, woke + timedelta(minutes=1))
+    assert "collect:XAMS" not in seen  # due about 17:35, over four hours late
+    assert "collect:XNYS" in seen  # due after New York's close, within the window
+    (missed,) = await s.rig.store(run_repo.runs_for, command="collect:XAMS", session_date=MONDAY)
+    assert missed.status == "skipped"
+    assert "asleep or busy" in str(missed.detail)
+    assert seen[0] == "beat"  # the wake's heartbeat before any job
+
+
+async def test_the_heartbeat_keeps_its_cadence_beside_a_long_job(
+    make: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A collection that runs long does not starve the heartbeat; a cycle runs alone."""
+    s = await make(collect=True)
+    collector = s.service._collector
+    assert collector is not None
+    beats: list[str | None] = []
+    release = asyncio.Event()
+
+    async def long(command: str, session_date: date, **kw: Any) -> Any:
+        await release.wait()
+        return None
+
+    async def beat() -> None:
+        beats.append(s.service._hooks.source)
+        if len(beats) == 3:
+            release.set()
+
+    monkeypatch.setattr(collector, "run", long)
+    monkeypatch.setattr(s.service.jobs, "heartbeat", beat)
+    s.service._heartbeat = timedelta(milliseconds=5)
+    s.clock.wall.now = datetime(2026, 10, 26, 21, 0, tzinfo=UTC)
+    job = Job(s.clock.now(), "collect", "XNYS", "XNYS", MONDAY)
+    await asyncio.wait_for(s.service._run_beating(job, s.clock.now()), timeout=5)
+    assert len(beats) == 3  # each beat tagged as the heartbeat's, not the collection's
+    assert beats == ["heartbeat"] * 3
+    assert [ran.command for ran in s.service.ran] == ["collect:XNYS"]
+
+    cycled: list[str] = []
+
+    async def cycle(name: str, session_date: date) -> Any:
+        await asyncio.sleep(0.05)  # ten heartbeats long
+        cycled.append(name)
+        return SimpleNamespace(status="ok")
+
+    beats.clear()
+    monkeypatch.setattr(s.service.jobs, "cycle", cycle)
+    cycle_job = Job(s.clock.now(), "cycle", "us_late", "XNYS", MONDAY)
+    await s.service._run_beating(cycle_job, s.clock.now())
+    assert cycled == ["us_late"]
+    assert beats == []  # a cycle runs alone

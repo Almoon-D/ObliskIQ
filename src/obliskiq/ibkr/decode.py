@@ -17,9 +17,10 @@ an absent value that becomes a zero. So:
   absent.
 * A crossed book (bid above ask) is flagged and has no mid.
 * Market-data availability (field 6509) is a letter code [CP ✓ 2026-09-10: ``"DP"``, ``"DPB"``,
-  ``"ZBd"``, ``"RBd"``]; its FIRST character decides realtime | delayed | frozen | none (IBKR,
-  "Market Data Availability"). A delayed quote carries IBKR's documented 15-20 minute bound,
-  labelled as a bound. An unrecognised code decodes to no status, with the raw code kept.
+  ``"ZBd"``, ``"RBd"``; 2026-11-30: ``"RivB"``]; its FIRST character decides realtime | delayed
+  | frozen | none (IBKR, "Market Data Availability"). A delayed quote carries IBKR's documented
+  15-20 minute bound, labelled as a bound. An unrecognised code decodes to no status, with the
+  raw code kept.
 * Section lists are split on ``;`` and ``,`` alike [CP ✓ 2026-09-10: both are ``;``].
 
 SPDX-License-Identifier: AGPL-3.0-or-later
@@ -97,9 +98,11 @@ AVAILABILITY_CODES: Mapping[str, MarketDataStatus] = {
     "O": MarketDataStatus.NONE,  # the market-data API acknowledgement is not signed
 }
 
-#: A 6509 code: one availability letter, then up to three of the qualifiers IBKR documents
-#: (P snapshot, p consolidated, B book, d performance details).
-_AVAILABILITY_CODE_RE = re.compile(rf"[{''.join(AVAILABILITY_CODES)}][pPBd]{{0,3}}")
+#: A 6509 code: one availability letter, then up to three qualifiers: the ones IBKR documents
+#: (P snapshot, p consolidated, B book, d performance details) and the ``i`` and ``v`` a US stock
+#: carries on the paper session [CP ✓ 2026-11-30: FCX ``"RivB"``]. A qualifier never changes the
+#: first letter's claim. VERIFY-LIVE(6509 qualifiers i and v: their documented meaning).
+_AVAILABILITY_CODE_RE = re.compile(rf"[{''.join(AVAILABILITY_CODES)}][pPBdiv]{{0,3}}")
 
 #: The ledger's consolidated row, beside the per-currency rows.
 LEDGER_BASE_KEY = "BASE"

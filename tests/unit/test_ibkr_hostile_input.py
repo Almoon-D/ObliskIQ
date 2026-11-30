@@ -101,6 +101,8 @@ def test_an_unknown_availability_flag_is_kept_raw_and_undecoded(flag, shipped_se
     ("flag", "status"),
     [
         ("DPB", "delayed"),
+        ("RivB", "realtime"),  # FCX on the paper session [CP ✓ 2026-11-30]
+        ("RB", "realtime"),  # EXV1 on the paper session [CP ✓ 2026-11-30]
         ("ZBd", "frozen"),
         ("Y", "frozen"),
         ("N", "none"),

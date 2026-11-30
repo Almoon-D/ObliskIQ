@@ -5,6 +5,21 @@ All notable changes to ObliskIQ are recorded here. The format follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Every version below 1.0.0 is a
 pre-release; the release workflow publishes each version's section as its release notes.
 
+## [1.8.1] - 2026-11-30
+
+Fixes from the owner's paper tests of 2026-11-30 (DECISIONS D201). One read-only contract
+search through the owner's IBKR connector.
+
+### Fixed
+
+- A US stock's quote on the paper session (field 6509 `RivB`) reads as real time: the
+  qualifiers `i` and `v` no longer leave it without a status, which made the pre-trade quote
+  policy refuse FCX.
+- The service keeps its heartbeat beside every job but a cycle, and records missed, instead
+  of running, a job more than `runtime.catch_up_minutes` late after the machine slept.
+- TOPIX is pinned to IBKR's `TOPX` index (17951297); BARN and LISN carry the conids pinned on
+  the machine. JDEP stays unpinned: no venue serves it.
+
 ## [1.8.0] - 2026-11-27
 
 Session 34: events and company text (DECISIONS D189, D200). No IBKR call.

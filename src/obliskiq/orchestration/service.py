@@ -14,9 +14,11 @@ recorded as missed otherwise.
 the digest, the market collections, each source's runs, and the daily compute step and analyst
 run) and runs it, refreshing IBKR's schedule once a day, re-reading the owner's manual incident
 file each heartbeat and the single-stock halt feed every ``halts.nasdaq_trader.refresh_minutes``
-(``data/halts.py``; its last state is restored at the start), until ``stop`` is set (SIGTERM or
-SIGINT from the command line): the job in hand finishes, the keepalive and the sweep stop, the
-health file says so, and the queued alerts go out.
+(``data/halts.py``; its last state is restored at the start). A job found more than
+``runtime.catch_up_minutes`` late (the machine slept) is recorded missed, as at the start, and
+the heartbeat keeps its cadence beside every job but a cycle. This runs until ``stop`` is set
+(SIGTERM or SIGINT from the command line): the job in hand finishes, the keepalive and the sweep
+stop, the health file says so, and the queued alerts go out.
 
 **Alerts.** The order path, the broker session and the calendars report through synchronous
 hooks; :class:`AlertHooks` tags each with the job in hand (or ``session``, ``calendar``, ``sweep``
@@ -348,23 +350,26 @@ class Service:
                 log.warning("catching up a missed job", extra={"job": job.command})
                 await self._run_job(job)
                 continue
-            record = RunRecord(
-                self._path.worker,
-                command=job.command,
-                session_date=job.session_date,
-                steps=(),
-                now=self._clock.now,
+            await self._missed(job, f"the service was not running at {job.at.isoformat()}")
+
+    async def _missed(self, job: Job, why: str) -> None:
+        """Record ``job`` as missed: more than ``runtime.catch_up_minutes`` late, it is not run."""
+        record = RunRecord(
+            self._path.worker,
+            command=job.command,
+            session_date=job.session_date,
+            steps=(),
+            now=self._clock.now,
+        )
+        await record.begin()
+        record.outcomes.append(
+            StepOutcome(
+                "missed",
+                SKIPPED,
+                f"{why} and the job is more than {self._runtime.catch_up_minutes} minutes late",
             )
-            await record.begin()
-            record.outcomes.append(
-                StepOutcome(
-                    "missed",
-                    SKIPPED,
-                    f"the service was not running at {job.at.isoformat()} and the job is more "
-                    f"than {self._runtime.catch_up_minutes} minutes late",
-                )
-            )
-            await record.finish()
+        )
+        await record.finish()
 
     # ── the loop ──
 
@@ -440,7 +445,10 @@ class Service:
             if watch is not None and await self._settings_changed(watch):
                 return True
             now = self._clock.now()
-            # Every job due since the last pass, two at the same moment included.
+            late = timedelta(minutes=self._runtime.catch_up_minutes)
+            # Every job due since the last pass, two at the same moment included. A heartbeat
+            # that falls due goes first; a job left too late (the machine slept, or the jobs
+            # before it ran long) is recorded missed, as at the start.
             for due in jobs_between(
                 self._path.calendars,
                 self._runtime,
@@ -450,13 +458,44 @@ class Service:
                 self._source_plan,
                 self._analysis,
             ):
-                if not await self._finished(due):
-                    await self._run_job(due)
+                if await self._finished(due):
+                    continue
+                if beat <= self._clock.now():
+                    await self._beat()
+                    beat = self._clock.now() + self._heartbeat
+                if self._clock.now() - due.at > late:
+                    await self._missed(
+                        due, f"the service was asleep or busy at {due.at.isoformat()}"
+                    )
+                    continue
+                beat = await self._run_beating(due, beat)
             last = max(last, now)
-            if beat <= now:
+            if beat <= self._clock.now():
                 await self._beat()
                 beat = self._clock.now() + self._heartbeat
         return False
+
+    async def _run_beating(self, job: Job, beat: datetime) -> datetime:
+        """Run ``job``; while a job other than a cycle runs (a collection, a source, the compute
+        step, the analyst or the digest: none places an order), the heartbeat keeps its cadence
+        beside it, so a long job (an option chain walk takes half an hour) neither starves the
+        protective exits nor reads as a dead service. A cycle runs alone: it and the heartbeat
+        both drive the executor. Returns when the next heartbeat is due."""
+        if job.kind == CYCLE:
+            await self._run_job(job)
+            return beat
+        task = asyncio.create_task(self._run_job(job))
+        while True:
+            wait = max((beat - self._clock.now()).total_seconds(), 0.0)
+            done, _ = await asyncio.wait({task}, timeout=wait)
+            if done:
+                break
+            source = self._hooks.source
+            await self._beat()
+            self._hooks.source = source
+            beat = self._clock.now() + self._heartbeat
+        await task
+        return beat
 
     async def _beat(self) -> None:
         """A heartbeat, after the day's first refresh of IBKR's schedule and a re-read of the
