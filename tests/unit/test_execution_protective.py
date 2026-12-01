@@ -561,3 +561,39 @@ async def test_the_emergency_limit_needs_a_bid_and_bounds_the_depth(rig: Any) ->
     assert isinstance(await modify_to("86"), PretradeClearance)
     rig.broker.quote(STOCK, bid="0", ask="90.2", last="90.1")  # no bid to measure from
     assert "no bid" in (await modify_to("86")).reason
+
+
+async def test_a_stop_the_broker_lists_inactive_is_replaced_not_resized(rig: Any) -> None:
+    await entry(rig)
+    await fill(rig, rig.entry_order)
+    assert (await rig.protective.protect(STOCK)).action == "placed"
+    (first,) = stops(rig)
+    first.status = "Inactive"  # IBKR: rejected or cancelled, final (DECISIONS D203)
+    (outcome,) = await rig.protective.verify()
+    assert outcome.action == "placed"
+    assert [o.order_id for o in stops(rig) if o.status != "Inactive"] != [first.order_id]
+    working = await rig.store(repo.intents_in_states, [IntentState.SUBMITTED, IntentState.WORKING])
+    assert [s.intent.role for s in working] == [IntentRole.PROTECTIVE]
+
+
+async def test_a_fill_reconciliation_has_not_assigned_is_protected_under_its_entrys_sleeve(
+    rig: Any,
+) -> None:
+    stored = await rig.intent(
+        terms_for("3"),
+        role=IntentRole.ENTRY,
+        sleeve=Sleeve.SATELLITE,
+        protective=spec("95", Decimal("0.02")),
+    )
+    clearance = await rig.gate.clear(stored.intent)
+    assert isinstance(clearance, PretradeClearance), clearance
+    placed = await rig.boundary.place(stored.intent.intent_id, clearance)
+    await fill(rig, placed.order_id)
+    outcome = await rig.protective.protect(STOCK)
+    assert outcome.action == "placed", outcome.detail
+    stops_made = [
+        s.intent
+        for s in await rig.store(repo.intents_for_conid, STOCK)
+        if s.intent.role is IntentRole.PROTECTIVE
+    ]
+    assert [i.sleeve for i in stops_made] == [Sleeve.SATELLITE]

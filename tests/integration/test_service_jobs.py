@@ -457,3 +457,40 @@ async def test_the_heartbeat_keeps_its_cadence_beside_a_long_job(
     await s.service._run_beating(cycle_job, s.clock.now())
     assert cycled == ["us_late"]
     assert beats == []  # a cycle runs alone
+
+
+async def test_an_order_alert_raised_outside_a_job_clears_at_the_next_start(
+    make: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A command run from the shell raised drift no job owns: no round of it ever ends, so the
+    condition stayed open after reconciliation went green. A start ends that round, and a cycle
+    run from the shell owns its alerts, so the next cycle clears them."""
+    from obliskiq.execution.boundary import OrderAlert, OrderAlertKind
+
+    s = await make()
+    drift = OrderAlert(
+        OrderAlertKind.RECONCILIATION_DRIFT, None, "foreign_fill: by hand", EUROPE_CYCLE
+    )
+    s.hooks.order(drift)
+    await s.reporter.flush()
+    assert list(s.reporter.book.active.values()) == ["order.reconciliation_drift"]
+    s.reporter._raised.clear()  # the shell command that raised it has exited
+    await s.service.prepare(dry_run=True)
+    assert s.reporter.book.active == {}
+
+    sources: list[str | None] = []
+
+    async def cycle(name: str, session_date: date, *, dry_run: bool = False) -> Any:
+        sources.append(s.hooks.source)
+        s.hooks.order(drift)
+        await s.reporter.end_round("cycle")
+        return "ran"
+
+    monkeypatch.setattr(s.service.jobs, "cycle", cycle)
+    assert await s.service.cycle("manual", MONDAY) == "ran"
+    assert sources == ["cycle"]
+    assert s.hooks.source is None
+    assert list(s.reporter.book.active.values()) == ["order.reconciliation_drift"]
+    s.hooks.source = "cycle"
+    await s.reporter.end_round("cycle")  # the next cycle, green, raises nothing
+    assert s.reporter.book.active == {}

@@ -72,7 +72,7 @@ from .analyst import PANEL, AnalystJob, judge_analyst, judge_panel
 from .clock import Clock
 from .compute import ALL, ComputeRunner
 from .health import write_heartbeat
-from .jobs import Jobs
+from .jobs import CycleResult, Jobs
 from .pause import read_pause
 from .runlog import DEGRADED, ERROR, OK, PARTIAL, SKIPPED, RunRecord, StepOutcome
 from .schedule import (
@@ -139,6 +139,12 @@ def _judge_extraction(result: ExtractorRun) -> StepOutcome:
     return StepOutcome(EXTRACT, status, result.reason, detail)
 
 
+#: The source of an order alert raised outside any job (a command run from the shell): no round
+#: of it ever ends, so every start ends one, and a condition still true is raised again by the
+#: next heartbeat.
+UNOWNED_ORDER_SOURCE = "order"
+
+
 class AlertHooks:
     """The synchronous hooks the order path, the session and the calendars report through. Once
     a store is attached, each session alert is also recorded there (``session_events``): the
@@ -177,7 +183,7 @@ class AlertHooks:
             log.exception("a session event could not be recorded")
 
     def order(self, alert: OrderAlert) -> None:
-        self._reporter.push(from_order(alert), self.source or "order")
+        self._reporter.push(from_order(alert), self.source or UNOWNED_ORDER_SOURCE)
 
     def session(self, alert: SessionAlert) -> None:
         self._reporter.push(from_session(alert), "session")
@@ -278,7 +284,17 @@ class Service:
             restored = await self._halts.restore()
             log.info("restored the halt feed's last state", extra={"incidents": restored})
         await self._reporter.end_round("startup")
+        await self._reporter.end_round(UNOWNED_ORDER_SOURCE)
         self._hooks.source = None
+
+    async def cycle(self, name: str, session_date: date, *, dry_run: bool = False) -> CycleResult:
+        """A cycle run from the shell, its alerts owned by the cycle job, so the next cycle that
+        no longer raises them clears them."""
+        self._hooks.source = CYCLE
+        try:
+            return await self._jobs.cycle(name, session_date, dry_run=dry_run)
+        finally:
+            self._hooks.source = None
 
     async def start(self) -> None:
         path = self._path

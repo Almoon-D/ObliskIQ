@@ -44,6 +44,7 @@ from ..domain.orders import (
     UNMANAGED,
     BrokerOrder,
     ClearanceAction,
+    HoldingAssignment,
     IntentRole,
     IntentState,
     OrderIntent,
@@ -76,6 +77,8 @@ ZERO = Decimal(0)
 
 #: The exit reason a protective stop gives (lite's ``exit_reasons_allowed``).
 STOP_REASON = "stop"
+#: Who assigns a holding its stop protects before reconciliation has seen it.
+PROTECTIVE_ACTOR = "protective stops"
 
 #: The detail every gap reprice is recorded under, so the steps taken can be counted.
 GAP_REPRICE = "gap reprice"
@@ -170,6 +173,8 @@ class _Survey:
     spec: ProtectiveSpec | None
     template: OrderIntent | None
     stops: tuple[_Stop, ...]
+    #: The sleeve of the latest filled entry: a fill's position before reconciliation assigns it.
+    entered_by: Sleeve | None = None
 
     @property
     def needed(self) -> Decimal:
@@ -225,6 +230,7 @@ class ProtectiveManager:
         listed = {order.coid: order for order in live.orders if order.coid is not None}
         spec: ProtectiveSpec | None = None
         template: OrderIntent | None = None
+        entered_by: Sleeve | None = None
         exits = ZERO
         stops: list[_Stop] = []
         for stored in intents:
@@ -232,7 +238,7 @@ class ProtectiveManager:
             selling = intent.side is OrderSide.SELL
             if intent.role is IntentRole.ENTRY:
                 if await self._worker.run(repo.fills_for_intent, intent.intent_id):
-                    spec, template = intent.protective, None
+                    spec, template, entered_by = intent.protective, None, intent.sleeve
             elif selling and intent.role is IntentRole.PROTECTIVE:
                 spec = intent.protective or spec
                 template = intent
@@ -247,6 +253,7 @@ class ProtectiveManager:
             spec=spec,
             template=template,
             stops=tuple(stops),
+            entered_by=entered_by,
         )
 
     async def _open(self, stored: StoredIntent, order: BrokerOrder | None) -> Decimal:
@@ -424,7 +431,7 @@ class ProtectiveManager:
             if tick is None:
                 return "the contract's rules give no tick for the stop"
             price = StopLimitPrice(stop=spec.stop, limit=stop_limit(spec.stop, spec, tick))
-        sleeve = await self._sleeve(survey.conid, template)
+        sleeve = await self._sleeve(survey, template)
         if sleeve is None:
             return "the holding is assigned to no sleeve"
         try:
@@ -467,11 +474,28 @@ class ProtectiveManager:
             return f"{placement.status.value}: {placement.detail}"
         return None
 
-    async def _sleeve(self, conid: int, template: OrderIntent | None) -> Sleeve | None:
-        assignment = await self._worker.run(repo.holding_assignment, conid)
+    async def _sleeve(self, survey: _Survey, template: OrderIntent | None) -> Sleeve | None:
+        """The holding's assigned sleeve, else the latest stop's. A holding not yet assigned (a
+        fill reconciliation has not seen) is assigned here to the sleeve whose entry filled it,
+        as reconciliation would, so the stop goes out in this pass (DECISIONS D203)."""
+        assignment = await self._worker.run(repo.holding_assignment, survey.conid)
         if assignment is not None and assignment.owner != UNMANAGED:
             return Sleeve(assignment.owner)
-        return None if template is None else template.sleeve
+        if assignment is not None:
+            return None if template is None else template.sleeve
+        sleeve = template.sleeve if template is not None else survey.entered_by
+        if sleeve is not None:
+            await self._worker.run(
+                repo.assign_holding,
+                HoldingAssignment(
+                    conid=survey.conid,
+                    owner=sleeve,
+                    assigned_by=PROTECTIVE_ACTOR,
+                    assigned_at=self._now(),
+                    reason="its entry filled; protected before reconciliation saw it",
+                ),
+            )
+        return sleeve
 
     # ── roll-ups ──
 

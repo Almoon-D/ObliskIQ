@@ -5,6 +5,18 @@ All notable changes to ObliskIQ are recorded here. The format follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Every version below 1.0.0 is a
 pre-release; the release workflow publishes each version's section as its release notes.
 
+## [1.8.4] - 2026-12-01
+
+Fixes from the reserve's paper cycle. No IBKR call.
+
+### Fixed
+
+- IBKR's `Inactive` is final (rejected or cancelled): a stop left so no longer blocks a new one.
+- The 3 % price-constraint warning (`o163`) is confirmed for protective stop-limits only.
+- A stop placed right after a fill assigns the holding to its entry's sleeve.
+- Alerts raised by shell commands clear at the next start; a shell cycle owns its alerts.
+- An intent left waiting is logged with its reason.
+
 ## [1.8.3] - 2026-11-30
 
 A conversion refused on the paper account (part B, 2026-11-30). No IBKR call.

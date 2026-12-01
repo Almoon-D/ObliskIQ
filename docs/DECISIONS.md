@@ -4390,3 +4390,16 @@ Rejected: the replay in the forward store; tickers as of each date (no free sour
   is named as seen in the next report. A refused call is now not stored: the run stops and
   resumes, so a quota spreads the replay over days instead of emptying it.
 
+### D203 · Inactive is final, o163 for stop-limits, and the alerts no job owns (§5.12; D47, D68)
+
+- **Found 2026-12-01 (reserve cycle on paper):** EXH3's protective stop drew `o163` (price
+  beyond the 3 % constraint), was declined, and IBKR listed it `Inactive`; read as working, it
+  blocked a new stop, and its cancel was refused. A fresh fill drew "assigned to no sleeve" until
+  reconciliation ran. Drift alerts raised by shell commands stayed open while reconciliation was
+  green. Two staged buys waited with no line naming why.
+- **Ruled:** `Inactive` is final, read as cancelled (IBKR: rejected or cancelled). `o163` is
+  confirmed for a stop-limit only: a protective stop rests below the market by design. A stop
+  for an unassigned holding assigns it to its filled entry's sleeve, as reconciliation would. An
+  order alert raised outside any job clears at the next start; a shell cycle owns its alerts.
+  A waiting intent is logged with its reason, once per reason.
+
