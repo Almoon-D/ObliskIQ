@@ -387,4 +387,4 @@ async def test_a_simulated_entry_never_claims_shares_the_broker_holds(rig: Any) 
     await rig.store(repo.upsert_fills, [shadow])
     await rig.reconciler.register(STOCK)
     owner = await rig.store(repo.holding_assignment, STOCK)
-    assert owner.owner == UNMANAGED  # D205
+    assert owner.owner == UNMANAGED  # D204
