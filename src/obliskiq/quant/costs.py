@@ -167,6 +167,7 @@ class FrictionInputs:
     illiquid_slippage_fraction: Decimal
     impact_coefficient: Decimal
     impact_cap_fraction: Decimal
+    impact_asset_classes: frozenset[AssetClass]
     liquid_half_spread_fraction: Decimal
     single_name_half_spread_fraction: Decimal
     liquid_underlyings: frozenset[str]
@@ -186,6 +187,7 @@ class FrictionInputs:
             illiquid_slippage_fraction=equity.illiquid_slippage_fraction,
             impact_coefficient=equity.impact_coefficient,
             impact_cap_fraction=equity.impact_cap_fraction,
+            impact_asset_classes=frozenset(equity.impact_asset_classes),
             liquid_half_spread_fraction=option.liquid_half_spread_fraction,
             single_name_half_spread_fraction=option.single_name_half_spread_fraction,
             liquid_underlyings=frozenset(name.upper() for name in option.liquid_underlyings),
@@ -466,8 +468,10 @@ class CostBook:
         """The cost of one leg: spread, slippage, commission and transaction tax.
 
         Equity-like instruments take the equity tiers (an unknown market capitalisation is
-        illiquid, the conservative tier); options take the half-spread tier; any other asset class
-        has no spread model and is ``NO_FRICTION_MODEL``. ``multiplier`` is the contract
+        illiquid, the conservative tier; a fund's or ETC's is its fund size), with square-root
+        impact on ``average_daily_value`` only for the classes ``impact_asset_classes`` names;
+        options take the half-spread tier; any other asset class has no spread model and is
+        ``NO_FRICTION_MODEL``. ``multiplier`` is the contract
         multiplier for an option's notional and is required for an option: a premium per unit
         without it would be costed as one unit, a hundredth of the money at risk.
         """
@@ -501,8 +505,10 @@ class CostBook:
             spread = value * (
                 tiers.liquid_spread_fraction if liquid else tiers.illiquid_spread_fraction
             )
+            # A fund's or ETC's on-exchange volume is not its liquidity (``impact_asset_classes``).
+            impacted = terms.asset_class in tiers.impact_asset_classes
             slippage = value * self.equity_slippage_fraction(
-                value, average_daily_value, liquid=liquid
+                value, average_daily_value if impacted else None, liquid=liquid
             )
         elif terms.asset_class is AssetClass.OPTION:
             liquid_option = (

@@ -416,6 +416,36 @@ def test_impact_enters_the_slippage_of_a_share_leg(book):
     assert cost.slippage_cost == D("11000.000")  # (0.001 + 0.010) of 1,000,000
 
 
+def test_a_fund_takes_the_flat_tier_by_its_size_without_volume_impact(book):
+    """A 5,000 EUR buy of a 5 bn bond ETF that trades 184,000 EUR a day on Xetra: its exchange
+    volume is not its liquidity, so no square-root impact (1.65 % a leg) is added (D206)."""
+    etf = OrderTerms("XETR", AssetClass.ETF, "EUR", D(50), D("100"))
+    cost = leg(book, etf, market_cap_usd=D("5380000000"), average_daily_value=D(184_000))
+    assert cost.liquidity_tier == "illiquid"
+    assert cost.slippage_cost == D("25.000")  # the flat 0.5 % of 5,000, nothing more
+    assert "market_cap_unknown" not in cost.unverified
+    liquid = leg(book, etf, market_cap_usd=D("23000000000"), average_daily_value=D(184_000))
+    assert (liquid.liquidity_tier, liquid.slippage_cost) == ("liquid", D("5.000"))
+
+
+def test_a_share_still_pays_impact_on_its_traded_value(book):
+    share = leg(
+        book,
+        shares("50", "100", venue="XETR", currency="EUR"),
+        market_cap_usd=D("5380000000"),
+        average_daily_value=D(184_000),
+    )
+    assert share.slippage_cost > D("25.000")
+
+
+def test_impact_applies_to_share_like_classes_only(shipped_settings):
+    equity = shipped_settings.costs.friction.equity
+    with pytest.raises(ValidationError, match="share-like classes only"):
+        type(equity).model_validate(
+            {**equity.model_dump(), "impact_asset_classes": [AssetClass.OPTION]}
+        )
+
+
 def test_an_option_leg_books_the_half_spread_and_no_slippage(book):
     ten = OrderTerms("XNYS", AssetClass.OPTION, "USD", D(10), D("10"))
     cost = leg(book, ten, multiplier=D(100), underlying_symbol="AAPL", issuer_country="US")

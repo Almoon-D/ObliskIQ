@@ -258,6 +258,11 @@ costs:
       # Square-root market impact: coefficient * sqrt(order value / average daily value), capped.
       impact_coefficient: "0.10"
       impact_cap_fraction: "0.05"
+      # The asset classes the impact applies to. A fund's or ETC's on-exchange volume is not its
+      # liquidity: market makers quote it off its holdings and create or redeem units, so a
+      # 5,000 EUR order in a 5 bn bond fund trading 184,000 EUR a day on Xetra does not move it
+      # 1.65 % (DECISIONS D206). Funds and ETCs take the flat tier by their fund size.
+      impact_asset_classes: [stock]
     option:
       # Half-spread per leg as a fraction of the option's value (a round trip is twice this).
       liquid_half_spread_fraction: "0.005"

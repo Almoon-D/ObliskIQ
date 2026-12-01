@@ -102,6 +102,10 @@ class EquityFriction(FrozenModel):
     illiquid_slippage_fraction: Fraction
     impact_coefficient: Amount
     impact_cap_fraction: Fraction
+    #: The asset classes whose square-root impact is read against their own traded value. A
+    #: fund's or ETC's on-exchange volume is not its liquidity: market makers quote it off its
+    #: holdings and create or redeem units, so it takes the flat tier only (DECISIONS D206).
+    impact_asset_classes: list[AssetClass] = Field(min_length=1)
 
     @model_validator(mode="after")
     def _illiquid_costs_at_least_liquid(self) -> Self:
@@ -110,6 +114,13 @@ class EquityFriction(FrozenModel):
             or self.illiquid_slippage_fraction < self.liquid_slippage_fraction
         ):
             raise ValueError("an illiquid tier cannot cost less than the liquid one")
+        outside = {c.value for c in self.impact_asset_classes} - {
+            AssetClass.STOCK.value,
+            AssetClass.ETF.value,
+            AssetClass.ETC.value,
+        }
+        if outside:
+            raise ValueError(f"impact applies to share-like classes only, not {sorted(outside)}")
         return self
 
 

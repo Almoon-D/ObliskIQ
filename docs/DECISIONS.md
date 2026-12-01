@@ -4425,3 +4425,21 @@ Rejected: the replay in the forward store; tickers as of each date (no free sour
 - **Open with it:** the owner asked whether accumulating classes should replace the
   distributing XUTD and TIUP; the selector's scores on the machine answer it.
 
+### D206 · A fund is costed by its size, not by its exchange volume (§5.8; D119, D120)
+
+- **Found 2026-12-01:** `universe vehicles` scored every core ETF 0 on cost. No fund size reached
+  the cost model, so each took the illiquid tier labelled `market_cap_unknown`, and the
+  square-root impact read Xetra's on-exchange volume: a 5,000 EUR leg of XUTD (184,000 EUR a
+  day) paid 1.65 % of impact, about 5.4 % a round trip. With cost blind, XUTD and TIUP (both
+  distributing) won by being the only candidates on the one verified venue, not on merit.
+- **Decided:** a fund or ETC declares `fund_size_usd`, and it is the market capitalisation the
+  friction tier reads, as core-allocation.md costed its vehicles (no pre-registered number
+  changes). Square-root impact applies to `costs.friction.equity.impact_asset_classes` (shares):
+  an ETF's exchange volume is not its liquidity, because market makers quote it off its holdings
+  and create or redeem units. Research never passed a volume, so locked runs reproduce.
+- **With it:** the accumulating classes the test modelled now outrank their distributing peers
+  wherever their venue is verified; VAGT and IUST, their euro lines on Xetra, are declared
+  unpinned. The H13 twin and the idea ledger cost an ETF leg without impact from now on.
+- **Owner ruling (2026-12-01, card):** EUR-hedged classes stay out for now
+  (`hedged_share_classes: undecided`): the tested core holds unhedged dollar bonds, and a hedge
+  changes its risk, so it needs its own pre-registration first.

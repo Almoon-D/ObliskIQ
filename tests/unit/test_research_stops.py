@@ -48,7 +48,8 @@ def flat_costs() -> CostBook:
     friction = FrictionInputs(
         liquid_market_cap_usd=D(0), liquid_spread_fraction=D(0), illiquid_spread_fraction=D(0),
         liquid_slippage_fraction=D(0), illiquid_slippage_fraction=D(0), impact_coefficient=D(0),
-        impact_cap_fraction=D(0), liquid_half_spread_fraction=D(0),
+        impact_cap_fraction=D(0), impact_asset_classes=frozenset({AssetClass.STOCK}),
+        liquid_half_spread_fraction=D(0),
         single_name_half_spread_fraction=D(0), liquid_underlyings=frozenset(), unverified=False,
         origin="test",
     )  # fmt: skip

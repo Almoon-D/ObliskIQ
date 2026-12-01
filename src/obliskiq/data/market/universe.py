@@ -23,6 +23,7 @@ A stock candidate a thesis pinned is seeded from its resolution (``store/univers
 SPDX-License-Identifier: AGPL-3.0-or-later
 """
 
+import json
 import re
 from collections.abc import Callable, Mapping
 from collections.abc import Collection as Venues
@@ -258,12 +259,13 @@ def _seed_candidates(store: Store, *, at: datetime, lots: Mapping[str, int | Non
 #: An instrument's block in universe.yaml: its ``- symbol:`` line up to the next one.
 _BLOCK = re.compile(r"^  - symbol: (?P<symbol>\S+)\s*$", re.MULTILINE)
 _CONID_LINE = re.compile(r"^    conid: null\s*$", re.MULTILINE)
+_DESCRIPTION_LINE = re.compile(r"^    description: null\s*$", re.MULTILINE)
 
 
-def pin_in_file(path: Path, symbol: str, conid: int) -> None:
-    """Write ``conid`` into ``symbol``'s ``conid: null`` line in ``path``, leaving every other
-    line (and every comment) as it was. Refused when the symbol is not declared once or is
-    already pinned."""
+def pin_in_file(path: Path, symbol: str, conid: int, description: str | None = None) -> None:
+    """Write ``conid`` into ``symbol``'s ``conid: null`` line in ``path``, and ``description``
+    into its ``description: null`` line when there is one, leaving every other line (and every
+    comment) as it was. Refused when the symbol is not declared once or is already pinned."""
     text = path.read_text(encoding="utf-8")
     starts = [m for m in _BLOCK.finditer(text) if m.group("symbol").strip("\"'") == symbol]
     if len(starts) != 1:
@@ -275,4 +277,11 @@ def pin_in_file(path: Path, symbol: str, conid: int) -> None:
     if line is None:
         raise ConfigError(f"{symbol} in {path.name} has no `conid: null` to pin")
     pinned = block[: line.start()] + f"    conid: {int(conid)}" + block[line.end() :]
+    described = _DESCRIPTION_LINE.search(pinned)
+    if description and described is not None:
+        # A JSON string is a double-quoted YAML scalar: any description reads back unchanged.
+        quoted = json.dumps(description.strip(), ensure_ascii=False)
+        pinned = (
+            pinned[: described.start()] + f"    description: {quoted}" + pinned[described.end() :]
+        )
     path.write_text(text[: starts[0].start()] + pinned + text[end:], encoding="utf-8")

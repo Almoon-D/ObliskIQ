@@ -60,6 +60,8 @@ def declared(universe: UniverseConfig, base_symbol: str, **changes: Any) -> Univ
     attributes = changes.pop("attributes", {})
     data.update(changes)
     data["attributes"] = data["attributes"] | attributes
+    if data["asset_class"] not in ("etf", "etc", "fund"):
+        data["attributes"]["fund_size_usd"] = None  # only a fund or an ETC has a size
     return UniverseInstrument.model_validate(data)
 
 

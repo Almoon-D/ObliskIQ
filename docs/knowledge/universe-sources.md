@@ -79,6 +79,11 @@ loaded and today's capabilities (`ibkr-capabilities.md`).
 | IBC5 | IE00BDZVH966 | iShares | the same, EUR-hedged | acc, 0.12 % | IBIS2, EUR | 309787188 | 0.385 | hedged class |
 | TIUP | LU1452600270 | Amundi | Bloomberg US Govt Inflation-Linked | dist, 0.09 % | IBIS, EUR | 255605037 | 0.971 | proposed |
 | TIP1D | LU1459801434 | UBS | Bloomberg US Govt 1-10 Year Inflation-Linked | dist, 0.08 % | BVME.ETF, EUR | 255179957 | 0.932 | ineligible (KID unknown) |
+| IUST | IE00B1FZSC47 | iShares | TPSA's class on Xetra | acc, 0.10 % | IBIS2, EUR | – | – | not pinned |
+
+TIPA (IE00090GHHQ4, State Street SPDR Bloomberg U.S. TIPS, USD unhedged acc, 0.05 %) is not
+declared: launched in February 2026 with EUR 13 m (justETF, 2026-12-01), it has neither the three
+years of history a tracking reading needs nor a size that makes its closure unlikely.
 
 ### us_treasuries — `ief.adj_close`
 
@@ -88,6 +93,17 @@ loaded and today's capabilities (`ibkr-capabilities.md`).
 | IBB1 | IE00BGPP6697 | iShares | the same, EUR-hedged | dist, 0.10 % | IBIS2, EUR | 394126588 | 0.523 | hedged class |
 | VDTA | IE00BGYWFS63 | Vanguard | Bloomberg Global Agg US Treasury Float Adjusted | acc, 0.05 % | BVME.ETF, EUR | 399364034 | 0.921 | capability unverified (XMIL) |
 | XUTD | LU0429459356 | Xtrackers | iBoxx USD Treasuries | dist, 0.06 % | IBIS2, EUR | 220580484 | 0.931 | proposed |
+| VAGT | IE00BGYWFS63 | Vanguard | VDTA's class on Xetra | acc, 0.05 % | IBIS2, EUR | – | – | not pinned |
+
+The iShares 7-10 year accumulating class (IE00B3VWN518, the one core-allocation.md modelled)
+lists on Xetra as SXRM in USD only (justETF, 2026-12-01); Xetra is declared in EUR
+(`venues.XETR.currencies`), so it is not declared there. VUTA, which the owner named, is
+IE00BGYWFS63's GBP line on London; its euro line is VAGT.
+
+**Fund sizes** (`attributes.fund_size_usd`, D206): justETF's profile of each candidate in EUR,
+read 2026-12-01, at the ECB rate of 2026-11-30 (1.0894). At USD 10 bn or more a fund takes the
+liquid tier: IWDA, EMIM, XDWD, SPPW, XMME, IGLN, SGLD, 4GLD and XEON; the rest are illiquid.
+`[justETF ✓ 2026-12-01]`
 
 ### gold — `gld.close`
 
