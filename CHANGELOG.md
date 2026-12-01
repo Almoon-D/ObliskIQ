@@ -5,6 +5,15 @@ All notable changes to ObliskIQ are recorded here. The format follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Every version below 1.0.0 is a
 pre-release; the release workflow publishes each version's section as its release notes.
 
+## [1.9.4] - 2026-12-01
+
+IBKR refused every limit conversion on paper; a portal conversion filled. No IBKR call.
+
+### Fixed
+
+- A currency conversion sends `quantity` in the pair's base beside `fxQty`, as IBKR's tutorial
+  does, never more than `fxQty` converts (D206).
+
 ## [1.9.3] - 2026-12-01
 
 Part B bought IBKR's ticket step (100 shares) instead of one. No IBKR call.

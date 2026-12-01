@@ -34,7 +34,7 @@ import base64
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import datetime
-from decimal import Decimal
+from decimal import ROUND_DOWN, Decimal
 from enum import StrEnum
 from typing import Any, Final, Protocol
 from uuid import UUID
@@ -44,6 +44,7 @@ from ..domain.orders import (
     BrokerOrder,
     ClearanceAction,
     Fill,
+    OrderSide,
     OrderTerms,
     PretradeClearance,
 )
@@ -133,6 +134,19 @@ def _number(value: Decimal) -> int | float:
     return int(value) if value == value.to_integral_value() else float(value)
 
 
+def _conversion_units(terms: OrderTerms, amount: Decimal) -> Decimal:
+    """A conversion's size in the pair's base currency, whole units rounded down: the euros a
+    sell of EUR.USD gives up, or those a buy brings in at its limit.
+
+    IBKR's tutorial sends ``quantity`` beside ``fxQty`` and a body without it was refused on
+    paper (docs/knowledge/ibkr-orders.md). The tutorial shows only a buy, where the amount
+    transferred to is the base; a sell sends the base too, so either reading of ``quantity``
+    converts no more than ``fxQty``. VERIFY-LIVE(a limit conversion with quantity and fxQty).
+    """
+    units = amount / terms.price.limit if terms.side is OrderSide.BUY else amount
+    return max(units.to_integral_value(rounding=ROUND_DOWN), Decimal(1))
+
+
 def order_body(terms: OrderTerms, *, coid: str, account_id: str) -> dict[str, Any]:
     """The order as IBKR's ``orders`` endpoint takes it. Every order type it emits is capped."""
     price = terms.price
@@ -158,6 +172,7 @@ def order_body(terms: OrderTerms, *, coid: str, account_id: str) -> dict[str, An
             raise ValueError("a conversion is sized in cash")
         body["isCcyConv"] = True
         body["fxQty"] = _number(terms.cash_quantity)
+        body["quantity"] = _number(_conversion_units(terms, terms.cash_quantity))
     elif terms.quantity is not None:
         body["quantity"] = _number(terms.quantity)
     elif terms.cash_quantity is not None:

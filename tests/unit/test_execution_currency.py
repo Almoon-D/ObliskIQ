@@ -85,7 +85,7 @@ async def test_two_buys_in_dollars_are_funded_by_one_conversion(rig: Any) -> Non
     assert (body["conid"], body["side"], body["orderType"]) == (EURUSD, "SELL", "LMT")
     assert body["price"] == pytest.approx(1.16265)
     assert body["fxQty"] == 1735
-    assert "quantity" not in body
+    assert body["quantity"] == 1735  # a sell gives up the base: the same euros
     (outcome,) = report.conversions
     assert outcome.status == "filled"
     usd, _ = rig.broker.cash["USD"]
@@ -227,6 +227,7 @@ async def test_dollars_beyond_the_buffer_are_brought_home(rig: Any) -> None:
     assert outcome.status == "working"
     (body,) = conversions(rig)
     # 5,000 dollars less the 116.28 the buffer keeps, bought into euros at no more than 1.16735.
+    assert body["quantity"] == 4182  # the euros 4,883 dollars buy at the limit, rounded down
     assert (body["side"], body["fxQty"]) == ("BUY", 4883)
     assert body["price"] == pytest.approx(1.16735)
 
