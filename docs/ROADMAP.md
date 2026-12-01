@@ -121,8 +121,10 @@ Session 4c (D61). Entries before Session 13 are in `docs/archive/ROADMAP_LOG.md`
 - **Owner, on the laptop:** `universe pin VAGT`, `universe pin IUST`; `universe capabilities
   --probe` (paper whatif) to verify the Amsterdam, Milan and Swiss lines (TPSA, VDTA, CSBGU0);
   `research data load --all` and `research data load-universe` so tracking is measured.
-- **Open:** EUR-hedged classes await the owner's ruling (§11); the friction tiers stay the
-  locked assumptions (a 5 bn bond ETF pays the illiquid 1 % a leg) until fills measure them.
+- **Owner ruling:** EUR-hedged classes stay out for now; a hedge needs its own
+  pre-registration.
+- **Open:** the friction tiers stay the locked assumptions (a 5 bn bond ETF pays the illiquid
+  1 % a leg) until fills measure them.
 
 ### Shadow mode keeps the stops (2026-12-01, v1.9.0)
 

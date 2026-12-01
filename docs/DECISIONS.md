@@ -4440,3 +4440,6 @@ Rejected: the replay in the forward store; tickers as of each date (no free sour
 - **With it:** the accumulating classes the test modelled now outrank their distributing peers
   wherever their venue is verified; VAGT and IUST, their euro lines on Xetra, are declared
   unpinned. The H13 twin and the idea ledger cost an ETF leg without impact from now on.
+- **Owner ruling (2026-12-01, card):** EUR-hedged classes stay out for now
+  (`hedged_share_classes: undecided`): the tested core holds unhedged dollar bonds, and a hedge
+  changes its risk, so it needs its own pre-registration first.
