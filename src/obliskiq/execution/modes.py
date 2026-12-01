@@ -1,7 +1,7 @@
 """Execution modes: shadow, paper, live-small, live (MASTER_PLAN §5.12, §5.19).
 
 * ``shadow`` sends the broker nothing but the protective stops of the positions it holds
-  (DECISIONS D204): fills are simulated with the cost model (``execution/shadow.py``).
+  (DECISIONS D205): fills are simulated with the cost model (``execution/shadow.py``).
   ``paper`` writes to the IBKR paper account, under profile ``paper`` only. ``live-small``
   and ``live`` write to the live account, under profile ``live`` only.
 * **Upgrades** are explicit owner commands and are audited, with the promotion gate's verdict on
@@ -124,7 +124,7 @@ def write_refusal(
 ) -> str | None:
     """Why ``mode`` under ``profile`` may not place or modify an order; ``None`` if it may.
     ``protective``: a protective stop selling a position the broker holds, which shadow mode
-    still keeps under the profile's account (DECISIONS D204); the account guard still applies."""
+    still keeps under the profile's account (DECISIONS D205); the account guard still applies."""
     if mode is ExecutionMode.SHADOW:
         if not protective:
             return "shadow mode sends no order to the broker"

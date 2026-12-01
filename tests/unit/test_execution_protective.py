@@ -599,7 +599,7 @@ async def test_a_fill_reconciliation_has_not_assigned_is_protected_under_its_ent
     assert [i.sleeve for i in stops_made] == [Sleeve.SATELLITE]
 
 
-# ── shadow mode keeps the broker's stops (DECISIONS D204) ──
+# ── shadow mode keeps the broker's stops (DECISIONS D205) ──
 
 
 def test_only_a_protective_stop_writes_in_shadow_and_never_across_paper_and_live() -> None:

@@ -5,6 +5,22 @@ All notable changes to ObliskIQ are recorded here. The format follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Every version below 1.0.0 is a
 pre-release; the release workflow publishes each version's section as its release notes.
 
+## [1.10.0] - 2026-12-01
+
+How the reserve chooses its funds (DECISIONS D205). No IBKR order; the connector's contract
+search was read.
+
+### Fixed
+
+- An ETF or ETC is costed by its fund size, not as an unknown company; its exchange volume adds
+  no square-root impact, so cost no longer scores every core fund 0.
+- `universe pin` also writes IBKR's description, so a pinned instrument can pass the selector.
+
+### Added
+
+- Fund sizes for the core's 33 candidates, and the euro Xetra lines of the accumulating
+  Vanguard USD Treasury (VAGT) and iShares USD TIPS (IUST), declared unpinned.
+
 ## [1.9.0] - 2026-12-01
 
 The owner's ruling on stops in shadow mode (DECISIONS D204). No IBKR call.

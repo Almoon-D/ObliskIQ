@@ -238,7 +238,7 @@ class ProtectiveManager:
             intent = stored.intent
             selling = intent.side is OrderSide.SELL
             if intent.mode is ExecutionMode.SHADOW and intent.role is not IntentRole.PROTECTIVE:
-                continue  # a simulated entry or exit moves no share the broker holds (D204)
+                continue  # a simulated entry or exit moves no share the broker holds (D205)
             if intent.role is IntentRole.ENTRY:
                 if await self._worker.run(repo.fills_for_intent, intent.intent_id):
                     spec, template, entered_by = intent.protective, None, intent.sleeve

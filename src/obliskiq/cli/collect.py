@@ -337,8 +337,14 @@ def _universe_pin(loaded: Loaded, out: TextIO) -> int:
                 currency=declared.currency,
                 sec_type=SEARCH_SEC_TYPE[declared.asset_class],
             )
-            pin_in_file(_config_dir(loaded) / "universe.yaml", declared.symbol, identity.conid)
-            return f"{declared.symbol} pinned to conid {identity.conid} in universe.yaml"
+            pin_in_file(
+                _config_dir(loaded) / "universe.yaml",
+                declared.symbol,
+                identity.conid,
+                identity.description if declared.description is None else None,
+            )
+            described = f" ({identity.description})" if identity.description else ""
+            return f"{declared.symbol} pinned to conid {identity.conid}{described} in universe.yaml"
         today = utc_now().date()
         holdings = await path.worker.run(universe_repo.candidate_holdings, as_of=today)
         scanned = await path.worker.run(universe_repo.scanner_rows, as_of=today)

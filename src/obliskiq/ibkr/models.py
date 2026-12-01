@@ -219,6 +219,8 @@ class ContractIdentity(IbkrModel):
     symbol: str
     listing_exchange: str
     currency: CurrencyCode
+    #: IBKR's description of the contract (its ``company_name``), ``None`` when it gave none.
+    description: str | None = None
 
 
 class IncrementRule(IbkrModel):

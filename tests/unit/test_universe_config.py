@@ -114,6 +114,14 @@ def test_attributes_name_a_hedge_and_a_futures_root_exactly_when_they_have_one(
     )
 
 
+def test_only_a_fund_or_an_etc_has_a_fund_size(shipped: Data) -> None:
+    refused(
+        shipped,
+        lambda d: instrument(d, "FCX")["attributes"].update(fund_size_usd="1000000000"),
+        "only a fund or an ETC has a fund size",
+    )
+
+
 def test_a_proxy_names_a_reference_exactly_when_it_has_one(shipped: Data) -> None:
     refused(
         shipped,

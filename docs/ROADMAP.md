@@ -111,6 +111,19 @@ Session 4c (D61). Entries before Session 13 are in `docs/archive/ROADMAP_LOG.md`
 
 ## Session log
 
+### How the reserve chooses its funds (2026-12-01, v1.10.0)
+
+- **Found:** cost scored every core fund 0 (no fund size, and impact read from Xetra volume), so
+  XUTD and TIUP, distributing, won only by sitting on the one verified venue (D205).
+- **Landed:** `fund_size_usd` on funds and ETCs sets the friction tier; impact for shares only;
+  `universe pin` writes IBKR's description; VAGT and IUST (accumulating, EUR, Xetra) declared
+  unpinned. IBKR's connector search did not return either Xetra line.
+- **Owner, on the laptop:** `universe pin VAGT`, `universe pin IUST`; `universe capabilities
+  --probe` (paper whatif) to verify the Amsterdam, Milan and Swiss lines (TPSA, VDTA, CSBGU0);
+  `research data load --all` and `research data load-universe` so tracking is measured.
+- **Open:** EUR-hedged classes await the owner's ruling (§11); the friction tiers stay the
+  locked assumptions (a 5 bn bond ETF pays the illiquid 1 % a leg) until fills measure them.
+
 ### Shadow mode keeps the stops (2026-12-01, v1.9.0)
 
 - **Owner ruling:** shadow mode still places, resizes and restores protective stops on the
@@ -694,6 +707,7 @@ settles it.
 |---|---|---|
 | The heartbeat's reconciliation keeps a green run in force on the machine: `execution.reconcile.max_age_seconds` (900) against a heartbeat of 300 s and IBKR's partial answers, so that new risk is not frozen by age in ordinary running (`VERIFY-LIVE(the reconciliation's age in service)`, D179) | 20 | the first week of `serve` |
 | A thesis's option on paper: the chain's contract id orders, its quote is real-time for the option and its underlying, its rules give a tick, and the entry and the exit fill (`decision/thesis_options.py`) | 29 | the first paper cycle with an option idea |
+| The euro Xetra lines VAGT and IUST resolve on `IBIS2` by symbol through `universe pin`, in EUR, with IBKR's description (IBKR's connector search returned neither on 2026-12-01; `VERIFY-LIVE(Xetra line on CP)`, D205) | v1.10.0 | the owner's next laptop session |
 | IBKR exchange codes → venues (38 codes in `ibkr_exchanges`; Sessions 8 and 9 pinned 57 universe conids with their listing exchanges through the owner's IBKR connector [MCP ✓ 2026-10-22]; the ten codes Session 8 added and Session 9's `IBIS2` are unverified on CP) | 2 | the collectors' live round |
 | Venue phase windows: pre-market, auctions and post-market per venue (pulse values, unmeasured) | 2 | T1 or the first command list after it |
 | SGX mid-day break hours (the XSES lunch override; the library skips the break) | 2 | T1 or the first command list after it |

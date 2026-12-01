@@ -73,6 +73,7 @@ type Symbol = Annotated[str, AfterValidator(_symbol)]
 #: How a cell's inputs combine, such as ``10y_minus_2y`` (lite's slope labels).
 type Label = Annotated[str, StringConstraints(pattern=r"^[a-z0-9][a-z0-9_]*$")]
 type Fee = Annotated[Decimal, Field(ge=0, lt=1, allow_inf_nan=False)]
+type FundSize = Annotated[Decimal, Field(gt=0, allow_inf_nan=False)]
 
 
 def _listing(problems: list[str], header: str) -> str:
@@ -270,6 +271,10 @@ class InstrumentAttributes(FrozenModel):
     hedge_currency: CurrencyCode | None
     #: The ongoing charge, a decimal fraction a year (0.002 is 0.20 %).
     fee: Fee | None
+    #: A fund's or ETC's assets in USD: the cost model's friction tier reads it as a share's
+    #: market capitalisation (``costs.friction.equity.liquid_market_cap_usd``), as the core's
+    #: pre-registration costed its vehicles. Unknown is the illiquid tier, labelled.
+    fund_size_usd: FundSize | None
     lot_size: PositiveInt | None
     inception: date | None
     isin: Isin | None
@@ -398,6 +403,8 @@ class UniverseInstrument(FrozenModel):
                 "options_unavailable_reason; 'no chain today' and 'no chain ever' are different "
                 "claims, so declare which"
             )
+        if self.attributes.fund_size_usd is not None and self.asset_class not in FUND_CLASSES:
+            raise ValueError(f"{where}: only a fund or an ETC has a fund size")
         if self.asset_class is AssetClass.INDEX and self.tradable:
             raise ValueError(f"{where}: an index is a level, not something to buy")
         return self

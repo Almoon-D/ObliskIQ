@@ -254,6 +254,35 @@ def test_the_all_in_cost_adds_the_fee_trading_and_conversions(
     assert "no rate values USD" in cost.reason
 
 
+def test_a_bond_fund_is_costed_by_its_size_not_its_exchange_volume(
+    shipped_settings: ObliskConfig,
+) -> None:
+    """The laptop's reading of 2026-12-01: XUTD trading 184,000 EUR a day on Xetra was costed at
+    about 5.4 % a round trip (no fund size, so the illiquid tier, plus 1.65 % of impact a leg)
+    and every bond fund scored 0 on cost. Its fund size sets the tier and its exchange volume adds
+    no impact, so the fee and the tier decide (D205)."""
+    thin = {220580484: VehicleMarket(Decimal("200"), Decimal(184_000), 60)}
+    xutd = ranked(shipped_settings, "us_treasuries", "XUTD", market=thin)
+    cost = xutd.criterion(Criterion.COST)
+    assert cost.measured
+    assert cost.score > Decimal("0.4")
+    assert "market_cap_unknown" not in cost.reason
+    assert xutd.all_in_cost is not None
+    assert xutd.all_in_cost < Decimal("0.006")
+
+
+def test_an_unpinned_xetra_line_waits_for_its_pin(shipped_settings: ObliskConfig) -> None:
+    """VAGT and IUST, the accumulating classes' euro lines on Xetra, are declared without a conid
+    until `universe pin` resolves them; until then the gate says so."""
+    for role, symbol in (("us_treasuries", "VAGT"), ("inflation_linked", "IUST")):
+        refused = {r.symbol: r for r in select(shipped_settings, role).rejected}
+        assert "not pinned to a conid" in refused[symbol].reason
+        pinned = replace_instrument(
+            shipped_settings, symbol, conid=990000001, description="A DESCRIPTION"
+        )
+        assert symbol in [v.symbol for v in select(pinned, role).ranked]
+
+
 def test_a_cost_that_cannot_be_priced_scores_zero_with_why(
     shipped_settings: ObliskConfig,
 ) -> None:

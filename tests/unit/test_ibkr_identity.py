@@ -47,7 +47,11 @@ async def test_the_declared_venue_resolves_the_european_listing(secdef):
     )
     identity = await resolve_identity(secdef, "ASML", listing_exchange="AEB", currency="EUR")
     assert identity == ContractIdentity(
-        conid=NEW_CONID, symbol="ASML", listing_exchange="AEB", currency="EUR"
+        conid=NEW_CONID,
+        symbol="ASML",
+        listing_exchange="AEB",
+        currency="EUR",
+        description="ASML HOLDING NV",
     )
 
 

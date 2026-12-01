@@ -203,7 +203,7 @@ def refuse_modifies(rig: Any, monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 async def test_a_stop_cut_for_an_exit_is_restored_in_shadow_mode(rig: Any) -> None:
-    # Shadow mode still keeps the broker's protective stops (DECISIONS D204).
+    # Shadow mode still keeps the broker's protective stops (DECISIONS D205).
     exit_intent = await exit_of(rig, "4")
     result = await rig.coordinator.place_exit(exit_intent.intent.intent_id)
     assert result.placement is not None
@@ -379,7 +379,7 @@ async def test_a_downgrade_between_the_cut_and_the_send_refuses_the_exit_and_ale
     result = await rig.coordinator.place_exit(exit_intent.intent.intent_id)
     assert not result.placed
     assert result.detail == "refused before sending"
-    # The exit is refused in shadow mode; its stop is restored there at once (DECISIONS D204).
+    # The exit is refused in shadow mode; its stop is restored there at once (DECISIONS D205).
     assert [r.state for r in result.restored] == [StopResizeState.RESTORED]
     assert rig.alerts == []
     assert stop_size(rig) == Decimal(10)
