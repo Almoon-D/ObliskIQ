@@ -104,7 +104,7 @@ class EquityFriction(FrozenModel):
     impact_cap_fraction: Fraction
     #: The asset classes whose square-root impact is read against their own traded value. A
     #: fund's or ETC's on-exchange volume is not its liquidity: market makers quote it off its
-    #: holdings and create or redeem units, so it takes the flat tier only (DECISIONS D205).
+    #: holdings and create or redeem units, so it takes the flat tier only (DECISIONS D206).
     impact_asset_classes: list[AssetClass] = Field(min_length=1)
 
     @model_validator(mode="after")

@@ -418,7 +418,7 @@ def test_impact_enters_the_slippage_of_a_share_leg(book):
 
 def test_a_fund_takes_the_flat_tier_by_its_size_without_volume_impact(book):
     """A 5,000 EUR buy of a 5 bn bond ETF that trades 184,000 EUR a day on Xetra: its exchange
-    volume is not its liquidity, so no square-root impact (1.65 % a leg) is added (D205)."""
+    volume is not its liquidity, so no square-root impact (1.65 % a leg) is added (D206)."""
     etf = OrderTerms("XETR", AssetClass.ETF, "EUR", D(50), D("100"))
     cost = leg(book, etf, market_cap_usd=D("5380000000"), average_daily_value=D(184_000))
     assert cost.liquidity_tier == "illiquid"

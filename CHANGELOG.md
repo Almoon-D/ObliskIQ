@@ -7,7 +7,7 @@ pre-release; the release workflow publishes each version's section as its releas
 
 ## [1.10.0] - 2026-12-01
 
-How the reserve chooses its funds (DECISIONS D205). No IBKR order; the connector's contract
+How the reserve chooses its funds (DECISIONS D206). No IBKR order; the connector's contract
 search was read.
 
 ### Fixed
@@ -20,6 +20,14 @@ search was read.
 
 - Fund sizes for the core's 33 candidates, and the euro Xetra lines of the accumulating
   Vanguard USD Treasury (VAGT) and iShares USD TIPS (IUST), declared unpinned.
+
+## [1.9.1] - 2026-12-01
+
+The owner's ruling on IBKR's limited-liquidity warning (DECISIONS D205). No IBKR call.
+
+### Changed
+
+- IBKR's limited-liquidity warning (`o10336`) is confirmed: every order is limit-capped (D205).
 
 ## [1.9.0] - 2026-12-01
 

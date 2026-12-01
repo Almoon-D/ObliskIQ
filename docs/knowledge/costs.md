@@ -86,7 +86,7 @@ fills replaces them. The market-capitalisation threshold for "liquid" and the li
 penny-wide underlyings are inputs the legacy code held in its settings; an unknown market
 capitalisation is treated as illiquid. A fund or ETC reads its fund size as its market
 capitalisation (`attributes.fund_size_usd`), and square-root impact applies only to the classes
-`impact_asset_classes` names (shares): an ETF's exchange volume is not its liquidity (D205).
+`impact_asset_classes` names (shares): an ETF's exchange volume is not its liquidity (D206).
 
 ## Behaviour that differs from the legacy module
 

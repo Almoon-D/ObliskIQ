@@ -260,7 +260,7 @@ def test_a_bond_fund_is_costed_by_its_size_not_its_exchange_volume(
     """The laptop's reading of 2026-12-01: XUTD trading 184,000 EUR a day on Xetra was costed at
     about 5.4 % a round trip (no fund size, so the illiquid tier, plus 1.65 % of impact a leg)
     and every bond fund scored 0 on cost. Its fund size sets the tier and its exchange volume adds
-    no impact, so the fee and the tier decide (D205)."""
+    no impact, so the fee and the tier decide (D206)."""
     thin = {220580484: VehicleMarket(Decimal("200"), Decimal(184_000), 60)}
     xutd = ranked(shipped_settings, "us_treasuries", "XUTD", market=thin)
     cost = xutd.criterion(Criterion.COST)

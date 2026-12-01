@@ -100,7 +100,7 @@ lists on Xetra as SXRM in USD only (justETF, 2026-12-01); Xetra is declared in E
 (`venues.XETR.currencies`), so it is not declared there. VUTA, which the owner named, is
 IE00BGYWFS63's GBP line on London; its euro line is VAGT.
 
-**Fund sizes** (`attributes.fund_size_usd`, D205): justETF's profile of each candidate in EUR,
+**Fund sizes** (`attributes.fund_size_usd`, D206): justETF's profile of each candidate in EUR,
 read 2026-12-01, at the ECB rate of 2026-11-30 (1.0894). At USD 10 bn or more a fund takes the
 liquid tier: IWDA, EMIM, XDWD, SPPW, XMME, IGLN, SGLD, 4GLD and XEON; the rest are illiquid.
 `[justETF ✓ 2026-12-01]`

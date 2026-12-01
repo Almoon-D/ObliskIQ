@@ -71,6 +71,9 @@ def test_an_id_outside_the_policy_is_declined(policy: ReplyPolicy) -> None:
 
 def test_a_whitelisted_id_for_any_order_is_confirmed(policy: ReplyPolicy) -> None:
     assert policy.decide(_ask("o10153"), _clearance(), now=NOW).confirm
+    # Limited liquidity: every order is limit-capped (DECISIONS D205).
+    assert policy.decide(_ask("o10336"), _clearance(), now=NOW).confirm
+    assert not policy.decide(_ask("o10336", "o10335"), _clearance(), now=NOW).confirm
 
 
 def test_the_stop_order_notice_only_for_a_stop_limit(policy: ReplyPolicy) -> None:
