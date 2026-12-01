@@ -141,10 +141,32 @@ class ExecutionTest:
             f"IBKR resolves conid {identity.conid}; the allowlist says {instrument.conid}",
         ):
             return
-        if instrument.currency != self._base and not await self._convert(instrument, report):
+        plan = await self._buy_plan(instrument)
+        staged = None if isinstance(plan, str) else await self._stage(*plan)
+        if instrument.currency != self._base and not await self._funded(instrument, staged, report):
+            if staged is not None:
+                await path.book.advance(
+                    staged.intent.intent_id, IntentState.REJECTED, "its conversion failed"
+                )
             return
         report.add("(c) attached orders", True, "not probed: no package clearance (D99)")
-        await self._buy(instrument, report)
+        if isinstance(plan, str) or staged is None:
+            report.add("(b) buy", False, str(plan))
+            return
+        await self._buy(instrument, staged, plan[1], report)
+
+    async def _funded(
+        self, instrument: TradedInstrument, staged: StoredIntent | None, report: PaperOrderReport
+    ) -> bool:
+        """The buy's currency on hand, or a conversion into it. When the gate would clear the
+        buy as it stands, the cash already held funds it and the conversion is not tested."""
+        if staged is not None and await self._path.gate.check(staged.intent, assume={}) is None:
+            return report.add(
+                "(a) conversion",
+                True,
+                f"skipped: the {instrument.currency} on hand covers the buy; not tested",
+            )
+        return await self._convert(instrument, report)
 
     async def _convert(self, instrument: TradedInstrument, report: PaperOrderReport) -> bool:
         path = self._path
@@ -219,20 +241,20 @@ class ExecutionTest:
         touch = quote.bid or band.reference
         return max(to_tick(touch, tick, up=False), to_tick(band.lower, tick, up=True))
 
-    async def _buy(self, instrument: TradedInstrument, report: PaperOrderReport) -> None:
-        path = self._path
+    async def _buy_plan(
+        self, instrument: TradedInstrument
+    ) -> tuple[OrderTerms, ProtectiveSpec] | str:
+        """The test's buy: the size increment at the touch, inside the collar, and its stop."""
         found = await self._quote(instrument)
         if isinstance(found, str):
-            report.add("(b) buy", False, found)
-            return
+            return found
         read, rules, tick = found
         size = rules.size_increment
         limit = self._touch(OrderSide.BUY, read.evidence, read.sigma, tick)
         if limit is None or size is None or size <= 0 or not math.isfinite(size):
-            report.add("(b) buy", False, f"no limit inside the collar or no size ({size})")
-            return
+            return f"no limit inside the collar or no size ({size})"
         daily = None if read.sigma is None else Decimal(repr(read.sigma)) / self._sessions.sqrt()
-        offset, basis = limit_offset(path.settings, daily_sigma=daily, gap_quantile=None)
+        offset, basis = limit_offset(self._path.settings, daily_sigma=daily, gap_quantile=None)
         stop = to_tick(limit * (1 - self._stop_fraction), tick, up=False)
         spec = ProtectiveSpec(stop=stop, limit_offset_fraction=offset, basis=basis)
         terms = OrderTerms(
@@ -240,10 +262,20 @@ class ExecutionTest:
             side=OrderSide.BUY,
             quantity=Decimal(repr(size)),
             price=LimitPrice(limit=limit),
-            tif=path.settings.execution.flatten.tif,
+            tif=self._path.settings.execution.flatten.tif,
             venue=SMART_ROUTER,
         )
-        placed = await self._place(terms, spec, report)
+        return terms, spec
+
+    async def _buy(
+        self,
+        instrument: TradedInstrument,
+        staged: StoredIntent,
+        spec: ProtectiveSpec,
+        report: PaperOrderReport,
+    ) -> None:
+        path = self._path
+        placed = await self._place(staged, spec, report)
         if placed is None:
             return
         stored, order_id = placed
@@ -274,10 +306,8 @@ class ExecutionTest:
             "stop this process, then run `obliskiq preflight --execution-test --finish`",
         )
 
-    async def _place(
-        self, terms: OrderTerms, spec: ProtectiveSpec, report: PaperOrderReport
-    ) -> tuple[StoredIntent, str] | None:
-        """The test's entry, protected by ``spec``: cleared, placed; its order id."""
+    async def _stage(self, terms: OrderTerms, spec: ProtectiveSpec) -> StoredIntent:
+        """The test's entry, protected by ``spec``, stored and staged."""
         path = self._path
         now = self._now()
         intent = new_intent(
@@ -295,6 +325,14 @@ class ExecutionTest:
         stored = await path.book.add(intent)
         for state in (IntentState.APPROVED, IntentState.STAGED):
             await path.book.advance(intent.intent_id, state, "execution test")
+        return stored
+
+    async def _place(
+        self, stored: StoredIntent, spec: ProtectiveSpec, report: PaperOrderReport
+    ) -> tuple[StoredIntent, str] | None:
+        """The staged entry cleared and placed; its order id."""
+        path = self._path
+        intent, terms = stored.intent, stored.intent.terms
         clearance = await path.gate.clear(intent)
         if isinstance(clearance, PretradeRefusal):
             await path.book.advance(intent.intent_id, IntentState.REJECTED, clearance.reason)

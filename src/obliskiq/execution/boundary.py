@@ -23,6 +23,7 @@ unknown outcome and a refused cOID alert the owner. Refusals carry a reason code
 SPDX-License-Identifier: AGPL-3.0-or-later
 """
 
+import logging
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import datetime
@@ -360,7 +361,12 @@ class WriteBoundary:
         if current is target:
             return
         if not can_transition(current, target):
-            log.warning(
+            # A declined or refused order IBKR still lists as cancelled or inactive agrees with
+            # the intent's end: only a disagreement is worth a warning.
+            ended = current in (IntentState.REJECTED, IntentState.EXPIRED)
+            level = logging.DEBUG if ended and target is IntentState.CANCELLED else logging.WARNING
+            log.log(
+                level,
                 "a broker report the intent cannot follow",
                 extra={"intent": str(intent_id), "from": current.value, "to": target.value},
             )

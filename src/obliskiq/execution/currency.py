@@ -434,7 +434,18 @@ class CurrencyManager:
         except ObliskError:
             return None
         tick = tick_for(rules, reference)
-        return None if tick is None else to_tick(raw, tick, up=buying)
+        limit = None if tick is None else to_tick(raw, tick, up=buying)
+        log.info(
+            "a conversion's limit",
+            extra={
+                "pair": leg.pair.symbol,
+                "side": leg.side.value,
+                "reference": str(reference),
+                "tick": None if tick is None else str(tick),
+                "limit": None if limit is None else str(limit),
+            },
+        )
+        return limit
 
     async def _convert(
         self,

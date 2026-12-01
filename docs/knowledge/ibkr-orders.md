@@ -266,4 +266,10 @@ cloud container (docs/knowledge/ibkr.md), so the paper order test (`obliskiq pre
   account held EUR only. The T1 conversion of 2026-10-20 (the same shape) drew `o10164` instead.
   Whether the paper account has the Forex permission is not read. [CP ✓ 2026-11-30]
   VERIFY-LIVE(why a conversion is refused).
-
+- Again 2026-12-01 15:08 UTC, the account holding EUR and about 300 USD: the body sent was
+  `{"cOID", "side": "SELL", "conid": 12087792, "tif": "DAY", "outsideRTH": false,
+  "orderType": "LMT", "price": 1.08314, "isCcyConv": true, "fxQty": 100}` and the answer
+  `{"error": "Order couldn't be submitted"}`; the whatif as a plain order at 1.08310 was fine
+  (108.53 USD, commission 1.84, no warning). The same shape drew `o10164` on 2026-10-20. Open
+  readings: whether `isCcyConv` is served on this paper account, and the pair's tick (the limit
+  is now logged with the reference and the tick). [CP ✓ 2026-12-01]
