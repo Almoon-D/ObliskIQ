@@ -51,7 +51,7 @@ def _run(*argv: str) -> tuple[int, str]:
 def test_universe_validate_explains_the_grid_eligibility_venues_and_plan(data_dir: Path) -> None:
     status, out = _run("universe", "validate")
     assert status == EXIT_OK, out
-    assert out.startswith("universe is valid: 127 instruments")
+    assert out.startswith("universe is valid: 129 instruments")
     assert "  japan: broad N225, energy 1618" in out
     assert "eligibility: policy eu_priips (Regulation (EU) No 1286/2014" in out
     spy = next(line for line in out.splitlines() if line.startswith("  SPY:"))
