@@ -144,7 +144,7 @@ From IBKR's suppressible-id list [DOC 2026-10-13]; the policy is `execution.repl
 
 | Id | Warning | Policy |
 |---|---|---|
-| `o163` | price exceeds the percentage constraint (3 %) | declined |
+| `o163` | price exceeds the percentage constraint (3 %) | confirmed for a stop-limit only: drawn by a protective stop resting below the market [CP ✓ 2026-12-01] |
 | `o354` | no market data | confirmed only under the quote policy and the collar (`execution/replies.py`) |
 | `o382` | exceeds the tick size limit | declined |
 | `o383` | size exceeds the size limit | declined |
@@ -198,12 +198,12 @@ declined until the policy changes. VERIFY-LIVE(warning ids on a stop-limit modif
   also says "Buy or Sell"), `size` a number, `price` and `commission` text, `trade_time_r`
   epoch milliseconds, `order_ref` the cOID. [DOC 2026-10-13]
 - **Status values** and how ObliskIQ reads them (`execution/boundary.py: state_for`):
-  `Inactive`, `PendingSubmit`, `PreSubmitted`, `Submitted`, `PendingCancel`, `PreCancelled`,
+  `PendingSubmit`, `PreSubmitted`, `Submitted`, `PendingCancel`, `PreCancelled`,
   `WarnState` → still working (an execution can still arrive while a cancel is pending);
-  `Filled` → filled; `Cancelled` → cancelled ("could occur unexpectedly when the destination
-  has rejected your order"). Any other status is read as working. IBKR's `Inactive` can also be
-  an order the destination rejected after acknowledging it; read as working, such an intent
-  waits for Session 5's reconciliation. VERIFY-LIVE(Inactive after acknowledgement).
+  `Filled` → filled; `Cancelled` and `Inactive` → cancelled ("could occur unexpectedly when the
+  destination has rejected your order"; `Inactive`: "rejected or canceled"). Any other status
+  is read as working. A declined warning left a stop listed `Inactive`, and its cancel was
+  refused [CP ✓ 2026-12-01]; the T1 conversion stayed `Inactive` unfilled likewise.
   [DOC 2026-10-13]
 
 ## Preview (whatif)

@@ -111,6 +111,18 @@ Session 4c (D61). Entries before Session 13 are in `docs/archive/ROADMAP_LOG.md`
 
 ## Session log
 
+### The reserve's paper cycle (2026-12-01, v1.8.4)
+
+- **Found on the machine:** EXH3's stop declined on `o163` and left `Inactive`, read as working;
+  a fresh fill's stop refused for want of a sleeve; drift alerts open while reconciliation was
+  green; XUTD and TIUP staged and never sent, with no line saying why (D203).
+- **Landed:** `Inactive` final; `o163` confirmed for stop-limits; a stop assigns an unassigned
+  holding to its entry's sleeve; shell-raised order alerts clear at the next start; a waiting
+  intent is logged with its reason.
+- **Owner:** in shadow mode the service cannot keep stops on paper positions (the gate refuses
+  every write); stay in paper while it holds paper positions.
+- **Follow-up:** why XUTD and TIUP waited, from the new log line on the next paper cycle.
+
 ### A conversion refused on paper (2026-11-30, v1.8.3)
 
 - **Found on the machine:** part B stopped before the FCX buy: IBKR refused the EUR to USD

@@ -633,7 +633,9 @@ def test_broker_statuses_map_to_intent_states() -> None:
     assert state_for(order("Filled")) is IntentState.FILLED
     assert state_for(order("Cancelled", "3")) is IntentState.CANCELLED
     assert state_for(order("Submitted", "3")) is IntentState.PARTIALLY_FILLED
-    for status in ("Submitted", "PreSubmitted", "PendingSubmit", "Inactive", "WarnState", "?"):
+    # IBKR: Inactive is an order rejected or cancelled, final like Cancelled (D203)
+    assert state_for(order("Inactive")) is IntentState.CANCELLED
+    for status in ("Submitted", "PreSubmitted", "PendingSubmit", "WarnState", "?"):
         assert state_for(order(status)) is IntentState.WORKING
 
 

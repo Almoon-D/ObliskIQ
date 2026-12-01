@@ -103,7 +103,11 @@ SMART_ROUTER = "SMART"
 #: compared in lower case.
 FILLED_STATUS: Final = "filled"
 CANCELLED_STATUS: Final = "cancelled"
-FINAL_BROKER_STATUSES: Final = frozenset({FILLED_STATUS, CANCELLED_STATUS})
+#: "Received by the system but no longer active because it was rejected or canceled" (IBKR,
+#: "Order Status Value"). Twice on the paper account an order left Inactive refused a cancel:
+#: the conversion of 2026-10-20 and a declined stop of 2026-12-01 (DECISIONS D203).
+INACTIVE_STATUS: Final = "inactive"
+FINAL_BROKER_STATUSES: Final = frozenset({FILLED_STATUS, CANCELLED_STATUS, INACTIVE_STATUS})
 
 
 def coid_for(intent_id: UUID, max_length: int) -> str:
@@ -119,7 +123,8 @@ def coid_for(intent_id: UUID, max_length: int) -> str:
 
 
 def is_live(order: BrokerOrder) -> bool:
-    """Whether an order can still trade: anything not filled or cancelled, unknown ones too."""
+    """Whether an order can still trade: anything not filled, cancelled or inactive, unknown
+    statuses too."""
     return order.status.strip().lower() not in FINAL_BROKER_STATUSES
 
 

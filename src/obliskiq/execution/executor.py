@@ -208,6 +208,8 @@ class Executor:
         self._now = now
         self._held = frozenset(settings.execution.approval.sleeves)
         self._grace = timedelta(seconds=settings.execution.reconcile.grace_seconds)
+        #: Why each intent last waited: a wait is logged when its reason first appears.
+        self._waits: dict[UUID, str] = {}
         self._reconcile_age = timedelta(seconds=settings.execution.reconcile.max_age_seconds)
         self._interval = timedelta(minutes=settings.execution.pricing.reprice_interval_minutes)
         self._since = now()
@@ -613,7 +615,7 @@ class Executor:
         for stored in live:
             intent_id = stored.intent.intent_id
             if intent_id not in funding.ready:
-                report.add(intent_id, "waiting", funding.waiting.get(intent_id, "not funded"))
+                self._wait(stored, funding.waiting.get(intent_id, "not funded"), report)
                 continue
             await self._place_one(stored, report)
         await self._retry_unknown(report)
@@ -673,7 +675,25 @@ class Executor:
             await self._book.advance(intent.intent_id, IntentState.REJECTED, refusal.reason)
             report.add(intent.intent_id, "rejected", refusal.reason)
         else:
-            report.add(intent.intent_id, "waiting", refusal.reason)
+            self._wait(stored, refusal.reason, report)
+
+    def _wait(self, stored: StoredIntent, reason: str, report: CycleReport) -> None:
+        """An intent left staged: the digest stays quiet about it, the log names it and why once
+        per reason, so an entry that never goes out is never silent."""
+        intent = stored.intent
+        report.add(intent.intent_id, "waiting", reason)
+        if self._waits.get(intent.intent_id) == reason:
+            return
+        self._waits[intent.intent_id] = reason
+        log.info(
+            "an intent waits",
+            extra={
+                "intent_id": str(intent.intent_id),
+                "conid": intent.conid,
+                "side": intent.side.value,
+                "reason": reason,
+            },
+        )
 
     async def _retry_unknown(self, report: CycleReport) -> None:
         """A submitted intent the broker does not list, past the grace period: placed again with a

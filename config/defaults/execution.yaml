@@ -54,6 +54,9 @@ execution:
       - {message_id: o10153, when: any}
       # The stop-order risk notice, for the stop-limit protective exits.
       - {message_id: o10331, when: stop_limit}
+      # "The price exceeds the Percentage constraint of 3 %": a protective stop-limit rests away
+      # from the market by design, its limit below its stop [CP ✓ 2026-12-01, EXH3's stop].
+      - {message_id: o163, when: stop_limit}
       # The cash-quantity notices, for orders sized in money.
       - {message_id: o10164, when: cash_quantity}
       - {message_id: o10223, when: cash_quantity}

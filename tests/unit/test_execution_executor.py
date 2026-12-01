@@ -5,6 +5,7 @@ resumed by its cOID after a crash, expired on time, simulated in shadow.
 SPDX-License-Identifier: AGPL-3.0-or-later
 """
 
+import logging
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Any
@@ -361,7 +362,10 @@ async def test_intents_end_at_their_expiry_and_a_working_order_is_cancelled(rig:
     assert [o.status for o in orders_for(rig, working)] == ["Cancelled"]
 
 
-async def test_a_permanent_refusal_rejects_and_a_passing_one_waits(rig: Any) -> None:
+async def test_a_permanent_refusal_rejects_and_a_passing_one_waits(
+    rig: Any, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.INFO, logger="obliskiq.execution.executor")
     prohibited = await entry(rig, stop=None, conid=LEVERAGED)
     await rig.executor.cycle()
     assert await state_of(rig, prohibited) is IntentState.REJECTED
@@ -373,6 +377,12 @@ async def test_a_permanent_refusal_rejects_and_a_passing_one_waits(rig: Any) -> 
     (step,) = [s for s in report.steps if s.intent_id == later.intent.intent_id]
     assert step.action == "waiting"
     assert "venue_not_tradable" in step.detail
+    # The log names a waiting intent and why, once per reason (the digest stays quiet).
+    waits = [r for r in caplog.records if r.getMessage() == "an intent waits"]
+    assert [getattr(r, "intent_id", None) for r in waits] == [str(later.intent.intent_id)]
+    assert "venue_not_tradable" in getattr(waits[0], "reason", "")
+    await rig.executor.cycle()
+    assert len([r for r in caplog.records if r.getMessage() == "an intent waits"]) == 1
 
 
 async def test_a_frozen_book_stages_no_new_risk_and_approval_holds_an_intent(rig: Any) -> None:

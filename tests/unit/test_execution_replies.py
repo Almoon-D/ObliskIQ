@@ -65,7 +65,7 @@ def test_a_warning_without_an_id_is_declined(policy: ReplyPolicy) -> None:
 
 
 def test_an_id_outside_the_policy_is_declined(policy: ReplyPolicy) -> None:
-    for message_id in ("o163", "o382", "o383", "o403", "o451", "o10151", "o10152", "p12", "o0"):
+    for message_id in ("o382", "o383", "o403", "o451", "o10151", "o10152", "p12", "o0"):
         assert not policy.decide(_ask(message_id), _clearance(), now=NOW).confirm
 
 
@@ -77,6 +77,14 @@ def test_the_stop_order_notice_only_for_a_stop_limit(policy: ReplyPolicy) -> Non
     stop = terms(side=OrderSide.SELL, stop="95", limit="94")
     assert policy.decide(_ask("o10331"), _clearance(stop), now=NOW).confirm
     assert not policy.decide(_ask("o10331"), _clearance(), now=NOW).confirm
+
+
+def test_the_percentage_constraint_only_for_a_stop_limit(policy: ReplyPolicy) -> None:
+    # A protective stop-limit rests below the market by design (DECISIONS D203).
+    stop = terms(side=OrderSide.SELL, stop="95", limit="94")
+    assert policy.decide(_ask("o163"), _clearance(stop), now=NOW).confirm
+    assert not policy.decide(_ask("o163"), _clearance(), now=NOW).confirm
+    assert not policy.decide(_ask("o163", "o382"), _clearance(stop), now=NOW).confirm
 
 
 def test_the_cash_quantity_notices_only_for_an_order_sized_in_money(policy: ReplyPolicy) -> None:

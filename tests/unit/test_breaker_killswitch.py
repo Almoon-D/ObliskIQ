@@ -212,7 +212,7 @@ async def test_the_sweep_loop_survives_a_report_hook_that_fails(order_rig: Any) 
     ("side", "sec_type", "status", "cancelled"),
     [
         ("BUY", "STK", "PreSubmitted", True),
-        ("BUY", "STK", "Inactive", True),
+        ("BUY", "STK", "Inactive", None),  # final: rejected or cancelled (D203)
         ("BUY", "OPT", "PendingSubmit", True),
         ("SELL", "cash", "Submitted", True),  # a conversion, whatever the case of its type
         ("SELL", "Cash", "PreSubmitted", True),

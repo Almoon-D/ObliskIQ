@@ -173,7 +173,7 @@ def _run_cycle(loaded: Loaded, out: TextIO) -> int:
                 )
                 return EXIT_INVALID
             await service.prepare(dry_run=dry_run)
-            result = await service.jobs.cycle(MANUAL_CYCLE, clock.now().date(), dry_run=dry_run)
+            result = await service.cycle(MANUAL_CYCLE, clock.now().date(), dry_run=dry_run)
             if result.plan is not None:
                 print(result.plan.render(), file=out)
             if result.nav is not None:

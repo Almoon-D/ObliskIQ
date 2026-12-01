@@ -45,6 +45,7 @@ from ..ibkr.order_decode import CancelAnswer
 from ..ibkr.orders import (
     CANCELLED_STATUS,
     FILLED_STATUS,
+    INACTIVE_STATUS,
     OrderClient,
     PlacementResult,
     PlacementStatus,
@@ -113,11 +114,12 @@ def raise_alert(hook: OrderAlertHook | None, alert: OrderAlert) -> None:
 
 
 def state_for(order: BrokerOrder) -> IntentState:
-    """The intent state a broker report stands for. Anything not final is still working."""
+    """The intent state a broker report stands for. Anything not final is still working; an
+    inactive order is ended as cancelled, its fills kept (DECISIONS D203)."""
     status = order.status.strip().lower()
     if status == FILLED_STATUS:
         return IntentState.FILLED
-    if status == CANCELLED_STATUS:
+    if status in (CANCELLED_STATUS, INACTIVE_STATUS):
         return IntentState.CANCELLED
     if (order.filled_quantity or Decimal(0)) > 0:
         return IntentState.PARTIALLY_FILLED
