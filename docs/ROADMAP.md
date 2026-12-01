@@ -111,6 +111,13 @@ Session 4c (D61). Entries before Session 13 are in `docs/archive/ROADMAP_LOG.md`
 
 ## Session log
 
+### Conversions send a quantity (2026-12-01, v1.9.4)
+
+- **Found:** the paper account's Forex permission is on and the owner's 300 EUR portal
+  conversion filled, so the refusals were the bot's order shape: no `quantity` beside `fxQty`.
+- **Landed:** a conversion sends `quantity` in the pair's base, never above `fxQty` (D206).
+- **Open:** whether IBKR accepts it (VERIFY-LIVE, row below; next part B run).
+
 ### Part B buys one share (2026-12-01, v1.9.3)
 
 - **Found on the machine:** part B bought 100 FCX (about 5,254 USD) with about 300 USD on hand:
@@ -720,7 +727,7 @@ settles it.
 | Holiday lists for XSHE, XNSE, CHIA, XSPX (blocked until sourced; XNSE holds data only) | 2 | 19a |
 | Precomputed calendars end 2026-12-31 for XSHG, XBOM, XSES (`Calendars.coverage()`); the universe holds data only there (510300 on XSHG), collected in New York's job past that date (D96, D116) | 2 | 19a (a tradable candidate there) |
 | 6509's qualifiers `i` and `v` (FCX `RivB` on the paper session, 2026-11-30) decoded by their first letter as real time; their meaning in IBKR's table (`VERIFY-LIVE(6509 qualifiers i and v)`) | 1.8.1 | the execution test (part B) |
-| Why IBKR refuses a limit conversion with `isCcyConv` and `fxQty` on the paper account (`Order couldn't be submitted`, 2026-11-30), and whether the account has the Forex permission | 1.8.3 | refused again 2026-12-01 (body logged); next: whether `isCcyConv` is served on paper, the pair's tick 0.00001 (2026-12-01, the limit sat on it) |
+| Why IBKR refuses a limit conversion with `isCcyConv` and `fxQty` on the paper account (`Order couldn't be submitted`, 2026-11-30), and whether the account has the Forex permission | 1.8.3 | refused again 2026-12-01; Forex permission on and a portal conversion filled (2026-12-01); since 1.9.4 the body carries `quantity` (D206) | the next part B run |
 | TOPIX pinned to IBKR's `TOPX` (17951297) without a contract-info read: its currency JPY and listing OSE.JPN | 1.8.1 | the next collection on the machine |
 | IBKR market-data flag spellings: `FROZEN_DELAYED` → `frozen`, an unlisted or negated flag → NULL with the raw flag kept (CP's 6509 letter codes are decoded by `ibkr/decode.py`; MCP spellings unchanged) | 2 | T1 or the first command list after it |
 | US stock, US option and Eurex option commission schedules | 2 | T1 (the paper order test), 18 (TCA) |

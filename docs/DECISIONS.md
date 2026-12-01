@@ -4425,3 +4425,14 @@ Rejected: the replay in the forward store; tickers as of each date (no free sour
 - **Open with it:** the owner asked whether accumulating classes should replace the
   distributing XUTD and TIUP; the selector's scores on the machine answer it.
 
+### D206 · A conversion sends `quantity` in the pair's base beside `fxQty` (§5.12; D98)
+
+- **Found 2026-12-01:** every `isCcyConv` limit conversion the bot sent was refused on paper
+  (`Order couldn't be submitted`), while the owner's conversion of 300 EUR in the portal filled
+  and the Currency/Forex permission is on. The bot's body lacked `quantity`, which IBKR's
+  tutorial sends beside `fxQty`.
+- **Decision:** a conversion also sends `quantity`, in the pair's base currency, whole units
+  rounded down: the euros a sell gives up, the euros a buy brings in at its limit. The tutorial
+  shows only a buy, where both readings of `quantity` agree; for a sell the base is the reading
+  that can never convert more than `fxQty`. Still `LMT`, never `MKT`.
+

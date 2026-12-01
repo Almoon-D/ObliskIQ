@@ -225,4 +225,8 @@ def test_every_order_body_is_limit_capped(terms: OrderTerms) -> None:
     body = order_body(terms, coid="c", account_id="DU1")
     assert body["orderType"] in LIMIT_CAPPED_ORDER_TYPES
     assert body["price"] > 0
-    assert sum(key in body for key in ("quantity", "cashQty", "fxQty")) == 1
+    sizes = {key for key in ("quantity", "cashQty", "fxQty") if key in body}
+    if terms.conversion:
+        assert sizes == {"fxQty", "quantity"}
+    else:
+        assert len(sizes) == 1

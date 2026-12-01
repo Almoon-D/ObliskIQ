@@ -100,12 +100,23 @@ def test_a_cash_quantity_and_a_conversion_use_their_own_fields() -> None:
     assert cash["cashQty"] == 2000
     assert "quantity" not in cash
     conversion = order_body(
-        terms(cash="5000", conversion=True, conid=12087792), coid="c", account_id="DU1"
+        terms(cash="5000", limit="1.16", conversion=True, conid=12087792),
+        coid="c",
+        account_id="DU1",
     )
     assert conversion["isCcyConv"] is True
     assert conversion["fxQty"] == 5000
     assert "cashQty" not in conversion
-    assert "quantity" not in conversion
+    # A buy of EUR.USD with 5,000 dollars brings in at most 4,310 euros at 1.16.
+    assert conversion["quantity"] == 4310
+
+
+def test_a_conversion_sell_never_sizes_above_its_fxqty() -> None:
+    sell = terms(side=OrderSide.SELL, cash="1735.6", limit="1.16", conversion=True, conid=12087792)
+    body = order_body(sell, coid="c", account_id="DU1")
+    assert (body["fxQty"], body["quantity"]) == (1735.6, 1735)
+    tiny = terms(cash="0.5", limit="1.16", conversion=True, conid=12087792)
+    assert order_body(tiny, coid="c", account_id="DU1")["quantity"] == 1
 
 
 def test_the_coid_is_the_intent_id_or_a_deterministic_short_form() -> None:

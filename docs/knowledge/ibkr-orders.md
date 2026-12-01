@@ -99,10 +99,13 @@ Fields ObliskIQ sends (`ibkr/orders.py: order_body`), from the reference and ibi
   least USD 2.00 an order, charged in the base currency; a modified order counts as a
   cancellation and a replacement for the minimum (docs/knowledge/costs.md).
 
-What ObliskIQ sends (`ibkr/orders.py`, DECISIONS D98): `LMT` with `isCcyConv` and `fxQty`, no
-`quantity`, routed `SMART`, its limit inside the pair's collar; the trades' size is read as the
+What ObliskIQ sends (`ibkr/orders.py`, DECISIONS D98, D206): `LMT` with `isCcyConv`, `fxQty`
+and `quantity` in the pair's base (whole units, rounded down), routed `SMART`, its limit inside
+the pair's collar. Without `quantity` every limit conversion was refused on paper with `Order
+couldn't be submitted`, while a 300 EUR conversion from the portal's Convert ticket filled as
+an odd lot and the Currency/Forex permission is on [OBS 2026-12-01 CP paper]; the trades' size is read as the
 pair's base currency and their price as the rate. VERIFY-LIVE(a limit conversion, its sides,
-fxQty without quantity, its trades, the 399 warning as a reply or a notice).
+fxQty with quantity, its trades, the 399 warning as a reply or a notice).
 
 ## Attached orders
 
