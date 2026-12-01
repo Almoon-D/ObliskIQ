@@ -364,3 +364,27 @@ async def test_a_deposit_of_another_amount_does_not_explain_the_cash(rig: Any) -
     assert "cash_unexplained" in kinds(run)
     (event,) = await rig.store(capital_repo.cash_events, pending_only=True)
     assert (event.currency, event.amount) == ("EUR", Decimal(800))
+
+
+async def test_a_simulated_entry_never_claims_shares_the_broker_holds(rig: Any) -> None:
+    from decimal import Decimal
+
+    from obliskiq.domain.orders import ExecutionMode, Fill, OrderSide
+
+    rig.broker.hold(STOCK, "5")  # the owner's own shares
+    stored = await rig.intent(mode=ExecutionMode.SHADOW)
+    shadow = Fill(
+        execution_id="shadow-1",
+        coid=stored.coid,
+        conid=STOCK,
+        side=OrderSide.BUY,
+        quantity=Decimal(5),
+        price=Decimal(100),
+        commission=None,
+        executed_at=rig.clock(),
+        simulated=True,
+    )
+    await rig.store(repo.upsert_fills, [shadow])
+    await rig.reconciler.register(STOCK)
+    owner = await rig.store(repo.holding_assignment, STOCK)
+    assert owner.owner == UNMANAGED  # D204

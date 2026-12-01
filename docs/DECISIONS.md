@@ -4403,3 +4403,15 @@ Rejected: the replay in the forward store; tickers as of each date (no free sour
   order alert raised outside any job clears at the next start; a shell cycle owns its alerts.
   A waiting intent is logged with its reason, once per reason.
 
+### D204 · Shadow mode keeps the broker's protective stops (§5.12; D203)
+
+- **Found 2026-12-01:** back in shadow after a paper cycle, the service could not place or
+  resize the stops of the positions paper opened: every write was refused, and a stand-down to
+  shadow, automatic after failed cycles, is exactly when a position most needs its stop.
+- **Owner ruling (2026-12-01, card):** shadow mode still places, resizes and restores
+  protective stops: a sell that reduces a position the broker holds, under the profile's
+  account and its guard. Nothing else is sent; a protective stop crosses to and from shadow,
+  never between paper and live.
+- **With it:** a simulated entry or exit moves no broker share, so it gives no stop and claims no
+  holding in reconciliation's registration.
+

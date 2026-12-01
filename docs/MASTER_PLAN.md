@@ -771,7 +771,7 @@ decision only when its activation condition holds (§2).
   `flatten` is a separate, explicit command.
 - **Modes.** `shadow` (simulated fills with the cost model), `paper` (IBKR paper account),
   `live-small` (capital cap), `live`. Downgrades are automatic; upgrades need the promotion
-  gate and an owner command.
+  gate and an owner command. Shadow still keeps the broker's protective stops (DECISIONS D204).
 
 ### 5.13 Market data
 

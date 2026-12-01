@@ -1,8 +1,9 @@
 """Execution modes: shadow, paper, live-small, live (MASTER_PLAN §5.12, §5.19).
 
-* ``shadow`` sends nothing to the broker: fills are simulated with the cost model
-  (``execution/shadow.py``). ``paper`` writes to the IBKR paper account, under profile ``paper``
-  only. ``live-small`` and ``live`` write to the live account, under profile ``live`` only.
+* ``shadow`` sends the broker nothing but the protective stops of the positions it holds
+  (DECISIONS D204): fills are simulated with the cost model (``execution/shadow.py``).
+  ``paper`` writes to the IBKR paper account, under profile ``paper`` only. ``live-small``
+  and ``live`` write to the live account, under profile ``live`` only.
 * **Upgrades** are explicit owner commands and are audited, with the promotion gate's verdict on
   the level (``scoreboard/promotion.py``, MASTER_PLAN §5.19) in the audit row. ``shadow → paper``
   is allowed whatever the verdict says (paper risks no money, and the owner's order test needs
@@ -118,14 +119,31 @@ class StandDown:
     by_file: bool
 
 
-def write_refusal(mode: ExecutionMode, profile: Profile | None) -> str | None:
-    """Why ``mode`` under ``profile`` may not place or modify an order; ``None`` if it may."""
+def write_refusal(
+    mode: ExecutionMode, profile: Profile | None, *, protective: bool = False
+) -> str | None:
+    """Why ``mode`` under ``profile`` may not place or modify an order; ``None`` if it may.
+    ``protective``: a protective stop selling a position the broker holds, which shadow mode
+    still keeps under the profile's account (DECISIONS D204); the account guard still applies."""
     if mode is ExecutionMode.SHADOW:
-        return "shadow mode sends no order to the broker"
+        if not protective:
+            return "shadow mode sends no order to the broker"
+        if profile is None:
+            return "shadow mode keeps the broker's stops only under a broker profile"
+        return None
     required = _PROFILE_FOR[mode]
     if profile != required:
         return f"mode {mode.value} writes only under profile {required} (profile is {profile})"
     return None
+
+
+def crosses_modes(intent_mode: ExecutionMode, mode: ExecutionMode, *, protective: bool) -> bool:
+    """Whether an intent made in ``intent_mode`` may not be written in ``mode``. A protective
+    stop crosses to or from shadow (a stop placed in paper is still kept after a stand-down);
+    it never crosses between paper and live."""
+    if intent_mode is mode:
+        return False
+    return not (protective and ExecutionMode.SHADOW in (intent_mode, mode))
 
 
 class Modes:

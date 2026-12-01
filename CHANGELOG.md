@@ -5,6 +5,15 @@ All notable changes to ObliskIQ are recorded here. The format follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Every version below 1.0.0 is a
 pre-release; the release workflow publishes each version's section as its release notes.
 
+## [1.9.0] - 2026-12-01
+
+The owner's ruling on stops in shadow mode (DECISIONS D204). No IBKR call.
+
+### Changed
+
+- Shadow mode still places, resizes and restores protective stops on broker positions.
+- A simulated entry gives no stop and claims no holding the broker reports.
+
 ## [1.8.4] - 2026-12-01
 
 Fixes from the reserve's paper cycle. No IBKR call.
