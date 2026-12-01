@@ -57,6 +57,10 @@ execution:
       # "The price exceeds the Percentage constraint of 3 %": a protective stop-limit rests away
       # from the market by design, its limit below its stop [CP ✓ 2026-12-01, EXH3's stop].
       - {message_id: o163, when: stop_limit}
+      # "This security has limited liquidity": every order is limit-capped inside the collar, so
+      # a thin listing can cost no more than its limit; the owner's ruling of 2026-12-01 (D205)
+      # [CP ✓ 2026-12-01, XUTD and TIUP on Xetra].
+      - {message_id: o10336, when: any}
       # The cash-quantity notices, for orders sized in money.
       - {message_id: o10164, when: cash_quantity}
       - {message_id: o10223, when: cash_quantity}

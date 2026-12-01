@@ -117,8 +117,7 @@ Session 4c (D61). Entries before Session 13 are in `docs/archive/ROADMAP_LOG.md`
   positions the broker holds; nothing else is sent (D204).
 - **Landed:** the boundary and the gate let a protective sell through in shadow and across the
   shadow boundary; a simulated entry gives no stop and claims no holding.
-- **Open:** IBKR's `o10336` (limited liquidity) declined XUTD and TIUP on 2026-12-01; owner
-  ruling pending.
+- **Then:** IBKR's `o10336` (limited liquidity) is confirmed, the owner's ruling (D205).
 
 ### The reserve's paper cycle (2026-12-01, v1.8.4)
 

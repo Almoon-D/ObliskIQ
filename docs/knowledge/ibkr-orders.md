@@ -158,7 +158,8 @@ From IBKR's suppressible-id list [DOC 2026-10-13]; the policy is `execution.repl
 | `o10153` | mandatory cap price | confirmed for any order |
 | `o10164`, `o10223` | cash-quantity notices | confirmed for cash-quantity orders |
 | `o10331` | stop order risks | confirmed for stop-limit orders |
-| `o10332`–`o10336` | crypto, exercise, omnibus, rapid entry, limited liquidity | declined |
+| `o10332`–`o10335` | crypto, exercise, omnibus, rapid entry | declined |
+| `o10336` | limited liquidity ("Confirm that you understand the risks of trading illiquid securities") | confirmed: every order is limit-capped [CP ✓ 2026-12-01, XUTD and TIUP] |
 | `p6`, `p12` | multiple accounts; "Use the Price Management Algo?" | declined |
 | `o0` | the stop-order warning in the reference's **modify** example | declined (unlisted) |
 

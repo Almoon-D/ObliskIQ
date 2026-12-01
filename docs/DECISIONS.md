@@ -4415,3 +4415,13 @@ Rejected: the replay in the forward store; tickers as of each date (no free sour
 - **With it:** a simulated entry or exit moves no broker share, so it gives no stop and claims no
   holding in reconciliation's registration.
 
+### D205 · IBKR's limited-liquidity warning is confirmed (§5.12; D203)
+
+- **Found 2026-12-01:** XUTD and TIUP, staged since the morning, drew `o10336` ("This security
+  has limited liquidity… Are you sure you want to submit this order?") and were declined.
+- **Owner ruling (2026-12-01, card):** accept it. Every order is limit-capped inside the collar,
+  so a thin listing can cost no more than its limit; the spread it costs is the vehicle
+  selector's liquidity criterion's to weigh, not the reply policy's.
+- **Open with it:** the owner asked whether accumulating classes should replace the
+  distributing XUTD and TIUP; the selector's scores on the machine answer it.
+
