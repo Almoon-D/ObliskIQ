@@ -24,7 +24,6 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 """
 
 import asyncio
-import math
 from collections.abc import Awaitable, Callable
 from datetime import datetime, timedelta
 from decimal import Decimal
@@ -84,6 +83,7 @@ class ExecutionTest:
         self._conid = config.conid
         self._conversion = config.conversion_base
         self._stop_fraction = config.stop_fraction
+        self._quantity = config.quantity
         self._timeout = config.fill_timeout_seconds
         self._poll = config.poll_seconds
         self._ttl = timedelta(minutes=config.intent_ttl_minutes)
@@ -244,15 +244,14 @@ class ExecutionTest:
     async def _buy_plan(
         self, instrument: TradedInstrument
     ) -> tuple[OrderTerms, ProtectiveSpec] | str:
-        """The test's buy: the size increment at the touch, inside the collar, and its stop."""
+        """The test's buy: the configured quantity at the touch, inside the collar, and its stop."""
         found = await self._quote(instrument)
         if isinstance(found, str):
             return found
-        read, rules, tick = found
-        size = rules.size_increment
+        read, _rules, tick = found
         limit = self._touch(OrderSide.BUY, read.evidence, read.sigma, tick)
-        if limit is None or size is None or size <= 0 or not math.isfinite(size):
-            return f"no limit inside the collar or no size ({size})"
+        if limit is None:
+            return "no limit inside the collar"
         daily = None if read.sigma is None else Decimal(repr(read.sigma)) / self._sessions.sqrt()
         offset, basis = limit_offset(self._path.settings, daily_sigma=daily, gap_quantile=None)
         stop = to_tick(limit * (1 - self._stop_fraction), tick, up=False)
@@ -260,7 +259,7 @@ class ExecutionTest:
         terms = OrderTerms(
             conid=instrument.conid,
             side=OrderSide.BUY,
-            quantity=Decimal(repr(size)),
+            quantity=self._quantity,
             price=LimitPrice(limit=limit),
             tif=self._path.settings.execution.flatten.tif,
             venue=SMART_ROUTER,

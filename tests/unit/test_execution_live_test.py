@@ -99,7 +99,7 @@ async def test_phase_one_converts_buys_protects_and_measures_the_lag(rig: Any) -
     assert "EUR -100.00" in found["(a) both balances"].detail
     assert "USD +116.45" in found["(a) both balances"].detail
     assert "not probed" in found["(c) attached orders"].detail
-    assert "placed 1.0 at 100.1, stop 90.09" in found["(b) buy"].detail
+    assert "placed 1 at 100.1, stop 90.09" in found["(b) buy"].detail
     assert "Filled" in found["(b) fill"].detail
     lag = found["(d) reporting lag (b)"].detail
     assert "live orders after" in lag
@@ -293,3 +293,14 @@ async def test_dollars_short_of_the_buy_still_convert(rig: Any) -> None:
     await rig.reconciled()
     report = await make_tester(rig).run()
     assert "SELL conid 12087792 fxQty 100" in steps(report)["(a) conversion whatif"].detail
+
+
+async def test_the_buy_is_the_configured_quantity_not_the_ticket_step(rig: Any) -> None:
+    # IBKR answers sizeIncrement 100 for a US stock; 300 dollars cover one share at 100.1.
+    rig.broker.rules_by_conid[STOCK] = {**rig.broker.rules_answer, "sizeIncrement": 100}
+    rig.broker.cash["USD"] = (Decimal(300), Decimal("0.86"))
+    await rig.reconciled()
+    report = await make_tester(rig).run()
+    found = steps(report)
+    assert found["(a) conversion"].detail.startswith("skipped"), report.render()
+    assert "placed 1 at 100.1" in found["(b) buy"].detail
