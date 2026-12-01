@@ -11,7 +11,7 @@ from typing import Any
 
 import pytest
 from fake_broker import EURUSD
-from order_rig import STOCK
+from order_rig import STOCK, whatif_answer
 
 from obliskiq.domain.orders import ExecutionMode
 from obliskiq.execution.live_test import ExecutionTest
@@ -69,6 +69,9 @@ def filling(rig: Any, *, sec_type: str, price: str) -> Any:
 @pytest.fixture
 def rig(order_rig: Any) -> Any:
     order_rig.ready()
+    # No dollars yet: the test converts into them (a test that holds some says so).
+    order_rig.broker.cash["USD"] = (Decimal(0), Decimal("0.86"))
+    order_rig.broker.whatif_answer = whatif_answer("50.00", "USD")  # what 100 EUR buys covers
     order_rig.broker.contracts = {STOCK: ("STK1", "NYSE", "USD")}
     order_rig.broker.quote(EURUSD, bid="1.1649", ask="1.1651", last="1.165", sigma="8%")
     order_rig.make_execution(sleep=filling(order_rig, sec_type="CASH", price="1.1645"))
@@ -271,3 +274,22 @@ async def test_phase_two_stops_without_a_quote_a_position_or_a_sale(rig: Any) ->
     assert not steps(await make_tester(rig).finish())["(b) sale"].ok
     rig.broker.unavailable.add("positions")
     assert not steps(await make_tester(rig).finish())["stopped"].ok
+
+
+async def test_dollars_on_hand_that_cover_the_buy_skip_the_conversion(rig: Any) -> None:
+    rig.broker.cash["USD"] = (Decimal(2000), Decimal("0.86"))
+    await rig.reconciled()
+    report = await make_tester(rig).run()
+    found = steps(report)
+    assert found["(a) conversion"].ok, report.render()
+    assert found["(a) conversion"].detail.startswith("skipped: the USD on hand covers the buy")
+    assert "(a) conversion whatif" not in found
+    assert not any(p.get("isCcyConv") for p in rig.broker.placements)
+    assert found["(b) buy"].ok, report.render()
+
+
+async def test_dollars_short_of_the_buy_still_convert(rig: Any) -> None:
+    rig.broker.cash["USD"] = (Decimal(50), Decimal("0.86"))
+    await rig.reconciled()
+    report = await make_tester(rig).run()
+    assert "SELL conid 12087792 fxQty 100" in steps(report)["(a) conversion whatif"].detail

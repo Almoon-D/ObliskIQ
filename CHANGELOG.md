@@ -5,6 +5,16 @@ All notable changes to ObliskIQ are recorded here. The format follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Every version below 1.0.0 is a
 pre-release; the release workflow publishes each version's section as its release notes.
 
+## [1.9.2] - 2026-12-01
+
+Part B's conversion refused again on paper. No IBKR call.
+
+### Fixed
+
+- The paper order test skips the conversion when the cash on hand already funds its buy.
+- A conversion's limit is logged with the pair's reference and tick.
+- A cancelled order IBKR reports for a refused intent is no longer logged as a warning.
+
 ## [1.9.1] - 2026-12-01
 
 The owner's ruling on IBKR's limited-liquidity warning (DECISIONS D205). No IBKR call.
