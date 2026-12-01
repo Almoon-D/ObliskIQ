@@ -33,7 +33,10 @@ from uuid import UUID
 from ..domain.orders import (
     BrokerOrder,
     ExecutionMode,
+    IntentRole,
     IntentState,
+    OrderIntent,
+    OrderSide,
     OrderTerms,
     PretradeClearance,
     RiskEffect,
@@ -56,7 +59,7 @@ from ..store.orders import StoredIntent
 from ..store.worker import StoreWorker
 from ..util.timeutil import utc_now
 from .killswitch import KillSwitch
-from .modes import Modes, write_refusal
+from .modes import Modes, crosses_modes, write_refusal
 from .replies import ReplyPolicy
 from .state import BROKER_STATES, IntentBook, can_transition
 
@@ -131,6 +134,11 @@ def adds_risk(clearance: PretradeClearance) -> bool:
     return clearance.effect is not RiskEffect.REDUCES
 
 
+def keeps_a_stop(intent: OrderIntent, adds_risk: bool) -> bool:
+    """A protective stop that sells and adds no risk: the one write shadow mode still sends."""
+    return intent.role is IntentRole.PROTECTIVE and intent.side is OrderSide.SELL and not adds_risk
+
+
 class WriteBoundary:
     """Places, modifies and cancels orders for stored intents, and records what happened."""
 
@@ -167,7 +175,12 @@ class WriteBoundary:
             raise WriteRefusedError("paper_guard", str(exc)) from None
 
     async def check_write(
-        self, *, adds_risk: bool, intent_mode: ExecutionMode, expires_at: datetime
+        self,
+        *,
+        adds_risk: bool,
+        intent_mode: ExecutionMode,
+        expires_at: datetime,
+        protective: bool = False,
     ) -> None:
         """Expiry, mode (the intent's, permitted under this profile), paper guard and, for an
         order that adds risk, the kill switch."""
@@ -179,10 +192,10 @@ class WriteBoundary:
             raise WriteRefusedError(
                 "mode_unreadable", f"the current mode cannot be read ({type(exc).__name__})"
             ) from None
-        refusal = write_refusal(mode, self._modes.profile)
+        refusal = write_refusal(mode, self._modes.profile, protective=protective)
         if refusal is not None:
             raise WriteRefusedError("mode_forbids_write", refusal)
-        if mode is not intent_mode:
+        if crosses_modes(intent_mode, mode, protective=protective):
             raise WriteRefusedError(
                 "intent_mode",
                 f"the intent was made for {intent_mode.value}; the mode is {mode.value}",
@@ -216,7 +229,10 @@ class WriteBoundary:
             raise WriteRefusedError("intent_expired", "the intent expired before it was sent")
         risky = adds_risk(clearance)
         mode, expires_at = intent.mode, intent.expires_at
-        await self.check_write(adds_risk=risky, intent_mode=mode, expires_at=expires_at)
+        stop = keeps_a_stop(intent, risky)
+        await self.check_write(
+            adds_risk=risky, intent_mode=mode, expires_at=expires_at, protective=stop
+        )
         if first_attempt:
             await self._book.advance(intent_id, IntentState.SUBMITTED, "sending to the broker")
         try:
@@ -226,7 +242,7 @@ class WriteBoundary:
                 clearance=clearance,
                 decide=self._replies.decider(clearance, self._now),
                 last_check=lambda: self.check_write(
-                    adds_risk=risky, intent_mode=mode, expires_at=expires_at
+                    adds_risk=risky, intent_mode=mode, expires_at=expires_at, protective=stop
                 ),
             )
         except WriteRefusedError as exc:
@@ -278,7 +294,10 @@ class WriteBoundary:
             )
         risky = adds_risk(clearance)
         mode, expires_at = intent.mode, intent.expires_at
-        await self.check_write(adds_risk=risky, intent_mode=mode, expires_at=expires_at)
+        stop = keeps_a_stop(intent, risky)
+        await self.check_write(
+            adds_risk=risky, intent_mode=mode, expires_at=expires_at, protective=stop
+        )
         try:
             result = await self._client.modify(
                 order_id=order_id,
@@ -287,7 +306,7 @@ class WriteBoundary:
                 clearance=clearance,
                 decide=self._replies.decider(clearance, self._now),
                 last_check=lambda: self.check_write(
-                    adds_risk=risky, intent_mode=mode, expires_at=expires_at
+                    adds_risk=risky, intent_mode=mode, expires_at=expires_at, protective=stop
                 ),
             )
         except WriteRefusedError as exc:

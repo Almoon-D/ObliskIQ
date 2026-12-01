@@ -192,38 +192,67 @@ async def test_a_full_exit_cancels_the_stop_and_places_it_again_if_the_exit_ends
     assert stored.intent.terms.price == cut.original_terms.price
 
 
-async def test_a_failed_restore_alerts_and_is_tried_again(rig: Any) -> None:
+def refuse_modifies(rig: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The boundary refuses every modify, as it does under a profile that cannot write."""
+    from obliskiq.errors import WriteRefusedError
+
+    async def refuse(*args: Any, **kwargs: Any) -> Any:
+        raise WriteRefusedError("profile_mismatch", "the profile cannot write")
+
+    monkeypatch.setattr(rig.boundary, "modify", refuse)
+
+
+async def test_a_stop_cut_for_an_exit_is_restored_in_shadow_mode(rig: Any) -> None:
+    # Shadow mode still keeps the broker's protective stops (DECISIONS D204).
     exit_intent = await exit_of(rig, "4")
     result = await rig.coordinator.place_exit(exit_intent.intent.intent_id)
     assert result.placement is not None
     assert result.placement.order_id is not None
     await rig.modes.downgrade(ExecutionMode.SHADOW, actor="test", reason="a breaker fired")
     await rig.boundary.cancel(result.placement.order_id)  # cancels work in every mode
-    (failed,) = await rig.coordinator.settle()
-    assert failed.state is StopResizeState.RESTORE_FAILED
-    (alert,) = [a for a in rig.alerts if a.kind is OrderAlertKind.RESTORE_FAILED]
-    assert alert.intent_id == rig.stop_intent
-    assert "mode_forbids_write" in alert.detail
-    assert stop_size(rig) == Decimal(6)
-    await rig.to_paper()
     (restored,) = await rig.coordinator.settle()
     assert restored.state is StopResizeState.RESTORED
     assert stop_size(rig) == Decimal(10)
 
 
-async def test_a_failed_restore_without_an_alert_hook_still_fails_loudly(rig: Any) -> None:
+async def test_a_failed_restore_alerts_and_is_tried_again(
+    rig: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    exit_intent = await exit_of(rig, "4")
+    result = await rig.coordinator.place_exit(exit_intent.intent.intent_id)
+    assert result.placement is not None
+    assert result.placement.order_id is not None
+    refuse_modifies(rig, monkeypatch)
+    await rig.boundary.cancel(result.placement.order_id)
+    (failed,) = await rig.coordinator.settle()
+    assert failed.state is StopResizeState.RESTORE_FAILED
+    (alert,) = [a for a in rig.alerts if a.kind is OrderAlertKind.RESTORE_FAILED]
+    assert alert.intent_id == rig.stop_intent
+    assert "profile_mismatch" in alert.detail
+    assert stop_size(rig) == Decimal(6)
+    monkeypatch.undo()
+    (restored,) = await rig.coordinator.settle()
+    assert restored.state is StopResizeState.RESTORED
+    assert stop_size(rig) == Decimal(10)
+
+
+async def test_a_failed_restore_without_an_alert_hook_still_fails_loudly(
+    rig: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
     rig.coordinator._alert = None
     exit_intent = await exit_of(rig, "4")
     result = await rig.coordinator.place_exit(exit_intent.intent.intent_id)
     assert result.placement is not None
     assert result.placement.order_id is not None
-    await rig.modes.downgrade(ExecutionMode.SHADOW, actor="test", reason="a breaker fired")
+    refuse_modifies(rig, monkeypatch)
     await rig.boundary.cancel(result.placement.order_id)
     (failed,) = await rig.coordinator.settle()
     assert failed.state is StopResizeState.RESTORE_FAILED
 
 
-async def test_a_broken_alert_hook_does_not_stop_the_settle(rig: Any) -> None:
+async def test_a_broken_alert_hook_does_not_stop_the_settle(
+    rig: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
     def broken(alert: Any) -> None:
         raise RuntimeError("telegram down")
 
@@ -232,7 +261,7 @@ async def test_a_broken_alert_hook_does_not_stop_the_settle(rig: Any) -> None:
     result = await rig.coordinator.place_exit(exit_intent.intent.intent_id)
     assert result.placement is not None
     assert result.placement.order_id is not None
-    await rig.modes.downgrade(ExecutionMode.SHADOW, actor="test", reason="a breaker fired")
+    refuse_modifies(rig, monkeypatch)
     await rig.boundary.cancel(result.placement.order_id)
     (failed,) = await rig.coordinator.settle()
     assert failed.state is StopResizeState.RESTORE_FAILED
@@ -350,13 +379,9 @@ async def test_a_downgrade_between_the_cut_and_the_send_refuses_the_exit_and_ale
     result = await rig.coordinator.place_exit(exit_intent.intent.intent_id)
     assert not result.placed
     assert result.detail == "refused before sending"
-    assert [r.state for r in result.restored] == [StopResizeState.RESTORE_FAILED]
-    assert [a.kind for a in rig.alerts] == [OrderAlertKind.RESTORE_FAILED]
-    assert stop_size(rig) == Decimal(6)  # cut; the restore waits for a mode that can write
-    monkeypatch.undo()
-    await rig.to_paper()
-    (restored,) = await rig.coordinator.settle()
-    assert restored.state is StopResizeState.RESTORED
+    # The exit is refused in shadow mode; its stop is restored there at once (DECISIONS D204).
+    assert [r.state for r in result.restored] == [StopResizeState.RESTORED]
+    assert rig.alerts == []
     assert stop_size(rig) == Decimal(10)
 
 

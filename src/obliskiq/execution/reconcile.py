@@ -419,6 +419,8 @@ class Reconciler:
         owner: HoldingOwner = UNMANAGED
         for stored in reversed(intents):
             intent = stored.intent
+            if intent.mode is ExecutionMode.SHADOW:
+                continue  # a simulated fill opened nothing the broker holds (D204)
             fills = await self._worker.run(repo.fills_for_intent, intent.intent_id)
             if intent.role is IntentRole.ENTRY and fills:
                 owner = intent.sleeve

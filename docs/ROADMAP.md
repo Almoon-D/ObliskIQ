@@ -111,6 +111,15 @@ Session 4c (D61). Entries before Session 13 are in `docs/archive/ROADMAP_LOG.md`
 
 ## Session log
 
+### Shadow mode keeps the stops (2026-12-01, v1.9.0)
+
+- **Owner ruling:** shadow mode still places, resizes and restores protective stops on the
+  positions the broker holds; nothing else is sent (D204).
+- **Landed:** the boundary and the gate let a protective sell through in shadow and across the
+  shadow boundary; a simulated entry gives no stop and claims no holding.
+- **Open:** IBKR's `o10336` (limited liquidity) declined XUTD and TIUP on 2026-12-01; owner
+  ruling pending.
+
 ### The reserve's paper cycle (2026-12-01, v1.8.4)
 
 - **Found on the machine:** EXH3's stop declined on `o163` and left `Inactive`, read as working;
@@ -119,8 +128,6 @@ Session 4c (D61). Entries before Session 13 are in `docs/archive/ROADMAP_LOG.md`
 - **Landed:** `Inactive` final; `o163` confirmed for stop-limits; a stop assigns an unassigned
   holding to its entry's sleeve; shell-raised order alerts clear at the next start; a waiting
   intent is logged with its reason.
-- **Owner:** in shadow mode the service cannot keep stops on paper positions (the gate refuses
-  every write); stay in paper while it holds paper positions.
 - **Follow-up:** why XUTD and TIUP waited, from the new log line on the next paper cycle.
 
 ### A conversion refused on paper (2026-11-30, v1.8.3)

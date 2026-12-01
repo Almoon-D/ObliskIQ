@@ -78,6 +78,7 @@ from ..domain.orders import (
     ClearanceAction,
     ExecutionMode,
     Fill,
+    IntentRole,
     IntentState,
     LimitPrice,
     OrderIntent,
@@ -106,7 +107,7 @@ from .freeze import new_risk_frozen
 from .fx import ConversionLeg, conversion_leg, preview_terms
 from .instruments import InstrumentDirectory, prohibited_reasons
 from .killswitch import CONVERSION_SEC_TYPE, KillSwitch
-from .modes import Modes, write_refusal
+from .modes import Modes, crosses_modes, write_refusal
 from .quotes import QuotePolicy
 from .state import BROKER_STATES
 
@@ -492,11 +493,16 @@ class PretradeGate:
         except Exception as exc:  # any failure to read the mode refuses
             found.fail(Reason.MODE_UNREADABLE, f"the mode cannot be read ({type(exc).__name__})")
             return
-        refusal = write_refusal(mode, self._modes.profile)
+        stop = (
+            intent.role is IntentRole.PROTECTIVE
+            and intent.side is OrderSide.SELL
+            and request.effect is RiskEffect.REDUCES
+        )
+        refusal = write_refusal(mode, self._modes.profile, protective=stop)
         simulated = request.simulated and mode is ExecutionMode.SHADOW
         if refusal is not None and not simulated:
             found.fail(Reason.MODE_FORBIDS_WRITE, refusal)
-        if mode is not intent.mode:
+        if crosses_modes(intent.mode, mode, protective=stop):
             found.fail(
                 Reason.INTENT_MODE,
                 f"the intent was made for {intent.mode.value}; the mode is {mode.value}",

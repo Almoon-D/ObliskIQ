@@ -597,3 +597,82 @@ async def test_a_fill_reconciliation_has_not_assigned_is_protected_under_its_ent
         if s.intent.role is IntentRole.PROTECTIVE
     ]
     assert [i.sleeve for i in stops_made] == [Sleeve.SATELLITE]
+
+
+# ── shadow mode keeps the broker's stops (DECISIONS D204) ──
+
+
+def test_only_a_protective_stop_writes_in_shadow_and_never_across_paper_and_live() -> None:
+    from obliskiq.domain.orders import ExecutionMode as M
+    from obliskiq.execution.modes import crosses_modes, write_refusal
+
+    assert write_refusal(M.SHADOW, "paper") is not None
+    assert write_refusal(M.SHADOW, "paper", protective=True) is None
+    assert write_refusal(M.SHADOW, None, protective=True) is not None
+    assert not crosses_modes(M.PAPER, M.SHADOW, protective=True)
+    assert not crosses_modes(M.SHADOW, M.PAPER, protective=True)
+    assert crosses_modes(M.PAPER, M.SHADOW, protective=False)
+    assert crosses_modes(M.PAPER, M.LIVE, protective=True)
+
+
+async def test_shadow_mode_places_and_resizes_a_stop_for_a_broker_position(rig: Any) -> None:
+    from obliskiq.domain.orders import ExecutionMode
+
+    await entry(rig)
+    await fill(rig, rig.entry_order, "4")
+    assert (await rig.protective.protect(STOCK)).action == "placed"
+    await rig.modes.downgrade(ExecutionMode.SHADOW, actor="test", reason="a breaker fired")
+    await fill(rig, rig.entry_order, "6")
+    (outcome,) = await rig.protective.verify()
+    assert outcome.action == "resized up", outcome.detail  # a paper stop, kept in shadow
+    (stop,) = stops(rig)
+    assert stop.quantity == Decimal(10)
+    stop.status = "Inactive"
+    (outcome,) = await rig.protective.verify()
+    assert outcome.action == "placed", outcome.detail  # a new stop, made in shadow
+
+
+async def test_shadow_mode_still_sends_no_entry(rig: Any) -> None:
+    from obliskiq.domain.orders import ExecutionMode
+    from obliskiq.errors import WriteRefusedError
+
+    await rig.modes.downgrade(ExecutionMode.SHADOW, actor="test", reason="a breaker fired")
+    stored = await rig.intent(terms_for("1"), mode=ExecutionMode.SHADOW)
+    clearance = await rig.gate.check(stored.intent, assume={}, simulated=True)
+    assert clearance is None
+    refusal = await rig.gate.clear(stored.intent)
+    assert not isinstance(refusal, PretradeClearance)
+    assert "mode_forbids_write" in refusal.codes
+    with pytest.raises(WriteRefusedError):
+        await rig.boundary.check_write(
+            adds_risk=True,
+            intent_mode=ExecutionMode.SHADOW,
+            expires_at=stored.intent.expires_at,
+        )
+    assert rig.broker.placements == []
+
+
+async def test_a_simulated_entry_puts_no_stop_on_shares_the_broker_holds(rig: Any) -> None:
+    from obliskiq.domain.orders import ExecutionMode, Fill
+
+    await rig.modes.downgrade(ExecutionMode.SHADOW, actor="test", reason="a breaker fired")
+    rig.broker.hold(STOCK, "5")  # the owner's own shares
+    stored = await rig.intent(
+        terms_for("5"),
+        mode=ExecutionMode.SHADOW,
+        protective=spec("95", Decimal("0.02")),
+    )
+    shadow_fill = Fill(
+        execution_id="shadow-1",
+        coid=stored.coid,
+        conid=STOCK,
+        side=OrderSide.BUY,
+        quantity=Decimal(5),
+        price=Decimal(100),
+        commission=None,
+        executed_at=rig.clock(),
+        simulated=True,
+    )
+    await rig.store(repo.upsert_fills, [shadow_fill])
+    assert await rig.protective.verify() == []
+    assert stops(rig) == []
