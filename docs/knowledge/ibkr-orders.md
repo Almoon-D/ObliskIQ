@@ -103,9 +103,11 @@ What ObliskIQ sends (`ibkr/orders.py`, DECISIONS D98, D206): `LMT` with `isCcyCo
 and `quantity` in the pair's base (whole units, rounded down), routed `SMART`, its limit inside
 the pair's collar. Without `quantity` every limit conversion was refused on paper with `Order
 couldn't be submitted`, while a 300 EUR conversion from the portal's Convert ticket filled as
-an odd lot and the Currency/Forex permission is on [OBS 2026-12-01 CP paper]; the trades' size is read as the
-pair's base currency and their price as the rate. VERIFY-LIVE(a limit conversion, its sides,
-fxQty with quantity, its trades, the 399 warning as a reply or a notice).
+an odd lot and the Currency/Forex permission is on [OBS 2026-12-01 CP paper]. With `quantity`,
+a SELL of EUR.USD (`fxQty` 100, `quantity` 100, limit 1.08352) filled at once: one trade of 100
+at 1.08560 (size in the base, price the rate), commission 2.00 USD, EUR -101.80 and USD +108.56,
+no reply message [OBS 2026-12-01 CP paper]. VERIFY-LIVE(a BUY conversion; the 399 warning as a
+reply or a notice).
 
 ## Attached orders
 
