@@ -243,12 +243,15 @@ ibkr:
       intent_ttl_minutes: 10
     # `obliskiq preflight --execution-test` (then `--finish`): Session 5's live steps on the paper
     # account, run by the owner on the machine (SESSION_PROMPTS §A.5). It converts a little of the
-    # base currency into the instrument's, buys the contract's size increment at the touch,
+    # base currency into the instrument's when the cash in it falls short, buys `quantity` at the touch,
     # protects it with a stop-limit, and on --finish (a new process) sells it and cancels the
     # stop. The conid must be a described tradable candidate of config/universe.yaml: a liquid US
     # stock.
     execution_test:
       conid: 7089
+      # Units the test buys. IBKR's `sizeIncrement` is the order ticket's step (100 for US
+      # stocks), not the smallest order, so the test names its own. QUOTED.
+      quantity: "1"
       # The conversion, in the base currency. QUOTED.
       conversion_base: "100"
       # The test position's stop rests this fraction below its buy limit. QUOTED.

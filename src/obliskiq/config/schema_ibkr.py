@@ -345,6 +345,7 @@ class ExecutionTestConfig(FrozenModel):
     """``obliskiq preflight --execution-test``: Session 5's live steps on the paper account."""
 
     conid: Conid
+    quantity: Annotated[Decimal, Field(gt=0, allow_inf_nan=False)]
     conversion_base: Annotated[Decimal, Field(gt=0, allow_inf_nan=False)]
     stop_fraction: Annotated[Decimal, Field(gt=0, lt=1)]
     fill_timeout_seconds: PositiveFloat

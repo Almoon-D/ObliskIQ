@@ -5,6 +5,15 @@ All notable changes to ObliskIQ are recorded here. The format follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Every version below 1.0.0 is a
 pre-release; the release workflow publishes each version's section as its release notes.
 
+## [1.9.3] - 2026-12-01
+
+Part B bought IBKR's ticket step (100 shares) instead of one. No IBKR call.
+
+### Fixed
+
+- The paper order test buys a configured quantity (`execution_test.quantity`, 1 share), not the
+  contract's `sizeIncrement`.
+
 ## [1.9.2] - 2026-12-01
 
 Part B's conversion refused again on paper. No IBKR call.

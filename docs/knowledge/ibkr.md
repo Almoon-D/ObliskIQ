@@ -100,6 +100,8 @@ the owner's live account; ObliskIQ's own sessions use the paper account.
   `GET /iserver/contract/{conid}/algos` (`addParams=1`). Scanner: `GET /iserver/scanner/params`,
   `POST /iserver/scanner/run` (at most 50 contracts). Bonds: search rows carry `issuers`, and
   `/iserver/secdef/bond-filters?symbol=BOND&issuerId=` lists maturities, coupons and currencies.
+  `sizeIncrement` is the order ticket's step, not the smallest order: FCX (7089) answered 100 on
+  the paper session, so a test that ordered it bought 100 shares. [OBS 2026-12-01 CP paper]
   [DOC 2026-10-12]
 - **Market data is per user.** A subscription on one username does not reach another user of the
   same account. A live username may share its market data with one paper account, so both read
