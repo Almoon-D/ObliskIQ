@@ -5,6 +5,15 @@ All notable changes to ObliskIQ are recorded here. The format follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Every version below 1.0.0 is a
 pre-release; the release workflow publishes each version's section as its release notes.
 
+## [1.10.0] - 2026-12-02
+
+A paper test of every product kind the bot trades. No IBKR call.
+
+### Added
+
+- `obliskiq preflight --round-trip CONID [--option call|put]`: on paper, one allowlisted product
+  (or a long option on it) bought at the touch and sold straight back, tagged as a test.
+
 ## [1.9.6] - 2026-12-02
 
 Part B's sale rested unfilled on a delayed quote with its stop cancelled. No IBKR call.

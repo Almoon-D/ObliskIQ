@@ -184,6 +184,9 @@ class Directory:
     def describe(self, conid: int) -> TradedInstrument | None:
         return self.instruments.get(conid)
 
+    def add(self, instrument: TradedInstrument) -> None:
+        self.instruments.setdefault(instrument.conid, instrument)
+
 
 #: The limit offset the test stops rest by: 5 % below the stop.
 TEST_OFFSET = Decimal("0.05")

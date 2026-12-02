@@ -353,6 +353,27 @@ class ExecutionTestConfig(FrozenModel):
     intent_ttl_minutes: PositiveInt
 
 
+class RoundTripConfig(FrozenModel):
+    """``obliskiq preflight --round-trip``: one product's buy and sale on the paper account."""
+
+    conids: list[Conid] = Field(min_length=1)
+    option_underlyings: list[Conid]
+    quantity: Annotated[Decimal, Field(gt=0, allow_inf_nan=False)]
+    conversion_base: Annotated[Decimal, Field(gt=0, allow_inf_nan=False)]
+    option_min_days: PositiveInt
+    option_max_days: PositiveInt
+
+    @model_validator(mode="after")
+    def _consistent(self) -> Self:
+        if len(set(self.conids)) != len(self.conids):
+            raise ValueError("each conid is listed once")
+        if len(set(self.option_underlyings)) != len(self.option_underlyings):
+            raise ValueError("each option underlying is listed once")
+        if self.option_min_days > self.option_max_days:
+            raise ValueError("option_min_days must not exceed option_max_days")
+        return self
+
+
 class PreflightConfig(FrozenModel):
     symbol: NonEmptyText
     listing_exchange: Annotated[str, StringConstraints(pattern=r"^[A-Z0-9.]{2,12}$")]
@@ -362,6 +383,7 @@ class PreflightConfig(FrozenModel):
     whatif_conid: Conid
     paper_order: PaperOrderConfig
     execution_test: ExecutionTestConfig
+    round_trip: RoundTripConfig
 
 
 class IbkrConfig(FrozenModel):

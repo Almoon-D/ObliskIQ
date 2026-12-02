@@ -261,3 +261,23 @@ ibkr:
       fill_timeout_seconds: 180
       poll_seconds: 6
       intent_ttl_minutes: 30
+    # `obliskiq preflight --round-trip CONID [--option call|put]`: on the paper account, one product
+    # bought at the touch and sold straight back, to show each kind the bot trades goes through.
+    # No protective stop (part B proved it); waits and polling as `execution_test`. Each conid must
+    # be a described tradable candidate of config/universe.yaml, each option underlying one whose
+    # chain the universe collects.
+    round_trip:
+      # EXV1 and XDWD (Xetra ETFs), 4GLD (Xetra ETC), FCX (NYSE share). The European shares
+      # (SAN, ASML, TTE) wait for their resolved descriptions in the universe.
+      conids: [89005163, 163606916, 50784405, 7089]
+      # SPY (US ETF options), FCX (US share options).
+      option_underlyings: [756733, 7089]
+      # Units bought and sold: shares, or option contracts. QUOTED.
+      quantity: "1"
+      # The conversion when the instrument's currency falls short, in the base currency: enough for
+      # one at-the-money US ETF option. QUOTED.
+      conversion_base: "2500"
+      # The option's expiry, in calendar days from today: the first listed inside the window, at
+      # the strike nearest spot.
+      option_min_days: 20
+      option_max_days: 75

@@ -111,6 +111,17 @@ Session 4c (D61). Entries before Session 13 are in `docs/archive/ROADMAP_LOG.md`
 
 ## Session log
 
+### A round trip per product (2026-12-02, v1.10.0)
+
+- Landed: `preflight --round-trip` buys one unit of an allowlisted product (EXV1, XDWD, 4GLD,
+  FCX) or a long call or put on SPY or FCX, and sells it straight back, on paper, with a
+  real-time quote. Intents carry the reason `round-trip test`.
+- Deferred: European shares and their Eurex options (SAN, ASML, TTE) have no resolved
+  description in the universe, so the bot cannot order them yet.
+- Live finding: at 17:10 UTC the live username read FCX, SPY and EXV1 in real time while the
+  paper session read the US delayed. VERIFY-LIVE(whether a live session, such as the IBKR
+  connector, takes the shared US real-time data from paper).
+
 ### Part B's sale waits for real-time data (2026-12-02, v1.9.6)
 
 - **Found on the machine:** the rerun's sale went out on a delayed FCX quote (IBKR asked `o354`,

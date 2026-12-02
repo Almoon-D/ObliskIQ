@@ -28,7 +28,7 @@ from collections.abc import Awaitable, Callable
 from datetime import datetime, timedelta
 from decimal import Decimal
 
-from ..domain.enums import MarketDataStatus
+from ..domain.enums import AssetClass, MarketDataStatus
 from ..domain.instrument import TradedInstrument
 from ..domain.orders import (
     ExecutionMode,
@@ -220,7 +220,9 @@ class ExecutionTest:
         self, instrument: TradedInstrument
     ) -> tuple[QuoteRead, ContractRules, Decimal] | str:
         path = self._path
-        read = await path.reader.quote(instrument.conid, option=False)
+        read = await path.reader.quote(
+            instrument.conid, option=instrument.asset_class is AssetClass.OPTION
+        )
         rules = await path.client.contracts.rules(instrument.conid, is_buy=True)
         if read is None or read.evidence.reference() is None:
             return "no quote"
@@ -307,8 +309,10 @@ class ExecutionTest:
             "stop this process, then run `obliskiq preflight --execution-test --finish`",
         )
 
-    async def _stage(self, terms: OrderTerms, spec: ProtectiveSpec) -> StoredIntent:
-        """The test's entry, protected by ``spec``, stored and staged."""
+    async def _stage(
+        self, terms: OrderTerms, spec: ProtectiveSpec | None, reason: str = "execution test"
+    ) -> StoredIntent:
+        """The test's entry, protected by ``spec`` when one is given, stored and staged."""
         path = self._path
         now = self._now()
         intent = new_intent(
@@ -316,7 +320,7 @@ class ExecutionTest:
             sleeve=TEST_SLEEVE,
             role=IntentRole.ENTRY,
             terms=terms,
-            reason="execution test",
+            reason=reason,
             mode=ExecutionMode.PAPER,
             approval_required=False,
             created_at=now,
@@ -325,11 +329,11 @@ class ExecutionTest:
         )
         stored = await path.book.add(intent)
         for state in (IntentState.APPROVED, IntentState.STAGED):
-            await path.book.advance(intent.intent_id, state, "execution test")
+            await path.book.advance(intent.intent_id, state, reason)
         return stored
 
     async def _place(
-        self, stored: StoredIntent, spec: ProtectiveSpec, report: PaperOrderReport
+        self, stored: StoredIntent, spec: ProtectiveSpec | None, report: PaperOrderReport
     ) -> tuple[StoredIntent, str] | None:
         """The staged entry cleared and placed; its order id."""
         path = self._path
@@ -345,8 +349,9 @@ class ExecutionTest:
         report.add(
             "(b) buy",
             placed,
-            f"{result.status.value} {terms.quantity} at {terms.price.limit}, stop {spec.stop} "
-            f"({spec.basis}); replies {'; '.join(ids) or 'none'}"
+            f"{result.status.value} {terms.quantity} at {terms.price.limit}"
+            + ("" if spec is None else f", stop {spec.stop} ({spec.basis})")
+            + f"; replies {'; '.join(ids) or 'none'}"
             + (f"; {result.detail}" if result.detail else ""),
         )
         if not placed or result.order_id is None:
