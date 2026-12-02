@@ -214,6 +214,9 @@ async def test_a_halt_blocks_its_instrument_never_its_venue_and_is_kept_and_rest
     assert fetched is not None
     assert fetched[0] == NOW
     assert "NIVFW@XNAS" in fetched[1]
+    health = source_repo.source_runs(store)["nasdaq_trader"]
+    assert health.last_status == "ok"
+    assert health.last_success_at == NOW
 
     fresh = build_calendars(("XNYS", "XNAS"))
     async with httpx.AsyncClient() as client:
@@ -244,7 +247,11 @@ async def test_a_failing_feed_keeps_its_last_state_and_alerts_after_repeated_fai
         with respx.mock as router:
             router.get(FEED).mock(side_effect=lambda _request: next(answers))
             feed = halt_feed(settings, calendars, store_worker, client)
-            results = [await feed.refresh() for _ in range(5)]
+            results = [await feed.refresh() for _ in range(4)]
+            failing = (await store_worker.run(source_repo.source_runs))["nasdaq_trader"]
+            results.append(await feed.refresh())
+    assert failing.last_status == "error"
+    assert failing.consecutive_failures == 3
     assert [r.ok for r in results] == [True, False, False, False, True]
     assert [r.failures for r in results] == [0, 1, 2, 3, 0]
     assert [r.alert for r in results] == [False, False, False, True, False]

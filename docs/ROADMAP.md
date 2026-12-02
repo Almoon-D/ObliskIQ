@@ -115,7 +115,8 @@ Session 4c (D61). Entries before Session 13 are in `docs/archive/ROADMAP_LOG.md`
 
 - Landed: `preflight --round-trip` buys one unit of an allowlisted product (EXV1, XDWD, 4GLD,
   FCX) or a long call or put on SPY or FCX, and sells it straight back, on paper, with a
-  real-time quote. Intents carry the reason `round-trip test`.
+  real-time quote. Intents carry the reason `round-trip test`. The halt feed now records its
+  reads in the sources' health (the laptop's audit showed it "never run").
 - Deferred: European shares and their Eurex options (SAN, ASML, TTE) have no resolved
   description in the universe, so the bot cannot order them yet.
 - Live finding: at 17:10 UTC the live username read FCX, SPY and EXV1 in real time while the

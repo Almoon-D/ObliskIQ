@@ -14,6 +14,10 @@ A paper test of every product kind the bot trades. No IBKR call.
 - `obliskiq preflight --round-trip CONID [--option call|put]`: on paper, one allowlisted product
   (or a long option on it) bought at the touch and sold straight back, tagged as a test.
 
+### Fixed
+
+- The halt feed records each read in the sources' health, which said "never run".
+
 ## [1.9.6] - 2026-12-02
 
 Part B's sale rested unfilled on a delayed quote with its stop cancelled. No IBKR call.
