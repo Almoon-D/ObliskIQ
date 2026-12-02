@@ -111,6 +111,15 @@ Session 4c (D61). Entries before Session 13 are in `docs/archive/ROADMAP_LOG.md`
 
 ## Session log
 
+### Part B's sale says why (2026-12-02, v1.9.5)
+
+- **Found on the machine:** `--finish` held the share and found its stop, then failed with
+  "nothing to sell (1.0) or no limit": the quote could not carry a collar, reason unlogged.
+- **Landed:** the sale reports a missing position and a missing limit apart, the collar's refusal
+  with the quote's status, delay, bid, ask and volatility, and reads the quote once more after
+  a poll interval before giving up.
+- **Open:** which quote field failed, on the next `--finish`.
+
 ### Conversions send a quantity (2026-12-01, v1.9.4)
 
 - **Found:** the paper account's Forex permission is on and the owner's 300 EUR portal

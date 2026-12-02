@@ -230,11 +230,12 @@ class ExecutionTest:
 
     def _touch(
         self, side: OrderSide, quote: QuoteEvidence, sigma: float | None, tick: Decimal
-    ) -> Decimal | None:
-        """The touch on a whole tick, never past the collar."""
+    ) -> Decimal | str:
+        """The touch on a whole tick, never past the collar; why not, when the quote cannot
+        carry a collar."""
         band = self._quotes.band(quote, sigma=sigma)
         if isinstance(band, QuoteCheck):
-            return None
+            return band.reason
         if side is OrderSide.BUY:
             touch = quote.ask or band.reference
             return min(to_tick(touch, tick, up=True), to_tick(band.upper, tick, up=False))
@@ -250,8 +251,8 @@ class ExecutionTest:
             return found
         read, _rules, tick = found
         limit = self._touch(OrderSide.BUY, read.evidence, read.sigma, tick)
-        if limit is None:
-            return "no limit inside the collar"
+        if isinstance(limit, str):
+            return f"no limit inside the collar: {limit} ({_described(read)})"
         daily = None if read.sigma is None else Decimal(repr(read.sigma)) / self._sessions.sqrt()
         offset, basis = limit_offset(self._path.settings, daily_sigma=daily, gap_quantile=None)
         stop = to_tick(limit * (1 - self._stop_fraction), tick, up=False)
@@ -393,6 +394,24 @@ class ExecutionTest:
         )
         return filled_at is not None and order.status.strip().lower() == "filled"
 
+    async def _sale_limit(self, instrument: TradedInstrument) -> Decimal | str:
+        """The sale's limit at the bid, read again once after a poll interval when the first
+        read of a new session cannot carry a collar; why not, when neither can."""
+        why = ""
+        for attempt in range(2):
+            if attempt:
+                await self._sleep(self._poll)
+            found = await self._quote(instrument)
+            if isinstance(found, str):
+                why = found
+                continue
+            read, _, tick = found
+            limit = self._touch(OrderSide.SELL, read.evidence, read.sigma, tick)
+            if not isinstance(limit, str):
+                return limit
+            why = f"{limit} ({_described(read)})"
+        return why
+
     # ── phase two ──
 
     async def finish(self) -> PaperOrderReport:
@@ -423,15 +442,13 @@ class ExecutionTest:
             f"{len(survived)} of {len(stops)} protective stops still listed",
         ):
             return
-        found = await self._quote(instrument)
-        if isinstance(found, str):
-            report.add("(b) sale", False, found)
-            return
-        read, _, tick = found
         held = (await path.reader.positions()).quantity(instrument.conid)
-        limit = self._touch(OrderSide.SELL, read.evidence, read.sigma, tick)
-        if held <= 0 or limit is None:
-            report.add("(b) sale", False, f"nothing to sell ({held}) or no limit")
+        if held <= 0:
+            report.add("(b) sale", False, f"nothing to sell: the position reads {held}")
+            return
+        limit = await self._sale_limit(instrument)
+        if isinstance(limit, str):
+            report.add("(b) sale", False, f"no limit: {limit}")
             return
         now = self._now()
         intent = new_intent(
@@ -476,3 +493,13 @@ class ExecutionTest:
             not left,
             "no working order on the instrument" if not left else f"{len(left)} still working",
         )
+
+
+def _described(read: QuoteRead) -> str:
+    """A quote as the report shows it: status, delay, bid, ask, last and volatility."""
+    quote = read.evidence
+    status = "unreported" if quote.status is None else quote.status.value
+    return (
+        f"status {status}, delay {quote.delay_seconds}, bid {quote.bid}, ask {quote.ask}, "
+        f"last {quote.last}, sigma {read.sigma}"
+    )
