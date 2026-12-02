@@ -123,6 +123,14 @@ Session 4c (D61). Entries before Session 13 are in `docs/archive/ROADMAP_LOG.md`
 - **Owner (advice):** delete the OneDrive `.env` and its version history, then rotate the keys
   it held (RUNBOOK "Where the bot lives").
 
+### Part B's sale waits for real-time data (2026-12-02, v1.9.6)
+
+- **Found on the machine:** the rerun's sale went out on a delayed FCX quote (IBKR asked `o354`,
+  confirmed by the quote policy), rested at 53.22 unfilled, and its stop stayed cancelled.
+- **Landed:** the test's sale needs a real-time quote; a sale that does not fill is cancelled
+  and the position's stop put back. The bot's own exits already restore the stop (I5).
+- **Open:** why the paper session served FCX delayed on 2026-12-02 (real time on 2026-11-30).
+
 ### Part B's sale says why (2026-12-02, v1.9.5)
 
 - **Found on the machine:** `--finish` held the share and found its stop, then failed with

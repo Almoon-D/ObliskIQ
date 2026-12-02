@@ -15,6 +15,15 @@ Security review. No IBKR call.
   a cloud-synced folder (OneDrive, Dropbox…) or on a network or Windows drive, profile live
   refuses to start and profile paper warns (DECISIONS D207).
 
+## [1.9.6] - 2026-12-02
+
+Part B's sale rested unfilled on a delayed quote with its stop cancelled. No IBKR call.
+
+### Fixed
+
+- The paper order test sells only on a real-time quote.
+- A test sale that does not fill is cancelled and the position's stop restored.
+
 ## [1.9.5] - 2026-12-02
 
 Part B's sale failed without saying whether the position or the limit was missing. No IBKR call.
