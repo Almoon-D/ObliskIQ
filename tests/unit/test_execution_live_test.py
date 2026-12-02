@@ -314,7 +314,7 @@ async def test_a_sale_without_a_collar_says_why_and_what_the_quote_was(rig: Any)
     rig.broker.quote(STOCK, availability="DP", sigma=None)  # delayed, no volatility
     sent = len(rig.broker.placements)
     detail = steps(await make_tester(rig).finish())["(b) sale"].detail
-    assert detail.startswith("no limit: the sale needs a real-time quote"), detail
+    assert detail.startswith("no limit: a delayed quote needs a volatility"), detail
     assert "status delayed" in detail
     assert len(rig.broker.placements) == sent  # no sale went out
     assert "bid 99.9" in detail
@@ -373,3 +373,15 @@ async def test_a_sale_that_fills_during_its_cancel_gets_no_new_stop(rig: Any) ->
     found = steps(await resting_sale(rig, fill_before_cancel=True).finish())
     assert found["(b) sale cancelled"].detail.endswith("filled before the cancel")
     assert "(b) stop restored" not in found
+
+
+async def test_a_delayed_quote_prices_the_sale_at_the_collars_edge(rig: Any) -> None:
+    assert (await make_tester(rig).run()).ok
+    rig.make_execution()
+    rig.broker.quote(STOCK, availability="DP", sigma="68%")  # delayed, with a volatility
+    report = await make_tester(rig).finish()
+    found = steps(report)
+    assert found["(b) sale"].ok, report.render()
+    sale = rig.broker.placements[-1]
+    assert (sale["side"], sale["orderType"]) == ("SELL", "LMT")
+    assert sale["price"] < 99.9  # through the stale bid, at the collar's lower edge

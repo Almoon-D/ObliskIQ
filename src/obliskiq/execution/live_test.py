@@ -229,6 +229,13 @@ class ExecutionTest:
             return "the contract's rules give no tick"
         return read, rules, tick
 
+    def _edge(self, read: QuoteRead, tick: Decimal) -> Decimal | str:
+        """A sell's lowest limit the collar allows around ``read``, on a whole tick inside it."""
+        band = self._quotes.band(read.evidence, sigma=read.sigma)
+        if isinstance(band, QuoteCheck):
+            return band.reason
+        return to_tick(band.lower, tick, up=True)
+
     def _touch(
         self, side: OrderSide, quote: QuoteEvidence, sigma: float | None, tick: Decimal
     ) -> Decimal | str:
@@ -396,9 +403,10 @@ class ExecutionTest:
         return filled_at is not None and order.status.strip().lower() == "filled"
 
     async def _sale_limit(self, instrument: TradedInstrument) -> Decimal | str:
-        """The sale's limit at the bid of a real-time quote, read again once after a poll
-        interval when the first read of a new session cannot give one; why not, when neither
-        can. A delayed bid would leave the test's sale resting away from the market."""
+        """The sale's limit: the bid of a real-time quote; on a delayed quote, the collar's lower
+        edge, since a bid 20 minutes old leaves the sale resting away from the market and the
+        edge is the furthest the quote policy lets a limit reach. Read again once after a poll
+        interval when the first read cannot carry a collar; why not, when neither can."""
         why = ""
         for attempt in range(2):
             if attempt:
@@ -408,10 +416,10 @@ class ExecutionTest:
                 why = found
                 continue
             read, _, tick = found
-            if read.evidence.status is not MarketDataStatus.REALTIME:
-                why = f"the sale needs a real-time quote ({_described(read)})"
-                continue
-            limit = self._touch(OrderSide.SELL, read.evidence, read.sigma, tick)
+            if read.evidence.status is MarketDataStatus.REALTIME:
+                limit = self._touch(OrderSide.SELL, read.evidence, read.sigma, tick)
+            else:
+                limit = self._edge(read, tick)
             if not isinstance(limit, str):
                 return limit
             why = f"{limit} ({_described(read)})"
