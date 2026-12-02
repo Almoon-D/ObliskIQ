@@ -13,6 +13,7 @@ Part B's sale failed without saying whether the position or the limit was missin
 
 - The paper order test's sale names which input failed, with the quote behind a missing limit,
   and reads the quote once more before giving up.
+- The cockpit's cash ledger dates withdrawals by the cockpit's clock, not the wall clock.
 
 ## [1.9.4] - 2026-12-01
 

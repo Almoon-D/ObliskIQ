@@ -461,7 +461,9 @@ class Cockpit:
 
     async def list_cash(self) -> dict[str, Any]:
         """Reservations, recorded flows and unexplained cash events."""
-        ledger = CashLedger(self._worker, base_currency=self._settings.account.base_currency)
+        ledger = CashLedger(
+            self._worker, base_currency=self._settings.account.base_currency, now=self._now
+        )
         snapshot = await ledger.snapshot()
         return _json(
             {
@@ -527,7 +529,9 @@ class Cockpit:
         self, amount: str, currency: str, *, on: str | None, note: str | None, confirm: bool
     ) -> dict[str, Any]:
         """Money the owner added: managed capital rises by it and it is deployed to the targets."""
-        ledger = CashLedger(self._worker, base_currency=self._settings.account.base_currency)
+        ledger = CashLedger(
+            self._worker, base_currency=self._settings.account.base_currency, now=self._now
+        )
         deposit = ledger.deposit(
             _amount(amount),
             currency=currency.upper(),
@@ -545,7 +549,9 @@ class Cockpit:
         self, amount: str, currency: str, *, by: str, reason: str, confirm: bool
     ) -> dict[str, Any]:
         """A dated withdrawal: investable capital drops at once and the planner raises the cash."""
-        ledger = CashLedger(self._worker, base_currency=self._settings.account.base_currency)
+        ledger = CashLedger(
+            self._worker, base_currency=self._settings.account.base_currency, now=self._now
+        )
         due = _day(by, self._now().date())
         reservation = ledger.reservation(
             _amount(amount), currency=currency.upper(), by=due, reason=reason, actor=self._actor
