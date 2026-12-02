@@ -150,6 +150,14 @@ class HaltFeed:
                 "the halt feed failed; its last state stays in force",
                 extra={"failures": self._failures, "error": error},
             )
+            await self._worker.run(
+                source_repo.record_source_run,
+                SOURCE,
+                at=now,
+                status="error",
+                rows=0,
+                detail=error,
+            )
             return HaltRefresh(
                 ok=False,
                 incidents=self._held(),
@@ -163,6 +171,14 @@ class HaltFeed:
             self.origin,
             fetched_at=now,
             payload=json.dumps([incident.model_dump(mode="json") for incident in current]),
+        )
+        await self._worker.run(
+            source_repo.record_source_run,
+            SOURCE,
+            at=now,
+            status="ok",
+            rows=len(current),
+            detail=f"{len(current)} halts in force",
         )
         return HaltRefresh(ok=True, incidents=len(current), failures=0, alert=False, read=read)
 

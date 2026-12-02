@@ -551,6 +551,21 @@ is allowed. Inside Xetra's order window (09:30 to 17:15 Madrid time), after a gr
 26. After the tenth clean day, "Move to paper" above: `serve` then runs the reserve on paper.
     Paste the ten `status` outputs into the session that records the promotion.
 
+### F. One product bought and sold back (paper)
+
+Shows each kind of product the bot trades goes through the whole order path, without touching
+the idea ledger. Service stopped, mode `paper`, inside the product's market hours.
+
+- `uv run obliskiq preflight --round-trip CONID` buys one unit of a product listed in
+  `ibkr.preflight.round_trip.conids` at the touch and sells it straight back.
+- `uv run obliskiq preflight --round-trip CONID --option call` (or `put`) does the same with one
+  long option on a conid of `round_trip.option_underlyings`: the first expiry 20 to 75 days out,
+  at the strike nearest spot.
+
+Expect `Every step passed.` It needs a real-time quote before it buys, and refuses on a delayed
+one. Its intents carry the reason `round-trip test`. A sale that does not fill is cancelled and
+the unit stays held; sell it with the next run or in the portal.
+
 ## Session 9's capability probe (owner, on the machine)
 
 Reads what the Web API can do per asset class and venue on the paper account: a search, a

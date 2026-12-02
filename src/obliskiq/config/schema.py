@@ -530,11 +530,22 @@ class ObliskConfig(FrozenModel):
         ]
         checked.append(("ibkr.preflight.execution_test.conid", preflight.execution_test.conid))
         checked.append(("ibkr.preflight.whatif_conid", preflight.whatif_conid))
-        return [
+        checked.extend(
+            ("ibkr.preflight.round_trip.conids", conid) for conid in preflight.round_trip.conids
+        )
+        problems = [
             f"{where}: {why}"
             for where, conid in checked
             if (why := self._tradable(conid)) is not None
         ]
+        for conid in preflight.round_trip.option_underlyings:
+            declared = self.universe.pinned(conid)
+            if declared is None or not declared.collects_chain or declared.description is None:
+                problems.append(
+                    f"ibkr.preflight.round_trip.option_underlyings: {conid} is not a described "
+                    "option underlying of the universe"
+                )
+        return problems
 
     def _source_problems(self) -> list[str]:
         """The sources' venues exist; the halt feed only reaches venues that accept a single-stock

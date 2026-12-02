@@ -268,6 +268,38 @@ def test_finish_goes_with_the_execution_test(credentials: None) -> None:
     assert "--finish goes with --execution-test" in out
 
 
+def test_option_goes_with_the_round_trip(credentials: None) -> None:
+    status, out, _ = _run("preflight", "--read-only", "--option", "call")
+    assert status == EXIT_INVALID
+    assert "--option goes with --round-trip" in out
+
+
+@pytest.mark.parametrize("option", [None, "put"])
+def test_the_round_trip_prints_its_report_with_the_account_masked(
+    credentials: None, monkeypatch: pytest.MonkeyPatch, option: str | None
+) -> None:
+    made: list[tuple[int, Any]] = []
+
+    class FakeTrip:
+        def __init__(self, path: Any, conid: int, *, right: Any) -> None:
+            made.append((conid, right))
+
+        async def run(self) -> PaperOrderReport:
+            report = PaperOrderReport()
+            report.add("sale", True, "sold for DUTEST1")
+            return report
+
+    monkeypatch.setattr(app, "open_order_path", _open_with(object()))
+    monkeypatch.setattr(app, "RoundTrip", FakeTrip)
+    argv = ["preflight", "--round-trip", "7089", *(["--option", option] if option else [])]
+    status, out, _ = _run(*argv)
+    assert status == EXIT_OK
+    assert made[0][0] == 7089
+    assert (made[0][1] is None) == (option is None)
+    assert out.startswith("IBKR round trip:")
+    assert "DUTEST1" not in out
+
+
 @pytest.mark.parametrize("finish", [False, True])
 def test_the_execution_test_prints_its_report_with_the_account_masked(
     credentials: None, monkeypatch: pytest.MonkeyPatch, finish: bool

@@ -36,6 +36,7 @@ from typing import TextIO
 
 from .. import __version__
 from ..config import LoadedConfig, load_config
+from ..domain.enums import OptionRight
 from ..domain.orders import ExecutionMode, KillSwitchRecord, ReconcileStatus
 from ..env import Environment, default_env_file, load_environment
 from ..errors import ConfigError, EnvVarError, ModeChangeRefusedError, ObliskError, StoreError
@@ -45,6 +46,7 @@ from ..execution.killswitch import clear_file_flag, file_flag_on, set_file_flag
 from ..execution.live_test import ExecutionTest
 from ..execution.modes import Modes
 from ..execution.paper_test import PaperOrderTest
+from ..execution.round_trip import RoundTrip
 from ..execution.runtime import OrderPath, open_order_path
 from ..execution.state import IntentBook
 from ..ibkr.preflight import run_read_only
@@ -172,6 +174,9 @@ def _preflight(loaded: Loaded, out: TextIO) -> int:
     if loaded.args.finish and not loaded.args.execution_test:
         print("--finish goes with --execution-test", file=out)
         return EXIT_INVALID
+    if loaded.args.option and loaded.args.round_trip is None:
+        print("--option goes with --round-trip", file=out)
+        return EXIT_INVALID
     refused = _broker_refusal(env, out)
     if refused is not None:
         return refused
@@ -179,6 +184,8 @@ def _preflight(loaded: Loaded, out: TextIO) -> int:
         return _paper_order_test(loaded, out)
     if loaded.args.execution_test:
         return _execution_test(loaded, out)
+    if loaded.args.round_trip is not None:
+        return _round_trip(loaded, out)
     if loaded.args.full:
         return _full_preflight(loaded, out)
     report = asyncio.run(run_read_only(env, loaded.config.settings, data_dir=env.data_dir))
@@ -251,6 +258,20 @@ def _execution_test(loaded: Loaded, out: TextIO) -> int:
         return EXIT_INVALID
     text = report.render((_account(loaded.env),))
     print(text.replace("IBKR paper order test:", "IBKR execution test:", 1), file=out)
+    return EXIT_OK if report.ok else EXIT_INVALID
+
+
+def _round_trip(loaded: Loaded, out: TextIO) -> int:
+    """One product bought and sold straight back on paper; an option of it with ``--option``."""
+    right = {"call": OptionRight.CALL, "put": OptionRight.PUT}.get(loaded.args.option or "")
+    conid = int(loaded.args.round_trip)
+    try:
+        report = _with_order_path(loaded, lambda path: RoundTrip(path, conid, right=right).run())
+    except ObliskError as exc:
+        print(f"round trip stopped: {exc}", file=out)
+        return EXIT_INVALID
+    text = report.render((_account(loaded.env),))
+    print(text.replace("IBKR paper order test:", "IBKR round trip:", 1), file=out)
     return EXIT_OK if report.ok else EXIT_INVALID
 
 
@@ -526,6 +547,13 @@ def build_parser() -> argparse.ArgumentParser:
         "the sale (needs mode paper)",
     )
     how.add_argument(
+        "--round-trip",
+        type=int,
+        metavar="CONID",
+        help="paper only: buy one unit of an allowlisted product at the touch and sell it straight "
+        "back (ibkr.preflight.round_trip; needs mode paper and a real-time quote)",
+    )
+    how.add_argument(
         "--full",
         action="store_true",
         help="before deployment: the read path, the venue's status, a whatif for the minimum "
@@ -535,6 +563,11 @@ def build_parser() -> argparse.ArgumentParser:
         "--finish",
         action="store_true",
         help="with --execution-test: phase two, after the process was restarted",
+    )
+    preflight.add_argument(
+        "--option",
+        choices=("call", "put"),
+        help="with --round-trip: a long call or put on the conid, an allowlisted option underlying",
     )
     preflight.set_defaults(handler=_preflight)
 
