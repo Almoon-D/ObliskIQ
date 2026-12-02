@@ -265,10 +265,12 @@ async def test_phase_two_stops_without_a_quote_a_position_or_a_sale(rig: Any) ->
     assert (await make_tester(rig).run()).ok
     rig.make_execution()
     del rig.broker.quotes[STOCK]
-    assert steps(await make_tester(rig).finish())["(b) sale"].detail == "no quote"
+    assert steps(await make_tester(rig).finish())["(b) sale"].detail == "no limit: no quote"
     rig.broker.quote(STOCK)
     rig.broker.hold(STOCK, "0")
-    assert "nothing to sell" in steps(await make_tester(rig).finish())["(b) sale"].detail
+    assert steps(await make_tester(rig).finish())["(b) sale"].detail.startswith(
+        "nothing to sell: the position reads 0"
+    )
     rig.broker.hold(STOCK, "1")
     rig.broker.reject_next = "no trading permission"
     assert not steps(await make_tester(rig).finish())["(b) sale"].ok
@@ -304,3 +306,29 @@ async def test_the_buy_is_the_configured_quantity_not_the_ticket_step(rig: Any) 
     found = steps(report)
     assert found["(a) conversion"].detail.startswith("skipped"), report.render()
     assert "placed 1 at 100.1" in found["(b) buy"].detail
+
+
+async def test_a_sale_without_a_collar_says_why_and_what_the_quote_was(rig: Any) -> None:
+    assert (await make_tester(rig).run()).ok
+    rig.make_execution()
+    rig.broker.quote(STOCK, availability="DP", sigma=None)  # delayed, no volatility
+    detail = steps(await make_tester(rig).finish())["(b) sale"].detail
+    assert detail.startswith("no limit: a delayed quote needs a volatility"), detail
+    assert "status delayed" in detail
+    assert "bid 99.9" in detail
+
+
+async def test_a_cold_first_quote_is_read_again_before_the_sale(rig: Any) -> None:
+    assert (await make_tester(rig).run()).ok
+    rig.make_execution()
+    rig.broker.quote(STOCK, availability="DP", sigma=None)
+
+    async def warm(seconds: float) -> None:
+        rig.clock.advance(seconds)
+        rig.broker.quote(STOCK)  # the second read carries a real-time quote
+        for order in rig.broker.live():
+            if order.sec_type == "STK" and order.order_type == "LMT":
+                rig.broker.fill(order.order_id, price="99.9")
+
+    report = await ExecutionTest(path_of(rig), now=rig.clock, sleep=warm).finish()
+    assert steps(report)["(b) sale"].ok, report.render()

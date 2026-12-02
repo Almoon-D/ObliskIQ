@@ -5,6 +5,15 @@ All notable changes to ObliskIQ are recorded here. The format follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Every version below 1.0.0 is a
 pre-release; the release workflow publishes each version's section as its release notes.
 
+## [1.9.5] - 2026-12-02
+
+Part B's sale failed without saying whether the position or the limit was missing. No IBKR call.
+
+### Fixed
+
+- The paper order test's sale names which input failed, with the quote behind a missing limit,
+  and reads the quote once more before giving up.
+
 ## [1.9.4] - 2026-12-01
 
 IBKR refused every limit conversion on paper; a portal conversion filled. No IBKR call.
