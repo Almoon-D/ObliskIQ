@@ -79,7 +79,7 @@ def _serve(loaded: Loaded, out: TextIO) -> int:
     at the next cycle boundary (``orchestration/settings_watch.py``)."""
     from .app import Loaded, _broker_refusal, load_all
 
-    refused = _broker_refusal(loaded.env, out)
+    refused = _broker_refusal(loaded, out)
     if refused is not None:
         return refused
     data_dir = loaded.env.require_data_dir()
@@ -145,7 +145,7 @@ def _run_cycle(loaded: Loaded, out: TextIO) -> int:
     """One decision cycle now, in the mode the store holds; ``--dry-run`` writes nothing."""
     from .app import _broker_refusal
 
-    refused = _broker_refusal(loaded.env, out)
+    refused = _broker_refusal(loaded, out)
     if refused is not None:
         return refused
     settings = loaded.config.settings

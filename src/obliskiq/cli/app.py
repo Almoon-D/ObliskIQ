@@ -62,6 +62,7 @@ from ..orchestration.lock import ServiceLock
 from ..reporting.notifier import TelegramNotifier
 from ..store import open_store
 from ..store import orders as repo
+from ..store.location import location_problems, read_mounts
 from ..store.worker import StoreWorker
 from ..util.timeutil import utc_now
 from .capital import add_capital_commands
@@ -144,8 +145,10 @@ def _settings_show(loaded: Loaded, out: TextIO) -> int:
     return EXIT_OK
 
 
-def _broker_refusal(env: Environment, out: TextIO) -> int | None:
-    """The exit status when the environment cannot reach IBKR; ``None`` when it can."""
+def _broker_refusal(loaded: Loaded, out: TextIO) -> int | None:
+    """The exit status when the environment cannot reach IBKR, or keeps its state or secrets
+    where profile live may not; ``None`` when it can go on."""
+    env = loaded.env
     # An unset profile is reported as unset (below), not as a refused combination.
     refusal = transport_refusal(env) if env.ibkr_profile is not None else None
     if refusal is not None:
@@ -157,6 +160,34 @@ def _broker_refusal(env: Environment, out: TextIO) -> int | None:
         print("no credentials", file=out)
         print(f"  unset: {', '.join(missing)}", file=out)
         return EXIT_NO_CREDENTIALS
+    return _location_refusal(loaded, out)
+
+
+def _location_refusal(loaded: Loaded, out: TextIO) -> int | None:
+    """Profile live refuses a data directory, env file or key file that is synced to the cloud
+    or on a network filesystem; profile paper names each and goes on (``store/location.py``)."""
+    env = loaded.env
+    places = {
+        what: path
+        for what, path in (
+            ("the data directory", env.data_dir),
+            ("the env file", env.env_file),
+            ("the OAuth signing key", env.ibkr_signature_key_path),
+            ("the OAuth encryption key", env.ibkr_encryption_key_path),
+            ("the OAuth Diffie-Hellman parameters", env.ibkr_dh_param_path),
+        )
+        if path is not None
+    }
+    problems = location_problems(places, loaded.config.settings.store, mounts=read_mounts())
+    if not problems:
+        return None
+    live = env.ibkr_profile == "live"
+    for problem in problems:
+        print(f"{'refused' if live else 'warning'}: {problem.line()}", file=out)
+    if live:
+        print("  move them to a local Linux folder (under WSL2: inside ~, not /mnt/c)", file=out)
+        return EXIT_INVALID
+    print("  under profile live this refuses to start: move them before going live", file=out)
     return None
 
 
@@ -172,7 +203,7 @@ def _preflight(loaded: Loaded, out: TextIO) -> int:
     if loaded.args.finish and not loaded.args.execution_test:
         print("--finish goes with --execution-test", file=out)
         return EXIT_INVALID
-    refused = _broker_refusal(env, out)
+    refused = _broker_refusal(loaded, out)
     if refused is not None:
         return refused
     if loaded.args.paper_order_test:
@@ -257,7 +288,7 @@ def _execution_test(loaded: Loaded, out: TextIO) -> int:
 def _reconcile(loaded: Loaded, out: TextIO) -> int:
     """``reconcile run`` (one reconciliation) or ``reconcile accept`` (the owner accepts the
     broker's state as the new anchor, lifting a drift's freeze)."""
-    refused = _broker_refusal(loaded.env, out)
+    refused = _broker_refusal(loaded, out)
     if refused is not None:
         return refused
     accept = loaded.args.action == "accept"
@@ -289,7 +320,7 @@ def _flatten(loaded: Loaded, out: TextIO) -> int:
             file=out,
         )
         return EXIT_INVALID
-    refused = _broker_refusal(loaded.env, out)
+    refused = _broker_refusal(loaded, out)
     if refused is not None:
         return refused
     try:

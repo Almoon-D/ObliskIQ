@@ -59,6 +59,30 @@ and `flatten` take a lock in the data directory; while the service runs, the oth
 
    Then `uv run obliskiq config validate`.
 
+## Where the bot lives
+
+The checkout, `.env`, `OBLISK_DATA_DIR` and any OAuth key file stay on the machine's own disk,
+outside any folder a cloud service syncs (OneDrive, Dropbox, Google Drive, iCloud) and, under
+WSL2, inside the Linux home (`~`), not under `/mnt/c`. A synced folder uploads every key and
+keeps old copies; a sync client or a Windows drive can corrupt the open database and break the
+service lock. Broker commands print a warning on paper and refuse to start on live (D207).
+
+To move a checkout that is in OneDrive, inside WSL:
+
+```
+# stop the service first, then:
+git clone https://github.com/Almoon-D/ObliskIQ ~/ObliskIQ
+cp /path/to/old/checkout/.env ~/ObliskIQ/.env
+cp /path/to/old/checkout/config/owner.yaml ~/ObliskIQ/config/owner.yaml
+mkdir -p ~/obliskiq-data && cp -a "$OBLISK_DATA_DIR"/. ~/obliskiq-data/
+# in ~/ObliskIQ/.env set OBLISK_DATA_DIR=/home/<you>/obliskiq-data
+cd ~/ObliskIQ && uv sync && uv run obliskiq reconcile && uv run obliskiq serve
+```
+
+Then delete the old `.env` from OneDrive and its version history (OneDrive web, the file's
+"Version history"), and rotate what it held that grants access or spends money: the Telegram bot
+token (BotFather `/revoke`), the LLM API keys, the FRED and EIA keys and the IBKR paper password.
+
 ## Run in shadow
 
 Shadow is where a deployment starts: orders are simulated with the cost model and never sent

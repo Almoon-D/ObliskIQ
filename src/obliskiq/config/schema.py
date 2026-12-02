@@ -123,11 +123,19 @@ class PathsConfig(FrozenModel):
     telegram_state: DataFileName
 
 
+class UnsafeLocationsConfig(FrozenModel):
+    """Where the store, the env file and the broker keys must not live (``store/location.py``)."""
+
+    synced_folder_names: tuple[str, ...]
+    filesystem_types: tuple[str, ...]
+
+
 class StoreConfig(FrozenModel):
     """SQLite settings. Write-ahead logging and foreign keys are fixed in code, not offered."""
 
     busy_timeout_ms: PositiveInt
     synchronous: Literal["NORMAL", "FULL", "EXTRA"]
+    unsafe_locations: UnsafeLocationsConfig
 
 
 class LoggingConfig(FrozenModel):

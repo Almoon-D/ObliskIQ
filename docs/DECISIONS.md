@@ -4436,3 +4436,14 @@ Rejected: the replay in the forward store; tickers as of each date (no free sour
   shows only a buy, where both readings of `quantity` agree; for a sell the base is the reading
   that can never convert more than `fxQty`. Still `LMT`, never `MKT`.
 
+### D207 · State and secrets stay off synced folders and network drives (§5.12; D42, D47)
+
+- **Found 2026-12-02 (security review):** the owner's checkout sits in a OneDrive folder on the
+  laptop, and `.env` lives at the checkout's root. A synced folder uploads every key in it and
+  keeps old copies in its history; a sync client rewriting an open SQLite database, or a
+  database on WSL2's `/mnt/c` (a 9p filesystem), can corrupt it, and `flock` there may not hold.
+- **Decision:** before any broker command, the data directory, the env file and the OAuth key
+  files are checked against `store.unsafe_locations` (folder names, filesystem types from
+  `/proc/mounts`). Profile `live` refuses to start; profile `paper` prints a warning and goes on,
+  so the running paper bot is not stopped by an upgrade.
+

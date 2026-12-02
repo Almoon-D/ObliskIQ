@@ -5,6 +5,16 @@ All notable changes to ObliskIQ are recorded here. The format follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Every version below 1.0.0 is a
 pre-release; the release workflow publishes each version's section as its release notes.
 
+## [1.9.7] - 2026-12-02
+
+Security review. No IBKR call.
+
+### Added
+
+- Broker commands check where the data directory, the env file and the OAuth keys live: inside
+  a cloud-synced folder (OneDrive, Dropbox…) or on a network or Windows drive, profile live
+  refuses to start and profile paper warns (DECISIONS D207).
+
 ## [1.9.5] - 2026-12-02
 
 Part B's sale failed without saying whether the position or the limit was missing. No IBKR call.

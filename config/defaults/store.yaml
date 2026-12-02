@@ -6,3 +6,15 @@ store:
   # NORMAL is durable against a process crash and, in WAL mode, loses at most the last commits
   # on a power cut. FULL and EXTRA wait for the disk on every commit.
   synchronous: NORMAL
+  # Where the store, the env file and the broker keys must not live. A folder a cloud service
+  # syncs uploads every secret in it and keeps old copies; it also rewrites a database while
+  # SQLite holds it open. A network or Windows-drive filesystem (WSL2's /mnt/c is 9p) breaks
+  # the write-ahead log's shared memory and the service lock. Profile live refuses to start
+  # with any of them; profile paper warns.
+  unsafe_locations:
+    # A path component equal to one of these, or starting with it and a space ("OneDrive -
+    # Personal"), compared without case.
+    synced_folder_names:
+      [OneDrive, Dropbox, Google Drive, My Drive, iCloudDrive, iCloud Drive, Box, pCloudDrive, MEGA]
+    # Filesystem types, as /proc/mounts names them.
+    filesystem_types: [9p, drvfs, cifs, smb3, smbfs, nfs, nfs4, fuse.sshfs, fuse.rclone, v9fs]

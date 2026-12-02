@@ -7,7 +7,7 @@ its section of `docs/SESSION_PROMPTS.md`; why things are as they are is `docs/DE
 
 The owner's ruling of 2026-11-25 (DECISIONS D185): this is a wealth manager that hunts with the
 whole account, not a manager of ETFs; the thesis book is the return engine and 50 % a year is
-the bar. Nothing has filled an order yet. In order:
+the bar. Orders fill on paper since 2026-12-01; nothing has traded live. In order:
 
 1. **Owner: start the stock screen today** (docs/RUNBOOK.md, "The stock screen"). It needs no
    broker and no paper login, only the SEC's contact string, and it ranks after its first pass,
@@ -100,7 +100,7 @@ Session 4c (D61). Entries before Session 13 are in `docs/archive/ROADMAP_LOG.md`
 
 | Question | Answer so far | Source |
 |---|---|---|
-| Has the bot filled an order? | No. Three live contacts, three faults the fixtures did not show | Session 22 |
+| Has the bot filled an order? | On paper, yes, since 2026-12-01: the reserve's funds, an EXH3 thesis entry, a EUR→USD conversion and one FCX share with its stop. Not live | Session log, 2026-12-01 |
 | Does any signal beat its benchmark after costs and tax? | None tested does: country momentum and its stop insufficient, no total-risk scaling sufficient | `research/pattern_registry.yaml` |
 | What does the reserve earn? | A, since D194: 3.22 % a year median after tax in Session 4c, largest fall 11 % (D50: 6.49 % and 20 %; equities held 7.13 %) | `research/reports/core-allocation.md` |
 | Can the account reach the 50 % bar? | Unknown, and unlikely on the record of others: no unlevered whole-account record sustains it. Only the thesis book could; it holds all investable capital by the owner's ruling once promoted, and its record decides whether it keeps it (D185) | `docs/DECISIONS.md` |
@@ -110,6 +110,17 @@ Session 4c (D61). Entries before Session 13 are in `docs/archive/ROADMAP_LOG.md`
 | Would paid or free data let the Hunter run? | No. The constraint is the effect the literature supports, not the data; no free source keeps delisted names in the US, Japan, the UK or Germany, and a survivor-only test is never run. Free data is used forward only, as an untested screen for the thesis book | D180, `docs/knowledge/research-sources.md` |
 
 ## Session log
+
+### Security review (2026-12-02, v1.9.7)
+
+- **Reviewed:** the order path, reply policy, account guard, redaction, cockpit token, Telegram
+  chat check, SQL, YAML and XML parsing, dependencies (pip-audit clean) and dead code (none).
+  No defect found on the money path.
+- **Found:** the laptop checkout, `.env` included, sits in OneDrive. **Landed (D207):** broker
+  commands warn on paper and refuse on live when the data directory, env file or OAuth keys
+  are in a synced folder or on a network or Windows drive.
+- **Owner:** move the checkout and `OBLISK_DATA_DIR` into the WSL home (`~`), and rotate the
+  keys `.env` held (RUNBOOK "Where the bot lives").
 
 ### Part B's sale says why (2026-12-02, v1.9.5)
 
