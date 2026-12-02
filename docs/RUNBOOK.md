@@ -67,7 +67,7 @@ WSL2, inside the Linux home (`~`), not under `/mnt/c`. A synced folder uploads e
 keeps old copies; a sync client or a Windows drive can corrupt the open database and break the
 service lock. Broker commands print a warning on paper and refuse to start on live (D207).
 
-To move a checkout that is in OneDrive, inside WSL:
+If a checkout is in OneDrive, move it inside WSL:
 
 ```
 # stop the service first, then:
@@ -79,7 +79,7 @@ mkdir -p ~/obliskiq-data && cp -a "$OBLISK_DATA_DIR"/. ~/obliskiq-data/
 cd ~/ObliskIQ && uv sync && uv run obliskiq reconcile && uv run obliskiq serve
 ```
 
-Then delete the old `.env` from OneDrive and its version history (OneDrive web, the file's
+A copy of `.env` in a synced folder leaks even when no bot reads it: delete it and its version history (OneDrive web, the file's
 "Version history"), and rotate what it held that grants access or spends money: the Telegram bot
 token (BotFather `/revoke`), the LLM API keys, the FRED and EIA keys and the IBKR paper password.
 

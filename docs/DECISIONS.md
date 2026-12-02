@@ -4438,10 +4438,11 @@ Rejected: the replay in the forward store; tickers as of each date (no free sour
 
 ### D207 · State and secrets stay off synced folders and network drives (§5.12; D42, D47)
 
-- **Found 2026-12-02 (security review):** the owner's checkout sits in a OneDrive folder on the
-  laptop, and `.env` lives at the checkout's root. A synced folder uploads every key in it and
-  keeps old copies in its history; a sync client rewriting an open SQLite database, or a
-  database on WSL2's `/mnt/c` (a 9p filesystem), can corrupt it, and `flock` there may not hold.
+- **Found 2026-12-02 (security review):** the running bot lives on the WSL disk (ext4-class,
+  `.env` mode 600), which is safe. A second, read-only clone on Windows sits in OneDrive with a
+  `.env` holding the owner's keys and paper login: a synced folder uploads every key in it and
+  keeps old copies. Nothing stopped a bot from being started from such a folder, where a sync
+  client or WSL2's `/mnt/c` (9p) can also corrupt the open SQLite store and void `flock`.
 - **Decision:** before any broker command, the data directory, the env file and the OAuth key
   files are checked against `store.unsafe_locations` (folder names, filesystem types from
   `/proc/mounts`). Profile `live` refuses to start; profile `paper` prints a warning and goes on,

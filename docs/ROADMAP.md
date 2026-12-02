@@ -116,11 +116,12 @@ Session 4c (D61). Entries before Session 13 are in `docs/archive/ROADMAP_LOG.md`
 - **Reviewed:** the order path, reply policy, account guard, redaction, cockpit token, Telegram
   chat check, SQL, YAML and XML parsing, dependencies (pip-audit clean) and dead code (none).
   No defect found on the money path.
-- **Found:** the laptop checkout, `.env` included, sits in OneDrive. **Landed (D207):** broker
-  commands warn on paper and refuse on live when the data directory, env file or OAuth keys
-  are in a synced folder or on a network or Windows drive.
-- **Owner:** move the checkout and `OBLISK_DATA_DIR` into the WSL home (`~`), and rotate the
-  keys `.env` held (RUNBOOK "Where the bot lives").
+- **Found:** the bot runs from the WSL disk (safe); a separate Windows clone in OneDrive holds
+  a `.env` with the owner's keys. **Landed (D207):** broker commands warn on paper and refuse on
+  live when the data directory, env file or OAuth keys are in a synced folder or on a network or
+  Windows drive.
+- **Owner (advice):** delete the OneDrive `.env` and its version history, then rotate the keys
+  it held (RUNBOOK "Where the bot lives").
 
 ### Part B's sale says why (2026-12-02, v1.9.5)
 
