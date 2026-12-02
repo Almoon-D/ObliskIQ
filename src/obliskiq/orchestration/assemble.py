@@ -54,7 +54,7 @@ from .analyst import AnalystJob, panel_rules
 from .clock import Clock
 from .compute import ComputeRunner
 from .correlations import ResearchCorrelationSource
-from .jobs import Jobs
+from .jobs import AUTHENTICATED, Jobs
 from .nav import NavCollector
 from .parts import CapitalParts, build_capital
 from .schedule import CollectPlan, SourceMoment, SourcePlan
@@ -129,7 +129,7 @@ def session_state(session: BrokerSession | None) -> str:
     wait = session.lost_for
     if wait is not None:
         return f"lost; the next login is allowed in {wait:.0f} s"
-    return "authenticated" if session.authenticated else "lost (not authenticated)"
+    return AUTHENTICATED if session.authenticated else "lost (not authenticated)"
 
 
 def _no_secret(_name: str) -> str | None:

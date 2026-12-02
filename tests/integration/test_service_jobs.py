@@ -494,3 +494,55 @@ async def test_an_order_alert_raised_outside_a_job_clears_at_the_next_start(
     s.hooks.source = "cycle"
     await s.reporter.end_round("cycle")  # the next cycle, green, raises nothing
     assert s.reporter.book.active == {}
+
+
+async def test_session_alerts_clear_once_a_heartbeat_finds_the_session_authenticated(
+    make: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A lost session and a failed re-login stayed open after the session came back: the
+    session's alerts had no round that ended. A heartbeat that finds it authenticated ends it."""
+    s = await make()
+    at = s.clock.now()
+    s.hooks.session(SessionAlert(SessionAlertKind.SESSION_LOST, "lost", at))
+    s.hooks.session(SessionAlert(SessionAlertKind.REAUTHENTICATION_FAILED, "failed", at))
+    await s.hooks.drain()
+    assert len(s.reporter.book.active) == 2
+    monkeypatch.setattr(s.service.jobs, "_session_state", lambda: "lost (not authenticated)")
+    s.reporter._raised.clear()  # the process that raised them restarted
+    await s.service.jobs.heartbeat()
+    assert len([k for k in s.reporter.book.active if "session." in k]) >= 2  # still lost
+    monkeypatch.setattr(s.service.jobs, "_session_state", lambda: "authenticated")
+    await s.service.jobs.heartbeat()
+    assert not [k for k in s.reporter.book.active if k.startswith("session.")]
+
+
+async def test_a_restarts_catch_up_beats_from_its_first_job(
+    make: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The catch-up collections ran ahead of the first heartbeat for five minutes; the heartbeat
+    now beats beside them from the start."""
+    from obliskiq.orchestration import service as service_module
+
+    s = await make(collect=True)
+    collector = s.service._collector
+    assert collector is not None
+    order: list[str] = []
+    release = asyncio.Event()
+
+    async def long(command: str, session_date: date, **kw: Any) -> Any:
+        order.append("job started")
+        await release.wait()
+        order.append("job done")
+
+    async def beat() -> None:
+        order.append("beat")
+        release.set()
+
+    now = s.clock.now()
+    due = Job(now - timedelta(minutes=1), "collect", "XAMS", "XAMS", MONDAY)
+    monkeypatch.setattr(service_module, "jobs_between", lambda *_a, **_k: [due])
+    monkeypatch.setattr(collector, "run", long)
+    monkeypatch.setattr(s.service.jobs, "heartbeat", beat)
+    await asyncio.wait_for(s.service._catch_up(now), timeout=5)
+    assert order.index("beat") < order.index("job done")
+    assert s.service._first_beat is not None

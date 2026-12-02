@@ -85,6 +85,11 @@ DIGEST_STEPS = ("digest", "dashboard")
 #: Alert sources: the job whose rounds raise and clear a condition.
 HEARTBEAT = "heartbeat"
 CYCLE = "cycle"
+#: The broker session's own alerts (a lost session, a failed re-login): raised by the session as
+#: they happen, cleared by a heartbeat that finds the session authenticated.
+SESSION_ALERTS = "session"
+#: The session state that clears them.
+AUTHENTICATED = "authenticated"
 
 
 @dataclass
@@ -438,6 +443,8 @@ class Jobs:
                 HEARTBEAT,
             )
         await self._reporter.end_round(HEARTBEAT)
+        if session == AUTHENTICATED:
+            await self._reporter.end_round(SESSION_ALERTS)
         await self._health(at, session, problems)
         self.last_heartbeat = at
 

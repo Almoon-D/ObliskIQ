@@ -111,7 +111,17 @@ Session 4c (D61). Entries before Session 13 are in `docs/archive/ROADMAP_LOG.md`
 
 ## Session log
 
-### Part B's sale waits for real-time data (2026-12-02, v1.9.6)
+### Delayed paper quotes, the first heartbeat, stale session alerts (2026-12-02, v1.9.7)
+
+- **Found on the machine:** paper served US quotes delayed 1,200 s in fresh and long-lived
+  sessions alike; a restart's catch-up collections held the first heartbeat about 5 minutes;
+  `session.session_lost` and `session.reauthentication_failed` stayed open once authenticated.
+- **Landed:** the test's sale on a delayed quote rests at the collar's lower edge; the catch-up
+  runs with the heartbeat beside it; a heartbeat that finds the session authenticated ends the
+  session alerts' round.
+- **Open:** why paper serves US quotes delayed since 2026-12-02 (real time on 2026-11-30).
+
+### Part B's sale and its stop (2026-12-02, v1.9.6)
 
 - **Found on the machine:** the rerun's sale went out on a delayed FCX quote (IBKR asked `o354`,
   confirmed by the quote policy), rested at 53.22 unfilled, and its stop stayed cancelled.

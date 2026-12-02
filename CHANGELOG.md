@@ -5,6 +5,16 @@ All notable changes to ObliskIQ are recorded here. The format follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Every version below 1.0.0 is a
 pre-release; the release workflow publishes each version's section as its release notes.
 
+## [1.9.7] - 2026-12-02
+
+Paper US quotes arrive delayed; a restart's first heartbeat waited on its catch-up. No IBKR call.
+
+### Fixed
+
+- The paper order test's sale on a delayed quote rests at the collar's lower edge.
+- A restart's catch-up jobs run with the heartbeat beside them from the first.
+- The session's lost and failed re-login alerts clear once a heartbeat finds it authenticated.
+
 ## [1.9.6] - 2026-12-02
 
 Part B's sale rested unfilled on a delayed quote with its stop cancelled. No IBKR call.

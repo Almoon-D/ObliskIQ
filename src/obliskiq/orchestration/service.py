@@ -72,7 +72,7 @@ from .analyst import PANEL, AnalystJob, judge_analyst, judge_panel
 from .clock import Clock
 from .compute import ALL, ComputeRunner
 from .health import write_heartbeat
-from .jobs import CycleResult, Jobs
+from .jobs import SESSION_ALERTS, CycleResult, Jobs
 from .pause import read_pause
 from .runlog import DEGRADED, ERROR, OK, PARTIAL, SKIPPED, RunRecord, StepOutcome
 from .schedule import (
@@ -186,7 +186,7 @@ class AlertHooks:
         self._reporter.push(from_order(alert), self.source or UNOWNED_ORDER_SOURCE)
 
     def session(self, alert: SessionAlert) -> None:
-        self._reporter.push(from_session(alert), "session")
+        self._reporter.push(from_session(alert), SESSION_ALERTS)
         self._flush_soon()
         if self._worker is not None:
             self._soon(self._record(self._worker, alert))
@@ -254,6 +254,8 @@ class Service:
         self._refreshed: date | None = None
         self._sweep_stop = asyncio.Event()
         self._sweep: asyncio.Task[None] | None = None
+        #: When the first heartbeat after the start falls due: the catch-up beats beside its jobs.
+        self._first_beat: datetime | None = None
         self.ran: list[Job] = []
 
     # ── start ──
@@ -349,8 +351,10 @@ class Service:
         return any(run.status in _FINISHED for run in runs)
 
     async def _catch_up(self, now: datetime) -> None:
-        """Run the jobs the last day missed, if they are still fresh; record the stale ones."""
+        """Run the jobs the last day missed, if they are still fresh, with the heartbeat beside
+        them from the first (a restart's catch-up can take minutes); record the stale ones."""
         late = timedelta(minutes=self._runtime.catch_up_minutes)
+        beat = now
         for job in jobs_between(
             self._path.calendars,
             self._runtime,
@@ -364,9 +368,10 @@ class Service:
                 continue
             if now - job.at <= late:
                 log.warning("catching up a missed job", extra={"job": job.command})
-                await self._run_job(job)
+                beat = await self._run_beating(job, beat)
                 continue
             await self._missed(job, f"the service was not running at {job.at.isoformat()}")
+        self._first_beat = beat
 
     async def _missed(self, job: Job, why: str) -> None:
         """Record ``job`` as missed: more than ``runtime.catch_up_minutes`` late, it is not run."""
@@ -442,7 +447,7 @@ class Service:
         self, stop: asyncio.Event, until: datetime | None, watch: SettingsWatch | None
     ) -> bool:
         last = self._clock.now()
-        beat = last
+        beat = last if self._first_beat is None else self._first_beat
         while not stop.is_set():
             job = next_job(
                 self._path.calendars,
