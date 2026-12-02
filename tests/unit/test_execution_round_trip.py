@@ -9,6 +9,7 @@ import dataclasses
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -17,6 +18,7 @@ from order_rig import EXPIRY, OPTION, STOCK, whatif_answer
 
 from obliskiq.domain.enums import AssetClass, OptionRight
 from obliskiq.domain.orders import ExecutionMode
+from obliskiq.errors import ObliskError
 from obliskiq.execution.round_trip import RoundTrip
 from obliskiq.execution.runtime import OrderPath
 from obliskiq.ibkr.models import ContractInfo, ContractMatch, ContractSection, OptionStrikes
@@ -182,9 +184,18 @@ async def test_a_sale_that_does_not_fill_is_cancelled_and_the_unit_stays(rig: An
 # ── the option ──
 
 
-def option_search(rig: Any, monkeypatch: pytest.MonkeyPatch, *, expiry: date = EXPIRY) -> None:
+def option_search(
+    rig: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    expiry: date = EXPIRY,
+    months: tuple[str, ...] = ("JAN27",),
+    exchanges: tuple[str, ...] = ("SMART", "CBOE"),
+    ladder: tuple[float, ...] = (90.0, 100.0, 110.0),
+    multiplier: float | None = 100.0,
+) -> None:
     secdef = rig.ibkr.secdef
-    section = ContractSection(sec_type="OPT", months=("JAN27",), exchanges=("SMART", "CBOE"))
+    section = ContractSection(sec_type="OPT", months=months, exchanges=exchanges)
     match = ContractMatch(
         conid=STOCK,
         symbol="STK1",
@@ -199,7 +210,7 @@ def option_search(rig: Any, monkeypatch: pytest.MonkeyPatch, *, expiry: date = E
 
     async def strikes(conid: int, *, month: str, exchange: str, **_: Any) -> OptionStrikes:
         assert exchange == "CBOE"
-        return OptionStrikes(call=(90.0, 100.0, 110.0), put=(90.0, 100.0, 110.0))
+        return OptionStrikes(call=ladder, put=ladder)
 
     async def contracts(conid: int, **kw: Any) -> list[ContractInfo]:
         assert kw["strike"] == 100.0
@@ -216,7 +227,7 @@ def option_search(rig: Any, monkeypatch: pytest.MonkeyPatch, *, expiry: date = E
                 company_name=None,
                 trading_class=None,
                 local_symbol="STK1 C100",
-                multiplier=100.0,
+                multiplier=multiplier,
                 maturity_date=expiry.strftime("%Y%m%d"),
             )
         ]
@@ -253,3 +264,128 @@ async def test_no_option_in_the_window_is_reported(
     assert not found["option"].ok
     assert "expires in" in found["option"].detail
     assert rig.broker.placements == []
+
+
+@pytest.mark.parametrize(
+    ("change", "expected"),
+    [
+        ({"months": ()}, "lists no option months"),
+        ({"exchanges": ("SMART", "NOWHERE")}, "is mapped in ibkr_exchanges"),
+        ({"ladder": ()}, "expires in"),
+        ({"multiplier": None}, "states no multiplier"),
+    ],
+)
+async def test_an_option_ibkr_cannot_name_is_reported(
+    rig: Any, monkeypatch: pytest.MonkeyPatch, change: dict[str, Any], expected: str
+) -> None:
+    option_search(rig, monkeypatch, **change)
+    report = await tripper(rig, right=OptionRight.PUT).run()
+    found = steps(report)
+    assert not found["option"].ok
+    assert expected in found["option"].detail
+    assert rig.broker.placements == []
+
+
+async def test_an_option_needs_a_quote_on_its_underlying(
+    rig: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    option_search(rig, monkeypatch)
+    rig.broker.quotes.pop(STOCK, None)
+    report = await tripper(rig, right=OptionRight.CALL).run()
+    assert "no quote on STK1" in steps(report)["option"].detail
+
+
+async def test_the_declared_option_venue_is_used(rig: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    option_search(rig, monkeypatch, exchanges=("SMART",))
+    universe = type(rig.settings.universe)
+    monkeypatch.setattr(universe, "pinned", lambda *_: SimpleNamespace(option_exchange="CBOE"))
+    report = await tripper(rig, right=OptionRight.CALL).run()
+    assert "on CBOE" in steps(report)["option"].detail
+
+
+async def test_an_identity_mismatch_stops_it(rig: Any) -> None:
+    rig.broker.contracts = {999: ("STK1", "NYSE", "USD")}
+    report = await tripper(rig).run()
+    assert not steps(report)["STK1 identity"].ok
+    assert rig.broker.placements == []
+
+
+async def test_a_broker_error_stops_it_and_says_why(
+    rig: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def down(*_: Any, **__: Any) -> Any:
+        raise ObliskError("the search is down")
+
+    monkeypatch.setattr(rig.ibkr.secdef, "search", down)
+    report = await tripper(rig).run()
+    assert "the search is down" in steps(report)["stopped"].detail
+
+
+async def test_no_quote_at_all_is_reported(rig: Any) -> None:
+    rig.broker.quotes.pop(STOCK, None)
+    report = await tripper(rig).run()
+    found = steps(report)
+    assert not found["quote"].ok
+    assert "no quote" in found["quote"].detail
+
+
+async def test_a_buy_with_no_limit_inside_the_collar_is_reported(
+    rig: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def no_plan(self: Any, instrument: Any) -> str:
+        return "no limit inside the collar: test"
+
+    monkeypatch.setattr(RoundTrip, "_buy_plan", no_plan)
+    report = await tripper(rig).run()
+    assert "no limit inside the collar" in steps(report)["buy"].detail
+    assert rig.broker.placements == []
+
+
+async def test_a_failed_conversion_stops_it_before_the_buy(rig: Any) -> None:
+    await rig.kill.turn_on(actor="owner", reason="drill")
+    report = await tripper(rig).run()
+    found = steps(report)
+    assert not found["(a) conversion"].ok
+    assert "(b) buy" not in found
+    assert rig.broker.placements == []
+
+
+async def test_a_sale_with_no_real_time_quote_keeps_the_unit(rig: Any) -> None:
+    trip = tripper(rig)
+
+    async def fills_then_delays(seconds: float) -> None:
+        rig.clock.advance(seconds)
+        for order in rig.broker.live():
+            if order.sec_type == "CASH":
+                rig.broker.fill(order.order_id, price="1.1645")
+            elif order.order_type == "LMT":
+                rig.broker.fill(order.order_id, price="100.1")
+                rig.broker.quote(STOCK, availability="DP")
+
+    trip._sleep = fills_then_delays
+    report = await trip.run()
+    found = steps(report)
+    assert "Filled" in found["buy fill"].detail
+    assert not found["sale"].ok
+    assert "stays held" in found["sale"].detail
+
+
+async def test_a_buy_the_gate_refuses_is_reported(rig: Any) -> None:
+    rig.broker.whatif_for = lambda order: (
+        {"error": "no trading permission", "amount": {}} if order.get("conid") != EURUSD else {}
+    )
+    report = await tripper(rig).run()
+    found = steps(report)
+    assert not found["(b) buy"].ok
+    assert "refused" in found["(b) buy"].detail
+
+
+async def test_a_refused_sale_is_reported(rig: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    async def refused(intent_id: Any) -> Any:
+        return SimpleNamespace(placed=False, placement=None, detail="refused", refusal=None)
+
+    monkeypatch.setattr(rig.coordinator, "place_exit", refused)
+    report = await tripper(rig).run()
+    found = steps(report)
+    assert not found["sale"].ok
+    assert "sale fill" not in found
