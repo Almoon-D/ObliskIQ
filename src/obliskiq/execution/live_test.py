@@ -28,6 +28,7 @@ from collections.abc import Awaitable, Callable
 from datetime import datetime, timedelta
 from decimal import Decimal
 
+from ..domain.enums import MarketDataStatus
 from ..domain.instrument import TradedInstrument
 from ..domain.orders import (
     ExecutionMode,
@@ -395,8 +396,9 @@ class ExecutionTest:
         return filled_at is not None and order.status.strip().lower() == "filled"
 
     async def _sale_limit(self, instrument: TradedInstrument) -> Decimal | str:
-        """The sale's limit at the bid, read again once after a poll interval when the first
-        read of a new session cannot carry a collar; why not, when neither can."""
+        """The sale's limit at the bid of a real-time quote, read again once after a poll
+        interval when the first read of a new session cannot give one; why not, when neither
+        can. A delayed bid would leave the test's sale resting away from the market."""
         why = ""
         for attempt in range(2):
             if attempt:
@@ -406,6 +408,9 @@ class ExecutionTest:
                 why = found
                 continue
             read, _, tick = found
+            if read.evidence.status is not MarketDataStatus.REALTIME:
+                why = f"the sale needs a real-time quote ({_described(read)})"
+                continue
             limit = self._touch(OrderSide.SELL, read.evidence, read.sigma, tick)
             if not isinstance(limit, str):
                 return limit
@@ -485,13 +490,34 @@ class ExecutionTest:
             or order_id is None
         ):
             return
-        await self._await_fill(stored.coid, order_id, report, "(b) sale")
+        if not await self._await_fill(stored.coid, order_id, report, "(b) sale"):
+            await self._restore(instrument, order_id, report)
         live = await path.orders.live_orders()
         left = [o for o in live.orders if o.conid == instrument.conid and is_live(o)]
         report.add(
             "(b) nothing left working",
             not left,
             "no working order on the instrument" if not left else f"{len(left)} still working",
+        )
+
+    async def _restore(
+        self, instrument: TradedInstrument, order_id: str, report: PaperOrderReport
+    ) -> None:
+        """A sale that did not fill: cancel it, then put the position's stop back."""
+        path = self._path
+        await path.boundary.cancel(order_id)
+        order = await path.boundary.sync_order(order_id)
+        if is_live(order):
+            report.add("(b) sale cancelled", False, f"order {order_id} {order.status}")
+            return
+        if order.status.strip().lower() == "filled":
+            report.add("(b) sale cancelled", True, f"order {order_id} filled before the cancel")
+            return
+        report.add("(b) sale cancelled", True, f"order {order_id} {order.status}")
+        await path.reconciler.register(instrument.conid)
+        outcome = await path.protective.protect(instrument.conid)
+        report.add(
+            "(b) stop restored", outcome.action == "placed", f"{outcome.action}: {outcome.detail}"
         )
 
 

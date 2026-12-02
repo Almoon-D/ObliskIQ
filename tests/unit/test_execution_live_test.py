@@ -312,9 +312,11 @@ async def test_a_sale_without_a_collar_says_why_and_what_the_quote_was(rig: Any)
     assert (await make_tester(rig).run()).ok
     rig.make_execution()
     rig.broker.quote(STOCK, availability="DP", sigma=None)  # delayed, no volatility
+    sent = len(rig.broker.placements)
     detail = steps(await make_tester(rig).finish())["(b) sale"].detail
-    assert detail.startswith("no limit: a delayed quote needs a volatility"), detail
+    assert detail.startswith("no limit: the sale needs a real-time quote"), detail
     assert "status delayed" in detail
+    assert len(rig.broker.placements) == sent  # no sale went out
     assert "bid 99.9" in detail
 
 
@@ -332,3 +334,42 @@ async def test_a_cold_first_quote_is_read_again_before_the_sale(rig: Any) -> Non
 
     report = await ExecutionTest(path_of(rig), now=rig.clock, sleep=warm).finish()
     assert steps(report)["(b) sale"].ok, report.render()
+
+
+async def test_a_sale_that_does_not_fill_is_cancelled_and_the_stop_restored(rig: Any) -> None:
+    assert (await make_tester(rig).run()).ok
+    rig.make_execution()
+    report = await make_tester(rig, fills=False).finish()
+    found = steps(report)
+    assert found["(b) sale"].ok, report.render()
+    assert not found["(b) sale fill"].ok
+    assert found["(b) sale cancelled"].ok, report.render()
+    assert found["(b) stop restored"].detail.startswith("placed"), report.render()
+    live = [o for o in rig.broker.live() if o.conid == STOCK]
+    assert len(live) == 1  # the restored stop alone
+
+
+def resting_sale(rig: Any, **broker: Any) -> ExecutionTest:
+    """Phase two whose sale rests unfilled while the broker takes on ``broker``."""
+
+    async def sleep(seconds: float) -> None:
+        rig.clock.advance(seconds)
+        for name, value in broker.items():
+            setattr(rig.broker, name, value)
+
+    rig.make_execution()
+    return ExecutionTest(path_of(rig), now=rig.clock, sleep=sleep)
+
+
+async def test_a_sale_the_cancel_misses_gets_no_new_stop(rig: Any) -> None:
+    assert (await make_tester(rig).run()).ok
+    found = steps(await resting_sale(rig, cancel_failure="cannot be cancelled").finish())
+    assert not found["(b) sale cancelled"].ok
+    assert "(b) stop restored" not in found
+
+
+async def test_a_sale_that_fills_during_its_cancel_gets_no_new_stop(rig: Any) -> None:
+    assert (await make_tester(rig).run()).ok
+    found = steps(await resting_sale(rig, fill_before_cancel=True).finish())
+    assert found["(b) sale cancelled"].detail.endswith("filled before the cancel")
+    assert "(b) stop restored" not in found
