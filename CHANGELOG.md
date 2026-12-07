@@ -5,6 +5,14 @@ All notable changes to ObliskIQ are recorded here. The format follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Every version below 1.0.0 is a
 pre-release; the release workflow publishes each version's section as its release notes.
 
+## [1.12.1] - 2026-12-07
+
+Paper round trips on delayed quotes; dollars could not be converted back to euros.
+
+### Fixed
+
+- `o2137` (closing quantity above the position) is confirmed for currency conversions (D209).
+
 ## [1.12.0] - 2026-12-07
 
 A flow the broker's cash already shows can be corrected. No IBKR call.

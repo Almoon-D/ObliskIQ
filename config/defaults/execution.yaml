@@ -64,6 +64,11 @@ execution:
       # The cash-quantity notices, for orders sized in money.
       - {message_id: o10164, when: cash_quantity}
       - {message_id: o10223, when: cash_quantity}
+      # "The closing order quantity is greater than your current position": IBKR books a
+      # conversion as a position in the pair, so turning dollars back into euros beyond an earlier
+      # EUR.USD sell draws it. The conversion is cash, funded by the currency it spends (D209)
+      # [CP ✓ 2026-12-07, BUY EUR.USD after a 2500 EUR sell].
+      - {message_id: o2137, when: conversion}
     # "No market data": confirmed only under the quote policy and the collar below, never listed
     # in `confirm`.
     no_market_data_message_id: o354
