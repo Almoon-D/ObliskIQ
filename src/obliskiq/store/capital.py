@@ -185,6 +185,23 @@ def cancel_flow(store: Store, flow_id: int, *, at: datetime) -> None:
             )
 
 
+def reclassify_flow(store: Store, flow_id: int, replacement: CashFlow, *, at: datetime) -> CashFlow:
+    """Replace a flow the broker's cash shows by ``replacement``, in one transaction: the old one
+    is cancelled, the new one recorded."""
+    with store.transaction():
+        cursor = store.execute(
+            "UPDATE cash_flows SET cancelled_at = ? WHERE flow_id = ? AND cancelled_at IS NULL "
+            "AND matched_at IS NOT NULL",
+            (stamp_text(at), flow_id),
+        )
+        if cursor.rowcount != 1:
+            raise StoreError(
+                f"cash flow {flow_id} cannot be reclassified (unknown, cancelled, or not shown "
+                "by the broker's cash)"
+            )
+        return record_flow(store, replacement)
+
+
 # ── reservations ──
 
 _RESERVATION_COLUMNS = (

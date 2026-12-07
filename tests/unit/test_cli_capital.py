@@ -228,6 +228,36 @@ def test_a_classification_that_contradicts_the_change_is_refused(
     assert "(shown by the broker's cash)" in out
 
 
+def test_a_shown_flow_is_reclassified_with_confirm(data_dir: Path, store: Any) -> None:
+    capital_repo.note_unexplained(store, "EUR", D("1649.55"), at=datetime.now(UTC))
+    assert _run("cash", "classify", "E1", "interest", "--confirm")[0] == EXIT_OK
+    status, out = _run("cash", "reclassify", "F1", "deposit", "--note", "the owner's")
+    assert status == EXIT_INVALID
+    assert "reclassify F1 interest 1649.55 EUR" in out
+    assert "replaced by a new flow deposit 1649.55 EUR" in out
+    assert capital_repo.get_flow(store, 1).live
+    status, out = _run("cash", "reclassify", "F1", "deposit", "--note", "the owner's", "--confirm")
+    assert (status, out.splitlines()[-1]) == (EXIT_OK, "F1 cancelled; recorded F2")
+    assert not capital_repo.get_flow(store, 1).live
+    made = capital_repo.get_flow(store, 2)
+    assert (made.kind.value, made.note) == ("deposit", "replaces F1 (interest): the owner's")
+    status, out = _run("cash", "reclassify", "F1", "deposit", "--confirm")
+    assert (status, "F1 is cancelled" in out) == (EXIT_INVALID, True)
+    status, out = _run("cash", "reclassify", "F2", "deposit", "--in-book", "--confirm")
+    assert (status, "already a deposit in the book" in out) == (EXIT_INVALID, True)
+    status, out = _run("cash", "reclassify", "F2", "interest", "--outside-book", "--confirm")
+    assert (status, out.splitlines()[-1]) == (EXIT_OK, "F2 cancelled; recorded F3")
+    assert "replaced by a new flow interest 1649.55 EUR" in out
+    assert "outside the book" in out
+    assert not capital_repo.get_flow(store, 3).in_book
+    status, out = _run("cash", "reclassify", "F3", "withdrawal", "--confirm")
+    assert (status, "money in; it is not a withdrawal" in out) == (EXIT_INVALID, True)
+    status, out = _run("cash", "reclassify", "E1", "deposit", "--confirm")
+    assert (status, "give its F<number>" in out) == (EXIT_INVALID, True)
+    status, out = _run("cash", "reclassify", "F9", "deposit", "--confirm")
+    assert (status, "there is no flow F9" in out) == (EXIT_INVALID, True)
+
+
 def test_cash_list_shows_reservations_flows_and_events(data_dir: Path, store: Any) -> None:
     status, out = _run("cash", "list")
     assert status == EXIT_OK

@@ -10,8 +10,9 @@ classification of a broker cash change nothing explains (MASTER_PLAN §5.15).
 * **A classification** explains a pending cash event (a dividend, interest, a fee, a deposit the
   owner did not announce): reconciliation then counts it and lifts the freeze on new buys.
 
-Records are kept, never deleted: a flow the broker has not shown may be cancelled, an open
-reservation cancelled, each audited. Ids are shown with a letter: ``R`` a reservation, ``F`` a
+Records are kept, never deleted: a flow the broker has not shown may be cancelled, one it shows
+reclassified (cancelled and replaced by the same amount under another kind), an open reservation
+cancelled, each audited. Ids are shown with a letter: ``R`` a reservation, ``F`` a
 flow, ``E`` a cash event.
 
 SPDX-License-Identifier: AGPL-3.0-or-later
@@ -84,6 +85,35 @@ def _positive(amount: Decimal, what: str) -> Decimal:
     if not amount.is_finite() or amount <= ZERO:
         raise LedgerRefusal(f"{what} must be a positive amount, got {amount}")
     return amount
+
+
+def _classification_of(flow: CashFlow) -> Classification:
+    if isinstance(flow, Adjustment):
+        return flow.category
+    return "deposit" if isinstance(flow, Deposit) else "withdrawal"
+
+
+def _explaining(
+    signed: Decimal,
+    kind: Classification,
+    common: dict[str, Any],
+    *,
+    label: str,
+    event_id: int | None,
+) -> CashFlow:
+    """The flow of ``kind`` for a signed cash change: a deposit or a withdrawal takes the sign it
+    must have, an adjustment keeps the amount as it is."""
+    if kind == "deposit":
+        if signed <= ZERO:
+            raise LedgerRefusal(f"{label} is money out; it is not a deposit")
+        return Deposit.model_validate(common | {"amount": signed})
+    if kind == "withdrawal":
+        if signed >= ZERO:
+            raise LedgerRefusal(f"{label} is money in; it is not a withdrawal")
+        return Withdrawal.model_validate(common | {"amount": -signed})
+    return Adjustment.model_validate(
+        common | {"category": AdjustmentKind(kind), "amount": signed, "event_id": event_id}
+    )
 
 
 class CashLedger:
@@ -246,22 +276,65 @@ class CashLedger:
             "in_book": in_book,
             "note": note,
         }
-        if kind == "deposit":
-            if event.amount <= ZERO:
-                raise LedgerRefusal(f"E{event.event_id} is money out; it is not a deposit")
-            return Deposit.model_validate(common | {"amount": event.amount})
-        if kind == "withdrawal":
-            if event.amount >= ZERO:
-                raise LedgerRefusal(f"E{event.event_id} is money in; it is not a withdrawal")
-            return Withdrawal.model_validate(common | {"amount": -event.amount})
-        return Adjustment.model_validate(
-            common
-            | {
-                "category": AdjustmentKind(kind),
-                "amount": event.amount,
-                "event_id": event.event_id,
-            }
+        return _explaining(
+            event.amount, kind, common, label=f"E{event.event_id}", event_id=event.event_id
         )
+
+    async def matched_flow(self, flow_id: int) -> CashFlow:
+        """A live flow the broker's cash shows, which `reclassify` may replace."""
+        flow = await self._worker.run(repo.get_flow, flow_id)
+        if flow is None:
+            raise LedgerRefusal(f"there is no flow F{flow_id}")
+        if not flow.live:
+            raise LedgerRefusal(f"flow F{flow_id} is cancelled")
+        if flow.matched_at is None:
+            raise LedgerRefusal(
+                f"flow F{flow_id} is not shown by the broker's cash: cancel it "
+                "(`cash cancel`) and record it again"
+            )
+        if isinstance(flow, Withdrawal) and flow.reservation_id is not None:
+            raise LedgerRefusal(f"flow F{flow_id} closed reservation R{flow.reservation_id}")
+        return flow
+
+    def reclassification(
+        self,
+        flow: CashFlow,
+        kind: Classification,
+        *,
+        actor: str,
+        in_book: bool | None,
+        note: str | None,
+    ) -> CashFlow:
+        """The flow that replaces ``flow`` under another classification or book (nothing is
+        written): the same amount, currency, day and broker match, recorded now. ``in_book``
+        ``None`` keeps the flow's book."""
+        book = flow.in_book if in_book is None else in_book
+        if _classification_of(flow) == kind and book == flow.in_book:
+            where = "in" if book else "outside"
+            raise LedgerRefusal(f"flow F{flow.flow_id} is already a {kind} {where} the book")
+        replaces = f"replaces F{flow.flow_id} ({_classification_of(flow)})"
+        common: dict[str, Any] = {
+            "currency": flow.currency,
+            "on": flow.on,
+            "recorded_at": self._now(),
+            "recorded_by": actor,
+            "matched_at": flow.matched_at,
+            "in_book": book,
+            "note": replaces if note is None else f"{replaces}: {note}",
+        }
+        event_id = flow.event_id if isinstance(flow, Adjustment) else None
+        return _explaining(flow.signed, kind, common, label=f"F{flow.flow_id}", event_id=event_id)
+
+    async def reclassify(self, flow: CashFlow, replacement: CashFlow) -> CashFlow:
+        """Cancel ``flow`` and record ``replacement``, together."""
+        if flow.flow_id is None:  # a stored flow always has one
+            raise LedgerRefusal("the flow has no id")
+        try:
+            return await self._worker.run(
+                repo.reclassify_flow, flow.flow_id, replacement, at=self._now()
+            )
+        except StoreError as exc:
+            raise LedgerRefusal(str(exc)) from None
 
     async def classify(self, event: CashEvent, flow: CashFlow, *, actor: str) -> CashFlow:
         if event.event_id is None:  # a stored event always has one

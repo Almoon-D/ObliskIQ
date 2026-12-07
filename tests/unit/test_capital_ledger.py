@@ -263,6 +263,67 @@ async def test_an_event_classified_as_a_deposit_or_a_withdrawal_takes_its_sign(
     assert [e.currency for e in snapshot.events] == ["EUR", "USD"]
 
 
+async def test_a_shown_flow_is_reclassified_by_a_replacement_that_keeps_its_money(
+    ledger: CashLedger, worker: StoreWorker, clock: Clock
+) -> None:
+    fee = await worker.run(repo.note_unexplained, "USD", D(-7), at=AT)
+    old = await ledger.classify(
+        fee,
+        ledger.classification(fee, AdjustmentKind.FEE, actor="o", in_book=False, note=None),
+        actor="o",
+    )
+    clock.now = AT + timedelta(days=2)
+    flow = await ledger.matched_flow(old.flow_id or 0)
+    tax = ledger.reclassification(
+        flow, AdjustmentKind.WITHHOLDING_TAX, actor="p", in_book=None, note=None
+    )
+    assert isinstance(tax, Adjustment)
+    assert (tax.signed, tax.on, tax.matched_at, tax.in_book, tax.event_id, tax.note) == (
+        D(-7),
+        TODAY,
+        AT,
+        False,
+        1,
+        "replaces F1 (fee)",
+    )
+    assert tax.recorded_at == clock.now
+    withdrawal = ledger.reclassification(flow, "withdrawal", actor="p", in_book=None, note="mine")
+    assert isinstance(withdrawal, Withdrawal)
+    assert (withdrawal.amount, withdrawal.note) == (D(7), "replaces F1 (fee): mine")
+    made = await ledger.reclassify(flow, withdrawal)
+    assert made.flow_id == 2
+    assert [f.live for f in await worker.run(repo.cash_flows)] == [False, True]
+    with pytest.raises(LedgerRefusal, match="cannot be reclassified"):
+        await ledger.reclassify(flow, withdrawal)
+    with pytest.raises(LedgerRefusal, match="no id"):
+        await ledger.reclassify(withdrawal, withdrawal)
+    with pytest.raises(LedgerRefusal, match="already a withdrawal outside the book"):
+        ledger.reclassification(made, "withdrawal", actor="p", in_book=False, note=None)
+    moved = ledger.reclassification(made, "withdrawal", actor="p", in_book=True, note=None)
+    assert moved.in_book
+    with pytest.raises(LedgerRefusal, match="money out; it is not a deposit"):
+        ledger.reclassification(made, "deposit", actor="p", in_book=None, note=None)
+
+
+async def test_only_a_live_shown_flow_free_of_a_reservation_is_reclassified(
+    ledger: CashLedger, worker: StoreWorker
+) -> None:
+    unshown = await ledger.record_deposit(
+        ledger.deposit(D(5), currency=None, on=None, actor="o", note=None)
+    )
+    with pytest.raises(LedgerRefusal, match="not shown by the broker's cash: cancel it"):
+        await ledger.matched_flow(unshown.flow_id or 0)
+    with pytest.raises(LedgerRefusal, match="no flow F9"):
+        await ledger.matched_flow(9)
+    reserved = await ledger.record_reservation(
+        ledger.reservation(D(10), currency=None, by=TODAY, reason="r", actor="o")
+    )
+    taken = await ledger.record_withdrawal(ledger.withdrawal_for(reserved, actor="o"))
+    await worker.run(repo.match_flow, taken.flow_id, at=AT)
+    with pytest.raises(LedgerRefusal, match="closed reservation R1"):
+        await ledger.matched_flow(taken.flow_id or 0)
+
+
 # ── owner questions ──
 
 

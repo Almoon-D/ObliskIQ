@@ -193,6 +193,7 @@ uv run obliskiq cash list                               # R<n> reservations, F<n
 uv run obliskiq cash withdrawn R1                       # you took the reserved money out
 uv run obliskiq cash cancel R1                          # no longer needed
 uv run obliskiq cash classify E1 dividend               # explain a cash change the bot froze on
+uv run obliskiq cash reclassify F2 interest --outside-book   # correct a flow the broker shows
 uv run obliskiq questions list                          # what the bot needs you to decide
 uv run obliskiq questions answer 3 postpone             # by its deadline, or the default applies
 uv run obliskiq holdings external add --broker DEGIRO --symbol VWCE --quantity 10 \
