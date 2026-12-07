@@ -68,14 +68,24 @@ class QuotePolicy:
             for rule in execution.quote_policy
             for asset_class in rule.asset_classes
         }
+        self._paper_rules: dict[AssetClass, QuotePolicyRule] = {
+            **self._rules,
+            **{
+                asset_class: rule
+                for rule in execution.paper_quote_policy
+                for asset_class in rule.asset_classes
+            },
+        }
         collar = execution.collar
         self._base = collar.base_fraction
         self._max_fraction = Decimal(repr(collar.max_fraction))
         self._multiplier = collar.sigma_multiplier
         self._seconds_per_year = collar.sessions_per_year * collar.session_hours * SECONDS_PER_HOUR
 
-    def rule_for(self, asset_class: AssetClass) -> QuotePolicyRule | None:
-        return self._rules.get(asset_class)
+    def rule_for(self, asset_class: AssetClass, *, paper: bool = False) -> QuotePolicyRule | None:
+        """The rule for ``asset_class``; on an order of mode paper, the paper rule where one
+        is configured."""
+        return (self._paper_rules if paper else self._rules).get(asset_class)
 
     def _fresh(
         self, quote: QuoteEvidence | None, max_age: int, now: datetime, what: str
@@ -97,13 +107,14 @@ class QuotePolicy:
         now: datetime,
         underlying: QuoteEvidence | None = None,
         require_delayed: bool = False,
+        paper: bool = False,
     ) -> QuoteCheck:
         """Whether ``quote`` is one an order on ``asset_class`` may rest on at ``now``.
 
         ``require_delayed`` asks for the delayed case alone (the no-market-data warning: a
         real-time quote there contradicts the broker and is refused).
         """
-        rule = self.rule_for(asset_class)
+        rule = self.rule_for(asset_class, paper=paper)
         if rule is None:
             return _refuse(f"no quote policy covers {asset_class.value}")
         if isinstance(rule, NavPriced):

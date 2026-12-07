@@ -35,6 +35,7 @@ def _clearance(
     asset_class: AssetClass = AssetClass.STOCK,
     sigma: float | None = 0.3,
     effect: RiskEffect = RiskEffect.ADDS,
+    paper: bool = False,
 ) -> PretradeClearance:
     return PretradeClearance(
         clearance_id=uuid.uuid4(),
@@ -47,6 +48,7 @@ def _clearance(
         sigma=sigma,
         issued_at=NOW,
         expires_at=NOW + timedelta(seconds=60),
+        paper=paper,
     )
 
 
@@ -206,3 +208,11 @@ def test_the_decider_is_bound_to_its_clearance(policy: ReplyPolicy) -> None:
     decide = policy.decider(_clearance(), lambda: NOW)
     assert decide(_ask("o354")).confirm
     assert not decide(_ask("o999")).confirm
+
+
+def test_no_market_data_on_a_paper_option_follows_the_paper_policy(policy: ReplyPolicy) -> None:
+    option = _clearance(asset_class=AssetClass.OPTION, paper=True)
+    verdict = policy.decide(_ask("o354"), option, now=NOW + timedelta(seconds=30))
+    assert verdict.confirm, verdict.reason
+    live = _clearance(asset_class=AssetClass.OPTION)
+    assert not policy.decide(_ask("o354"), live, now=NOW + timedelta(seconds=30)).confirm

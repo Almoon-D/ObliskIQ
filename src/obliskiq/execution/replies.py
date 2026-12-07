@@ -69,13 +69,17 @@ class ReplyPolicy:
     def _without_market_data(self, clearance: PretradeClearance, now: datetime) -> ReplyVerdict:
         message_id = self._no_market_data
         asset_class = clearance.asset_class
-        if not isinstance(self._quotes.rule_for(asset_class), RealtimePreferred):
+        if not isinstance(
+            self._quotes.rule_for(asset_class, paper=clearance.paper), RealtimePreferred
+        ):
             return ReplyVerdict(
                 False,
                 f"{message_id}: the quote policy for {asset_class.value} refuses delayed quotes",
             )
         quote = clearance.quote
-        check = self._quotes.check(asset_class, quote, now=now, require_delayed=True)
+        check = self._quotes.check(
+            asset_class, quote, now=now, require_delayed=True, paper=clearance.paper
+        )
         if not check.ok or quote is None:
             return ReplyVerdict(False, f"{message_id}: {check.reason}")
         collar = self._quotes.within_collar(clearance.terms, quote, sigma=clearance.sigma)

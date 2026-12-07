@@ -35,6 +35,29 @@ def test_an_option_needs_real_time_quotes_on_itself_and_its_underlying(quotes: Q
     assert not quotes.check(option, REALTIME, now=NOW, underlying=stale_underlying).ok
 
 
+def test_on_paper_an_option_takes_a_fresh_delayed_quote(quotes: QuotePolicy) -> None:
+    option = AssetClass.OPTION
+    assert quotes.check(option, DELAYED, now=NOW, paper=True).ok
+    assert not quotes.check(option, DELAYED, now=NOW).ok
+    late = quote(status=MarketDataStatus.DELAYED, delay=1201, at=NOW)
+    assert not quotes.check(option, late, now=NOW, paper=True).ok
+    # A class the paper policy does not name keeps its rule.
+    assert quotes.rule_for(AssetClass.FUND, paper=True) == quotes.rule_for(AssetClass.FUND)
+
+
+def test_a_class_named_twice_in_the_paper_policy_is_refused(
+    shipped_settings: ObliskConfig,
+) -> None:
+    from pydantic import ValidationError
+
+    execution = shipped_settings.execution
+    rules = [*execution.paper_quote_policy, *execution.paper_quote_policy]
+    with pytest.raises(ValidationError, match="paper_quote_policy names option"):
+        type(execution).model_validate(
+            {**execution.model_dump(), "paper_quote_policy": [r.model_dump() for r in rules]}
+        )
+
+
 def test_a_stock_takes_a_real_time_or_a_fresh_delayed_quote(quotes: QuotePolicy) -> None:
     stock = AssetClass.STOCK
     assert quotes.check(stock, REALTIME, now=NOW).ok

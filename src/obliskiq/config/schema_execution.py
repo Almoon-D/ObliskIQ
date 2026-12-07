@@ -273,6 +273,9 @@ class ExecutionConfig(FrozenModel):
     orders: OrdersConfig
     reply_policy: ReplyPolicyConfig
     quote_policy: list[QuotePolicyRule]
+    #: The rules that replace ``quote_policy``'s for the asset classes they name, on orders of
+    #: mode ``paper`` only (owner ruling 2026-12-07: the paper account gets no real-time US data).
+    paper_quote_policy: list[QuotePolicyRule]
     collar: CollarConfig
     kill_switch: KillSwitchConfig
     pretrade: PretradeConfig
@@ -285,8 +288,12 @@ class ExecutionConfig(FrozenModel):
 
     @model_validator(mode="after")
     def _one_rule_per_class(self) -> Self:
-        classes = [cls for rule in self.quote_policy for cls in rule.asset_classes]
-        repeated = sorted({cls.value for cls in classes if classes.count(cls) > 1})
-        if repeated:
-            raise ValueError(f"quote_policy names {', '.join(repeated)} in more than one rule")
+        for name, rules in (
+            ("quote_policy", self.quote_policy),
+            ("paper_quote_policy", self.paper_quote_policy),
+        ):
+            classes = [cls for rule in rules for cls in rule.asset_classes]
+            repeated = sorted({cls.value for cls in classes if classes.count(cls) > 1})
+            if repeated:
+                raise ValueError(f"{name} names {', '.join(repeated)} in more than one rule")
         return self

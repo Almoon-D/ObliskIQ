@@ -4436,3 +4436,14 @@ Rejected: the replay in the forward store; tickers as of each date (no free sour
   shows only a buy, where both readings of `quantity` agree; for a sell the base is the reading
   that can never convert more than `fxQty`. Still `LMT`, never `MKT`.
 
+
+### D208 · Paper orders may rest on delayed option quotes (§5.13; D38)
+
+- **Found 2026-12-07:** with the live account's data sharing on and only free subscriptions, the
+  paper session reads US shares and options 20 minutes delayed (Xetra in real time). The round
+  trips of FCX and of a SPY call and put were refused before any order.
+- **Owner ruling (2026-12-07, card):** accept delayed quotes on paper only. Paper tests the order
+  path, not the prices.
+- **Decision:** `execution.paper_quote_policy` replaces `quote_policy`'s rule for the classes it
+  names on orders of mode `paper` (options: a fresh delayed quote at most 1200 s late, inside the
+  collar). Live keeps options at real time; the clearance records which policy it was cleared on.
