@@ -6534,7 +6534,7 @@ universe:
     attributes:
       domicile: DE
       ucits: false
-      kid: null
+      kid: available
       share_class: accumulating
       hedged: false
       hedge_currency: null
@@ -6548,7 +6548,7 @@ universe:
       futures_root: null
       bond_issuer: null
       source: >-
-        Deutsche Börse Commodities (xetra-gold.com, fact sheet and prospectus 2025): a bearer bond with a right to delivery of gold, no management fee, custody charged by the investor's depositary bank (Clearstream's 0.025 % a month, 0.30 % a year plus VAT, passed on at the bank's discretion), read 2026-10-22; the fee at IBKR and the KID were not read, so both are unknown; confirmed against the justETF profile (justetf.com/en/etf-profile.html?isin=DE000A0S9GB0), read 2026-10-22
+        Deutsche Börse Commodities (xetra-gold.com, fact sheet and prospectus 2025): a bearer bond with a right to delivery of gold, no management fee, custody charged by the investor's depositary bank (Clearstream's 0.025 % a month, 0.30 % a year plus VAT, passed on at the bank's discretion), read 2026-10-22; the fee at IBKR was not read, so it is unknown; the issuer's downloads page lists its PRIIPs KID (xetra-gold.com/en/downloads, "Key Information Document (KID) under the PRIIPs Regulation", read 2026-12-07); confirmed against the justETF profile (justetf.com/en/etf-profile.html?isin=DE000A0S9GB0), read 2026-10-22
     exposures:
       grid: null
       macro_board: []

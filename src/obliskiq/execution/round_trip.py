@@ -67,6 +67,7 @@ class RoundTrip(ExecutionTest):
         self._right = right
         self._quantity = config.quantity
         self._conversion = config.conversion_base
+        self._lag_required = False
 
     async def run(self) -> PaperOrderReport:
         report = PaperOrderReport()
