@@ -79,6 +79,15 @@ execution:
       max_quote_age_seconds: 60
       max_delay_seconds: 1200
     - {policy: nav_priced, asset_classes: [fund]}
+  # On the paper account only (orders of mode `paper`), these rules replace the ones above for
+  # the asset classes they name. The owner ruled on 2026-12-07 that paper may rest on delayed
+  # quotes: his free subscriptions do not reach the paper session in real time for US shares and
+  # options, and paper tests the mechanism, not the prices. Live keeps `quote_policy` whole.
+  paper_quote_policy:
+    - policy: realtime_preferred
+      asset_classes: [option]
+      max_quote_age_seconds: 60
+      max_delay_seconds: 1200
 
   # How far a limit may reach through the reference price, as a fraction of it:
   # base_fraction + sigma_multiplier × σ × √(delay in years of trading time). A real-time quote

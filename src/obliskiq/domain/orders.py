@@ -327,6 +327,8 @@ class PretradeClearance(DomainModel):
     sigma: Annotated[float, Field(gt=0)] | None = None
     issued_at: UtcDatetime
     expires_at: UtcDatetime
+    #: Whether the intent is of mode ``paper``: its quotes answer to the paper quote policy.
+    paper: bool = False
     #: What the order commits at its limit, in ``currency`` (the instrument's), and in the base
     #: currency: the cash check and the daily caps add up the clearances that are still open.
     currency: CurrencyCode | None = None

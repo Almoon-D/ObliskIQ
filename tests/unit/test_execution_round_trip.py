@@ -16,6 +16,7 @@ import pytest
 from fake_broker import EURUSD
 from order_rig import EXPIRY, OPTION, STOCK, whatif_answer
 
+from obliskiq.config.loader import load_config
 from obliskiq.domain.enums import AssetClass, OptionRight
 from obliskiq.domain.orders import ExecutionMode
 from obliskiq.errors import ObliskError
@@ -140,12 +141,12 @@ async def test_the_round_trip_needs_paper_mode(rig: Any) -> None:
     assert rig.broker.placements == []
 
 
-async def test_a_delayed_quote_stops_it_before_the_buy(rig: Any) -> None:
-    rig.broker.quote(STOCK, availability="DP")
+async def test_a_quote_the_policy_refuses_stops_it_before_the_buy(rig: Any) -> None:
+    rig.broker.quote(STOCK, availability="ZB")
     report = await tripper(rig).run()
     found = steps(report)
     assert not found["quote"].ok
-    assert "real-time" in found["quote"].detail
+    assert "policy refuses" in found["quote"].detail
     assert rig.broker.placements == []
 
 
@@ -350,7 +351,7 @@ async def test_a_failed_conversion_stops_it_before_the_buy(rig: Any) -> None:
     assert rig.broker.placements == []
 
 
-async def test_a_sale_with_no_real_time_quote_keeps_the_unit(rig: Any) -> None:
+async def test_a_sale_on_a_refused_quote_keeps_the_unit(rig: Any) -> None:
     trip = tripper(rig)
 
     async def fills_then_delays(seconds: float) -> None:
@@ -360,7 +361,7 @@ async def test_a_sale_with_no_real_time_quote_keeps_the_unit(rig: Any) -> None:
                 rig.broker.fill(order.order_id, price="1.1645")
             elif order.order_type == "LMT":
                 rig.broker.fill(order.order_id, price="100.1")
-                rig.broker.quote(STOCK, availability="DP")
+                rig.broker.quote(STOCK, availability="ZB")
 
     trip._sleep = fills_then_delays
     report = await trip.run()
@@ -405,3 +406,42 @@ async def test_positions_that_lag_the_fill_do_not_fail_the_round_trip(
     found = steps(report)
     assert found["(d) reporting lag buy"].ok
     assert "positions not within" in found["(d) reporting lag buy"].detail
+
+
+# ── the paper quote policy (owner ruling 2026-12-07) ──
+
+
+def paper_policy(rig: Any) -> None:
+    """The rig's gate and the round trip over the shipped paper quote policy."""
+    shipped = load_config(REPO / "config").settings.execution.paper_quote_policy
+    execution = rig.settings.execution.model_copy(update={"paper_quote_policy": shipped})
+    rig.settings = rig.settings.model_copy(update={"execution": execution})
+    rig.make_gate()
+    rig.make_execution(sleep=filling(rig, sec_type="CASH", price="1.1645"))
+
+
+async def test_a_delayed_option_is_bought_and_sold_on_paper(
+    rig: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    option_search(rig, monkeypatch)
+    rig.broker.quote(OPTION, availability="DP", bid="2.0", ask="2.1", last="2.05", option=True)
+    rig.broker.quote(STOCK, availability="DP")
+    rig.broker.cash["USD"] = (Decimal(5000), Decimal("0.86"))
+    rig.directory.instruments.pop(OPTION)
+    paper_policy(rig)
+    report = await tripper(rig, right=OptionRight.CALL).run()
+    found = steps(report)
+    assert report.ok, report.render()
+    assert found["quote"].detail.startswith("delayed quote")
+    assert "Filled" in found["sale fill"].detail
+
+
+async def test_without_the_paper_policy_a_delayed_option_is_refused(
+    rig: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    option_search(rig, monkeypatch)
+    rig.broker.quote(OPTION, availability="DP", bid="2.0", ask="2.1", last="2.05", option=True)
+    rig.directory.instruments.pop(OPTION)
+    report = await tripper(rig, right=OptionRight.CALL).run()
+    assert "requires a real-time quote" in steps(report)["quote"].detail
+    assert rig.broker.placements == []

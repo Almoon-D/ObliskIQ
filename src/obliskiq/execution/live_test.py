@@ -93,6 +93,9 @@ class ExecutionTest:
         #: Whether item (d) passes only when every read showed the fill. The round trip measures
         #: the lag as information: IBKR's positions can lag its trades by minutes.
         self._lag_required = True
+        #: Whether the sale needs a real-time quote. The round trip asks the paper quote policy
+        #: instead (owner ruling 2026-12-07).
+        self._paper_policy = False
         # The annual volatility over the root of the sessions in a year is the daily one.
         self._sessions = Decimal(path.settings.execution.collar.sessions_per_year)
 
@@ -218,6 +221,21 @@ class ExecutionTest:
             f"commission {[str(f.commission) for f in fills]}",
         )
         return True
+
+    async def _accepts(self, instrument: TradedInstrument, read: QuoteRead) -> QuoteCheck:
+        """Whether the paper quote policy lets an order rest on ``read`` (an option's underlying
+        read beside it)."""
+        underlying = None
+        if instrument.underlying_conid is not None:
+            found = await self._path.reader.quote(instrument.underlying_conid, option=False)
+            underlying = None if found is None else found.evidence
+        return self._quotes.check(
+            instrument.asset_class,
+            read.evidence,
+            now=self._now(),
+            underlying=underlying,
+            paper=True,
+        )
 
     async def _quote(
         self, instrument: TradedInstrument
@@ -421,8 +439,11 @@ class ExecutionTest:
                 why = found
                 continue
             read, _, tick = found
-            if read.evidence.status is not MarketDataStatus.REALTIME:
+            if not self._paper_policy and read.evidence.status is not MarketDataStatus.REALTIME:
                 why = f"the sale needs a real-time quote ({_described(read)})"
+                continue
+            if self._paper_policy and not (accepted := await self._accepts(instrument, read)).ok:
+                why = f"{accepted.reason} ({_described(read)})"
                 continue
             limit = self._touch(OrderSide.SELL, read.evidence, read.sigma, tick)
             if not isinstance(limit, str):

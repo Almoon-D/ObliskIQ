@@ -700,7 +700,11 @@ class PretradeGate:
         evidence = None if quote is None else quote.evidence
         underlying = None if found.underlying_quote is None else found.underlying_quote.evidence
         check = self._quotes.check(
-            instrument.asset_class, evidence, now=self._now(), underlying=underlying
+            instrument.asset_class,
+            evidence,
+            now=self._now(),
+            underlying=underlying,
+            paper=request.intent.mode is ExecutionMode.PAPER,
         )
         if not check.ok or evidence is None:
             found.fail(Reason.QUOTE_POLICY, check.reason)
@@ -1338,7 +1342,8 @@ class PretradeGate:
             asset_class, currency = AssetClass.FX, found.leg.source
         else:
             asset_class, currency = found.traded.asset_class, found.traded.currency
-        rule = self._quotes.rule_for(asset_class)
+        paper = request.intent.mode is ExecutionMode.PAPER
+        rule = self._quotes.rule_for(asset_class, paper=paper)
         if rule is None or isinstance(rule, NavPriced):  # pragma: no cover - refused in stage 2
             return [PretradeFailure(Reason.QUOTE_POLICY, "no quote policy")]
         age = timedelta(seconds=rule.max_quote_age_seconds)
@@ -1360,6 +1365,7 @@ class PretradeGate:
             sigma=quote.sigma,
             issued_at=now,
             expires_at=expires,
+            paper=paper,
             currency=currency,
             notional=notional,
             notional_base=notional_base,

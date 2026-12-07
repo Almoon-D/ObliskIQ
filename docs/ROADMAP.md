@@ -111,6 +111,13 @@ Session 4c (D61). Entries before Session 13 are in `docs/archive/ROADMAP_LOG.md`
 
 ## Session log
 
+### Delayed quotes on paper (2026-12-07, v1.11.0)
+
+- Landed (D208): orders of mode `paper` follow `execution.paper_quote_policy`, so options rest on
+  a fresh delayed quote; live keeps real time. The round trip follows the same policy.
+- Live finding: the 2026-12-07 round trips of XDWD (bought and sold at 140.26) passed; FCX and
+  the SPY 2026-12-31 722 call and put were refused, delayed 1200 s on paper.
+
 ### First round trips on paper (2026-12-07, v1.10.1)
 
 - Live finding: EXV1 bought at 38.05 and sold at 38.06 on paper, real-time quote, both filled at

@@ -461,8 +461,11 @@ async def order_rig(
 
     with respx.mock(assert_all_called=False) as router:
         broker = FakeBroker(router)
+        # The rig's paper orders stand in for live ones, so it keeps the live quote policy; a
+        # test of the paper policy builds its gate over the shipped settings.
+        execution = shipped_settings.execution.model_copy(update={"paper_quote_policy": []})
         rig = await build_rig(
-            settings=shipped_settings,
+            settings=shipped_settings.model_copy(update={"execution": execution}),
             session=make_session(),
             broker=broker,
             tmp_path=tmp_path,

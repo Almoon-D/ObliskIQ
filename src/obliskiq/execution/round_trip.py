@@ -24,7 +24,7 @@ from decimal import Decimal
 
 from ..data.market.chains import OPTION_SEC_TYPE, maturity
 from ..data.market.strikes import nearest_strike
-from ..domain.enums import AssetClass, MarketDataStatus, OptionRight
+from ..domain.enums import AssetClass, OptionRight
 from ..domain.instrument import TradedInstrument
 from ..domain.orders import (
     ExecutionMode,
@@ -68,6 +68,7 @@ class RoundTrip(ExecutionTest):
         self._quantity = config.quantity
         self._conversion = config.conversion_base
         self._lag_required = False
+        self._paper_policy = True
 
     async def run(self) -> PaperOrderReport:
         report = PaperOrderReport()
@@ -137,8 +138,8 @@ class RoundTrip(ExecutionTest):
         await self._sell(instrument, terms.quantity or self._quantity, report)
 
     async def _realtime(self, instrument: TradedInstrument, report: PaperOrderReport) -> bool:
-        """A real-time quote now, read again once after a poll interval (a new session's first
-        snapshot of a contract often comes back empty)."""
+        """A quote the paper quote policy accepts, read again once after a poll interval (a
+        new session's first snapshot of a contract often comes back empty)."""
         detail = "no quote"
         for attempt in range(2):
             if attempt:
@@ -149,9 +150,11 @@ class RoundTrip(ExecutionTest):
                 continue
             read = found[0]
             detail = _described(read)
-            if read.evidence.status is MarketDataStatus.REALTIME:
-                return report.add("quote", True, detail)
-        return report.add("quote", False, f"the round trip needs a real-time quote: {detail}")
+            accepted = await self._accepts(instrument, read)
+            if accepted.ok:
+                return report.add("quote", True, f"{accepted.reason}: {detail}")
+            detail = f"{accepted.reason}: {detail}"
+        return report.add("quote", False, f"the paper quote policy refuses it: {detail}")
 
     async def _sell(
         self, instrument: TradedInstrument, quantity: Decimal, report: PaperOrderReport
