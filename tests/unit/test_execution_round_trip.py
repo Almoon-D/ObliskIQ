@@ -389,3 +389,19 @@ async def test_a_refused_sale_is_reported(rig: Any, monkeypatch: pytest.MonkeyPa
     found = steps(report)
     assert not found["sale"].ok
     assert "sale fill" not in found
+
+
+async def test_positions_that_lag_the_fill_do_not_fail_the_round_trip(
+    rig: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    trip = tripper(rig)
+    stale = await trip._path.reader.positions()
+
+    async def cached() -> Any:
+        return stale
+
+    monkeypatch.setattr(trip._path.reader, "positions", cached)
+    report = await trip.run()
+    found = steps(report)
+    assert found["(d) reporting lag buy"].ok
+    assert "positions not within" in found["(d) reporting lag buy"].detail

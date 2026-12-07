@@ -5,6 +5,15 @@ All notable changes to ObliskIQ are recorded here. The format follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Every version below 1.0.0 is a
 pre-release; the release workflow publishes each version's section as its release notes.
 
+## [1.10.1] - 2026-12-07
+
+The first paper round trips: EXV1 bought and sold; 4GLD refused for an unknown KID.
+
+### Fixed
+
+- 4GLD's PRIIPs KID is recorded as available (the issuer publishes it).
+- The round trip reports IBKR's position lag as information, not a failure.
+
 ## [1.10.0] - 2026-12-02
 
 A paper test of every product kind the bot trades. No IBKR call.

@@ -90,6 +90,9 @@ class ExecutionTest:
         self._ttl = timedelta(minutes=config.intent_ttl_minutes)
         self._base = path.settings.account.base_currency
         self._quotes = QuotePolicy(path.settings)
+        #: Whether item (d) passes only when every read showed the fill. The round trip measures
+        #: the lag as information: IBKR's positions can lag its trades by minutes.
+        self._lag_required = True
         # The annual volatility over the root of the sessions in a year is the daily one.
         self._sessions = Decimal(path.settings.execution.collar.sessions_per_year)
 
@@ -394,8 +397,13 @@ class ExecutionTest:
         )
         report.add(
             f"(d) reporting lag {step}",
-            len(seen) == len(LAG_READS),
+            len(seen) == len(LAG_READS) or (filled_at is not None and not self._lag_required),
             ", ".join(f"{what} after {seconds:.0f} s" for what, seconds in seen.items())
+            + "".join(
+                f"; {what} not within {self._timeout:.0f} s"
+                for what in LAG_READS
+                if seen and what not in seen
+            )
             or "nothing seen",
         )
         return filled_at is not None and order.status.strip().lower() == "filled"

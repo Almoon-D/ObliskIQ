@@ -111,6 +111,13 @@ Session 4c (D61). Entries before Session 13 are in `docs/archive/ROADMAP_LOG.md`
 
 ## Session log
 
+### First round trips on paper (2026-12-07, v1.10.1)
+
+- Live finding: EXV1 bought at 38.05 and sold at 38.06 on paper, real-time quote, both filled at
+  once; IBKR's positions did not show either fill within 180 s while orders and trades did.
+- Fixed: 4GLD was refused as ineligible (KID unknown); the issuer's downloads list its PRIIPs KID.
+  The round trip now reports the positions lag without failing.
+
 ### A round trip per product (2026-12-02, v1.10.0)
 
 - Landed: `preflight --round-trip` buys one unit of an allowlisted product (EXV1, XDWD, 4GLD,
