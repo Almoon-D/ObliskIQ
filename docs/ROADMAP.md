@@ -111,6 +111,14 @@ Session 4c (D61). Entries before Session 13 are in `docs/archive/ROADMAP_LOG.md`
 
 ## Session log
 
+### Round trips on delayed quotes (2026-12-07, v1.12.1)
+
+- Live finding (paper, v1.11.0): FCX on a 1200 s delayed quote was placed and never filled; the
+  SPY 722 call and 721 put drew `o163` (3 % from IBKR's live price) and were declined. Options
+  need real-time quotes even on paper. 4GLD passed eligibility, refused only as Xetra was shut.
+- Live finding: the first EUR to USD conversion filled (2500 EUR at 1.08655).
+- Fixed (D209): bringing the dollars back drew `o2137`; it is confirmed for conversions.
+
 ### Reclassifying a shown cash flow (2026-12-07, v1.12.0)
 
 - Landed: `cash reclassify` replaces a matched flow (cancel plus record, one transaction); one tied

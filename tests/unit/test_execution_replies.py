@@ -101,6 +101,14 @@ def test_the_cash_quantity_notices_only_for_an_order_sized_in_money(policy: Repl
         assert not policy.decide(_ask(message_id), _clearance(conversion), now=NOW).confirm
 
 
+def test_the_shipped_policy_confirms_o2137_for_a_conversion_only(policy: ReplyPolicy) -> None:
+    conversion = terms(cash="2000", conversion=True)
+    assert policy.decide(_ask("o2137"), _clearance(conversion), now=NOW).confirm
+    assert not policy.decide(_ask("o2137"), _clearance(terms(cash="2000")), now=NOW).confirm
+    assert not policy.decide(_ask("o2137"), _clearance(), now=NOW).confirm
+    assert not policy.decide(_ask("o2136"), _clearance(conversion), now=NOW).confirm
+
+
 def test_a_conversion_condition(shipped_settings: ObliskConfig) -> None:
     execution = shipped_settings.execution.model_copy(
         update={

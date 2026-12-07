@@ -4447,3 +4447,13 @@ Rejected: the replay in the forward store; tickers as of each date (no free sour
 - **Decision:** `execution.paper_quote_policy` replaces `quote_policy`'s rule for the classes it
   names on orders of mode `paper` (options: a fresh delayed quote at most 1200 s late, inside the
   collar). Live keeps options at real time; the clearance records which policy it was cleared on.
+
+### D209 · `o2137` is confirmed for a currency conversion (§5.13; D98, D206)
+
+- **Found 2026-12-07 (paper):** after a SELL EUR.USD conversion of 2500 EUR, the service's BUY
+  of EUR.USD to bring the spare dollars home drew `o2137` "The closing order quantity is greater
+  than your current position" and was declined; about 2.7k USD stayed in dollars.
+- **Decision:** confirm `o2137` on conversions only. IBKR books a conversion as a position in the
+  pair; the order spends cash the pre-trade gate has already checked is held (a conversion that
+  would borrow is refused before placement), so going past that position borrows nothing. On any
+  other order `o2137` stays declined.

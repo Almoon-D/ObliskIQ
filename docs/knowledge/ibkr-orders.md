@@ -155,7 +155,8 @@ From IBKR's suppressible-id list [DOC 2026-10-13]; the policy is `execution.repl
 | `o383` | size exceeds the size limit | declined |
 | `o403` | will most likely trigger and fill immediately | declined |
 | `o451` | value exceeds the total value limit | declined |
-| `o2136`, `o2137` | mixed allocation, cross side | declined |
+| `o2136` | mixed allocation | declined |
+| `o2137` | closing quantity greater than the current position | confirmed for a conversion only: a BUY of EUR.USD larger than an earlier sell [CP ✓ 2026-12-07] |
 | `o2165` | no fractions outside regular hours | declined |
 | `o10082` | called bond | declined |
 | `o10138` | size modification limit | declined |
@@ -254,6 +255,17 @@ cloud container (docs/knowledge/ibkr.md), so the paper order test (`obliskiq pre
   or a cancel at once).
 - **Zero positions.** A position closed during the day may be listed at zero; flatten skips it.
   VERIFY-LIVE(zero rows in the positions read).
+
+## Round trips on delayed quotes (paper, 2026-12-07)
+
+- FCX, 17:13 UTC, quote delayed 1200 s (ask 52.70): the buy at 52.70 was placed (`o354`
+  confirmed) and stayed `Submitted` through the window; cancelled. [CP ✓ 2026-12-07]
+- SPY 2026-12-31 722 call and 721 put, 17:26 and 17:36 UTC, delayed 1200 s: a buy at the delayed
+  ask drew `o163` (3 % percentage constraint) and was declined: IBKR's live price was more than
+  3 % from the delayed one. Options do not trade on delayed quotes in practice. [CP ✓ 2026-12-07]
+- A SELL EUR.USD conversion (`fxQty` 2500, limit 1.08451) filled at 1.08655: EUR -2501.80, USD
+  +2716.37, commission 2.01. The service's later BUY of EUR.USD drew `o2137` "The closing order
+  quantity is greater than your current position". [CP ✓ 2026-12-07]
 
 ## A conversion on the live paper account (T1, 2026-10-20)
 
