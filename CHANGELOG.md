@@ -5,6 +5,15 @@ All notable changes to ObliskIQ are recorded here. The format follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Every version below 1.0.0 is a
 pre-release; the release workflow publishes each version's section as its release notes.
 
+## [1.12.0] - 2026-12-07
+
+A flow the broker's cash already shows can be corrected. No IBKR call.
+
+### Added
+
+- `obliskiq cash reclassify F<n> KIND [--outside-book | --in-book]`: cancels the flow and records
+  the same amount under another kind or book, in one transaction, with a note naming the old one.
+
 ## [1.11.0] - 2026-12-07
 
 Owner ruling: the paper account may rest orders on delayed quotes (D208). No IBKR call.

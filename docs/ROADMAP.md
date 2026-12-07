@@ -111,6 +111,14 @@ Session 4c (D61). Entries before Session 13 are in `docs/archive/ROADMAP_LOG.md`
 
 ## Session log
 
+### Reclassifying a shown cash flow (2026-12-07, v1.12.0)
+
+- Landed: `cash reclassify` replaces a matched flow (cancel plus record, one transaction); one tied
+  to a reservation or not yet shown is refused.
+- Live finding: the paper cash events E1 (1305.80 EUR) and E2 (1649.55 EUR) are interest on the
+  paper account's unmanaged cash, classified inside the book, which inflated managed capital and
+  its growth; on the laptop they become interest `--outside-book`.
+
 ### Delayed quotes on paper (2026-12-07, v1.11.0)
 
 - Landed (D208): orders of mode `paper` follow `execution.paper_quote_policy`, so options rest on

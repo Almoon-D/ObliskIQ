@@ -250,6 +250,39 @@ def _cash_classify(loaded: Loaded, out: TextIO) -> int:
     return _guarded(loaded, work, out)
 
 
+def _cash_reclassify(loaded: Loaded, out: TextIO) -> int:
+    args = loaded.args
+
+    async def work(worker: StoreWorker) -> int:
+        kind, number = parse_record_id(args.id)
+        if kind != "flow":
+            raise LedgerRefusal("`cash reclassify` corrects a recorded flow: give its F<number>")
+        ledger = _ledger(loaded, worker)
+        flow = await ledger.matched_flow(number)
+        classification = (
+            args.kind if args.kind in ("deposit", "withdrawal") else AdjustmentKind(args.kind)
+        )
+        replacement = ledger.reclassification(
+            flow,
+            classification,
+            actor=OWNER_ACTOR,
+            in_book=False if args.outside_book else True if args.in_book else None,
+            note=args.note,
+        )
+        print(
+            f"reclassify {_describe_flow(flow)} as a {args.kind}: it is cancelled and replaced "
+            f"by {_describe_flow(replacement)}",
+            file=out,
+        )
+        if not args.confirm:
+            return _unconfirmed(out)
+        made = await ledger.reclassify(flow, replacement)
+        print(f"F{number} cancelled; recorded F{made.flow_id}", file=out)
+        return EXIT_OK
+
+    return _guarded(loaded, work, out)
+
+
 def _cash_list(loaded: Loaded, out: TextIO) -> int:
     async def work(worker: StoreWorker) -> int:
         snapshot = await _ledger(loaded, worker).snapshot()
@@ -515,6 +548,20 @@ def add_capital_commands(commands: argparse._SubParsersAction[argparse.ArgumentP
     classify.add_argument("--note", help="anything worth recording")
     confirm(classify)
     classify.set_defaults(handler=_cash_classify)
+
+    reclassify = actions.add_parser(
+        "reclassify", help="correct what a flow the broker shows is (interest that was a deposit)"
+    )
+    reclassify.add_argument("id", help="the flow, F<number> (`cash list` shows it)")
+    reclassify.add_argument("kind", choices=CLASSIFICATIONS, help="what it really is")
+    book = reclassify.add_mutually_exclusive_group()
+    book.add_argument(
+        "--outside-book", action="store_true", help="it does not belong to the managed book"
+    )
+    book.add_argument("--in-book", action="store_true", help="it belongs to the managed book")
+    reclassify.add_argument("--note", help="anything worth recording")
+    confirm(reclassify)
+    reclassify.set_defaults(handler=_cash_reclassify)
 
     actions.add_parser("list", help="reservations, flows and cash events").set_defaults(
         handler=_cash_list
