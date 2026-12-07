@@ -185,7 +185,8 @@ def test_each_gate_refuses_with_its_reason(shipped_settings: ObliskConfig) -> No
     unpinned = replace_instrument(settings, "XDWD", conid=None)
     refused = {r.symbol: r for r in select(unpinned, "world_equity").rejected}
     assert "not pinned" in refused["XDWD"].reason
-    gold = {r.symbol: r for r in select(settings, "gold").rejected}
+    # A packaged product whose KID is not known (4GLD's is published; the test unsets it).
+    gold = {r.symbol: r for r in select(attributes(settings, "4GLD", kid=None), "gold").rejected}
     assert gold["4GLD"].gate is Gate.INELIGIBLE
     assert "KID unknown" in gold["4GLD"].reason
 

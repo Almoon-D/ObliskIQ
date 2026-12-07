@@ -133,7 +133,7 @@ def test_a_role_without_a_proposable_vehicle_says_so(data_dir: Path) -> None:
     assert status == EXIT_OK, out
     assert "none proposable: see the rejections" in out
     assert "IGLN [capability_unverified]" in out
-    assert "4GLD [ineligible]" in out
+    assert "4GLD [capability_unverified]" in out
     assert "swap partners of" not in out
 
 
