@@ -14,6 +14,10 @@ European shares can be ordered, and the round trip covers every venue the bot bu
 - SAN, ASML and TTE carry their descriptions, ISINs and issuers from IBKR's contract search.
 - The round-trip allowlist adds SAN, ASML, TTE and the bond funds XUTD and TIUP.
 
+### Fixed
+
+- The owner's market-data plan drops OPRA L1: he holds the free feeds only.
+
 ## [1.12.1] - 2026-12-07
 
 Paper round trips on delayed quotes; dollars could not be converted back to euros.

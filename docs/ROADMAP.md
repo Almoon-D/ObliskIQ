@@ -118,6 +118,8 @@ Session 4c (D61). Entries before Session 13 are in `docs/archive/ROADMAP_LOG.md`
   the bot may order them; they, XUTD and TIUP join the round-trip allowlist.
 - Deferred: their Eurex options; shares in Asia, Oceania and other venues stay outside the
   bot's tradable universe (theses are SEC-listed stocks, D195). IBKR offers no African venue (third-party sources, 2026-12).
+- Fixed: `market_data.plan` in owner.yaml named OPRA L1, which the owner does not hold (he
+  said so on 2026-12-07); US options now read as delayed in the selector and snapshots.
 - VERIFY-LIVE(round trips of SAN, ASML, TTE, XUTD and TIUP on paper in venue hours).
 
 ### Round trips on delayed quotes (2026-12-07, v1.12.1)
