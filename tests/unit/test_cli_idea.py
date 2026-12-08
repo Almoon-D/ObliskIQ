@@ -123,7 +123,7 @@ def test_an_idea_is_stored_listed_shown_and_withdrawn(data_dir: Path, config_dir
         (("FCX", "--expect", "x", "--target", "60", "--invalidation", "30"), "has no horizon"),
         (("FCX", *IDEA[2:], "--horizon", HORIZON), "what is expected"),
         (("NOSUCH", *IDEA, "--horizon", HORIZON), "instrument_unknown: NOSUCH is not in"),
-        (("ASML", *IDEA, "--horizon", HORIZON), "not_tradable: ASML cannot be ordered"),
+        (("BARN", *IDEA, "--horizon", HORIZON), "not_tradable: BARN cannot be ordered"),
         (("SPY", *IDEA, "--horizon", HORIZON), "not_tradable: SPY cannot be ordered"),
         (("FCX", *IDEA, "--horizon", HORIZON, "--bearish"), "bearish_not_defensive"),
         (("FCX", *IDEA, "--horizon", "soon"), "--horizon 'soon' is not a date"),
