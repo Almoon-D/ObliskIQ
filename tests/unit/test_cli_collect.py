@@ -60,8 +60,8 @@ def test_universe_validate_explains_the_grid_eligibility_venues_and_plan(data_di
     assert "  IWDA: eligible: IWDA is an etf domiciled in IE, UCITS True" in out
     assert "[never ordered until resolved: not pinned]" in out
     assert re.search(r"XTKS Tokyo Stock Ex\.: JPY, Stocks: Japan, board lot 100; delayed", out)
-    assert "XNYS NYSE: USD, Stocks: United States; real time: opra_l1, us_complimentary" in out
-    assert "market-data plan: opra_l1, eurex_core_l1, us_complimentary; 1.50 USD, 0 EUR" in out
+    assert "XNYS NYSE: USD, Stocks: United States; real time: us_complimentary" in out
+    assert "market-data plan: eurex_core_l1, us_complimentary; 0 EUR, 0 USD" in out
     assert "candidates: no store yet" in out
 
 

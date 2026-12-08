@@ -267,9 +267,10 @@ ibkr:
     # be a described tradable candidate of config/universe.yaml, each option underlying one whose
     # chain the universe collects.
     round_trip:
-      # EXV1 and XDWD (Xetra ETFs), 4GLD (Xetra ETC), FCX (NYSE share). The European shares
-      # (SAN, ASML, TTE) wait for their resolved descriptions in the universe.
-      conids: [89005163, 163606916, 50784405, 7089]
+      # EXV1 and XDWD (Xetra ETFs), 4GLD (Xetra ETC), FCX (NYSE share), SAN (Madrid share), ASML
+      # (Amsterdam share), TTE (Paris share), XUTD (Xetra US Treasury bond ETF) and TIUP (Xetra
+      # inflation-linked bond ETF): one product of each kind the bot buys, on each venue it uses.
+      conids: [89005163, 163606916, 50784405, 7089, 30314144, 117589399, 29612193, 220580484, 255605037]
       # SPY (US ETF options), FCX (US share options).
       option_underlyings: [756733, 7089]
       # Units bought and sold: shares, or option contracts. QUOTED.
