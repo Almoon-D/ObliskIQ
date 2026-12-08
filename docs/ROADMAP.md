@@ -111,6 +111,15 @@ Session 4c (D61). Entries before Session 13 are in `docs/archive/ROADMAP_LOG.md`
 
 ## Session log
 
+### European shares and bond funds in the round trip (2026-12-08, v1.13.0)
+
+- Landed: SAN (Madrid), ASML (Amsterdam) and TTE (Paris) carry their resolved descriptions,
+  ISINs and issuers, read from IBKR's contract search (the ISIN resolves to the pinned conid), so
+  the bot may order them; they, XUTD and TIUP join the round-trip allowlist.
+- Deferred: their Eurex options; shares in Asia, Oceania and other venues stay outside the
+  bot's tradable universe (theses are SEC-listed stocks, D195). IBKR offers no African venue (third-party sources, 2026-12).
+- VERIFY-LIVE(round trips of SAN, ASML, TTE, XUTD and TIUP on paper in venue hours).
+
 ### Round trips on delayed quotes (2026-12-07, v1.12.1)
 
 - Live finding (paper, v1.11.0): FCX on a 1200 s delayed quote was placed and never filled; the
@@ -147,8 +156,8 @@ Session 4c (D61). Entries before Session 13 are in `docs/archive/ROADMAP_LOG.md`
   FCX) or a long call or put on SPY or FCX, and sells it straight back, on paper, with a
   real-time quote. Intents carry the reason `round-trip test`. The halt feed now records its
   reads in the sources' health (the laptop's audit showed it "never run").
-- Deferred: European shares and their Eurex options (SAN, ASML, TTE) have no resolved
-  description in the universe, so the bot cannot order them yet.
+- Deferred: European shares and their Eurex options (SAN, ASML, TTE) had no resolved
+  description in the universe (the shares were described in v1.13.0).
 - Live finding: at 17:10 UTC the live username read FCX, SPY and EXV1 in real time while the
   paper session read the US delayed. VERIFY-LIVE(whether a live session, such as the IBKR
   connector, takes the shared US real-time data from paper).
