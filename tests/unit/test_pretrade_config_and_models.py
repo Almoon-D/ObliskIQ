@@ -49,7 +49,7 @@ def test_the_caps_and_lists_refuse_what_does_not_fit() -> None:
     [
         (756733, r"756733 \(SPY\) is not a tradable candidate"),
         (1, r"1 is not pinned by a universe instrument"),
-        (117589399, r"117589399 \(ASML\) has no resolved description in the universe"),
+        (5800796, r"5800796 \(BARN\) has no resolved description in the universe"),
     ],
 )
 def test_the_paper_order_conids_must_be_tradable_universe_instruments(

@@ -46,7 +46,19 @@ THREE_FUND_WEIGHTS = {
     "euro_govt_intermediate": Decimal("0.68"),
 }
 #: The venues the service's calendars cover: the universe directory's and the jobs' anchors.
-SERVICE_VENUES = ("XAMS", "XETR", "XLON", "XMIL", "XNAS", "XNYS", "XPAR", "XSWX", "XTKS", "XTSE")
+SERVICE_VENUES = (
+    "XAMS",
+    "XETR",
+    "XLON",
+    "XMAD",
+    "XMIL",
+    "XNAS",
+    "XNYS",
+    "XPAR",
+    "XSWX",
+    "XTKS",
+    "XTSE",
+)
 
 
 class SimClock:

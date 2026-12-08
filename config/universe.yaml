@@ -4562,7 +4562,7 @@ universe:
     option_exchange: FTA
     currency: EUR
     asset_class: stock
-    description: null
+    description: ASML HOLDING NV
     roles: [tradable_candidate, option_underlying, data]
     data_only_reason: null
     attributes:
@@ -4575,14 +4575,15 @@ universe:
       fee: null
       lot_size: null
       inception: null
-      isin: null
-      issuer: null
+      isin: NL0010273215
+      issuer: ASML Holding NV
       tracked_index: null
       replication: null
       futures_root: null
       bond_issuer: null
       source: >-
-        a share (lite universe.yaml @b1ebd49); its facts are not declared
+        a share (lite universe.yaml @b1ebd49); description from IBKR's contract search, and
+        the ISIN, which resolves to this conid in the same search [MCP ✓ 2026-12-08]
     exposures:
       grid: {market: eurozone, sector: technology, measures: false}
       macro_board: []
@@ -4609,7 +4610,7 @@ universe:
     option_exchange: EUREX
     currency: EUR
     asset_class: stock
-    description: null
+    description: BANCO SANTANDER SA
     roles: [tradable_candidate, option_underlying, data]
     data_only_reason: null
     attributes:
@@ -4622,14 +4623,15 @@ universe:
       fee: null
       lot_size: null
       inception: null
-      isin: null
-      issuer: null
+      isin: ES0113900J37
+      issuer: Banco Santander SA
       tracked_index: null
       replication: null
       futures_root: null
       bond_issuer: null
       source: >-
-        a share (lite universe.yaml @b1ebd49); its facts are not declared
+        a share (lite universe.yaml @b1ebd49); description from IBKR's contract search, and
+        the ISIN, which resolves to this conid in the same search [MCP ✓ 2026-12-08]
     exposures:
       grid: {market: spain, sector: financials, measures: false}
       macro_board: []
@@ -4678,7 +4680,7 @@ universe:
     option_exchange: MONEP
     currency: EUR
     asset_class: stock
-    description: null
+    description: TOTALENERGIES SE
     roles: [tradable_candidate, option_underlying, data]
     data_only_reason: null
     attributes:
@@ -4691,14 +4693,15 @@ universe:
       fee: null
       lot_size: null
       inception: null
-      isin: null
-      issuer: null
+      isin: FR0000120271
+      issuer: TotalEnergies SE
       tracked_index: null
       replication: null
       futures_root: null
       bond_issuer: null
       source: >-
-        a share (lite universe.yaml @b1ebd49); its facts are not declared
+        a share (lite universe.yaml @b1ebd49); description from IBKR's contract search, and
+        the ISIN, which resolves to this conid in the same search [MCP ✓ 2026-12-08]
     exposures:
       grid: {market: eurozone, sector: energy, measures: false}
       macro_board: []

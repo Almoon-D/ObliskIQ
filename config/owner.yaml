@@ -19,10 +19,10 @@ jurisdiction: es
 
 market_data:
   # The IBKR market-data subscriptions on your main username, shared with its paper account (the
-  # feeds are listed in config/defaults/market_data.yaml with their prices). With OPRA L1, Eurex
-  # Core L1 and the complimentary US feed the options sleeve starts on US-listed options; every
-  # other venue is read delayed.
-  plan: [opra_l1, eurex_core_l1, us_complimentary]
+  # feeds are listed in config/defaults/market_data.yaml with their prices). You hold the free
+  # ones only (you said so on 2026-12-07): US options are read delayed until you add OPRA L1, and
+  # an order the quote policy keeps to real time is refused on live.
+  plan: [eurex_core_l1, us_complimentary]
 
 vehicles:
   swap_partners:
