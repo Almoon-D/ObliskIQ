@@ -20,7 +20,7 @@ classifiers = [
 dependencies = [
     "cryptography>=50,<51",
     "exchange-calendars>=4.13.2,<5",
-    "httpx>=0.28,<0.29",
+    "httpx>=0.28,<0.30",
     "mcp>=1.20,<2",
     "numpy>=2.3,<3",
     # The Gateway login is verified on 1.64 only (docs/knowledge/ibkr.md): held there until the
