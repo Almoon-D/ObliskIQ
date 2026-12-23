@@ -697,6 +697,11 @@ decision only when its activation condition holds (§2).
   equity reference's over the same days, so a market's fall trips neither (DECISIONS D163).
   Their thresholds are keys of their own, and the owner sets no drawdown limit beside them (§11,
   DECISIONS D147). Neither sells.
+- **The brakes hold at execution too** (DECISIONS D211). The breakers and the loss brake are read
+  again when an order is cleared and in every order cycle, for the book the order belongs to:
+  a buy not sent yet waits, one working at the broker is cancelled, and so is the conversion
+  that funds it. Sells, protective stops and conversions back to the base currency go on. A brake
+  that cannot be read holds new buys and cancels nothing.
 - **Inertia.** Intents only for a band breach, an approved thesis, a scale-up confirmation,
   a fired trigger, stop, zombie or mandatory close, a cash-flow reservation or a risk breach;
   monthly turnover and realised-gain budgets.
@@ -817,6 +822,12 @@ idempotent intents.
 - **Managed capital.** `capital.mode: whole_account | cap`. In paper mode the cap makes a
   large paper balance behave like the real account size, so minimum trades, integer
   shares and commissions are simulated honestly.
+- **The book's own cash** (DECISIONS D211). Under the cap a buy is held to what the book itself can
+  pay (its start, its flows and its fills, less open reservations and other open buys), however
+  much the account holds. A negative book cash buys nothing and alerts the owner until a sale or
+  a deposit brings it back; sells go on. The owner says of each unexplained cash change whether it
+  is the book's. The connectivity tests he runs by hand on paper are not the book's decisions, so
+  neither this limit nor the loss brake holds them.
 - **Owner commands** (CLI, Telegram, MCP; natural language through CommandParser, always
   confirmed): *deposit* ("I added 1,237.57 € to your cash") raises managed capital and
   deploys it toward targets, optionally in tranches; *withdrawal with a date* ("in 15

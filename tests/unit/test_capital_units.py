@@ -16,7 +16,7 @@ from obliskiq.calendars.service import Calendars
 from obliskiq.capital.budgets import SleeveBudgets
 from obliskiq.capital.deploy import counted_from, held_back
 from obliskiq.capital.external import external_book
-from obliskiq.capital.managed import CapitalView, book_fills, compose
+from obliskiq.capital.managed import CapitalView, compose
 from obliskiq.capital.strategy import (
     DefaultStrategyValue,
     ExpectedReturn,
@@ -35,6 +35,7 @@ from obliskiq.config.schema_runtime import CapitalConfig
 from obliskiq.domain.capital import Adjustment, AdjustmentKind, Deposit, ExternalHolding, Withdrawal
 from obliskiq.domain.orders import ExecutionMode, Fill, IntentRole, OrderSide, Sleeve
 from obliskiq.errors import CalendarCoverageError
+from obliskiq.execution.capped_book import book_fills
 from obliskiq.store.orders import IntentFill
 
 D = Decimal

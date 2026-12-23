@@ -27,6 +27,7 @@ from ..capital.questions import OwnerQuestions, QuestionRefusal
 from ..domain.capital import (
     Adjustment,
     AdjustmentKind,
+    CashEvent,
     CashEventState,
     CashFlow,
     ExternalHolding,
@@ -220,6 +221,18 @@ def _cash_cancel(loaded: Loaded, out: TextIO) -> int:
     return _guarded(loaded, work, out)
 
 
+def _whose_cash(event: CashEvent) -> str:
+    """Why a capped book's cash event is not classified without saying whose it is."""
+    return (
+        f"say whose money E{event.event_id} ({event.amount} {event.currency}) is: the account "
+        "holds more than the managed book, and what counts in the book is money the bot spends. "
+        "--outside-book: interest on the account's own cash, or a dividend or fee of something "
+        "the bot does not hold. --in-book: a dividend or fee of something the bot holds, or "
+        "money you give it to manage. If in doubt, --outside-book: it never adds to what the "
+        "bot may spend, and `obliskiq cash reclassify` corrects it later"
+    )
+
+
 def _cash_classify(loaded: Loaded, out: TextIO) -> int:
     args = loaded.args
 
@@ -229,16 +242,24 @@ def _cash_classify(loaded: Loaded, out: TextIO) -> int:
             raise LedgerRefusal("`cash classify` explains a cash event: give its E<number>")
         ledger = _ledger(loaded, worker)
         event = await ledger.pending_event(number)
+        capped = loaded.config.settings.capital.mode == "cap"
+        if capped and not (args.in_book or args.outside_book):
+            raise LedgerRefusal(_whose_cash(event))
         classification = (
             args.kind if args.kind in ("deposit", "withdrawal") else AdjustmentKind(args.kind)
         )
         flow = ledger.classification(
             event, classification, actor=OWNER_ACTOR, in_book=not args.outside_book, note=args.note
         )
+        effect = (
+            f"; the managed book's cash changes by {flow.signed:+} {flow.currency}"
+            if capped and flow.in_book
+            else ""
+        )
         print(
             f"E{number}: {event.amount} {event.currency} is a {args.kind}; recorded as "
-            f"{_describe_flow(flow)}, it explains the change and lifts the freeze on new buys at "
-            "the next reconciliation",
+            f"{_describe_flow(flow)}{effect}, it explains the change and lifts the freeze on new "
+            "buys at the next reconciliation",
             file=out,
         )
         if not args.confirm:
@@ -540,10 +561,18 @@ def add_capital_commands(commands: argparse._SubParsersAction[argparse.ArgumentP
     classify = actions.add_parser("classify", help="explain an unexplained cash change")
     classify.add_argument("id", help="the cash event, E<number>")
     classify.add_argument("kind", choices=CLASSIFICATIONS, help="what it is")
-    classify.add_argument(
+    whose = classify.add_mutually_exclusive_group()
+    whose.add_argument(
         "--outside-book",
         action="store_true",
-        help="it does not belong to the managed book (an unmanaged holding's dividend, say)",
+        help="it does not belong to the managed book (interest on the account's own cash, an "
+        "unmanaged holding's dividend)",
+    )
+    whose.add_argument(
+        "--in-book",
+        action="store_true",
+        help="it belongs to the managed book (a dividend of something the bot holds); a capped "
+        "book needs one of the two",
     )
     classify.add_argument("--note", help="anything worth recording")
     confirm(classify)

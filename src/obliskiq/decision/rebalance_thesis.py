@@ -54,7 +54,7 @@ from decimal import Decimal
 
 from ..calendars.service import Calendars
 from ..capital.allocation import allocation_now
-from ..capital.managed import CapitalReader, book_fills
+from ..capital.managed import CapitalReader
 from ..capital.planner import ReservationPlanner
 from ..config.schema import ObliskConfig
 from ..data.candidates import resolve_candidate
@@ -83,6 +83,7 @@ from ..engines.thesis.exits import OVERRIDE, exit_due
 from ..engines.thesis.gate import Finding, GateFacts, Reason, ThesisGate, describe
 from ..engines.thesis.grading import grade
 from ..errors import CalendarError, ObliskError
+from ..execution.capped_book import book_fills
 from ..execution.freeze import new_risk_frozen
 from ..execution.instruments import (
     UniverseDirectory,
