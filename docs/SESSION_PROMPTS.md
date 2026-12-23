@@ -3004,7 +3004,7 @@ DELIVERABLES
    open one normal idea within the key.
 5. reporting/bar.py shows the live share after every ceiling, not the recorded one. The
    validator of capital.satellite_ceiling stops reserving a fixed core budget (the reserve
-   already gives up what the book commits, D196); the shipped value stays what the owner ruled
+   already gives up what the book commits, D196); the shipped value stays 0.20
    (D212), and never passes H13's locked 0.50.
 6. Commissions: the XMAD row, read on IBKR's page and dated. IBKR's tiered plan (minimum USD 0.35
    and EUR 1.25 an order plus third-party fees, read in search results only) compared with the
@@ -3059,7 +3059,7 @@ research/preregistrations/, with its registry entry; the lock goes where the loc
 - The three readings and what each proposes, copied from ROADMAP "What the first verdict
   decides". It moves no capital and is pooled with no other record.
 - The worst case in US dollars at the prices in force when it runs (Gemini Flash doubles on
-  2027-01-01), and that it fits the owner's cap (llm.replay.max_usd, his ruling in D212). If
+  2027-01-01), and that it fits the cap of USD 50 (llm.replay.max_usd, D212). If
   they do not fit, fewer names a sheet first, then the cheaper model alone.
 
 STEP 2: the run on the replay's store, loaders, transport, cap and resume; `research replay rank`;

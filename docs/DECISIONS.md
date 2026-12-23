@@ -4468,9 +4468,12 @@ An audit by another AI was brought as leads. What the code confirmed, and what w
   refused. Costs bind later than the minimum: a round trip in a large US share is at most 2 % from
   EUR 345 (a conversion each way) or 115 (dollars held), so capital of about 13,800 or 4,600 at a
   share of 0.20, 5,500 or 1,800 at 0.50. Session 36 puts this in the gate.
-- **The live share** stays 0.20 until the owner rules otherwise. H13's exploration share of 1 sits
-  over its ceiling, so its steps move nothing and the live book starts at the ceiling. Up to 0.50
-  needs his ruling alone; above it, a new pre-registration.
+- **The owner (2026-12-23)** approved the plan and the AGENTS.md rule, and left the choice between
+  the other options to the planning session, which took the two it had recommended to him:
+  - **the live share** stays 0.20, put to him again on a "go on". H13's exploration share of 1 sits
+    over its ceiling, so its steps move nothing and the live book starts at the ceiling. Up to
+    0.50 needs his ruling alone; above it, a new pre-registration;
+  - **Session 37's one run** may spend up to USD 50 (`llm.replay.max_usd`, 0 as shipped).
 - **The analyst.** H15 detects 0.032 a call against a θ of 0.005. H16 (Session 37) asks for a view on
   many names a sheet and compares it with the screen's and momentum's on the same names. H15's
   second run waits for it. The first verdict's three readings are fixed in ROADMAP beforehand.
