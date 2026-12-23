@@ -898,6 +898,26 @@ def test_a_correction_releases_no_latch(store: Store, shipped_settings: ObliskCo
     assert "obliskiq breakers reset" in (report.buys_refused or "")
 
 
+def test_after_the_reset_a_corrected_history_refuses_no_buy(
+    store: Store, shipped_settings: ObliskConfig
+) -> None:
+    # The closes that held the interest are still inside the rolling month when the owner resets.
+    flow = capital_repo.record_flow(store, interest())
+    stored_closes(store, "2292.02", "2292.02", "2292.02", "2292.02", book="shadow")
+    move_outside(store, flow)
+    repo.record_event(store, BreakerEvent(NOON, "shadow", "tripped", "breaker", "fell 57 %"))
+    assert release(store, at=NOON, actor="owner", reason="false fall") == ["shadow"]
+    for days in range(3):
+        repo.record_reading(store, reading(DAY + timedelta(days=days), "983.84", book="shadow"))
+    at = NOON + timedelta(days=2, hours=8)
+    report = stored_report(store, shipped_settings, "shadow", at=at)
+    assert report.rolling.closes == FALL_DAYS + 3
+    assert (report.rolling.status, report.hard.status) == (OK, OK)
+    assert report.rolling.worst is not None
+    assert Decimal("0.002") < report.rolling.worst.fall < Decimal("0.003")  # the book's own
+    assert (report.buys_refused, report.entries_stopped) == (None, None)
+
+
 def test_a_correction_in_a_foreign_currency_uses_the_closes_own_rates_or_is_unreadable(
     store: Store, shipped_settings: ObliskConfig
 ) -> None:
