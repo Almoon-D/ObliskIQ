@@ -5,45 +5,44 @@ its section of `docs/SESSION_PROMPTS.md`; why things are as they are is `docs/DE
 
 ## What runs next
 
-The owner's ruling of 2026-11-25 (DECISIONS D185): this is a wealth manager that hunts with the
-whole account, not a manager of ETFs; the thesis book is the return engine and 50 % a year is
-the bar. Nothing has filled an order yet. In order:
+The owner's ruling of 2026-11-25 stands (DECISIONS D185): the thesis book is the return engine and
+50 % a year is the bar. What is missing is not machinery. It is two answers: can a small account
+invest at all, and are the engine's ideas better than a simple ranking (D212). In order, each
+session in a thread of its own:
 
-1. **Owner: start the stock screen today** (docs/RUNBOOK.md, "The stock screen"). It needs no
-   broker and no paper login, only the SEC's contact string, and it ranks after its first pass,
-   about four days (D190). Until it runs the analyst sees no stock.
-2. **Owner: the checklist below, steps 1 to 10.** The machine, the paper login, the order and
-   execution tests, the reserve on paper, `serve`. Nothing is worth anything to the account
-   until an order fills. Each paste is recorded by a short session (docs/RUNBOOK.md).
-3. **Owner: the analyst's key on the machine** (step 1). The forward record counts calendar
-   time: a week the analyst does not run is a week of record lost.
-4. **Owner: the paper cycle's expectations changed with the reserve** (D194): part D of
-   docs/RUNBOOK.md now shows `variant A` and nine roles, some below the minimum trade under a
-   small cap.
-5. **Owner: three screen names' contract info** (docs/RUNBOOK.md, "A listed stock's ISIN"),
-   once the paper login works: whether IBKR states the ISIN decides whether `idea isin` stays
-   the only route (D195). Until then a stock trades in shadow, and on paper once you give its
-   ISIN.
-6. **Owner: Anthropic's key and the monthly budget** (docs/RUNBOOK.md, "The analyst's models
-   and budget"). Without the key the `strong` segment makes no call; at the shipped 5 US$ a
-   month it would make very few.
-7. **Owner: the replay** (docs/RUNBOOK.md, "The analyst's replay"): set `llm.replay.max_usd`,
-   then `research replay load`, `probe`, `run`, `report`. It gives the first reading of which
-   analyst is worth running in days, where the forward ledger needs about two years a segment.
-8. **Owner: start the events** (docs/RUNBOOK.md, "The events"), after the stock screen.
-9. **A design review** (the strongest model available) when the replay or the ledger has its
-   first verdict: keep, change or stop each segment.
+1. **In hand:** the false −57 % loss (PR 122) and the faults of the brake and the cash check (its own
+   thread). Then the machine is updated, and the owner decides on `breakers reset`.
+2. **Owner, on the machine, one reading** once the paper test is over: `scoreboard ledger`,
+   `scoreboard report weekly` and `sources health`, pasted into a thread. They say whether the
+   analyst, the ledger and the weekly panel have recorded anything since 27 November. A record
+   that never started is fixed before Session 38.
+3. **Session 36, what a small account can trade.** No spending.
+4. **Session 37, the analyst against simple rankings**, then its one paid run on the machine.
+   It may go before 36.
+5. **The first verdict decides** (below).
+6. **Session 38, an analyst's stock reaches paper unaided.**
+7. **Session 39, fund costs and alert noise.** It waits for nothing but PR 122 and may go sooner.
+8. **Session 20a, the order path's mutants**, when real money is near.
 
-No build session needs a model above Opus 5.5 (SESSION_PROMPTS §C). Session 20a (mutation
-pass) waits until an order has filled. Not to do without a new decision: buy a price history,
-build a systematic stock book, run Sessions 15, 16, 17 or 19a before their conditions, widen
-the mandate (D186).
+H15's second run waits: by its own power table it cannot see the effect it looks for. It is
+offered again only if 37 reads "go on".
+
+**What the first verdict decides.** Session 37's reading of each model, after its training cutoff:
+
+| Reading | When | What follows |
+|---|---|---|
+| Go on | it ranks better than both the screen and momentum (the lower bound of each difference above zero) and is not remembering | proposed to the owner as the trading segment; the live share is put to him again |
+| Revise | anything between the other two | the cheapest segment alone goes on being graded forward; the paid ones stop; one new registration at most, on company text |
+| Stop | worse than either (an upper bound below zero), or better only before its cutoff | the analyst takes no slot and spends nothing; the book takes the owner's ideas; the rest is the reserve, and he is told a plain index fund is the alternative |
+
+**Not now:** new markets (until "go on"), new kinds of product, paid data, more AI roles, another
+review of the plan before the first verdict. The mandate is not widened (D186).
 
 **The 50 % bar, as the evidence stands.** It is read over three years (D193). The reserve
-earned about 3 % a year after tax in its test. No tested signal adds to it. Only the thesis book can reach 50 %, and nothing yet
-shows that it does; no unlevered record has sustained it on a whole account. The ledger
-(Session 32) grades every idea, not only those that trade, yet needs about two years a segment
-for a verdict; the replay (Session 35) is what could give a first reading in days.
+earned about 3 % a year after tax in its test. No tested signal adds to it. Only the thesis book
+can reach 50 %, and nothing yet shows that it does; no unlevered record has sustained it on a
+whole account. With the live account's 20 % for ideas and the reserve at 3 %, the ideas would
+have to earn about 240 % a year.
 
 ## Sessions
 
@@ -73,25 +72,29 @@ for a verdict; the replay (Session 35) is what could give a first reading in day
 | 28 | LLM analyst | the fact sheet, theses the engine proposes on its own, a second opinion on the owner's ideas | done (on fixtures and one live provider; drafts and opinions in shadow, graded forward; no IBKR call) | v0.24.0 |
 | 29 | Options for theses | a thesis held as a long call or put through the existing sleeve, inside the book's capital and the option budget | done (on fixtures, in shadow; H8 registered with its forward grading rule; no IBKR call) | v0.25.0 |
 | 23 | Hunter: data and power | vendors of survivorship-free stock history, universe floors and size tiers, power before data; the owner buys what it recommends | done (no test reaches a probability of a sufficient outcome of 0.5: do not buy, D162) | v0.22.0 |
-| 24 | Hunter: verdict | loaders, the stock book in the simulator, the pre-registration, one confirmation run | not run (owner, 2026-11-15, D168): no history bought; no test reaches a probability of a sufficient outcome of 0.5 (D162). Returns only when a hypothesis reaches 0.5 and the owner holds a source that keeps delisted names (D180) | |
+| 24 | Hunter: verdict | loaders, the stock book in the simulator, the pre-registration, one confirmation run | retired (D212): not run (D168), and no hypothesis reaches a probability of a sufficient outcome of 0.5 (D162, D180) | |
 | 25 | Book breakers | rolling-month and peak-to-trough breakers on managed NAV, the freeze read by the rebalancers | done (on fixtures; no IBKR call) | v0.23.0 |
-| 26 | Hunter engine | the mechanism 24 tested, on the live book | not run while no Hunter hypothesis is sufficient or inconclusive-positive (D168); a new hypothesis comes through Session 21, tested on a source its registration names (D180) | |
+| 26 | Hunter engine | the mechanism 24 tested, on the live book | retired with 24 (D212) | |
 | 18 | Scoreboard, capital and promotion | TWR attribution, TCA, twins and monitoring, the automatic allocation rule, promotion | done (on fixtures; the rules pre-registered and locked, #71; no layer active yet; H13's record and the panel's producer to 18a, D171) | v0.26.0 |
 | 18a | Scoreboard, the remainder | H13's after-tax monthly record and its looks, the weekly forecast panel's producer, the broker session's re-logins in the store | done (on fixtures; no thesis has a record yet; the panel waits on the analyst's key; no IBKR call) | v0.27.0 |
 | 19 | Cockpit, settings and deployment | MCP cockpit, Telegram, settings flow, dashboard, Docker, machine, backups, updates | done (image built and run in the session; the machine's deployment and the full preflight are the owner's list in docs/DEPLOY.md; no IBKR call) | v0.28.0 |
 | 20 | Red-team and cleanup | failure-mode audit, mutation tests, `legacy/` deleted, docs truth pass, 1.0.0 | done (three silent failures fixed, docs/AUDIT.md; no IBKR call; the owner's checklist below is what remains) | v1.0.0 |
-| 20a | Mutation pass, the remainder | every surviving mutant of the six money-path packages killed by a test or written down as equivalent | after 20 (docs/AUDIT.md lists what is open) | |
+| 20a | The order path's mutants, before real money | the files that size, check, send, cancel or protect an order; every waiting state against every change meanwhile | rescoped (D212): when L2 lacks only weeks, or the owner names a date for real money | |
 | 30 | Stock screen for the thesis book | free US listings, SEC fundamentals and prices collected forward and kept; an untested screen on the analyst's fact sheet, its theses a segment of their own | done (fixtures recorded live from the SEC and Yahoo; ranks after the first pass since v1.2.0, D190; the analyst cannot yet name a screen stock, D183; no IBKR call) | v1.1.0, v1.2.0 |
 | 31 | Any listed stock, and the reserve's funding sale | a screen stock as a thesis through a contract and ISIN route; the hunting share in config; the reserve sells to fund an approved thesis | done (paper and live wait for an owner-given ISIN; live keeps its ceilings) | v1.4.0 |
 | 32 | Idea ledger | H14 pre-registered first; every idea graded forward whether or not it trades; calibration; the rank that may order the slots | done (H14 locked; no verdict before about two years a segment) | v1.5.0 |
 | 33 | Analyst registry and passes | several models side by side as segments; the scan, the dossier and the weekly review; one budget | done (three segments in shadow, `lite` trades; Anthropic waits on its key) | v1.6.0 |
 | 34 | Events and company text | earnings, 8-K, IPO and lock-up, spin-off and index-change collectors; event lines and tags; filing text for the dossier | done (the SEC's filings; results dates and index changes `no_source`; no IBKR call) | v1.8.0 |
 | 35 | Replay after the cutoff | H15 pre-registered first; the segments' calls on point-in-time sheets after each model's training cutoff, graded at once, with a leak control | done (built; the owner runs it on the machine) | v1.7.0 |
-| 15 | Event sleeve (the Asymmetry Hunter) | components, measured independence, lifecycle, triggers | when a batch leaves one of its components sufficient or inconclusive-positive | |
-| 16 | LLM layer | provider and model registry, evaluation set, budget, structured outputs, six roles | when H7 or another LLM-derived signal is sufficient | |
-| 17 | Decision layer, the rest | expression selection, calibrated sizing, expected shortfall, stress | when a funded layer needs it | |
+| 36 | What a small account can trade | the smallest capital at which an idea is viable, costs on the live gate, the live share shown after its ceilings, Madrid's commission | next | |
+| 37 | The analyst against simple rankings | H16 pre-registered first; the models' ranking of the replay's names against the screen's and momentum's | after or beside 36; one paid run on the machine | |
+| 38 | An analyst's stock reaches paper unaided | the ISIN from a free official source, cross-checked by the broker; the whole chain tested once | after 37, unless it reads stop | |
+| 39 | Fund costs and alert noise | what is still right in PRs 104 and 113 | after 38; earlier if a slot is free | |
+| 15 | Event sleeve (the Asymmetry Hunter) | components, measured independence, lifecycle, triggers | retired (D212): Session 34's events reach the thesis book and H14 grades them | |
+| 16 | LLM layer | provider and model registry, evaluation set, budget, structured outputs, six roles | retired (D212): 28, 33 and 35 built what it was for | |
+| 17 | Decision layer, the rest | expression selection, calibrated sizing, expected shortfall, stress | when a segment's calibration passes, or real money is in four theses at once | |
 | 19a | Capacity and scale | bonds, baskets, mutual funds, capacity limits, tax at scale | when managed capital reaches an activation condition it serves | |
-| 21 | Research: later batches | H6, H9, the event sleeve's components, the §6.4 re-test group | any time, with power of at least 0.5 | |
+| 21 | Research: later batches | H6, H9, the §6.4 re-test group | when a hypothesis has power of at least 0.5; none is shown to today | |
 
 The order is DECISIONS D150's. There is no Session 14: the core's backtest and verdict are
 Session 4c (D61). Entries before Session 13 are in `docs/archive/ROADMAP_LOG.md`.
@@ -100,7 +103,8 @@ Session 4c (D61). Entries before Session 13 are in `docs/archive/ROADMAP_LOG.md`
 
 | Question | Answer so far | Source |
 |---|---|---|
-| Has the bot filled an order? | No. Three live contacts, three faults the fixtures did not show | Session 22 |
+| Has the bot filled an order? | Yes, on paper: EXV1, XDWD, FCX and conversions from euros to dollars. No record shows an idea of the analyst going the whole way | Session log, 2026-12-01 to 2026-12-08 |
+| Can a small live account invest? | Not at EUR 1,000, but for an idea the owner marks max (EUR 50): a normal one is EUR 25 against a minimum of 50. From EUR 2,000 it can trade, at a loss to costs; from about 4,600 (dollars held) to 13,800 (a conversion each way) a round trip costs at most 2 % | D212, Session 36 |
 | Does any signal beat its benchmark after costs and tax? | None tested does: country momentum and its stop insufficient, no total-risk scaling sufficient | `research/pattern_registry.yaml` |
 | What does the reserve earn? | A, since D194: 3.22 % a year median after tax in Session 4c, largest fall 11 % (D50: 6.49 % and 20 %; equities held 7.13 %) | `research/reports/core-allocation.md` |
 | Can the account reach the 50 % bar? | Unknown, and unlikely on the record of others: no unlevered whole-account record sustains it. Only the thesis book could; it holds all investable capital by the owner's ruling once promoted, and its record decides whether it keeps it (D185) | `docs/DECISIONS.md` |
@@ -110,6 +114,22 @@ Session 4c (D61). Entries before Session 13 are in `docs/archive/ROADMAP_LOG.md`
 | Would paid or free data let the Hunter run? | No. The constraint is the effect the literature supports, not the data; no free source keeps delisted names in the US, Japan, the UK or Germany, and a survivor-only test is never run. Free data is used forward only, as an untested screen for the thesis book | D180, `docs/knowledge/research-sources.md` |
 
 ## Session log
+
+### The remaining sessions, replanned (2026-12-23)
+
+- **Asked:** the owner brought another AI's audit and brief, to be challenged and not followed. Plan
+  and documents only; no version change, no IBKR call.
+- **Checked on v1.13.0** with the real gate, allocation and cost book: a normal live idea is 2.5 % of
+  investable capital (EUR 25 of 1,000, minimum 50), though paper sizes it at 11.9 %; the live share
+  starts at its ceiling with no record, so H13's steps move nothing; the report shows 50 % where
+  the ceiling gives 20 %; Madrid has no commission row; every stock idea of the analyst waits
+  for an ISIN the owner types.
+- **Already built:** dated predictions to grade the analyst sooner are the weekly panel (18a) and
+  the replay (35). What lacked was a comparison with a simple rule and enough answers to decide.
+- **Dropped:** tender offers with odd-lot priority: US issuers' offer documents say agents withhold
+  30 % (or the treaty's rate) of the gross proceeds from a foreign holder [SEC ✓ 2026-12-23].
+- **Prompts edited:** 36 to 39 added; 20a rescoped; 21 and 17's conditions; 15, 16, 24, 26 retired.
+- **Open pull requests:** 104 and 113 are ported by Session 39, 111's refusal by 20a.
 
 ### European shares and bond funds in the round trip (2026-12-08, v1.13.0)
 
@@ -895,6 +915,8 @@ settles it.
 
 ## Follow-ups
 
+- **Retired sessions (D212):** a line below that names Session 15, 16, 24 or 26 waits for nothing;
+  it is read only if a new hypothesis brings that work back.
 - **Session 31:** live keeps `capital.satellite_ceiling` (0.20) and H13's locked share ceiling
   (0.50) on the thesis book, so the hunting share of 1 holds in shadow and paper only; raising
   them is an owner ruling and, for H13, a new pre-registration (D196). A listed stock whose

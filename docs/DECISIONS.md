@@ -4457,3 +4457,34 @@ Rejected: the replay in the forward store; tickers as of each date (no free sour
   pair; the order spends cash the pre-trade gate has already checked is held (a conversion that
   would borrow is refused before placement), so going past that position borrows nothing. On any
   other order `o2137` stays declined.
+
+## Planning session (2026-12-23)
+
+### D212 · Two answers before more machinery: is a small account viable, does the analyst beat a simple ranking (§5.5, §5.9, §5.19, §10; amends D150, D180, D191; affirms D154, D185, D186)
+
+An audit by another AI was brought as leads. What the code confirmed, and what was decided:
+
+- **Small accounts.** On live a normal idea is 2.5 % of capital (0.20 over eight): EUR 25 at 1,000,
+  refused. Costs bind later than the minimum: a round trip in a large US share is at most 2 % from
+  EUR 345 (a conversion each way) or 115 (dollars held), so capital of about 13,800 or 4,600 at a
+  share of 0.20, 5,500 or 1,800 at 0.50. Session 36 puts this in the gate.
+- **The owner (2026-12-23)** approved the plan and the AGENTS.md rule, and left the choice between
+  the other options to the planning session, which took the two it had recommended to him:
+  - **the live share** stays 0.20, put to him again on a "go on". H13's exploration share of 1 sits
+    over its ceiling, so its steps move nothing and the live book starts at the ceiling. Up to
+    0.50 needs his ruling alone; above it, a new pre-registration;
+  - **Session 37's one run** may spend up to USD 50 (`llm.replay.max_usd`, 0 as shipped).
+- **The analyst.** H15 detects 0.032 a call against a θ of 0.005. H16 (Session 37) asks for a view on
+  many names a sheet and compares it with the screen's and momentum's on the same names. H15's
+  second run waits for it. The first verdict's three readings are fixed in ROADMAP beforehand.
+- **Retired:** Sessions 15, 16, 24 and 26. D180's two conditions stand; a hypothesis that meets
+  them gets a new prompt. **Rescoped:** 20a, to the order path, before real money. A mutant cannot
+  show a missing check, which is what December's faults were.
+- **Prompts** may be added, rescoped or retired by a planning session the owner asks for (AGENTS.md).
+
+Rejected: tender offers with odd-lot priority (US agents withhold on a foreign holder's gross
+proceeds, 30 % or the treaty's rate, which can take the whole premium; reopened if IBKR states in
+writing that it does not);
+a study of past winners with hindsight (it measures luck, on survivors); the audit's ten AI
+roles, new markets and five-part certification before an edge; a new set of dated predictions
+beside the panel and the replay; a lower minimum trade to make EUR 1,000 fit.

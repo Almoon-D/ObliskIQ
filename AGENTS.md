@@ -77,7 +77,8 @@ Read what the work in front of you needs, when it needs it.
 4. In the same PR update `docs/ROADMAP.md` (session log: landed, deferred, live findings, VERIFY-LIVE items), `docs/DECISIONS.md` (real decisions only), `CHANGELOG.md` (a section for the new version) and the version in `pyproject.toml` (minor per build session or feature, patch for fixes). Records are short (DECISIONS D152): a session-log entry at most 15 lines, a decision at most 12 (an owner ruling that redirects the plan may run longer), a changelog section at most 8 bullets; no test inventory and no file-by-file account, which the PR and git hold. Never create or push tags: the release workflow publishes
    the release when the version change reaches `main`.
 5. A pre-registration is merged in its own PR (no version change) before any PR that tests it, and its lock file records the file's SHA-256 and that merge commit. Squash merges would otherwise put the hypothesis and its result in one commit.
-6. You may correct later prompts in `docs/SESSION_PROMPTS.md` only to fix facts, paths or dependencies your work changed — never to add scope. Log each edit.
+6. You may correct later prompts in `docs/SESSION_PROMPTS.md` only to fix facts, paths or dependencies your work changed — never to add scope. Log each edit. A planning session the owner asks for may add, rescope or
+   retire prompts, with its reasons in DECISIONS (D212); a build session may not.
 7. If you cannot finish everything with quality, merge a coherent, tested subset and insert `Session <N>a` after yours in `docs/SESSION_PROMPTS.md` with the remainder.
 
 ## End-of-session protocol (mandatory, performed by the agent)
