@@ -3060,7 +3060,7 @@ research/preregistrations/, with its registry entry; the lock goes where the loc
   decides". It moves no capital and is pooled with no other record.
 - The worst case in US dollars at the prices in force when it runs (Gemini Flash doubles on
   2027-01-01), and that it fits the owner's cap (llm.replay.max_usd, his ruling in D212). If
-  both models do not fit, the cheaper one alone is registered.
+  they do not fit, fewer names a sheet first, then the cheaper model alone.
 
 STEP 2: the run on the replay's store, loaders, transport, cap and resume; `research replay rank`;
 the report in plain words; the owner's command list in docs/RUNBOOK.md (the machine only:
