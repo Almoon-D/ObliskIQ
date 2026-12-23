@@ -11,7 +11,8 @@ never from the object a caller holds.
    unexpired, the action's terms); the paper guard (profile paper ⇒ a paper-prefix account); the
    mode (the intent's, permitting writes under this profile); the kill switch and, for an order
    that adds risk, the reconciliation freeze (``execution/freeze.py``: no run yet, a run that is
-   not green, or a green one that has aged); the instrument
+   not green, or a green one that has aged) and the loss brake (``execution/brake.py``: the
+   breakers of the intent's book); the instrument
    described; prohibited products; buy-side eligibility through the jurisdiction's
    :class:`EligibilityPolicy` (the mandatory close for an option on an ineligible ETP); approval;
    the calendars' act-now view at this instant (``Calendars.tradability``; an option also inside
@@ -24,8 +25,15 @@ never from the object a caller holds.
    other: the holdings registry (``unmanaged`` never traded, a held conid without a sleeve
    refused), no short (I2, ``execution/exposure.py``), and, for an order that adds risk, the
    cash in its currency against every open commitment (working conversions out of it included)
-   and the floor, no borrowing by the whatif's own cost, and the caps per order, per 24 hours and
-   in count.
+   and the floor, no borrowing by the whatif's own cost, in ``capital.mode: cap`` the managed
+   book's own cash (below), and the caps per order, per 24 hours and in count.
+
+**The capped book's cash** (``execution/capped_book.py``, DECISIONS D211). The account may hold
+far more than the book, so a buy is also held to what the book can pay: its cash less the open
+withdrawal reservations and what its other open buys may still take, all in the base currency. A
+book whose cash is already negative buys nothing until a sale or a deposit brings it back; its
+sells never meet this check. A conversion out of the base currency funds buys, so what it takes
+beyond the working balance and its limit's allowance is held to the same cash.
 
 **A currency conversion** (``execution/fx.py``) is checked on its own path: a configured pair, the
 paper guard, the mode, the kill switch and the freeze; the reads; the pair's quote under the
@@ -37,14 +45,14 @@ so it carries no eligibility, approval, calendar or notional cap of its own (DEC
 
 **Class by effect (I3).** A sell of a managed long position, within it, reduces risk; every buy
 and every conversion adds risk. For an order that reduces risk the gate waives exactly the kill
-switch, the reconciliation freeze, the notional caps, the order count, buy-side eligibility, the
-cash and no-margin check, and approval; every other check applies, and a sell stop-limit is
-checked against its intent's protective spec instead of the collar: its stop rests below the
-collar's band and its limit within the spec's offset below the stop. A modify of a stop the market
-has reached (the reference at or below its stop) reprices a working limit: its limit is held to
-the sell collar, or, when the owner enabled the emergency limit, to that fraction below the bid
-(DECISIONS D67). A refused option close for want of a real-time quote alerts the owner: an
-option left to expiry may be exercised.
+switch, the reconciliation freeze, the loss brake, the notional caps, the order count, buy-side
+eligibility, the cash and no-margin check, and approval; every other check applies, and a sell
+stop-limit is checked against its intent's protective spec instead of the collar: its stop
+rests below the collar's band and its limit within the spec's offset below it. A modify of a stop
+the market has reached (the reference at or below its stop) reprices a working limit: its limit is
+held to the sell collar, or, when the owner enabled the emergency limit, to that fraction
+below the bid (DECISIONS D67). A refused option close for want of a real-time quote alerts the
+owner: an option left to expiry may be exercised.
 
 **The clearance** carries the effect, the quotes it was checked against and the collar's sigma
 (the reply policy decides IBKR's no-market-data warning from them), the order's notional, and
@@ -56,6 +64,10 @@ before the stop is touched (I5, ``execution/exits.py``). In shadow mode the exec
 with ``simulated``: every check but the mode's refusal to write, for a fill it only simulates; a
 simulated sell is counted against the shadow book's own simulated fills, since the broker holds
 none of them.
+
+``owner_test`` marks a connectivity test the owner runs by hand on paper (``paper_test.py``,
+``live_test.py``, ``round_trip.py``): it is no decision of the book, so the loss brake and the
+book's cash do not judge it; every other check does. On any mode but paper it changes nothing.
 
 SPDX-License-Identifier: AGPL-3.0-or-later
 """
@@ -102,6 +114,8 @@ from ..store.worker import StoreWorker
 from ..util.timeutil import utc_now
 from .account import AccountReader, CashRead, PositionsRead, QuoteRead
 from .boundary import OrderAlert, OrderAlertHook, OrderAlertKind, raise_alert
+from .brake import BuyBrake, held_by
+from .capped_book import CappedBook, is_shadow_family
 from .exposure import SellRequest, UnreadableOrdersError, count_sells, store_position
 from .freeze import new_risk_frozen
 from .fx import ConversionLeg, conversion_leg, preview_terms
@@ -139,6 +153,7 @@ class Reason(StrEnum):
     PROFILE_MISMATCH = "profile_mismatch"
     KILL_SWITCH_ON = "kill_switch_on"
     RECONCILIATION_FROZEN = "reconciliation_frozen"
+    LOSS_BRAKE = "loss_brake"
     INSTRUMENT_UNKNOWN = "instrument_unknown"
     PROHIBITED_PRODUCT = "prohibited_product"
     INELIGIBLE = "ineligible"
@@ -165,6 +180,7 @@ class Reason(StrEnum):
     MARGIN_USE = "margin_use"
     INSUFFICIENT_CASH = "insufficient_cash"
     CASH_UNACCOUNTED = "cash_unaccounted"
+    BOOK_CASH = "book_cash"
     NAV_UNAVAILABLE = "nav_unavailable"
     ORDER_NOTIONAL_CAP = "order_notional_cap"
     DAILY_NOTIONAL_CAP = "daily_notional_cap"
@@ -211,6 +227,18 @@ class _Request:
     effect: RiskEffect
     assume: Mapping[str, Decimal]
     simulated: bool = False
+    owner_test: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class _Commitment:
+    """What an open order may still take: ``left`` in ``currency`` (``None``: its clearance names
+    none) and in the base currency (``None``: its clearance carries no such notional)."""
+
+    currency: str | None
+    left: Decimal
+    left_base: Decimal | None
+    conversion: bool
 
 
 @dataclass
@@ -227,6 +255,8 @@ class _Found:
     underlying_quote: QuoteRead | None = None
     cash: CashRead | None = None
     whatif: WhatIf | None = None
+    #: The rates the capped book's cash is valued at.
+    rates: dict[str, Decimal] = field(default_factory=dict)
     failures: list[PretradeFailure] = field(default_factory=list)
 
     def fail(self, code: Reason, reason: str) -> None:
@@ -263,6 +293,7 @@ class PretradeGate:
         directory: InstrumentDirectory,
         eligibility: EligibilityPolicy,
         reader: AccountReader,
+        brake: BuyBrake,
         quotes: QuotePolicy | None = None,
         alert: OrderAlertHook | None = None,
         now: Callable[[], datetime] = utc_now,
@@ -276,6 +307,8 @@ class PretradeGate:
         self._directory = directory
         self._eligibility = eligibility
         self._reader = reader
+        self._brake = brake
+        self._book = CappedBook(settings, directory=directory)
         self._quotes = quotes if quotes is not None else QuotePolicy(settings)
         self._alert = alert
         self._now = now
@@ -290,6 +323,8 @@ class PretradeGate:
         self._emergency_on = protective.gap.emergency.enabled
         self._emergency_fraction = protective.gap.emergency.fraction_below_bid
         self._pairs = tuple(settings.execution.currency.pairs)
+        self._fx_buffer = settings.execution.currency.buffer_base
+        self._fx_allowance = settings.execution.currency.limit_fraction
         self._max_currency = settings.positions.max_single_foreign_currency_pct
         self._held = frozenset(settings.execution.approval.sleeves)
         self._base = settings.account.base_currency
@@ -307,10 +342,18 @@ class PretradeGate:
         action: ClearanceAction = ClearanceAction.PLACE,
         order_id: str | None = None,
         terms: OrderTerms | None = None,
+        owner_test: bool = False,
     ) -> PretradeClearance | PretradeRefusal:
-        """A clearance for ``action`` on ``intent`` (``terms`` and ``order_id`` for a modify)."""
+        """A clearance for ``action`` on ``intent`` (``terms`` and ``order_id`` for a modify).
+        ``owner_test``: a connectivity test the owner runs by hand on paper."""
         answer = await self._evaluate(
-            intent.intent_id, action=action, order_id=order_id, terms=terms, assume={}, issue=True
+            intent.intent_id,
+            action=action,
+            order_id=order_id,
+            terms=terms,
+            assume={},
+            issue=True,
+            owner_test=owner_test,
         )
         if answer is None:  # pragma: no cover - an issuing evaluation answers
             raise ObliskError("the gate neither cleared nor refused")
@@ -322,6 +365,7 @@ class PretradeGate:
         *,
         assume: Mapping[str, Decimal],
         simulated: bool = False,
+        owner_test: bool = False,
     ) -> PretradeRefusal | None:
         """Every check of a placement of ``intent``, issuing nothing; the broker orders in
         ``assume`` are counted at the size given (an exit beside a stop about to be cut).
@@ -335,6 +379,7 @@ class PretradeGate:
             assume=assume,
             issue=False,
             simulated=simulated,
+            owner_test=owner_test,
         )
         return answer if isinstance(answer, PretradeRefusal) else None
 
@@ -350,6 +395,7 @@ class PretradeGate:
         assume: Mapping[str, Decimal],
         issue: bool,
         simulated: bool = False,
+        owner_test: bool = False,
     ) -> PretradeClearance | PretradeRefusal | None:
         stored = await self._worker.run(repo.get_intent, intent_id)
         if stored is None:
@@ -362,7 +408,15 @@ class PretradeGate:
             else RiskEffect.ADDS
         )
         request = _Request(
-            intent, stored.coid, action, order_id, asked, effect, assume, simulated and not issue
+            intent,
+            stored.coid,
+            action,
+            order_id,
+            asked,
+            effect,
+            assume,
+            simulated=simulated and not issue,
+            owner_test=owner_test and intent.mode is ExecutionMode.PAPER,
         )
         shape = await self._shape(request)
         if shape:
@@ -470,8 +524,8 @@ class PretradeGate:
         return found
 
     async def _guards(self, request: _Request, found: _Found) -> None:
-        """The paper guard, the mode and, for an order that adds risk, the kill switch and the
-        reconciliation freeze."""
+        """The paper guard, the mode and, for an order that adds risk, the kill switch, the
+        reconciliation freeze and the loss brake."""
         try:
             self._guard.check_prefix()
         except AccountGuardError as exc:
@@ -485,6 +539,12 @@ class PretradeGate:
         frozen = new_risk_frozen(latest, now=self._now(), max_age=self._reconcile_age)
         if frozen is not None:
             found.fail(Reason.RECONCILIATION_FROZEN, frozen)
+        if request.owner_test:
+            return
+        verdict = await self._brake.verdict(request.intent.mode)
+        held = held_by(verdict, request.intent, pairs=self._pairs, base=self._base)
+        if held is not None:
+            found.fail(Reason.LOSS_BRAKE, held)
 
     async def _mode(self, request: _Request, found: _Found) -> None:
         intent = request.intent
@@ -631,6 +691,14 @@ class PretradeGate:
             )
         return found
 
+    async def _book_rates(self, request: _Request, cash: CashRead) -> dict[str, Decimal]:
+        """The rates the capped book's cash is valued at in stage 3."""
+        if not self._book.applies or request.owner_test:
+            return {}
+        return await self._book.rates(
+            self._worker, self._reader, request.intent.mode, cash, as_of=self._now().date()
+        )
+
     async def _read_conversion(self, request: _Request, found: _Found) -> None:
         """Stage 2 of a conversion: the account, the pair's quote under the quote policy and the
         collar, and a whatif."""
@@ -640,6 +708,7 @@ class PretradeGate:
             found.live = await reader.live_orders()
             found.trades = await reader.trades()
             found.cash = await reader.cash()
+            found.rates = await self._book_rates(request, found.cash)
             found.quote = await reader.quote(request.terms.conid, option=False)
         except (IbkrError, ObliskError) as exc:
             found.fail(Reason.ACCOUNT_UNREADABLE, f"the account or the pair cannot be read: {exc}")
@@ -670,6 +739,7 @@ class PretradeGate:
             found.trades = await reader.trades()
             if adds:
                 found.cash = await reader.cash()
+                found.rates = await self._book_rates(request, found.cash)
         except (IbkrError, ObliskError) as exc:
             found.fail(Reason.ACCOUNT_UNREADABLE, f"the account cannot be read: {exc}")
             return
@@ -1053,6 +1123,14 @@ class PretradeGate:
                 f"{line.cash} {currency} held, {committed:.2f} committed to open buys, the order "
                 f"costs {cost} and {floor:.2f} must remain: short by {-free:.2f}",
             )
+        failures += self._book_check(
+            store,
+            request,
+            found,
+            clearances,
+            cost * rate * self._unfilled(store, request),
+            now,
+        )
         failures += self._caps_check(store, request, cash, notional_base, now)
         return failures, notional_base
 
@@ -1106,6 +1184,9 @@ class PretradeGate:
                 f"{source.cash} {leg.source} held, {committed:.2f} committed to open orders, the "
                 f"conversion takes {amount} and {floor:.2f} must remain: short by {-free:.2f}",
             )
+        if leg.source == self._base:
+            funds = amount * (1 - self._fx_allowance) - self._fx_buffer
+            failures += self._book_check(store, request, found, clearances, funds, now)
         incoming = self._incoming(store, request, clearances, leg.target, now)
         failures += self._currency_cap(leg, amount, incoming, found)
         return failures, amount, amount_base
@@ -1203,6 +1284,110 @@ class PretradeGate:
                 foreign.append(order.order_id)
         return foreign
 
+    def _unfilled(self, store: Store, request: _Request) -> Decimal:
+        """The share of the order still to fill: what it filled has left the book's cash."""
+        quantity = request.terms.quantity
+        if quantity is None or quantity <= ZERO:
+            return Decimal(1)
+        fills = repo.fills_by_coid(store, [request.coid]).get(request.coid, [])
+        filled = sum((fill.quantity for fill in fills), ZERO)
+        return max(ZERO, 1 - filled / quantity)
+
+    def _book_check(
+        self,
+        store: Store,
+        request: _Request,
+        found: _Found,
+        clearances: Sequence[OpenClearance],
+        cost: Decimal,
+        now: datetime,
+    ) -> list[PretradeFailure]:
+        """The capped book pays ``cost`` (base currency) from its own cash, not the account's."""
+        if not self._book.applies or request.owner_test:
+            return []
+        spendable = self._book.spendable(store, request.intent.mode, found.rates, as_of=now.date())
+        if isinstance(spendable, str):
+            return [PretradeFailure(Reason.BOOK_CASH, f"the book's cash is unknown: {spendable}")]
+        committed = self._book_committed(store, request, found, clearances, now)
+        if committed is None:
+            return [
+                PretradeFailure(
+                    Reason.BOOK_CASH, "an open buy cannot be valued against the book's cash"
+                )
+            ]
+        if spendable < ZERO:
+            return [
+                PretradeFailure(
+                    Reason.BOOK_CASH,
+                    f"the managed book's cash is {spendable:.2f} {self._base} after its "
+                    "reservations: it buys nothing until a sale or a deposit brings it back",
+                )
+            ]
+        if cost > spendable - committed:
+            return [
+                PretradeFailure(
+                    Reason.BOOK_CASH,
+                    f"the managed book may spend {spendable:.2f} {self._base} of its own, "
+                    f"{committed:.2f} committed to open buys, and this takes {cost:.2f}: the "
+                    "rest of the account's cash is not the book's",
+                )
+            ]
+        return []
+
+    def _book_committed(
+        self,
+        store: Store,
+        request: _Request,
+        found: _Found,
+        clearances: Sequence[OpenClearance],
+        now: datetime,
+    ) -> Decimal | None:
+        """What the book's other open buys may still take, in the base currency; ``None`` when
+        one cannot be valued. A conversion moves the book's cash and spends none of it. An order
+        the broker reports filled whose trades have not arrived still counts what is missing."""
+        if is_shadow_family(request.intent.mode):
+            return self._simulated_buys(store, request, found)
+        window = repo.clearances_issued(store, since=now - CAP_WINDOW, as_of=now)
+        filled = [
+            entry
+            for entry in window
+            if entry.intent_state is IntentState.FILLED
+            and entry.clearance.terms.quantity is not None
+        ]
+        total = ZERO
+        for entry in self._commitments(store, request, [*clearances, *filled], now):
+            if entry.conversion or entry.left == ZERO:
+                continue
+            base = entry.left_base
+            if base is None:
+                rate = None if entry.currency is None else found.rates.get(entry.currency)
+                if rate is None:
+                    return None
+                base = entry.left * rate
+            total += base
+        return total
+
+    def _simulated_buys(self, store: Store, request: _Request, found: _Found) -> Decimal | None:
+        """The shadow book's other buys still waiting for a simulated fill: none has a
+        clearance, since nothing is sent."""
+        total = ZERO
+        for stored in repo.intents_in_states(store, [IntentState.SUBMITTED]):
+            intent = stored.intent
+            quantity = intent.terms.quantity
+            if (
+                intent.intent_id == request.intent.intent_id
+                or not is_shadow_family(intent.mode)
+                or intent.side is not OrderSide.BUY
+                or intent.terms.conversion
+            ):
+                continue
+            instrument = self._directory.describe(intent.conid)
+            rate = None if instrument is None else found.rates.get(instrument.currency)
+            if instrument is None or rate is None or quantity is None:
+                return None
+            total += _notional(intent.terms, instrument.multiplier) * rate
+        return total
+
     def _committed(
         self,
         store: Store,
@@ -1211,10 +1396,28 @@ class PretradeGate:
         currency: str,
         now: datetime,
     ) -> Decimal:
-        """Cash the other open buys in ``currency`` may still take: one figure per open intent,
+        """Cash the other open buys in ``currency`` may still take."""
+        return sum(
+            (
+                entry.left
+                for entry in self._commitments(store, request, clearances, now)
+                # A clearance that names no currency is counted against every one.
+                if entry.currency in (None, currency)
+            ),
+            ZERO,
+        )
+
+    def _commitments(
+        self,
+        store: Store,
+        request: _Request,
+        clearances: Sequence[OpenClearance],
+        now: datetime,
+    ) -> list[_Commitment]:
+        """What the other open buys and conversions may still take: one figure per open intent,
         the largest any of its clearances that may still be or have been sent commits, less what
         it filled."""
-        per_intent: dict[UUID, tuple[str, Decimal, OrderTerms]] = {}
+        per_intent: dict[UUID, tuple[str, Decimal, PretradeClearance]] = {}
         for entry in clearances:
             clearance = entry.clearance
             if (
@@ -1223,8 +1426,6 @@ class PretradeGate:
                 # A buy spends the cash of its currency; a conversion that of the currency it
                 # converts from, which its clearance names.
                 or not (clearance.terms.side is OrderSide.BUY or clearance.terms.conversion)
-                # A clearance that names no currency is counted against every one.
-                or clearance.currency not in (None, currency)
             ):
                 continue
             if entry.used_at is None and clearance.expires_at <= now:
@@ -1234,21 +1435,33 @@ class PretradeGate:
                 amount = _notional(clearance.terms, Decimal(1))
             held = per_intent.get(clearance.intent_id)
             if held is None or amount > held[1]:
-                per_intent[clearance.intent_id] = (entry.coid, amount, clearance.terms)
+                per_intent[clearance.intent_id] = (entry.coid, amount, clearance)
         fills = repo.fills_by_coid(store, [coid for coid, _, _ in per_intent.values()])
-        total = ZERO
-        for coid, amount, terms in per_intent.values():
+        found: list[_Commitment] = []
+        for coid, amount, clearance in per_intent.values():
+            terms = clearance.terms
             done = fills.get(coid, [])
             leg = conversion_leg(self._pairs, terms) if terms.conversion else None
             if terms.quantity is not None:
                 filled = sum((fill.quantity for fill in done), ZERO)
-                total += amount * max(ZERO, 1 - filled / terms.quantity)
+                left = amount * max(ZERO, 1 - filled / terms.quantity)
             elif leg is not None:
-                total += max(ZERO, amount - leg.spent(done))
+                left = max(ZERO, amount - leg.spent(done))
             else:
                 spent = sum((fill.quantity * fill.price for fill in done), ZERO)
-                total += max(ZERO, amount - spent)
-        return total
+                left = max(ZERO, amount - spent)
+            in_base = clearance.notional_base
+            found.append(
+                _Commitment(
+                    currency=clearance.currency,
+                    left=left,
+                    left_base=None
+                    if in_base is None or amount <= ZERO
+                    else in_base * left / amount,
+                    conversion=terms.conversion,
+                )
+            )
+        return found
 
     def _caps_check(
         self,

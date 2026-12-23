@@ -22,6 +22,7 @@ from pathlib import Path
 from ..calendars.service import Calendars
 from ..calendars.status import Disagreement
 from ..config.schema import ObliskConfig
+from ..decision.breakers import StoredBrake
 from ..env import Environment
 from ..errors import ExecutionError, ObliskError
 from ..ibkr.client import IbkrClient
@@ -151,6 +152,7 @@ def assemble(
     if directory is None:
         directory = UniverseDirectory.from_settings(settings)
     reader = IbkrAccountReader(client, orders, settings, now=now)
+    brake = StoredBrake(settings, worker=worker, now=now)
     gate = PretradeGate(
         settings,
         worker=worker,
@@ -161,6 +163,7 @@ def assemble(
         directory=directory,
         eligibility=ELIGIBILITY_POLICIES.resolve(profile, settings),
         reader=reader,
+        brake=brake,
         alert=alert,
         now=now,
     )
@@ -211,6 +214,7 @@ def assemble(
         worker=worker,
         reader=reader,
         directory=directory,
+        modes=modes,
         alert=alert,
         now=now,
     )
@@ -232,6 +236,7 @@ def assemble(
         protective=protective,
         reconciler=reconciler,
         shadow=ShadowFiller(CostBook.from_config(settings)),
+        brake=brake,
         alert=alert,
         now=now,
     )

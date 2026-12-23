@@ -86,6 +86,10 @@ class OrderAlertKind(StrEnum):
     CONVERSION_FAILED = "conversion_failed"
     #: Reconciliation found drift or could not read the broker: new risk is frozen.
     RECONCILIATION_DRIFT = "reconciliation_drift"
+    #: A buy the loss brake cancels could not be cancelled: it may still fill.
+    CANCEL_FAILED = "cancel_failed"
+    #: The managed book's own cash is negative: it bought with cash that is not its own.
+    BOOK_CASH_NEGATIVE = "book_cash_negative"
     #: An intent that may be at the broker could not be resolved after a restart.
     RESUME_UNRESOLVED = "resume_unresolved"
 

@@ -41,7 +41,7 @@ from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 
-from ..capital.managed import CapitalReader, CapitalView, is_shadow_family
+from ..capital.managed import CapitalReader, CapitalView
 from ..capital.twr import ExternalFlow, FlowTiming, Reading, reached_on, time_weighted_return
 from ..config.schema import ObliskConfig
 from ..config.schema_engines import LossBrakeStep, PortfolioCircuitBreakerConfig
@@ -49,6 +49,8 @@ from ..domain.capital import CashFlow, Deposit, Withdrawal
 from ..domain.orders import ExecutionMode
 from ..errors import ObliskError
 from ..execution.account import CashRead
+from ..execution.brake import BrakeVerdict
+from ..execution.capped_book import is_shadow_family
 from ..store import breakers as repo
 from ..store import capital as capital_repo
 from ..store import fx as fx_repo
@@ -570,6 +572,37 @@ def release(store: Store, *, at: datetime, actor: str, reason: str) -> list[Book
         repo.record_event(store, BreakerEvent(at, book, RESET, actor, reason))
         released.append(book)
     return released
+
+
+class StoredBrake:
+    """The breakers as the last decision cycle's reading left them, for the order path
+    (``execution/brake.py``): the verdict on the book that ``mode`` runs."""
+
+    def __init__(
+        self,
+        settings: ObliskConfig,
+        *,
+        worker: StoreWorker,
+        now: Callable[[], datetime] = utc_now,
+    ) -> None:
+        self._settings = settings
+        self._worker = worker
+        self._now = now
+
+    async def verdict(self, mode: ExecutionMode) -> BrakeVerdict:
+        try:
+            report = await self._worker.run(
+                stored_report, self._settings, book_of(mode), at=self._now()
+            )
+        except Exception as exc:  # the store unreadable: nothing is bought, nothing cancelled
+            return BrakeVerdict(
+                buys=f"the breakers cannot be read ({type(exc).__name__})", measured=False
+            )
+        return BrakeVerdict(
+            buys=report.buys_refused,
+            entries=report.entries_stopped,
+            measured=report.buys_refused is None or report.hard.tripped or report.rolling.tripped,
+        )
 
 
 class Breakers:

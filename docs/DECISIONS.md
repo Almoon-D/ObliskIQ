@@ -4471,3 +4471,16 @@ Rejected: the replay in the forward store; tickers as of each date (no free sour
   more than twice its size.
 - **Fails closed:** no rate that day, or no positive value left, is unreadable, so buys are refused.
   A latched trip holds until the owner's reset.
+
+### D211 · The brakes and the book's own cash are checked where orders are sent (§5.11, §5.12, §5.15; D163, D179, D193)
+
+- **Found 2026-12-23 (code, reproduced in tests):** a tripped breaker stopped planning only: a
+  staged buy was still sent and a resting one stayed. In mode `cap` the gate compared a buy with
+  the account's cash, so a book of 1000 EUR could spend 1301. `cash classify` counted interest in
+  the book unless told otherwise, and a negative book cash reconciled green.
+- **Decision:** the gate refuses and the executor cancels a braked book's buys, by the intent's own
+  mode; sells, stops and conversions home go on. An unreadable brake refuses and cancels nothing.
+  The gate holds buys to the book's cash less reservations and open buys. A capped `cash classify`
+  needs `--in-book` or `--outside-book`.
+- **Rejected:** freezing on a negative book cash; it would stop the plans whose sales mend it. It
+  alerts. Tests the owner runs by hand on paper are exempt (`owner_test`), never on live.

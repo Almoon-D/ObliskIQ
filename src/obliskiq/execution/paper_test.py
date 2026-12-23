@@ -231,7 +231,7 @@ class PaperOrderTest:
         stored = await path.book.add(intent)
         for step in (IntentState.APPROVED, IntentState.STAGED):
             await path.book.advance(intent.intent_id, step, "paper order test")
-        clearance = await path.gate.clear(intent)
+        clearance = await path.gate.clear(intent, owner_test=True)
         if isinstance(clearance, PretradeRefusal):
             expected = (
                 instrument.currency != path.settings.account.base_currency

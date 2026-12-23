@@ -517,7 +517,7 @@ def test_the_digest_shows_the_return_the_withdrawals_the_questions_and_unexplain
     )
     assert "… and 1 more" in body
     assert "Unexplained cash, new buys frozen (1):" in body
-    assert "`obliskiq cash classify E2 <kind> --confirm`" in body
+    assert "`obliskiq cash classify E2 <kind> --in-book|--outside-book --confirm`" in body
     unmeasured = Digest(
         day=day, at=AT, twr=TwrResult((), None, "fewer than two NAV readings"),
         reservations=ReservationPlan(

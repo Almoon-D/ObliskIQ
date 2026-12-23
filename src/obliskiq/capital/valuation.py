@@ -16,7 +16,7 @@ from ..config.schema import ObliskConfig
 from ..domain.enums import AssetClass
 from ..domain.instrument import TradedInstrument
 from ..errors import ObliskError
-from ..execution.account import AccountReader, CashRead
+from ..execution.account import AccountReader, CashRead, rate_to_base
 from ..execution.instruments import InstrumentDirectory
 
 
@@ -48,23 +48,9 @@ class Valuer:
 
     async def rate(self, currency: str, cash: CashRead) -> Decimal | None:
         """One unit of ``currency`` in the base currency: the ledger's rate, else a pair's quote."""
-        if currency == self._base:
-            return Decimal(1)
-        line = cash.line(currency)
-        if line is not None and line.rate_to_base is not None:
-            return line.rate_to_base
-        for pair in self._pairs:
-            if {pair.base, pair.quote} != {currency, self._base}:
-                continue
-            try:
-                quote = await self._reader.quote(pair.conid, option=False)
-            except ObliskError:
-                return None
-            reference = None if quote is None else quote.evidence.reference()
-            if reference is None:
-                return None
-            return reference if currency == pair.base else 1 / reference
-        return None
+        return await rate_to_base(
+            currency, cash, base=self._base, pairs=self._pairs, reader=self._reader
+        )
 
     async def unit(self, conid: int, cash: CashRead) -> UnitValue:
         """One unit of ``conid`` in the base currency, from its quote."""

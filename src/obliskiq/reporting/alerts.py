@@ -84,6 +84,8 @@ _CRITICAL_ORDERS = frozenset(
         OrderAlertKind.STOP_GAPPED,
         OrderAlertKind.OUTCOME_UNKNOWN,
         OrderAlertKind.RESUME_UNRESOLVED,
+        OrderAlertKind.CANCEL_FAILED,
+        OrderAlertKind.BOOK_CASH_NEGATIVE,
     }
 )
 
