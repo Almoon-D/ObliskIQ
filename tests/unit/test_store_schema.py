@@ -320,7 +320,7 @@ SHAPE = {
     # 014_breakers
     "managed_nav": (
         "book:TEXT!*, as_of:TEXT!*, managed:TEXT!, reference_conid:INTEGER, "
-        "reference_unit:TEXT, is_close:INTEGER!, recorded_at:TEXT!"
+        "reference_unit:TEXT, is_close:INTEGER!, recorded_at:TEXT!, account_bound:INTEGER"
     ),
     "breaker_events": (
         "event_id:INTEGER*, at:TEXT!, book:TEXT!, event:TEXT!, actor:TEXT!, detail:TEXT!"
