@@ -126,7 +126,18 @@ Session 4c (D61). Entries before Session 13 are in `docs/archive/ROADMAP_LOG.md`
   what to do. Which alerts exist and when they are sent is unchanged.
 - The owner's, once the paper test is over: update, then `universe pin VAGT` and `universe pin IUST`.
 - VERIFY-LIVE(the Xetra lines of VAGT and IUST on CP), VERIFY-LIVE(a sale on a delayed quote).
-- **Next:** Sessions 36 and 37.
+- **Next:** Session 36.
+
+### The brakes and the book's cash hold at execution (2026-12-23, v1.13.2)
+
+- Landed (D211): the pre-trade gate and the executor read the breakers and the loss brake of the
+  order's own book; a braked buy waits or is cancelled, sells and stops go on.
+- Landed: under the cap a buy is held to the managed book's own cash; a negative one buys nothing
+  and alerts; `cash classify` asks whose money it is.
+- Reproduced before the fix, in tests: a staged buy sent and a resting one kept during a freeze;
+  a 1301 EUR order cleared for a 1000 EUR book.
+- The owner's: keep both breakers tripped until v1.13.1 and v1.13.2 run on the machine.
+- VERIFY-LIVE(the book's cash alert on the machine's store: the simulated book's is about −279 EUR).
 
 ### A corrected flow is not a loss (2026-12-23, v1.13.1)
 
@@ -830,6 +841,7 @@ settles it.
 |---|---|---|
 | VAGT and IUST resolve on IBIS2 in EUR through `/iserver/secdef/search`; IBKR's connector does not list these lines (D214) | 39 | `universe pin VAGT` and `universe pin IUST` on the machine |
 | The paper test's sale fills at the collar's lower edge when IBKR only gives a delayed quote (`execution/live_test.py`) | 39 | the next round trip or `preflight --execution-test --finish` on a delayed quote |
+| The simulated book's negative cash is alerted (`order.book_cash_negative`), its buys are refused and its sells planned, on the machine's store (D211) | 2026-12-23 | the first cycles after v1.13.2 is installed |
 | The growth and the fall `status` shows on the machine's store once closes are corrected for the interest moved outside the book (D210) | 2026-12-23 | the first `status` after v1.13.1 is installed |
 | The heartbeat's reconciliation keeps a green run in force on the machine: `execution.reconcile.max_age_seconds` (900) against a heartbeat of 300 s and IBKR's partial answers, so that new risk is not frozen by age in ordinary running (`VERIFY-LIVE(the reconciliation's age in service)`, D179) | 20 | the first week of `serve` |
 | A thesis's option on paper: the chain's contract id orders, its quote is real-time for the option and its underlying, its rules give a tick, and the entry and the exit fill (`decision/thesis_options.py`) | 29 | the first paper cycle with an option idea |
@@ -941,6 +953,9 @@ settles it.
 
 ## Follow-ups
 
+- **The book's cash (D211):** a recorded flow counts in both the simulated and the broker's book,
+  so a dividend of a holding only one of them has also reaches the other. Flows per book need a
+  migration and an owner-facing choice.
 - **Retired sessions (D212):** a line below that names Session 15, 16, 24 or 26 waits for nothing;
   it is read only if a new hypothesis brings that work back.
 - **Session 31:** live keeps `capital.satellite_ceiling` (0.20) and H13's locked share ceiling

@@ -152,9 +152,11 @@ An alert says what happened, whether money moved and what to do, in `reporting.a
 | `session.reauthentication_failed` | The Gateway could not log in again (after IBKR's daily reset, say). Protective stops rest at IBKR, so this costs cycles, not protection. Check the Gateway's log; the keepalive retries once its re-login interval passes. |
 | `session.competing_session` | Another login took the paper username: stop it (a Claude session, a browser). |
 | `service.downgraded` | Three cycles in a row failed; the mode is shadow. Read the run log (`status`, the digest's errors), fix the cause, then `mode set paper` again. |
-| `breaker.frozen` | The managed book fell more than 15 % beyond global equity within a month: new buys are frozen while that holds; sales and stops go on, and nothing is sold for it. `status` shows the fall and the limit. Look at what fell (a holding, a price, a fill) before anything else. |
+| `breaker.frozen` | The managed book fell more than 15 % beyond global equity within a month: new buys are frozen and those waiting at IBKR are cancelled while that holds; sales and stops go on, and nothing is sold for it. `status` shows the fall and the limit. Look at what fell (a holding, a price, a fill) before anything else. |
 | `breaker.hard_tripped` | The book fell more than 25 % beyond global equity from a daily close: the mode is shadow and stays there. Nothing was sold. Find the cause, then `uv run obliskiq breakers reset --reason "…" --confirm` and `mode set paper`; the hard breaker measures again from the closes after the reset. If the alert says the `FORCED_SHADOW` file holds the mode, the store could not record the change: repair the store first; the next `mode set` removes the file. |
 | `breaker.unreadable` | The book's value could not be read, or its last daily close is more than five days old (the service was down, or was in another mode): new buys wait until the next close is recorded at the day's last cycle. |
+| `order.cancel_failed` | A brake tripped and a buy already at IBKR could not be cancelled: it may still fill. The next cycle tries again. If it repeats, cancel it in IBKR yourself. |
+| `order.book_cash_negative` | The managed book spent more than its own cash (interest counted as its own and later moved out, say). It buys nothing until a sale or a deposit brings it back; sales and stops go on. Check `uv run obliskiq cash list`: a flow counted in the book that is not its own is corrected with `cash reclassify`. |
 | `service.stuck_intent` | An order with no answer, or open past its expiry. `uv run obliskiq intents list`; compare with IBKR's open orders; `reconcile run`. |
 | `service.target_unconfirmed` | IBKR does not confirm a core fund's conid (it resolves to another, or is not found): that fund is never bought, and the role uses the next-ranked vehicle or keeps its weight in cash. Report it; the conid in `config/universe.yaml` needs a correction (a corrected pin supersedes the old conid). |
 | `order.warning_declined` | IBKR asked to confirm a warning the reply policy does not confirm; the order was cancelled. The alert and `intents list --all --history` carry IBKR's own words. |
@@ -195,7 +197,7 @@ uv run obliskiq cash reserve 1000 --by 2026-11-15 --reason "car"   # money you w
 uv run obliskiq cash list                               # R<n> reservations, F<n> flows, E<n> events
 uv run obliskiq cash withdrawn R1                       # you took the reserved money out
 uv run obliskiq cash cancel R1                          # no longer needed
-uv run obliskiq cash classify E1 dividend               # explain a cash change the bot froze on
+uv run obliskiq cash classify E1 interest --outside-book   # explain a cash change the bot froze on
 uv run obliskiq cash reclassify F2 interest --outside-book   # correct a flow the broker shows
 uv run obliskiq questions list                          # what the bot needs you to decide
 uv run obliskiq questions answer 3 postpone             # by its deadline, or the default applies
@@ -203,6 +205,11 @@ uv run obliskiq holdings external add --broker DEGIRO --symbol VWCE --quantity 1
     --currency EUR --value 1100                         # a holding at a broker with no API
 uv run obliskiq tax report --year 2026 --out tax-2026.csv   # not tax advice
 ```
+
+`cash classify` asks whose money it is when the bot manages a capped book. `--outside-book`:
+interest on the account's own cash, or a dividend or fee of something the bot does not hold.
+`--in-book`: a dividend or fee of something the bot holds, or money you give it. If in doubt,
+`--outside-book`: it never adds to what the bot may spend.
 
 Correcting a flow (`cash reclassify`, `cash cancel`, a deposit recorded late) also corrects the
 daily closes behind the growth and the breakers, so it reads as neither a loss nor a gain. It

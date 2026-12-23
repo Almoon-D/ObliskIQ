@@ -23,6 +23,25 @@ moved and what to do (D214). No IBKR call.
 - The heartbeat runs while jobs missed during a stop are caught up.
 - The alerts of a lost session close when the session is back.
 
+## [1.13.2] - 2026-12-23
+
+A tripped loss brake now stops orders already planned, and the managed book cannot spend cash that
+is not its own (D211). No IBKR call.
+
+### Fixed
+
+- While a breaker or the loss brake holds buys, a buy not sent yet waits and one resting at IBKR is
+  cancelled. Sells and protective stops go on.
+- With a capped book, a buy is held to the book's own cash, less reservations and other open buys.
+
+### Added
+
+- Alerts `order.book_cash_negative` (the book spent more than its own) and `order.cancel_failed`.
+
+### Changed
+
+- `cash classify` needs `--in-book` or `--outside-book` when the bot manages a capped book.
+
 ## [1.13.1] - 2026-12-23
 
 Moving interest outside the managed book read as a 57 % loss and tripped the breakers. No IBKR call.

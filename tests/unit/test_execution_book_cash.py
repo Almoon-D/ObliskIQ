@@ -1,0 +1,239 @@
+"""The capped book pays from its own cash: the gate holds a buy to it whatever the account holds,
+and reconciliation says so when it is negative.
+
+SPDX-License-Identifier: AGPL-3.0-or-later
+"""
+
+from decimal import Decimal as D
+from typing import Any
+
+import pytest
+from fake_broker import EURUSD
+from order_rig import EUR_ETF, STOCK, terms, whatif_answer, whole_account
+
+from obliskiq.domain.capital import Adjustment, AdjustmentKind, WithdrawalReservation
+from obliskiq.domain.orders import (
+    ClearanceAction,
+    ExecutionMode,
+    Fill,
+    IntentRole,
+    IntentState,
+    OrderSide,
+    PretradeClearance,
+    ReconcileStatus,
+)
+from obliskiq.execution.boundary import OrderAlertKind
+from obliskiq.execution.pretrade import PretradeRefusal
+from obliskiq.ibkr.orders import PlacementStatus
+from obliskiq.store import capital as capital_repo
+from obliskiq.store import orders as repo
+
+
+@pytest.fixture
+def rig(order_rig: Any) -> Any:
+    """A book of 1,000 EUR in an account that holds 10,000 EUR and 20,000 USD."""
+    order_rig.ready(book="1000")
+    order_rig.make_execution()
+    order_rig.broker.whatif_for = lambda body: whatif_answer(
+        str(D(str(body["price"])) * D(str(body["quantity"])) + 1),
+        "EUR" if body["conid"] in (EUR_ETF, EURUSD) else "USD",
+    )
+    return order_rig
+
+
+async def buy(rig: Any, quantity: str, conid: int = EUR_ETF, **kw: Any) -> Any:
+    return await rig.intent(terms(quantity=quantity, conid=conid, limit="100"), **kw)
+
+
+async def place(rig: Any, stored: Any) -> str:
+    clearance = await rig.gate.clear(stored.intent)
+    assert isinstance(clearance, PretradeClearance), clearance
+    result = await rig.boundary.place(stored.intent.intent_id, clearance)
+    assert result.status is PlacementStatus.PLACED
+    return str(result.order_id)
+
+
+async def refusal(rig: Any, stored: Any) -> PretradeRefusal:
+    answer = await rig.gate.clear(stored.intent)
+    assert isinstance(answer, PretradeRefusal)
+    return answer
+
+
+async def interest(rig: Any, amount: str) -> None:
+    """A cash flow of ``amount`` counted in the book."""
+    at = rig.clock()
+    await rig.store(
+        capital_repo.record_flow,
+        Adjustment(
+            amount=D(amount),
+            currency="EUR",
+            on=at.date(),
+            recorded_at=at,
+            recorded_by="test",
+            matched_at=at,
+            category=AdjustmentKind.INTEREST,
+        ),
+    )
+
+
+async def simulated(rig: Any, quantity: str, price: str = "100") -> None:
+    """A buy the shadow book made."""
+    stored = await buy(rig, quantity, mode=ExecutionMode.SHADOW, state=IntentState.SUBMITTED)
+    fill = Fill(
+        execution_id=f"shadow-{stored.coid}",
+        coid=stored.coid,
+        conid=EUR_ETF,
+        side=OrderSide.BUY,
+        quantity=D(quantity),
+        price=D(price),
+        commission=D(0),
+        executed_at=rig.clock(),
+        simulated=True,
+    )
+    await rig.store(repo.upsert_fills, [fill])
+    await rig.book.advance(stored.intent.intent_id, IntentState.FILLED, "test")
+
+
+async def test_a_buy_beyond_the_books_cash_is_refused_though_the_account_could_pay(
+    rig: Any,
+) -> None:
+    await interest(rig, "-25")
+    refused = await refusal(rig, await buy(rig, "13"))
+    assert refused.codes == ("book_cash",)
+    assert "may spend 975.00 EUR of its own" in refused.reason
+    assert "this takes 1301.00" in refused.reason
+    assert isinstance(await rig.gate.clear((await buy(rig, "9")).intent), PretradeClearance)
+
+
+async def test_the_whole_account_is_the_books_when_it_is_managed_whole(rig: Any) -> None:
+    rig.make_gate(settings=whole_account(rig.settings))
+    assert isinstance(await rig.gate.clear((await buy(rig, "13")).intent), PretradeClearance)
+
+
+async def test_open_buys_in_any_currency_are_counted_against_the_book(rig: Any) -> None:
+    order = await place(rig, await buy(rig, "6", STOCK))  # 600 USD at 0.86: 516 EUR
+    second = await buy(rig, "6")
+    refused = await refusal(rig, second)
+    assert refused.codes == ("book_cash",)
+    assert "516.00 committed" in refused.reason
+    rig.broker.fill(order, quantity="3")  # spent now, not committed: the book is no richer
+    await rig.assign(STOCK)
+    again = await refusal(rig, second)
+    assert "258.00 committed" in again.reason
+    assert isinstance(await rig.gate.clear((await buy(rig, "4")).intent), PretradeClearance)
+
+
+async def test_a_fill_the_trades_do_not_show_yet_still_counts(rig: Any) -> None:
+    order = await place(rig, await buy(rig, "6"))
+    rig.broker.fill(order)
+    await rig.assign(EUR_ETF)
+    late, rig.broker.trades = rig.broker.trades, []
+    await rig.boundary.sync_order(order)
+    second = await buy(rig, "6")
+    assert "600.00 committed" in (await refusal(rig, second)).reason
+    rig.broker.trades = late
+    assert "may spend 399.00 EUR of its own, 0.00 committed" in (await refusal(rig, second)).reason
+
+
+async def test_a_reserved_withdrawal_is_not_spent(rig: Any) -> None:
+    at = rig.clock()
+    await rig.store(
+        capital_repo.record_reservation,
+        WithdrawalReservation(
+            amount=D(500),
+            currency="EUR",
+            due_date=at.date(),
+            reason="car",
+            created_at=at,
+            created_by="test",
+            updated_at=at,
+        ),
+    )
+    assert (await refusal(rig, await buy(rig, "6"))).codes == ("book_cash",)
+    assert isinstance(await rig.gate.clear((await buy(rig, "4")).intent), PretradeClearance)
+
+
+async def test_a_reprice_counts_what_the_order_has_left_to_fill(rig: Any) -> None:
+    stored = await buy(rig, "9")
+    order = await place(rig, stored)
+    rig.broker.fill(order, quantity="8")
+    await rig.assign(EUR_ETF)
+    await rig.boundary.sync_order(order)
+    dearer = terms(quantity="9", conid=EUR_ETF, limit="100.1")
+    answer = await rig.gate.clear(
+        stored.intent, action=ClearanceAction.MODIFY, order_id=order, terms=dearer
+    )
+    assert isinstance(answer, PretradeClearance), answer
+
+
+async def test_simulated_buys_share_the_shadow_books_cash(rig: Any) -> None:
+    await rig.modes.stand_down(actor="test", reason="shadow")
+    shadow = {"mode": ExecutionMode.SHADOW}
+    await buy(rig, "6", state=IntentState.SUBMITTED, **shadow)  # waiting for a simulated fill
+    second = await buy(rig, "6", **shadow)
+    refused = await rig.gate.check(second.intent, assume={}, simulated=True)
+    assert refused is not None
+    assert refused.codes == ("book_cash",)
+    third = await buy(rig, "3", **shadow)
+    assert await rig.gate.check(third.intent, assume={}, simulated=True) is None
+
+
+async def test_a_conversion_beyond_the_books_cash_is_refused(rig: Any) -> None:
+    def conversion(amount: str) -> Any:
+        return rig.intent(
+            terms(side=OrderSide.SELL, cash=amount, limit="1.10", conid=EURUSD, conversion=True),
+            role=IntentRole.CONVERSION,
+        )
+
+    rig.broker.quote(EURUSD, bid="1.0999", ask="1.1001", last="1.1")
+    rig.broker.whatif_for = None
+    rig.broker.whatif_answer = whatif_answer("1000", "USD")
+    # Its buys and the working balance of 100 kept in the currency.
+    assert isinstance(await rig.gate.clear((await conversion("1100")).intent), PretradeClearance)
+    refused = await refusal(rig, await conversion("1200"))
+    assert "book_cash" in refused.codes
+
+
+async def test_a_negative_book_buys_nothing_sells_and_warns(rig: Any) -> None:
+    """The December case: interest that was not the book's was spent, then taken back out."""
+    await rig.modes.stand_down(actor="test", reason="shadow")
+    await simulated(rig, "12.79")
+    run = await rig.reconciler.run()
+    assert run.status is ReconcileStatus.GREEN  # the broker and the store agree: sales go on
+    [finding] = [f for f in run.findings if f.kind == "book_cash_negative"]
+    assert "own cash is -279.00 EUR" in finding.detail
+    [alert] = [a for a in rig.alerts if a.kind is OrderAlertKind.BOOK_CASH_NEGATIVE]
+    assert "New buys wait" in alert.detail
+    small = await buy(rig, "1", mode=ExecutionMode.SHADOW)
+    refused = await rig.gate.check(small.intent, assume={}, simulated=True)
+    assert refused is not None
+    assert "buys nothing until a sale or a deposit" in refused.reason
+    await rig.assign(EUR_ETF)
+    sale = await rig.intent(
+        terms(side=OrderSide.SELL, quantity="5", conid=EUR_ETF, limit="100"),
+        role=IntentRole.EXIT,
+        reason="target",
+        mode=ExecutionMode.SHADOW,
+    )
+    assert await rig.gate.check(sale.intent, assume={}, simulated=True) is None
+    await interest(rig, "300")
+    rig.alerts.clear()
+    assert "book_cash_negative" not in {f.kind for f in (await rig.reconciler.run()).findings}
+    assert rig.alerts == []
+
+
+async def test_a_few_euros_below_zero_are_no_alarm(rig: Any) -> None:
+    await interest(rig, "-1004")
+    assert (await rig.reconciler.run()).findings == ()
+
+
+async def test_a_books_cash_that_cannot_be_known_buys_nothing_and_is_noted(rig: Any) -> None:
+    await rig.modes.stand_down(actor="test", reason="shadow")
+    await simulated(rig, "1")
+    del rig.directory.instruments[EUR_ETF]
+    run = await rig.reconciler.run()
+    assert [f.kind for f in run.findings] == ["book_cash_unreadable"]
+    other = await buy(rig, "1", STOCK, mode=ExecutionMode.SHADOW)
+    refused = await rig.gate.check(other.intent, assume={}, simulated=True)
+    assert refused is not None
+    assert refused.codes == ("book_cash",)

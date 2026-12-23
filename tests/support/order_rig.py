@@ -20,6 +20,7 @@ from fake_broker import ACCOUNT, FakeBroker
 
 from obliskiq.calendars.service import Calendars
 from obliskiq.config import ObliskConfig
+from obliskiq.decision.breakers import StoredBrake
 from obliskiq.domain.enums import AssetClass, MarketDataStatus
 from obliskiq.domain.instrument import TradedInstrument
 from obliskiq.domain.orders import (
@@ -162,6 +163,12 @@ ALLOWED = (STOCK, EUR_ETF, OPTION, ETP_OPTION, LEVERAGED, FUTURE, FUTURE_OPTION)
 def whole_account(settings: ObliskConfig) -> ObliskConfig:
     """``settings`` managing the whole account (the shipped default caps the book)."""
     capital = settings.capital.model_copy(update={"mode": "whole_account"})
+    return settings.model_copy(update={"capital": capital})
+
+
+def with_book(settings: ObliskConfig, cap: str) -> ObliskConfig:
+    """``settings`` with a capped book that starts at ``cap``."""
+    capital = settings.capital.model_copy(update={"mode": "cap", "cap_base": Decimal(cap)})
     return settings.model_copy(update={"capital": capital})
 
 
@@ -346,6 +353,7 @@ class Rig:
             worker=self.worker,
             reader=self.reader,
             directory=self.directory,
+            modes=self.modes,
             alert=self.alerts.append,
             now=self.clock,
         )
@@ -363,6 +371,7 @@ class Rig:
             protective=self.protective,
             reconciler=self.reconciler,
             shadow=ShadowFiller(CostBook.from_config(chosen)),
+            brake=StoredBrake(chosen, worker=self.worker, now=self.clock),
         )
         return self.executor
 
@@ -381,6 +390,7 @@ class Rig:
             directory=self.directory,
             eligibility=self.eligibility,
             reader=self.reader,
+            brake=StoredBrake(chosen, worker=self.worker, now=self.clock),
             alert=self.alerts.append,
             now=self.clock,
         )
@@ -405,10 +415,14 @@ class Rig:
         )
         return self.gate
 
-    def ready(self) -> None:
+    def ready(self, *, book: str = "100000") -> None:
         """The state every gate test starts from: inside the venues' windows, cash in EUR and
-        USD, a NAV, a real-time quote for every test instrument and a whatif in USD."""
+        USD, a NAV, a real-time quote for every test instrument and a whatif in USD. ``book``:
+        where the managed book starts, by default the whole NAV, so that only a test about the
+        book's own cash meets its limit."""
         self.clock.now = OPEN
+        self.settings = with_book(self.settings, book)
+        self.make_gate()
         broker = self.broker
         broker.cash = {"EUR": (Decimal(10000), None), "USD": (Decimal(20000), Decimal("0.86"))}
         broker.nav = Decimal(100000)

@@ -74,6 +74,7 @@ from ..domain.orders import (
     Sleeve,
 )
 from ..errors import CalendarError, ObliskError, TaxError
+from ..execution.capped_book import book_fills
 from ..execution.intent_maker import IntentMaker
 from ..execution.killswitch import KillSwitch
 from ..execution.reconcile import CASH_UNEXPLAINED
@@ -86,7 +87,7 @@ from ..store.worker import StoreWorker
 from ..tax.book import TaxBook, TaxHooks
 from ..util.timeutil import utc_now
 from .allocation import allocation_now, committed_now
-from .managed import BookHolding, CapitalReader, CapitalView, book_fills
+from .managed import BookHolding, CapitalReader, CapitalView
 from .questions import OwnerQuestions
 from .strategy import ExpectedReturn, PositionFacts, Protected, StrategyValue
 

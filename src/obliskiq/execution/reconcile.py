@@ -26,6 +26,12 @@ a positions and a cash snapshot) and compares:
   it (a dividend, interest, a fee, an unannounced deposit; ``obliskiq cash classify``). A negative
   balance is always drift: no leverage.
 
+* **The capped book's cash** (``capital.mode: cap``). The account can hold plenty while the
+  managed book has spent more than its own: a negative ``execution/capped_book.py`` value beyond
+  the tolerance is noted (``book_cash_negative``) and alerts the owner. It is no drift, since the
+  broker and the store agree, and freezing on it would stop the rebalancers planning the sales
+  that mend it; the pre-trade gate refuses the book's buys by itself (DECISIONS D211).
+
 A fill in the same second as the anchor's read may or may not be in it: both readings are
 accepted. Any drift freezes new risk: the pre-trade gate refuses orders that add risk until a run
 is green. A read that fails or is partial makes the run incomplete, never green. A run that is not
@@ -67,9 +73,11 @@ from ..store.worker import StoreWorker
 from ..util.timeutil import utc_now
 from .account import AccountReader, CashRead, PositionsRead
 from .boundary import OrderAlert, OrderAlertHook, OrderAlertKind, WriteBoundary, raise_alert
+from .capped_book import CappedBook
 from .fill_cash import fill_cash
 from .instruments import InstrumentDirectory
 from .killswitch import CONVERSION_SEC_TYPE
+from .modes import Modes
 from .state import BROKER_STATES
 
 log = get_logger("execution.reconcile")
@@ -85,6 +93,9 @@ SETTLING = frozenset({"position_settling", "cash_settling"})
 CASH_UNEXPLAINED = "cash_unexplained"
 #: A fill since the anchor whose cash cannot be computed (an instrument nobody describes).
 CASH_UNPRICED = "cash_unpriced"
+#: The managed book owes cash of its own, or its cash cannot be read (``capital.mode: cap``).
+BOOK_CASH_NEGATIVE = "book_cash_negative"
+BOOK_CASH_UNREADABLE = "book_cash_unreadable"
 
 type Reads = tuple[LiveOrders, tuple[Fill, ...], PositionsRead, CashRead]
 
@@ -139,6 +150,7 @@ class Reconciler:
         worker: StoreWorker,
         reader: AccountReader,
         directory: InstrumentDirectory,
+        modes: Modes,
         alert: OrderAlertHook | None = None,
         now: Callable[[], datetime] = utc_now,
     ) -> None:
@@ -152,6 +164,9 @@ class Reconciler:
         self._grace = timedelta(seconds=config.grace_seconds)
         self._tolerance = config.cash_tolerance_base
         self._pairs = tuple(settings.execution.currency.pairs)
+        self._modes = modes
+        self._base = settings.account.base_currency
+        self._capped = CappedBook(settings, directory=directory)
 
     # ── reading ──
 
@@ -215,6 +230,7 @@ class Reconciler:
             findings += await self._foreign(fills, since)
             findings += await self._positions(positions, anchor[0], fills, now)
             findings += await self._cash(cash, anchor[1], fills, now)
+        findings += await self._book_cash(cash, now)
         drift = any(finding.freezes for finding in findings)
         settled = not any(finding.kind in SETTLING for finding in findings)
         reads_taken = await self._snapshot(positions, cash)
@@ -446,6 +462,32 @@ class Reconciler:
 
     # ── cash ──
 
+    async def _book_cash(self, cash: CashRead, now: datetime) -> list[ReconcileFinding]:
+        """The capped book's own cash, of the book the mode runs."""
+        if not self._capped.applies:
+            return []
+        try:
+            mode = await self._modes.current()
+        except Exception as exc:  # the mode unreadable: the gate refuses every buy meanwhile
+            return [_note(BOOK_CASH_UNREADABLE, f"the mode cannot be read ({type(exc).__name__})")]
+        value = await self._capped.value(self._worker, self._reader, mode, cash, as_of=now.date())
+        if isinstance(value, str):
+            return [_note(BOOK_CASH_UNREADABLE, value)]
+        if value >= -self._tolerance:
+            return []
+        detail = (
+            f"the managed book's own cash is {value:.2f} {self._base}: it spent money that is "
+            "not its own. New buys wait until a sale or a deposit brings it back; sales and "
+            "stops go on. Look at the cash flows counted in the book (`obliskiq cash list`)"
+        )
+        raise_alert(
+            self._alert,
+            OrderAlert(
+                kind=OrderAlertKind.BOOK_CASH_NEGATIVE, intent_id=None, detail=detail, at=now
+            ),
+        )
+        return [_note(BOOK_CASH_NEGATIVE, detail)]
+
     async def _cash(
         self,
         cash: CashRead,
@@ -499,7 +541,7 @@ class Reconciler:
                     CASH_UNEXPLAINED,
                     f"{detail}: E{event.event_id}, {gap:+.2f} {currency} nothing explains; new "
                     f"buys wait until it is classified (`obliskiq cash classify "
-                    f"E{event.event_id} <kind> --confirm`)",
+                    f"E{event.event_id} <kind> --in-book|--outside-book --confirm`)",
                 )
             )
         return findings

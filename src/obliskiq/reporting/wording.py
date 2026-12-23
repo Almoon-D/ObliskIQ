@@ -243,8 +243,19 @@ SPANISH: Final[Mapping[str, Words]] = {
         "dividendo, una comisión, o un ingreso o una retirada tuya. Hasta saberlo no compra nada "
         "nuevo; las ventas y las protecciones siguen.",
         "Sí, ha cambiado el saldo, pero no por una orden que el bot conozca.",
-        "Sí: dile qué es con la orden `obliskiq cash classify` del final, poniendo en lugar de "
-        "<kind> una de estas palabras: interest, dividend, fee, deposit o withdrawal.",
+        "Sí: dile al bot qué es. Copia la orden `obliskiq cash classify` del final, pon en lugar "
+        "de <kind> una de estas palabras (interest, dividend, fee, deposit o withdrawal) y deja "
+        "solo una de las dos opciones: --in-book si ese dinero es de la cartera del bot, "
+        "--outside-book si no. Si dudas, --outside-book.",
+    ),
+    "order.book_cash_negative": Words(
+        "El bot ha gastado más dinero del suyo",
+        "La cartera del bot ha gastado más dinero del que le toca dentro de la cuenta. No compra "
+        "nada nuevo hasta que una venta o un ingreso lo compense; las ventas y las protecciones "
+        "siguen.",
+        "Ahora no: salió en compras anteriores, o cambió la cuenta al corregir un apunte.",
+        "Mira con `uv run obliskiq cash list` si hay algún ingreso o pago mal asignado al bot. Si "
+        f"no lo ves claro, {_ASK}.",
     ),
     # ── the brakes ──
     "kill_switch.sweep": Words(
@@ -261,6 +272,14 @@ SPANISH: Final[Mapping[str, Words]] = {
         "Puede que sí, si una de esas compras se ejecuta.",
         "Sí: mira las órdenes abiertas en IBKR y cancela las compras que queden.",
     ),
+    "order.cancel_failed": Words(
+        "Una compra no se ha podido cancelar",
+        "El freno por pérdidas está puesto, y el bot no ha podido cancelar una compra que esperaba "
+        "en IBKR.",
+        "Todavía no, pero esa compra aún puede ejecutarse.",
+        "Mírala en IBKR y cancélala si sigue abierta. El bot también lo reintenta en su próxima "
+        "revisión.",
+    ),
     "breaker.hard_tripped": Words(
         "Freno por pérdidas: el bot pasa a modo simulado",
         "La cartera ha caído frente a la bolsa mundial más de lo permitido. El bot deja de enviar "
@@ -273,7 +292,7 @@ SPANISH: Final[Mapping[str, Words]] = {
     "breaker.frozen": Words(
         "Freno por pérdidas: compras paradas",
         "La cartera ha caído frente a la bolsa mundial más de lo permitido. El bot no hace compras "
-        "nuevas; las ventas y las protecciones siguen.",
+        "nuevas y cancela las que esperaban en IBKR; las ventas y las protecciones siguen.",
         "No. No se ha vendido nada por esto.",
         "Mira qué ha caído con `uv run obliskiq status`: ahí dice también si el freno se suelta "
         "solo o espera a que lo quites tú.",

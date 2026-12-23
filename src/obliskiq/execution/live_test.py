@@ -164,7 +164,11 @@ class ExecutionTest:
     ) -> bool:
         """The buy's currency on hand, or a conversion into it. When the gate would clear the
         buy as it stands, the cash already held funds it and the conversion is not tested."""
-        if staged is not None and await self._path.gate.check(staged.intent, assume={}) is None:
+        gate = self._path.gate
+        if (
+            staged is not None
+            and await gate.check(staged.intent, assume={}, owner_test=True) is None
+        ):
             return report.add(
                 "(a) conversion",
                 True,
@@ -194,7 +198,12 @@ class ExecutionTest:
         )
         before = await path.reader.cash()
         outcome = await path.currency.convert(
-            self._base, target, self._conversion, mode=ExecutionMode.PAPER, reason="execution test"
+            self._base,
+            target,
+            self._conversion,
+            mode=ExecutionMode.PAPER,
+            reason="execution test",
+            owner_test=True,
         )
         if not report.add(
             "(a) conversion", outcome.status == "filled", f"{outcome.status}: {outcome.detail}"
@@ -364,7 +373,7 @@ class ExecutionTest:
         """The staged entry cleared and placed; its order id."""
         path = self._path
         intent, terms = stored.intent, stored.intent.terms
-        clearance = await path.gate.clear(intent)
+        clearance = await path.gate.clear(intent, owner_test=True)
         if isinstance(clearance, PretradeRefusal):
             await path.book.advance(intent.intent_id, IntentState.REJECTED, clearance.reason)
             report.add("(b) buy", False, f"refused: {clearance.reason}")

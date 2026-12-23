@@ -12,7 +12,13 @@ Each :meth:`Executor.cycle`:
    that carries a protective spec gets its stop, resized with each fill
    (``ProtectiveManager.protect``). The stop is placed on the first fill: IBKR's attached orders
    are not used (DECISIONS D99).
-5. **Reprice or cancel.** A working entry or exit at a patient limit is repriced toward the touch
+5. **Brake.** While a breaker of a book holds its buys (``execution/brake.py``), that book's buy
+   working at the broker, and the conversion that funds one, is cancelled, whatever the mode is
+   now; one waiting to fill in shadow ends. What filled before the cancel arrived is kept and
+   protected. Buys not sent yet wait, unfunded, until the brake lifts or they expire. A brake
+   that cannot be read holds new buys and cancels nothing. A cancel that fails alerts and is tried
+   again by the next cycle. Sells and stops are never touched (DECISIONS D211).
+6. **Reprice or cancel.** A working entry or exit at a patient limit is repriced toward the touch
    every ``pricing.reprice_interval_minutes``, each a modify the gate clears for its new terms;
    after the last reprice, or when its venue's window ends before the next reprice would, it is
    cancelled — still inside the window, so a cancelled exit's stops are restored there (I5) — and
@@ -20,7 +26,7 @@ Each :meth:`Executor.cycle`:
    refused while the kill switch is on; a stop is never touched here. In shadow mode an unfilled
    simulated order is repriced on the same clock (its terms change; nothing is sent) and given up
    the same way (DECISIONS D103).
-6. **Place.** Proposed intents that need no approval are approved and approved ones staged (one
+7. **Place.** Proposed intents that need no approval are approved and approved ones staged (one
    that adds risk waits while reconciliation freezes new risk). Staged buys in a foreign currency
    are funded first (``CurrencyManager.fund``): a buy whose conversion has not filled is not
    placed. Each is cleared and placed — an exit through ``ExitCoordinator.place_exit`` — or, in
@@ -28,9 +34,9 @@ Each :meth:`Executor.cycle`:
    A refusal that may pass later leaves the intent staged until it expires; any other rejects
    it. A submitted intent whose outcome is unknown is placed again once the grace period has
    passed, its cOID looked up first.
-7. **Protect.** The stop check (``ProtectiveManager.verify``) and the gap repricing.
-8. **Repatriate** foreign cash above its buffer.
-9. **Reconcile** (``Reconciler.run``): drift freezes new risk.
+8. **Protect.** The stop check (``ProtectiveManager.verify``) and the gap repricing.
+9. **Repatriate** foreign cash above its buffer.
+10. **Reconcile** (``Reconciler.run``): drift freezes new risk.
 
 :meth:`Executor.resume` runs once after a restart: every intent that may be at the broker is looked
 up by its cOID; one found is followed, one not found is placed again by the next cycle only once
@@ -71,6 +77,7 @@ from ..store.worker import StoreWorker
 from ..util.timeutil import utc_now
 from .account import AccountReader
 from .boundary import OrderAlert, OrderAlertHook, OrderAlertKind, WriteBoundary, raise_alert
+from .brake import BrakeVerdict, BuyBrake, held_by
 from .currency import ConversionOutcome, CurrencyManager
 from .exits import ExitCoordinator
 from .freeze import new_risk_frozen
@@ -184,6 +191,7 @@ class Executor:
         protective: ProtectiveManager,
         reconciler: Reconciler,
         shadow: ShadowFiller,
+        brake: BuyBrake,
         alert: OrderAlertHook | None = None,
         now: Callable[[], datetime] = utc_now,
     ) -> None:
@@ -204,6 +212,12 @@ class Executor:
         self._protective = protective
         self._reconciler = reconciler
         self._shadow = shadow
+        self._brake = brake
+        self._pairs = tuple(settings.execution.currency.pairs)
+        self._base = settings.account.base_currency
+        #: The brake's verdict on each mode's book in this cycle, and the buys it halted.
+        self._verdicts: dict[ExecutionMode, BrakeVerdict] = {}
+        self._halted: set[UUID] = set()
         self._alert = alert
         self._now = now
         self._held = frozenset(settings.execution.approval.sleeves)
@@ -252,10 +266,12 @@ class Executor:
     async def cycle(self) -> CycleReport:
         report = CycleReport()
         started = self._now()
+        self._verdicts, self._halted = {}, set()
         await self._sync()
         await self._coordinator.settle()
         await self._expire(report)
         await self._follow()
+        await self._halt_buys(report)
         await self._work(report)
         await self._retry(report)
         await self._place(report)
@@ -302,17 +318,61 @@ class Executor:
         orders = await self._worker.run(repo.broker_orders_for_intent, stored.intent.intent_id)
         return [order.order_id for order in orders if is_live(order)]
 
-    async def _cancel_all(self, stored: StoredIntent, report: CycleReport, why: str) -> None:
+    async def _cancel_all(self, stored: StoredIntent, report: CycleReport, why: str) -> list[str]:
+        """Cancel the intent's working orders; the ones whose cancel failed."""
+        failed: list[str] = []
         for order_id in await self._live_orders_of(stored):
             try:
                 answer = await self._boundary.cancel(order_id)
             except ObliskError as exc:
                 report.add(stored.intent.intent_id, "cancel failed", f"{why}: {exc}")
+                failed.append(f"order {order_id}: {exc}")
                 continue
+            if answer.error is not None:
+                failed.append(f"order {order_id}: {answer.error}")
             detail = answer.message or answer.error or "sent"
             report.add(stored.intent.intent_id, "cancelled", f"{why}: {detail}")
         if stored.intent.role is IntentRole.EXIT:
             await self._coordinator.settle(stored.intent.intent_id)
+        return failed
+
+    # ── the loss brake ──
+
+    async def _verdict(self, mode: ExecutionMode) -> BrakeVerdict:
+        """The brake's verdict on the book ``mode`` runs, read once a cycle."""
+        if mode not in self._verdicts:
+            self._verdicts[mode] = await self._brake.verdict(mode)
+        return self._verdicts[mode]
+
+    async def _braked(self, intent: OrderIntent) -> str | None:
+        """Why the brake holds ``intent``; ``None`` when it does not."""
+        verdict = await self._verdict(intent.mode)
+        return held_by(verdict, intent, pairs=self._pairs, base=self._base)
+
+    async def _halt_buys(self, report: CycleReport) -> None:
+        """Cancel the working buys of a book whose breaker tripped after they were sent."""
+        for stored in await self._worker.run(repo.intents_in_states, BROKER_STATES):
+            intent = stored.intent
+            held = await self._braked(intent)
+            if held is None or not (await self._verdict(intent.mode)).measured:
+                continue
+            self._halted.add(intent.intent_id)
+            if intent.mode is ExecutionMode.SHADOW:
+                await self._book.advance(intent.intent_id, IntentState.CANCELLED, f"shadow: {held}")
+                report.add(intent.intent_id, "cancelled in shadow", held)
+                continue
+            failed = await self._cancel_all(stored, report, held)
+            if failed and await self._live_orders_of(stored):
+                raise_alert(
+                    self._alert,
+                    OrderAlert(
+                        kind=OrderAlertKind.CANCEL_FAILED,
+                        intent_id=intent.intent_id,
+                        detail=f"a buy could not be cancelled although {held}; it may still fill: "
+                        + "; ".join(failed),
+                        at=self._now(),
+                    ),
+                )
 
     # ── fills ──
 
@@ -349,6 +409,7 @@ class Executor:
                 intent.role not in (IntentRole.ENTRY, IntentRole.EXIT)
                 or intent.mode is ExecutionMode.SHADOW
                 or not isinstance(intent.terms.price, LimitPrice)
+                or intent.intent_id in self._halted
             ):
                 continue
             await self._work_one(stored, report)
@@ -519,6 +580,10 @@ class Executor:
             siblings = await self._worker.run(repo.intents_for_conid, intent.conid)
             if any(s.intent.parent_id == intent.intent_id for s in siblings):
                 continue
+            held = await self._braked(intent)
+            if held is not None:
+                report.add(intent.intent_id, "frozen", held)
+                continue
             await self._successor(stored, report)
 
     async def _successor(self, stored: StoredIntent, report: CycleReport) -> None:
@@ -603,13 +668,16 @@ class Executor:
                     await self._simulate(stored, report)
             return
         live = [s for s in staged if s.intent.mode is not ExecutionMode.SHADOW]
-        if frozen:
-            # A buy staged before the freeze waits here: funding it would send a conversion the
-            # gate refuses, and alert for it.
-            for stored in live:
-                if adds_risk(stored.intent):
-                    report.add(stored.intent.intent_id, "frozen", FROZEN_DETAIL)
-            live = [s for s in live if not adds_risk(s.intent)]
+        # A buy staged before a freeze or a brake waits here: funding it would send a conversion
+        # the gate refuses, and alert for it.
+        free: list[StoredIntent] = []
+        for stored in live:
+            held = await self._held_back(stored.intent, frozen=frozen)
+            if held is None:
+                free.append(stored)
+            else:
+                report.add(stored.intent.intent_id, "frozen", held)
+        live = free
         funding = await self._currency.fund([s.intent for s in live])
         report.conversions += funding.conversions
         for stored in live:
@@ -619,6 +687,12 @@ class Executor:
                 continue
             await self._place_one(stored, report)
         await self._retry_unknown(report)
+
+    async def _held_back(self, intent: OrderIntent, *, frozen: bool) -> str | None:
+        """Why an intent is not staged or funded now; ``None`` when it may be."""
+        if frozen and adds_risk(intent):
+            return FROZEN_DETAIL
+        return await self._braked(intent)
 
     async def _stage(self, report: CycleReport) -> bool:
         """Approve and stage; whether reconciliation freezes new risk in this cycle."""
@@ -637,8 +711,9 @@ class Executor:
             intent = stored.intent
             if intent.role in _MANAGED_ROLES:
                 continue
-            if frozen and adds_risk(intent):
-                report.add(intent.intent_id, "frozen", FROZEN_DETAIL)
+            held = await self._held_back(intent, frozen=frozen)
+            if held is not None:
+                report.add(intent.intent_id, "frozen", held)
                 continue
             await self._book.advance(intent.intent_id, IntentState.STAGED, "staged")
         return frozen
