@@ -4502,3 +4502,19 @@ writing that it does not);
 a study of past winners with hindsight (it measures luck, on survivors); the audit's ten AI
 roles, new markets and five-part certification before an edge; a new set of dated predictions
 beside the panel and the replay; a lower minimum trade to make EUR 1,000 fit.
+
+## Session 37 — The analyst against simple rankings, step 1 (2026-12-23)
+
+### D213 · H16 is not registered as Session 37 words it: the test could not tell (§5.9; D154, D162, D212)
+
+- **Measured** before any call, on the names' real returns and a simulated ranker: at the 120 names
+  a sheet the cap allows, the weekly rank correlation less the screen's and less momentum's finds
+  0.0149 a pick at even odds, 2.1 times finer than H15; Session 37 asks for three, else stop. Every
+  name gives 2.4: the floor is the two rankings' own good and bad weeks.
+- **So** nothing is built or spent. H16 stays an `idea` with its report as `audit` and no file in
+  `preregistrations/`: a locked test that will not run would block a better one (as H12, D162).
+- **Put to the owner:** ask instead whether the model knows something the two rankings do not. It
+  finds about 0.005 a pick for the same money. It changes D212's statistic and readings, so it
+  needs a new prompt and registration, with a leak control that can be read (H15's cannot).
+
+Rejected: relaxing the factor of three; calling the other statistic H16 without his word.

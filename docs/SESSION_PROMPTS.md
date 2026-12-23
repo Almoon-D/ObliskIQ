@@ -3025,6 +3025,9 @@ allocation above H13's ceiling is refused (test); `make check` green.
 
 ## Session 37 — The analyst against simple rankings
 
+**Stopped at Step 1 on 2026-12-23 (DECISIONS D213):** the power rule failed. Do not launch it again as
+worded; a changed question is a new prompt. Yahoo answers the cloud, with a rate limit.
+
 **Launcher:** `Execute Session 37 exactly as specified in docs/SESSION_PROMPTS.md on main.` (model: Opus 5.6, effort xhigh; network: Full)
 
 ```
