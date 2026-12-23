@@ -4457,3 +4457,17 @@ Rejected: the replay in the forward store; tickers as of each date (no free sour
   pair; the order spends cash the pre-trade gate has already checked is held (a conversion that
   would borrow is refused before placement), so going past that position borrows nothing. On any
   other order `o2137` stays declined.
+
+### D210 · A corrected flow corrects the closes stored before it (§5.11, §5.15; D88, D163, D193)
+
+- **Found 2026-12-23 (paper):** `cash reclassify` moved 1305.80 EUR of interest outside the book,
+  but the daily closes that held it stayed as read: the book read 2299 → 979 EUR, −57 %, and the
+  breakers of both books tripped on a loss nobody had.
+- **Decision:** the breakers and the growth measure each close as it would stand with today's
+  flows: less those it counted, plus those that count now, at its own day's rate. Nothing stored is
+  rewritten. A close bound by the account holds no flow and stays as read (`account_bound`).
+- **Rejected:** counting the correction as a withdrawal on its day. It hides the false fall but
+  keeps the false gain of the day the interest came in, and measures real losses against a book
+  more than twice its size.
+- **Fails closed:** no rate that day, or no positive value left, is unreadable, so buys are refused.
+  A latched trip holds until the owner's reset.

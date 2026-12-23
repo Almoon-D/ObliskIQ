@@ -62,6 +62,8 @@ class CapitalView:
 
     ``book_cash`` is the cash the book holds: in mode ``cap`` its own cash; in mode
     ``whole_account`` the account's NAV less the book's holdings and the unmanaged ones.
+    ``account_bound``: the capped book's own value is above what the account holds outside
+    unmanaged holdings, so ``managed`` is the account's and not the book's.
     """
 
     mode: str
@@ -74,6 +76,7 @@ class CapitalView:
     book_cash: Decimal
     holdings: tuple[BookHolding, ...]
     detail: str
+    account_bound: bool = False
 
     @property
     def unfunded(self) -> Decimal:
@@ -98,18 +101,20 @@ def compose(
     mode ``cap`` (``None`` in mode ``whole_account``, where the account's cash is the book's)."""
     capital = settings.capital
     outside_unmanaged = nav - unmanaged
+    bound = False
     if capital.mode == "whole_account" or book_cash is None:
         managed = nav
         cash = nav - book_value - unmanaged
         detail = "the whole account"
     else:
         book = book_value + book_cash
-        managed = min(book, outside_unmanaged)
+        bound = book > outside_unmanaged
+        managed = outside_unmanaged if bound else book
         cash = managed - book_value
         detail = (
-            f"a book of {book:.2f} (started at {capital.cap_base})"
-            if book <= outside_unmanaged
-            else f"the account outside unmanaged holdings, below the book's {book:.2f}"
+            f"the account outside unmanaged holdings, below the book's {book:.2f}"
+            if bound
+            else f"a book of {book:.2f} (started at {capital.cap_base})"
         )
     investable = max(ZERO, min(managed, outside_unmanaged) - reserved)
     return CapitalView(
@@ -123,6 +128,7 @@ def compose(
         book_cash=cash,
         holdings=tuple(holdings),
         detail=detail,
+        account_bound=bound,
     )
 
 

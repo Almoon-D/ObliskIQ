@@ -252,6 +252,35 @@ async def test_a_cycles_reading_is_stored_with_the_reference_and_only_the_last_i
     assert close.recorded_at == OPEN + timedelta(hours=10)
 
 
+async def test_a_flow_moved_outside_the_book_between_two_cycles_is_not_a_fall(rig: Any) -> None:
+    await closes(rig, "1000")
+    breakers = watcher(rig)
+    flow = await rig.store(
+        capital_repo.record_flow,
+        Adjustment(
+            category=AdjustmentKind.INTEREST,
+            amount=Decimal("1305.80"),
+            currency="EUR",
+            on=TODAY,
+            recorded_at=OPEN,
+            recorded_by="test",
+            matched_at=OPEN,
+        ),
+    )
+    await breakers.observe(ExecutionMode.SHADOW, close=True)
+    at = OPEN + timedelta(hours=12)
+    outside = flow.model_copy(update={"flow_id": None, "in_book": False, "recorded_at": at})
+    await rig.store(capital_repo.reclassify_flow, flow.flow_id, outside, at=at)
+    rig.clock.now = OPEN + timedelta(days=1)
+    report = await breakers.observe(ExecutionMode.SHADOW, close=True)
+    held, after = (await rig.store(repo.readings, "shadow", as_of=rig.clock.now.date()))[-2:]
+    assert (held.managed, after.managed) == (Decimal("2305.80"), Decimal(1000))
+    assert (held.account_bound, after.account_bound) == (False, False)
+    assert (report.rolling.status, report.hard.status) == (OK, OK)
+    assert report.hard.worst is not None
+    assert report.hard.worst.fall == 0
+
+
 async def test_an_intraday_nav_never_raises_the_peak(rig: Any) -> None:
     await closes(rig, "1000", "1000", last=TODAY)
     breakers = watcher(rig)

@@ -14,6 +14,7 @@ from typing import Any, cast
 import pytest
 
 from obliskiq.config import ObliskConfig
+from obliskiq.domain.capital import Adjustment, AdjustmentKind
 from obliskiq.domain.orders import ExecutionMode
 from obliskiq.errors import TaxError
 from obliskiq.jurisdiction import TAX_POLICIES, load_profile
@@ -22,6 +23,7 @@ from obliskiq.reporting.bar import BAR_GROWTH, NOT_A_FORECAST, hunt_reading
 from obliskiq.reporting.scoreboard import ASPIRATION
 from obliskiq.store import Store
 from obliskiq.store import breakers as breaker_repo
+from obliskiq.store import capital as capital_repo
 from obliskiq.store.breakers import Book, ManagedReading
 
 D = Decimal
@@ -178,3 +180,40 @@ def test_flows_or_a_return_that_cannot_be_read_leave_the_growth_unmeasured(
     )
     found = hunt_reading(store, shipped_settings, ExecutionMode.SHADOW, as_of=TODAY, policy=None)
     assert (found.growth, found.note) == (None, "a gap")
+
+
+def test_interest_moved_outside_the_book_is_neither_growth_nor_a_loss(
+    store: Store, shipped_settings: ObliskConfig
+) -> None:
+    def interest(amount: str, currency: str) -> None:
+        day = TODAY - timedelta(days=9)
+        at = datetime(day.year, day.month, day.day, 9, tzinfo=UTC)
+        flow = capital_repo.record_flow(
+            store,
+            Adjustment(
+                category=AdjustmentKind.INTEREST,
+                amount=D(amount),
+                currency=currency,
+                on=day,
+                recorded_at=at,
+                recorded_by="test",
+                matched_at=at,
+            ),
+        )
+        assert flow.flow_id is not None
+        moved = datetime(TODAY.year, TODAY.month, TODAY.day, 9, tzinfo=UTC)
+        outside = flow.model_copy(update={"flow_id": None, "in_book": False, "recorded_at": moved})
+        capital_repo.reclassify_flow(store, flow.flow_id, outside, at=moved)
+
+    close(store, "shadow", TODAY - timedelta(days=10), "1000")
+    close(store, "shadow", TODAY - timedelta(days=5), "2305.80")  # it held the interest
+    interest("1305.80", "EUR")
+    found = hunt_reading(store, shipped_settings, ExecutionMode.SHADOW, as_of=TODAY, policy=None)
+    assert (found.growth, found.year, found.in_reserve) == (D(0), D(0), D(1000))
+    close(store, "shadow", TODAY, "990")
+    found = hunt_reading(store, shipped_settings, ExecutionMode.SHADOW, as_of=TODAY, policy=None)
+    assert found.year == D("-0.01")  # the book's own loss is still shown
+    interest("100", "USD")  # no rate on the closes' days: said, never guessed
+    found = hunt_reading(store, shipped_settings, ExecutionMode.SHADOW, as_of=TODAY, policy=None)
+    assert (found.growth, found.year, found.in_reserve) == (None, None, None)
+    assert "no USD rate was recorded that day" in found.note

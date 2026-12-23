@@ -61,6 +61,7 @@ def test_a_capped_book_is_its_holdings_and_its_own_cash(shipped_settings: Oblisk
     assert view.investable == D(750)  # managed less reserved
     assert view.unfunded == D(0)
     assert "a book of 1050.00" in view.detail
+    assert not view.account_bound
 
 
 def test_a_capped_book_never_manages_more_than_the_account_outside_unmanaged(
@@ -77,6 +78,7 @@ def test_a_capped_book_never_manages_more_than_the_account_outside_unmanaged(
     assert view.managed == D(700)  # 900 less the unmanaged 200
     assert view.book_cash == D(100)
     assert "outside unmanaged holdings" in view.detail
+    assert view.account_bound
 
 
 def test_the_whole_account_manages_the_nav_less_what_no_sleeve_owns(
