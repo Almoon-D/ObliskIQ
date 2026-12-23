@@ -2,8 +2,9 @@
 
 Committed by Session 1 as `docs/SESSION_PROMPTS.md`. One session is one PR (a pre-registration
 in a PR of its own), merged and released by the agent itself (protocol in `AGENTS.md`). Sessions
-1–30 are done or closed; the run order from here is §C's: 31 to 35 (DECISIONS D185, D191), with 15, 16,
-17, 19a, 21, 24 and 26 on the condition §C names for each (DECISIONS D150). There is no Session 14. The design lives in `docs/MASTER_PLAN.md`; this file says
+1–35 are done or closed; the run order from here is §C's: 36 to 39, then 20a before any real money
+(DECISIONS D212), with 17, 19a and 21 on the condition §C names for each. Sessions 15, 16, 24 and 26
+are retired: their prompts are read at release `v1.13.0`. There is no Session 14. The design lives in `docs/MASTER_PLAN.md`; this file says
 what each session does. Section F holds the templates for feature and maintenance sessions
 after the build.
 
@@ -245,42 +246,50 @@ records it.
 | 18 | Scoreboard, capital and promotion | Opus 5.5 | xhigh | Custom | — |
 | 19 | Cockpit, settings and deployment | Sonnet 5.5 | high | Custom | full preflight |
 | 20 | Red-team and cleanup | Fable 5.1 (else Opus 5.5) | xhigh | Custom | — |
-| 20a | Mutation pass, the remainder | Opus 5.5 | xhigh | Custom | — |
 | 30 | Stock screen for the thesis book | Sonnet 5.5 | high | **Full** | — |
 | 31 | Any listed stock, and the reserve's funding sale | Opus 5.5 | xhigh | Custom | the owner's command list |
 | 32 | Idea ledger | Opus 5.5 | xhigh | Custom | — |
 | 33 | Analyst registry and passes | Sonnet 5.5 | high | **Full** | — |
 | 34 | Events and company text | Sonnet 5.5 | high | **Full** | — |
 | 35 | Replay after the cutoff | Opus 5.5 | xhigh | **Full** | — |
+| 36 | What a small account can trade | Opus 5.6 | xhigh | **Full** | — |
+| 37 | The analyst against simple rankings | Opus 5.6 | xhigh | **Full** | — |
+| 38 | An analyst's stock reaches paper unaided | Opus 5.6 | xhigh | **Full** | the owner's command list |
+| 39 | Fund costs and alert noise | Opus 5.6 | high | Custom | — |
+| 20a | The order path's mutants, before real money | Opus 5.6 | xhigh | Custom | — |
 
-Run in that order; 22 and 23 can run side by side, 27, then 28 and 29, follow 22 beside 23 and
-24 (the thesis book's evidence is forward only, DECISIONS D156), and 25 runs beside 24. Session 24 is
-not run and Session 26 waits (DECISIONS D168, D180: each prompt's precondition says when it
-returns); Session 30 runs after 20 and needs neither. Sessions 31 to 34 give the thesis book its
+**From here (DECISIONS D212):** 36, 37, 38 and 39, one at a time, each in a new session; docs/ROADMAP.md
+"What runs next" says what comes between them. 37 may go before 36. 20a runs when `promotion
+status` nears L2 or the owner names a date for real money, whichever is first.
+
+How the finished ones ran: in that order; 22 and 23 can run side by side, 27, then 28 and 29, follow 22 beside 23 and
+24 (the thesis book's evidence is forward only, DECISIONS D156), and 25 runs beside 24. Session 24 was
+not run (DECISIONS D168); Session 30 runs after 20 and does not need it. Sessions 31 to 34 give the thesis book its
 means (DECISIONS D185): 31 and 32 in either order, then 33, then 35 (the replay, DECISIONS D191), then 34. On a condition, not in
 sequence (MASTER_PLAN §10):
 
 | # | Session | Runs when | Model | Effort | Network |
 |---|---|---|---|---|---|
-| 15 | Event sleeve | a batch leaves one of its components sufficient or inconclusive-positive | Opus 5.5 | high | Custom |
-| 16 | LLM layer | H7 or another LLM-derived signal is sufficient | Opus 5.5 | high | Custom |
-| 17 | Decision layer, the rest | a funded layer needs the expression selector, calibrated sizing or expected shortfall | Fable 5.1 (else Opus 5.5) | xhigh | Custom |
+| 17 | Decision layer, the rest | a segment's calibration passes H14's minimum, or real money is in four theses at once; its prompt is first cut to what that needs | Opus 5.6 | xhigh | Custom |
 | 19a | Capacity and scale | managed capital reaches an activation condition it serves | Opus 5.5 | high | Custom |
 | 21 | Research: later batches | any time, for hypotheses with power of at least 0.5 | Opus 5.5 | xhigh | **Full** |
-| 24 | Hunter: verdict | a Hunter hypothesis reaches a probability of a sufficient outcome of 0.5 and the owner holds a source that keeps delisted names (D180) | Opus 5.5 | xhigh | **Full** |
-| 26 | Hunter engine | the registry holds a Hunter hypothesis that is sufficient or inconclusive-positive; its live steps are the owner's command list | Fable 5.1 (else Opus 5.5) | xhigh | Custom |
+
+Retired by DECISIONS D212: 15 (the events reach the thesis book through Session 34), 16 (Sessions 33
+and 35 built what it was for), 24 and 26 (no stock-level hypothesis reaches a probability of a
+sufficient outcome of 0.5). A hypothesis that reaches it later gets prompts written for it, under
+D180's two conditions.
 
 The paper Gateway login does not complete from a cloud container (docs/knowledge/ibkr.md):
 until T1 succeeds, the live steps in this column are queued `VERIFY-LIVE`; from T1 on, each
 is a command list the session writes for the owner to run on the machine (§A.5). There is
 no Session 14: the core's backtest and verdict are Session 4c (DECISIONS D61).
 
-Only Session 1 needs attachments. Fable goes where a subtle mistake costs money; Opus on
-architecture and statistics; Sonnet on well-specified ports. Effort is `high` by default and
+Only Session 1 needs attachments. Every session from 36 on runs on Opus (the owner's ruling,
+2026-11-27); the table's older models are what the finished ones used. Effort is `high` by default and
 `xhigh` where a session touches a money path or produces a research verdict; `max` is not used
 (DECISIONS D152). A model above Opus is for a session that redirects the plan (a design
 session, a review of the ledger's first looks), never for a build session: a prompt that needs
-one to be built is rewritten until Opus or Sonnet can follow it.
+one to be built is rewritten until Opus can follow it.
 
 ## D. Custom network allowlist
 
@@ -316,7 +325,7 @@ api.telegram.org
 generativelanguage.googleapis.com
 ```
 
-Before Session 16, add the API domain of the paid LLM provider you choose.
+Add the API domain of any other LLM provider before a session that calls it.
 
 ---
 
@@ -1902,74 +1911,6 @@ obtained. No version change if only research/ and docs/ change.
 
 ---
 
-## Session 24 — Hunter: verdict
-
-**Launcher:** `Execute Session 24 exactly as specified in docs/SESSION_PROMPTS.md on main.` (network: Full)
-
-```
-You are building ObliskIQ, session 24. AGENTS.md is your operating manual; MASTER_PLAN.md the
-design (read §5.5, §5.9, §5.19 and DECISIONS D62–D64, D75, D84, D85, D140, D148–D150, D153–D155, D162, D168, D180). Network is
-open. Finish with the end-of-session protocol.
-
-PRECONDITION (DECISIONS D168, D180), all three, else STOP and say which is missing; do not
-argue for an exception:
-(1) Session 23 merged.
-(2) `uv run obliskiq research power` reports, for at least one Hunter hypothesis in
-    research/pattern_registry.yaml, a probability of a sufficient outcome of at least
-    `research.decision.min_sufficient_probability`. On 2026-11-16 none does (H12 at most 0.009).
-    A new hypothesis is added by Session 21's prompt, never here, and theta is not changed.
-(3) The owner has stated in the launching message which history he holds for that hypothesis's
-    market and where it is readable: this session (a personal API key in the environment), or
-    only his machine (WRDS always), for which steps 0, 1 and 3 end in one command he runs and
-    pastes. Yahoo, IBKR bars and any source that drops delisted names do not qualify.
-
-STEP 0 — the delisting adequacy check, before any loader is trusted: from a list of delistings
-independent of the source (Tiingo's ticker list with end dates, SEC Form 25 filings), draw the
-names delisted in each year of the span and report the share the source serves through the
-last trading day, and whether it gives a delisting return. Thresholds are config keys with a
-DECISIONS entry. A source that fails is `survivors_only`: STOP. No penalty or adjustment
-stands in for missing names.
-
-GOAL: each registered Hunter hypothesis ends sufficient, insufficient, inconclusive or not
-evaluable, from one confirmation run of the book as it would trade.
-
-STEP 1 — the harness, its own pull request. Loaders for the bought history with delisting
-returns and for the point-in-time fundamentals and events, with adequacy checks. The
-stock-book strategy in the simulator: Session 23's universe floors, a score, the top names
-equally weighted within caps, the keep buffer, the registered rebalance dates, spreads by
-liquidity tier, integer shares, `es` tax lots. It lives where Session 26 can run it on the
-live book (D140). A toy study runs end to end. The bought data never enters the repository,
-a fixture, CI or an LLM prompt; fixtures are synthetic; reports carry aggregates only.
-
-STEP 2 — the pre-registration, its own pull request, no version change:
-research/preregistrations/hunter-us.md from the template. It names the source, the market and
-the span, and the live inputs Session 26 will read as their equivalent; a run on another
-source or market is another registration and another trial (D180). The sequence starts with
-the hypothesis that met precondition (2); where it is D162's own, the fixed sequence Session 23 kept
-(D154): the composite H12 on the whole universe, then its size tiers, then each hypothesis
-alone; a test runs only if the one before it was sufficient. Primary statistic: the book's
-annualised after-tax log growth minus that of its own universe bought and held; beside it,
-deciding nothing, the difference from the equity reference and the Fama–MacBeth series.
-Theta; the holding period and rebalance dates; the samples (a specification taken as
-published has no development sample); the trial budget. Robustness: subperiods, a placebo, the break-even
-cost multiplier, every spread doubled. D149's schedule: the looks, the minimum live months
-and closed positions, counted on the live account only (D155), the steps from 50 % to all
-investable capital. No owner_point (D147). Lock it.
-
-STEP 3 — exploration only where a specification is not the published one, on its development
-sample with every trial registered; one confirmation run; research/reports/hunter-us.md; the registry's statuses.
-
-DO NOT BUILD: a live engine; a signal that is not registered; a second run with changed
-constants; a fallback to another source; a penalty for incomplete data; a source selector.
-
-ACCEPTANCE: the pre-registration is on main before the results pull request; the verdict
-reproduces with one command on a machine that holds the data; perturbing data after as_of
-changes no output (test); for each sufficient hypothesis the report states the capital at
-which a position reaches its liquidity floor.
-```
-
----
-
 ## Session 25 — Book breakers
 
 **Launcher:** `Execute Session 25 exactly as specified in docs/SESSION_PROMPTS.md on main.`
@@ -2013,56 +1954,6 @@ unreadable; an intraday NAV never raises the peak; no breaker creates a sell.
 ACCEPTANCE: an integration test drives a falling NAV series through the core's cycle and
 shows the freeze, then the forced shadow, in the run log. Session 17's prompt loses what this
 session built (log the edit).
-```
-
----
-
-## Session 26 — Hunter engine
-
-**Launcher:** `Execute Session 26 exactly as specified in docs/SESSION_PROMPTS.md on main.`
-
-```
-You are building ObliskIQ, session 26. AGENTS.md is your operating manual; MASTER_PLAN.md the
-design (read §5.5, §5.11, §5.19 and DECISIONS D140, D148–D151, D153, D168, D180). Money paths fail closed.
-Finish with the end-of-session protocol.
-
-PRECONDITION: Sessions 22, 24 and 25 merged; the reserve's paper cycle and a conversion filled
-on paper are recorded in ROADMAP; the registry holds a Hunter hypothesis that is sufficient or inconclusive-positive.
-Otherwise STOP and report which is missing. If the registry holds none, the next step is
-Session 21's prompt with a new batch, not this session.
-
-GOAL: the Hunter's tested book runs on the paper book through the mechanism its test ran, in
-shadow or with capital as its outcome allows.
-
-DELIVERABLES
-1. engines/hunter/ (sleeve `satellite`): the strategy Session 24 registered, shared with the
-   simulator: the universe on a date, the score, the target book. A parity test as the core's.
-2. Collectors for what the score reads on the live side (fundamentals, events, daily bars for
-   the universe), point in time, each with a status: the live inputs the registration names
-   as the tested source's equivalent, and no other (D180). Session 30's collectors serve
-   where they are those inputs. An input that is absent or stale is `no_source` and the book
-   places no entry order; nothing falls back to another source.
-3. decision/rebalance_hunter.py: trades on the registered rebalance dates only (D151); the
-   live guards the core's rebalancer applies; the breakers' freeze; limit-capped orders; a
-   funding conversion first for a foreign currency; the registered exits.
-   execution/reconcile.py explains a held stock's dividend, split, merger and delisting from
-   IBKR's own records (read at the source first; unobserved shapes stay VERIFY-LIVE and
-   freeze as today), so none stops new buys until the owner classifies it by hand.
-4. Capital: inconclusive-positive → shadow at zero weight, graded; sufficient → the budget
-   reader gives the Hunter its share, up to 50 %, and the reserve the rest
-   (`capital.satellite_ceiling` and the schema rule that reserves a fixed core budget change
-   with it, D149; the reserve's budget already gives up what the thesis book holds or has
-   approved, D196). The steps beyond 50 % are Session 18's.
-5. The Hunter's StrategyValue for the reservation planner; the digest shows the book, its
-   next rebalance date and each withheld trade with its reason.
-
-DO NOT BUILD: the event sleeve, the LLM layer, the expression selector, options, calibrated
-sizing, a second engine for another data source, a source selector.
-
-ACCEPTANCE: parity with the simulator on a fixture history at every rebalance date; between
-rebalance dates a cycle places no Hunter order except a registered exit (test); a frozen book
-buys nothing; failure branches for an unreadable universe, a stale score input, a delisted
-holding, a dividend, a split that IBKR's records do not explain, and an unaffordable lot.
 ```
 
 ---
@@ -2229,163 +2120,6 @@ put, its exit and its grade beside the underlying twin. Minor version.
 
 ---
 
-## Session 15 — Event sleeve (the Asymmetry Hunter)
-
-**Launcher:** `Execute Session 15 exactly as specified in docs/SESSION_PROMPTS.md on main.`
-
-```
-You are building ObliskIQ, session 15. AGENTS.md is your operating manual; MASTER_PLAN.md
-the design (read §4, §5.2, §5.5, §5.6, §5.9, §6.4 and DECISIONS D62, D63, D71 carefully). Port from legacy/, never from
-memory. Finish with the end-of-session protocol.
-
-PRECONDITION: Sessions 22–26 merged, and the registry holds a component of this sleeve that
-a research batch left sufficient or inconclusive-positive (DECISIONS D148, D150). Otherwise
-STOP. The stock book is Session 26's; this session builds the event sleeve beside it.
-
-GOAL: the Asymmetry Hunter — deterministic components on typed point-in-time inputs,
-measured independence, entry rules per expression, a frozen thesis lifecycle with
-machine-checkable triggers, company selection among the stock candidates, and the pattern
-registry. Components and their agreement rule run in shadow and are graded until the
-research pipeline finds them sufficient (Session 21). Session 4d left no selection
-hypothesis in shadow (DECISIONS D87); one a later batch leaves there runs through the same
-lifecycle. The LLM is not built here; only the
-interface its nominations arrive through.
-
-READ: legacy/old/ObliskIQ/modules/analytics/asymmetry_hunter.py (all) and its tests,
-docs/{ASYMMETRY_HUNTER,HUNTER_READINESS}.md, modules/execution/continuity_guard.py and its
-test, modules/analytics/pattern_library.py (definitions); legacy/lite/src/obliskiq/store/
-ledger.py and store/migrations/001_initial.sql (the frozen-thesis SQL trigger
-trg_position_thesis_frozen), and compute/catalysts.py.
-
-DELIVERABLES
-1. domain/: Signal, HypothesisDraft, ThesisCandidate, Thesis (pre-registered target,
-   expected payoff, stated probability, horizon and invalidations; no sizes — sizing
-   owns them in Session 17), Trigger (discriminated union: price_cross,
-   series_threshold, grid_cell, positioning, event_prob, date_reached,
-   drawdown_from_entry, trend_state), ReunderwriteEntry, TriggerEvaluation.
-2. Migration: signals, hypotheses, theses (immutable text and triggers through an SQL
-   trigger), thesis_triggers, trigger_evaluations, reunderwrite_log, component_scores.
-3. engines/satellite/components/: port the legacy components onto measurements,
-   positioning and events, and add the others in MASTER_PLAN §5.5 item 1. Readiness per
-   component (live, warming-up N/threshold, off). Weights, thresholds and k in config; a
-   weights_hash on every Signal.
-4. research/pattern_registry.yaml (Session 4d created it): the 31 legacy definitions
-   (logic, citation, group from §6.4, state), each component and the k-of-n agreement rule
-   as entries registered for Session 21's batch, and the §5.9 hypotheses not yet tested as
-   `idea` entries; the legacy IC, n
-   and hit-rate figures are not carried over. A loader validates states and transitions;
-   components can be backed by registry entries in `shadow` or `active` state.
-5. engines/satellite/independence.py: effective votes from the historical correlation of
-   component signals (point-in-time, warm-up rule); a candidate needs ≥ k effective
-   agreeing votes and ≥ 1 hard market input. Most runs produce none.
-6. engines/satellite/lifecycle.py: candidate → approved or rejected (reason codes: vehicle
-   exists, eligible, catalyst dated or horizon bounded, ≥ 1 price trigger + ≥ 1 data or
-   time trigger, constraints) → active → closed (reason). Shares: probe, then scaled only
-   on trend confirmation. Options: one block, no additions. Continuity: default hold; a
-   flip needs a fired trigger or new information. A catalyst window or confirmation rule
-   is mandatory.
-7. engines/satellite/triggers.py: point-in-time evaluator each heartbeat; every evaluation
-   logged; fired triggers emit exit or reduce requests for Session 17.
-8. engines/satellite/selection.py: company scoring inside a sector or country thesis over
-   the Session 8 stock candidates (liquidity, 12-1 momentum with a crash guard, quality
-   and valuation where data exists, active registry patterns, honest degradation).
-9. engines/satellite/learning.py: the interface for slow empirical-Bayes weight updates
-   after a pre-registered minimum sample counted in effective observations (wired to
-   grading in Session 18), versioned by weights_hash. The StrategyValue interface for the reservation planner.
-10. CLI `obliskiq satellite scan|status|readiness` and `obliskiq patterns list|show`; a
-    replay script (firing frequency over chosen historical windows; a sanity check, not a
-    backtest).
-
-ACCEPTANCE: the legacy Hunter tests pass in intent; two perfectly correlated components
-count as one vote (test); an UPDATE on a thesis fails (SQL trigger test); the trigger DSL
-round-trips JSON; an option thesis cannot receive a scale-up request (test); the replay
-report is committed.
-Finish with the end-of-session protocol in AGENTS.md.
-```
-
----
-
-## Session 16 — LLM layer
-
-**Launcher:** `Execute Session 16 exactly as specified in docs/SESSION_PROMPTS.md on main.`
-
-Session 33 builds the provider registry, the budget across models and the analyst's passes
-(DECISIONS D188). This session extends that registry and builds what remains: the evaluation
-set, failover and the other roles.
-
-```
-You are building ObliskIQ, session 16. AGENTS.md is your operating manual; MASTER_PLAN.md
-the design (read §5.10 and DECISIONS D66, D70 carefully). Tests use fakes; with any configured key, run the live
-probe and the evaluation. Finish with the end-of-session protocol.
-
-PRECONDITION: Sessions 22–26 merged, and H7 or another LLM-derived signal is sufficient
-(DECISIONS D150). Otherwise STOP.
-
-GOAL: a provider-agnostic, budgeted LLM layer where adding or removing a model is a
-configuration change, every model is evaluated before it is trusted, and the output is
-only validated structured data that can never touch sizing or orders.
-
-READ: legacy/old/ObliskIQ/modules/analysis/{analyst_router,providers,llm_analyst}.py,
-modules/config/ai_providers.py, docs/AI_PROVIDERS.md, tests llm_fakes.py,
-test_analyst_router.py, test_ai_providers.py, test_llm_analyst.py,
-test_degraded_provider_policy.py.
-
-DELIVERABLES
-1. config/llm.yaml, the registry: providers (protocol openai_compatible | gemini |
-   anthropic, base URL, key env name) and models (id, context window, capability flags:
-   structured output, JSON mode, tool use; price per million input and output tokens;
-   enabled). Each role lists an ordered chain of models. Adding a model is a YAML entry;
-   adding a provider with a known protocol is a YAML entry plus its key; a new protocol is
-   one adapter. A test adds a model to a fixture registry and uses it with no code change.
-2. llm/providers: one OpenAI-compatible transport (DeepSeek, Qwen, Kimi, GLM, MiniMax,
-   OpenRouter, Groq and any other compatible endpoint), Gemini (google-genai) and an
-   optional Anthropic adapter. Ordered failover; per-model circuit breakers; Retry-After
-   honoured; a loud error on a bad model id; models below a configured context size may
-   extract events but never nominate hypotheses.
-3. Budgets: a monthly budget in base currency; a spend ledger from the price table; paid
-   budget spent → free models → no LLM. Trading never depends on the LLM (test).
-4. Structured outputs: Pydantic v2 → JSON schema; native structured output where
-   supported, else JSON mode; validate; one retry with the validation error; then fail
-   closed. Temperature 0.
-5. Prompt registry: t-string templates; a renderer that escapes and delimits every
-   interpolated value as untrusted data; prompt hash and version on every call.
-6. Roles and schemas: EventExtractor (wired into Session 10's events), the Analyst (Session
-   28's, wired into the registry without breaking its segment, DECISIONS D165), HypothesisScout
-   (→ HypothesisDraft → Session 15 corroboration; new ideas also go to the pattern
-   registry as `idea`), ExposureMapper, DossierWriter, DevilsAdvocate, CommandParser (an
-   owner message in any language → OwnerCommand: deposit, withdrawal reservation, setting
-   change, answer to an OwnerQuestion; always returned for confirmation; plus a
-   deterministic grammar fallback that works with no LLM: Session 19's `server/commands.py`,
-   which Telegram already uses, beneath the LLM). Schemas forbid extra fields; no
-   field can carry an order or a size.
-7. Evaluation: tests/fixtures/llm_eval/<role>/ with hand-labelled cases (inputs and
-   expected outputs); `obliskiq llm eval <model>` scores validity, accuracy, cost and
-   latency per role into docs/knowledge/llm-evals.md; `obliskiq llm list|probe`. A model
-   is used for a role only after an eval run is recorded for it (config flag set by the
-   owner).
-8. A cache by input hash; an llm_calls table (provider, model, prompt hash, tokens, cost,
-   latency, outcome); redaction (no account ids, balances or secrets in prompts).
-9. Prompt-injection tests: news items carrying instructions change nothing beyond the
-   schema.
-10. Scheduling: the extractor per collector run; the scout weekly and on event spikes; the
-    devil's advocate weekly. Each role runs in shadow within its cost share of NAV and
-    influences a decision only when its activation condition holds (DECISIONS D66).
-11. H7, forward only (DECISIONS D70): extend Session 10's minimal EventExtractor without
-    breaking its stored series (a change of model or prompt starts a new labelled segment);
-    evaluate H7 when its pre-registered sample is reached. No backtest of an LLM-derived
-    signal on history counts as evidence.
-12. LIVE (if a key is configured): one probe and one eval run per configured model,
-    recorded.
-
-ACCEPTANCE: every role tested with fakes (valid, malformed, timeout, failover, budget
-exhausted, injection); CommandParser and the grammar fallback both parse "en 15 días
-necesito retirar 1.000 €", "I added 1237,57€ to your cash" and "pospón la retirada al día
-20" into the right commands; the import contract llm ⟂ decision, execution holds.
-Finish with the end-of-session protocol in AGENTS.md.
-```
-
----
-
 ## Session 17 — Decision layer
 
 **Launcher:** `Execute Session 17 exactly as specified in docs/SESSION_PROMPTS.md on main.`
@@ -2396,8 +2130,9 @@ the design (read §2, §4, §5.5, §5.6, §5.8, §5.11, §5.13 and DECISIONS D66
 carefully). Money paths fail
 closed. Finish with the end-of-session protocol.
 
-PRECONDITION: Sessions 22–26 merged, and a funded layer needs what remains here (DECISIONS
-D150). Otherwise STOP. Session 25 built the breakers and the freeze, Session 26 the Hunter's
+PRECONDITION: a segment's calibration passes H14's minimum, or the live account holds four
+theses at once (DECISIONS D150, D212), and this prompt has been cut to what that needs.
+Otherwise STOP. Session 25 built the breakers and the freeze, Session 27 the thesis book's
 rebalancer: build on them, do not rebuild them.
 
 GOAL: turn the core TargetPortfolio, approved theses, fired triggers and cash reservations
@@ -2795,42 +2530,6 @@ ACCEPTANCE: every top-ten item has a test that fails without its guard; make che
 legacy/ gone; the ROADMAP checklist complete and ordered; release v1.0.0 published (not a
 pre-release) with its image.
 Finish with the end-of-session protocol in AGENTS.md.
-```
-
----
-
-## Session 20a — Mutation pass, the remainder
-
-**Launcher:** `Execute Session 20a exactly as specified in docs/SESSION_PROMPTS.md on main.`
-
-```
-You are building ObliskIQ, session 20a. AGENTS.md is your operating manual; MASTER_PLAN.md
-the design (read §5.11, §5.12, §5.15, §5.16 and DECISIONS D179 to D182). Finish with the
-end-of-session protocol.
-
-PRECONDITION: Session 20 merged (v1.0.0). docs/AUDIT.md, "The mutation pass", holds the
-method, the counts per package and the survivors left open.
-
-GOAL: every mutant of decision/, execution/, capital/, tax/, jurisdiction/ and calendars/ is
-killed by a test or written down as equivalent with the reason.
-
-DELIVERABLES
-1. Reproduce the pass on main as docs/AUDIT.md describes it (one operator per mutant, the
-   tests that cover its line), this time running every covering test for a survivor, not the
-   most focused twenty.
-2. For each survivor, in this order: tax/ and capital/ (lots, the two-month rule, the
-   planner, the allocation), decision/ (sizes, gates, the rebalancers), execution/ (the
-   executor, exits, the owner's test commands), calendars/, jurisdiction/. A mutant that
-   changes money, a refusal or what the owner is told gets a failure-branch test; one that
-   cannot change behaviour is listed as equivalent with why.
-3. docs/AUDIT.md's section rewritten with the final counts; a real defect found on the way is
-   fixed under the money-path rules, with a DECISIONS entry.
-
-DO NOT BUILD: a mutation tool in the repository or in CI (the pass is a session's method, not
-a gate); new features; tests that assert message wording to kill a mutant of the wording.
-
-ACCEPTANCE: no survivor without a test or a written reason; make check green; a patch
-release.
 ```
 
 ---
@@ -3266,15 +2965,254 @@ record never enters H13's or H14's reads (test); no network in tests; `make chec
 
 ---
 
+## Session 36 — What a small account can trade
+
+**Launcher:** `Execute Session 36 exactly as specified in docs/SESSION_PROMPTS.md on main.` (model: Opus 5.6, effort xhigh; network: Full)
+
+```
+You are building ObliskIQ, session 36. AGENTS.md is your operating manual; MASTER_PLAN.md the
+design (read §5.5 "The thesis book", §5.12, §5.15, §5.19 and DECISIONS D66, D97, D104, D159,
+D161, D173, D193, D196, D212). Money paths fail closed. No IBKR call. Finish with the
+end-of-session protocol.
+
+PRECONDITION: PR 122 and the fix of the breaker and cash-check faults (ROADMAP, "What runs
+next", item 1) are merged: both change files this session edits. Otherwise STOP.
+
+GOAL: the owner reads, for his capital, which ideas real money could buy and what each costs,
+and no idea enters the live account at a size its costs eat.
+
+MEASURED on v1.13.0 with the real gate, allocation and cost book (D212), to reproduce first:
+live gives the thesis book 0.20 of investable capital whatever its record, so a normal idea is
+2.5 % of it. At EUR 1,000 that is EUR 25, refused as too_small; the first normal idea passes at
+EUR 2,000 and only for a share priced as a divisor of 50. A round trip in a large US share costs
+about 9.7 % at EUR 50, 5.9 % at 100 and 2.0 % at 345 when each leg pays its own conversion;
+with dollars already held, 2.0 % at 115.
+
+DELIVERABLES
+1. One pure function that, for a capital, a mode and an allocation, gives per conviction the
+   idea's size, the whole shares it buys at a price, and the modelled round trip (commission,
+   spread, slippage, tax, and conversions both when each leg pays one and when the currency is
+   held). It calls position_size, live_allocation and CostBook; it copies none of them.
+2. `obliskiq capital viability [--capital N]`: the table for the managed book and for a ladder
+   of capitals from config, in plain words, with the smallest capital at which a normal idea
+   passes the gate and costs at most the key below.
+3. thesis.max_round_trip_cost, a share of the position, justified in DECISIONS: on live the gate
+   refuses an idea above it (a reason code of its own). In shadow and paper the idea trades, so
+   the record goes on, and stores that live would have refused it and why; the weekly report
+   counts them. The key applies beside the minimum trade, never instead of it.
+4. The L2 criterion: `promotion status` fails while the capital the owner names for live cannot
+   open one normal idea within the key.
+5. reporting/bar.py shows the live share after every ceiling, not the recorded one. The
+   validator of capital.satellite_ceiling stops reserving a fixed core budget (the reserve
+   already gives up what the book commits, D196); the shipped value stays what the owner ruled
+   (D212), and never passes H13's locked 0.50.
+6. Commissions: the XMAD row, read on IBKR's page and dated. IBKR's tiered plan (minimum USD 0.35
+   and EUR 1.25 an order plus third-party fees, read in search results only) compared with the
+   fixed one in docs/knowledge/costs.md: which is cheaper at each size. The plan is the
+   owner's account setting: recommend, change nothing.
+7. Whether the Web API takes a fractional quantity, and a resting stop on it, from IBKR's own
+   documentation: recorded in docs/knowledge/, not built.
+
+DO NOT BUILD: fractional orders; a lower minimum trade to make the numbers fit; a change to H13 or
+its lock; a NAV threshold key; a new sleeve; a change to paper's share.
+
+ACCEPTANCE: the figures above reproduced by tests through the real functions; live refuses and paper
+trades the same idea, each with its reason (test); an unpriced leg refuses on live (test); an
+allocation above H13's ceiling is refused (test); `make check` green.
+```
+
+---
+
+## Session 37 — The analyst against simple rankings
+
+**Launcher:** `Execute Session 37 exactly as specified in docs/SESSION_PROMPTS.md on main.` (model: Opus 5.6, effort xhigh; network: Full)
+
+```
+You are building ObliskIQ, session 37. AGENTS.md is your operating manual; MASTER_PLAN.md the
+design (read §5.9, §5.10 and DECISIONS D62, D64, D70, D128, D154, D174, D191, D199, D202, D212;
+research/preregistrations/analyst-replay.md and scoreboard.md "The weekly forecast panel"
+whole). No IBKR call. Finish with the end-of-session protocol.
+
+PRECONDITION: DECISIONS holds D212. Otherwise STOP.
+
+GOAL: one paid run, inside the owner's cap, says whether a model ranks stocks better than the
+mechanical screen and than momentum on dates it could not know.
+
+WHY NOT H15 AGAIN: H15 grades about five picks a week and says itself that it cannot detect the
+effect it registers (0.032 a call at probability 0.5, against 0.005). Asking for a view on
+every name of the same sheet gives hundreds of graded answers a week for fewer calls.
+
+STEP 1, its own pull request, merged before Step 2, no version change: H16 in
+research/preregistrations/, with its registry entry; the lock goes where the lock test allows
+(with the code, if the kind is new). It fixes before any call:
+- The question: for each of a fixed number of names of the replay's sheet, drawn by rule from
+  those the screen can rank, the probability that it beats the sheet's evaluable names over
+  the horizon. In batches, as llm/panel.py asks. No name is chosen with its outcome known.
+- The dates, the memory probe, the leak control and the not-evaluable rule of H15, unchanged.
+- The primary statistic: the weekly rank correlation of the model's answers with the outcomes
+  LESS that of the screen's own score, and less that of 12-1 momentum, on the same names;
+  Newey–West for the overlap; the models adjusted for one another. Beside it, never decisive:
+  the top fifth's excess after costs at the size Session 36 finds viable, and at 10,000.
+- Power, from the names' real returns and a simulated ranker, never an assumed deviation: the
+  difference found with probability 0.5 and 0.8. If it is not at least three times finer than
+  H15's 0.032 a call in the same units, STOP after this step and report: do not build.
+- The three readings and what each proposes, copied from ROADMAP "What the first verdict
+  decides". It moves no capital and is pooled with no other record.
+- The worst case in US dollars at the prices in force when it runs (Gemini Flash doubles on
+  2027-01-01), and that it fits the owner's cap (llm.replay.max_usd, his ruling in D212). If
+  both models do not fit, the cheaper one alone is registered.
+
+STEP 2: the run on the replay's store, loaders, transport, cap and resume; `research replay rank`;
+the report in plain words; the owner's command list in docs/RUNBOOK.md (the machine only:
+Yahoo refuses the cloud). The free tier's quota is handled as D202 left it: stop and resume.
+
+DO NOT BUILD: a second loader, grader, store or transport; a new prompt after the verdict; a
+backtest of the screen as a strategy; company text in the question; a path from the result to
+capital, a size, a slot or the trading segment; an edit to H13, H14, H15 or their locks.
+
+ACCEPTANCE: the pre-registration is on main before the code; a row published after the sheet date
+changes no question (test); the screen and momentum are scored on exactly the names the model
+answered (test); a refused call is stored nowhere and asked again (test); a run past the cap is
+refused (test); the record never enters H13's, H14's or H15's reads (test); no network in tests.
+```
+
+---
+
+## Session 38 — An analyst's stock reaches paper unaided
+
+**Launcher:** `Execute Session 38 exactly as specified in docs/SESSION_PROMPTS.md on main.` (model: Opus 5.6, effort xhigh; network: Full)
+
+```
+You are building ObliskIQ, session 38. AGENTS.md is your operating manual; MASTER_PLAN.md the
+design (read §5.5 "The thesis book", §5.12, §5.16 and DECISIONS D161, D165, D183, D195, D196,
+D212). Money paths fail closed. No IBKR call from the cloud. Finish with the end-of-session
+protocol.
+
+PRECONDITION: Session 31 merged, and Session 37 has not ended in the reading "stop" (ROADMAP).
+Otherwise STOP.
+
+GOAL: a US stock the analyst proposes goes from idea to a filled paper entry with its stop, with
+no typing by the owner.
+
+WHY: every stock idea of the analyst waits with `no_isin` until the owner types its ISIN
+(D195), so no idea found by the engine has ever tested the whole chain.
+
+STEP 1, before any code: does a free official source give the ISIN? Candidate: the SEC's quarterly
+Form N-PORT data sets (funds' holdings, with ticker and ISIN fields). Report the share of the
+stock screen's rankable names it covers, and how often two funds disagree. Below 80 % covered,
+or if its terms forbid the use, STOP and report with what the owner would have to do instead.
+
+DELIVERABLES
+1. A collector for it (known_at, a status, the SEC's pace), kept in the store only: no list of
+   identifiers enters the repository or a fixture beyond a trimmed sample.
+2. An ISIN is accepted only when its form and check digit pass, at least two filers agree and none
+   disagrees, and the broker's contract search for that ISIN answers the conid the thesis already
+   resolved. Any other case keeps `no_isin` and says which check failed. An ISIN the owner gave
+   always wins. The source is stored beside the ISIN: tax lots are keyed by it (D161).
+3. The first test of the whole chain as a command list in docs/RUNBOOK.md: one analyst idea on
+   paper, its funding sale, conversion, entry, stop, exit, lots and grade, each with the line
+   that proves it.
+4. ROADMAP: the queue rows this settles or adds (VERIFY-LIVE(the contract search by ISIN)).
+
+DO NOT BUILD: shares outside the SEC's listings; a paid identifier source; an ISIN computed from a
+guess; a change to the gate's other checks, sizes or slots.
+
+ACCEPTANCE: failure branches for one filer alone, two that disagree, a bad check digit, a broker
+answer with another conid or none, and a stale file (tests); the owner's ISIN is never
+replaced (test); `make check` green.
+```
+
+---
+
+## Session 39 — Fund costs and alert noise
+
+**Launcher:** `Execute Session 39 exactly as specified in docs/SESSION_PROMPTS.md on main.` (model: Opus 5.6, effort high; network: Custom)
+
+```
+You are building ObliskIQ, session 39. AGENTS.md is your operating manual; MASTER_PLAN.md the
+design (read §5.4, §5.8, §5.14 and DECISIONS D67, D97, D120, D203, D212). No IBKR call. Finish
+with the end-of-session protocol.
+
+PRECONDITION: PR 122 is merged. Read PRs 104 and 113 whole: their code never reached main and
+they no longer merge. Port what is named here onto main; do not merge them.
+
+GOAL: what is still right in pull requests 104 and 113 is on main, tested against today's code.
+
+DELIVERABLES
+1. From PR 104: a fund is costed by its size (attributes.fund_size_usd, dated and sourced) and
+   not by its exchange volume, so the reserve stops scoring every fund 0 on cost and choosing
+   thin distributing classes; the euro Xetra lines of the accumulating classes, unpinned; the
+   pin that writes IBKR's description. Re-read each size's date; the locked studies must
+   reproduce unchanged (test).
+2. From PR 113: the heartbeat runs beside the jobs caught up after a restart, and the alerts of a
+   lost session close when the session is back. Its first part (the test's sale on a delayed
+   quote) is checked against v1.11.0's paper quote policy and ported only if the fault remains.
+3. The Telegram text of every alert the service raises on a normal day (a closed venue, a late
+   quote, a lost session): what happened, whether money moved, whether the owner must act, in his
+   language. Wording only: no alert is added, silenced or reclassified.
+4. A comment on PRs 104 and 113 saying what was ported and in which release; the owner closes them.
+
+DO NOT BUILD: hedged share classes (the owner has not ruled); a new friction tier; a change to the
+vehicle selector's weights; a trade that swaps a fund already held (the rebalancer's bands and
+the tax rules decide that).
+
+ACCEPTANCE: XUTD's case scores its cost as PR 104's test did; an unknown size still takes the
+illiquid tier, labelled; a share still pays impact (tests); `make check` green.
+```
+
+---
+
+## Session 20a — The order path's mutants, before real money
+
+**Launcher:** `Execute Session 20a exactly as specified in docs/SESSION_PROMPTS.md on main.` (model: Opus 5.6, effort xhigh; network: Custom)
+
+```
+You are building ObliskIQ, session 20a. AGENTS.md is your operating manual; MASTER_PLAN.md
+the design (read §5.11, §5.12, §5.15, §5.16 and DECISIONS D179 to D182, D207 if present, D212).
+Finish with the end-of-session protocol.
+
+PRECONDITION: Sessions 36 and 38 are merged and either `promotion status` lacks only elapsed
+weeks for L2 or the owner has named a date for real money. Otherwise STOP: code that will
+still change is not worth the pass.
+
+GOAL: no small change to the code that sizes, checks, sends, cancels or protects an order can pass
+the tests unseen.
+
+SCOPE, and nothing wider: execution/pretrade.py, executor.py, protective.py, reconcile.py,
+exits and currency.py; decision/breakers.py, rebalance_thesis.py; capital/managed.py,
+allocation.py and planner.py; and whatever the fixes of PR 122 and of the breaker and cash
+faults added. docs/AUDIT.md's counts are of v0.28.0 and are history, not the list to clear.
+
+DELIVERABLES
+1. The pass of docs/AUDIT.md on those files as they stand, running every covering test for a
+   survivor.
+2. A survivor that changes money, a refusal, an exit or what the owner is told gets a
+   failure-branch test; one that cannot change behaviour is listed with why. The rest of the old
+   list is closed as not pursued.
+3. A mutant cannot show a missing check, and the faults found in December 2026 were missing
+   checks. So, beside the pass, one table: each state an order can wait in (planned, staged,
+   sent, resting, part-filled, cancelling) against each thing that can change meanwhile (a brake,
+   the book's cash, the mode, the kill switch, an expired quote), each cell naming the test that
+   covers it. An empty cell gets a test.
+4. PR 111's refusal: on live, no broker command runs from a synced folder (port it; do not merge
+   the PR).
+5. docs/AUDIT.md rewritten with the result. A real defect is fixed under the money-path rules.
+
+DO NOT BUILD: a mutation tool in the repository or CI; features; tests of a message's wording.
+
+ACCEPTANCE: no survivor in scope without a test or a reason; no empty cell; `make check` green.
+```
+
+---
+
 ## Session 21 — Research: second batch
 
 **Launcher:** `Execute Session 21 exactly as specified in docs/SESSION_PROMPTS.md on main.` (network: Full)
 
 Runs any time after Session 4d, for a batch whose hypotheses each have power of at least 0.5
-before data (DECISIONS D150); the event sleeve's components and their agreement rule need
-Session 15. A stock-level hypothesis is added to the registry here, with the effect the
-literature supports net of decay, costs and tax, and tested by Session 24 only if
-`research power` gives it 0.5 or more (DECISIONS D180). Later batches reuse this prompt with a
+before data (DECISIONS D150). A stock-level hypothesis is added to the registry here, with the
+effect the literature supports net of decay, costs and tax, and is tested only if
+`research power` gives it 0.5 or more and D180's conditions hold. Later batches reuse this prompt with a
 new batch list.
 
 ```
@@ -3282,7 +3220,8 @@ You are building ObliskIQ, session 21. AGENTS.md is your operating manual; MASTE
 the design (read §3.1, §5.5, §5.9, §6.4 and DECISIONS D62, D63, D71 carefully). Network is
 open. Finish with the end-of-session protocol.
 
-PRECONDITION: Session 4d merged (and Session 15 for the Hunter's components). Otherwise STOP.
+PRECONDITION: `uv run obliskiq research power` (or the same calculation for a hypothesis it does
+not cover) gives at least one hypothesis of the batch 0.5. Otherwise STOP: report the figures.
 
 GOAL: give the second research batch an honest test with Session 4b's harness on
 point-in-time data, so each hypothesis ends sufficient, insufficient, inconclusive or not
@@ -3292,8 +3231,7 @@ STEP 1 — Data audit and pre-registration, in its own PR merged before Step 2 (
 session workflow): research/preregistrations/batch-2.md from the template, covering those of
 H6 (the reserve's risk conditioned on the variance risk premium, the excess bond premium and
 trend, with euro-area measures beside the US ones: research/reports/global-data-audit.md), H9
-(COT hedging pressure for commodity ETCs), the event sleeve's components each alone with their
-k-of-n agreement rule as a registered combination beside them, and the §6.4 re-test group
+(COT hedging pressure for commodity ETCs), and the §6.4 re-test group
 whose power before data reaches 0.5 (the others stay `idea`, with the reason): exact definitions (respecified where the legacy logic misstated the
 cited paper), mechanisms, universe, span, point-in-time rules, horizons, θ per hypothesis
 with its justification, the primary statistic (an event study clustered by date, or a

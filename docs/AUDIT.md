@@ -94,8 +94,8 @@ the unconfirmed are mostly `execution/pretrade.py` (86) and `decision/vehicle_se
 (47), whose lines many tests cover. Of those read, most change a refusal's wording, a report
 line or a comparison at exact equality; the ones that matter most are in the reservation
 planner (which protected position is cut, the pacing of sales, what a plan counts as covered),
-where sign flips and `and`/`or` swaps survive. Session 20a closes or justifies every one,
-starting there.
+where sign flips and `and`/`or` swaps survive. These counts are v0.28.0's; Session 20a repeats
+the pass on the order path alone, as it stands before real money (D212).
 
 ## Observations left as they are
 

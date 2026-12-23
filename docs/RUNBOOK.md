@@ -338,7 +338,8 @@ The replay (H15, `research/preregistrations/analyst-replay.md`, DECISIONS D191, 
 `lite` and `mid` segments on 86 Monday sheets after their models' training cutoff and 86
 before it, rebuilt from the SEC and Yahoo as they stood on each date, and grades every call at
 once. It keeps its own store (`replay.sqlite3` in the data directory), never touches the
-forward record, the broker or a gate, and does not disturb `serve`. It needs `SEC_USER_AGENT`
+forward record, the broker or a gate, and does not disturb `serve`. **Its second run waits** for Session 37's
+result (DECISIONS D212): do nothing here until a session says so. It needs `SEC_USER_AGENT`
 and `GEMINI_API_KEY` in `.env` (both already there for the stock screen and the analyst).
 
 0. **Only after the void run of 2026-11-30** (DECISIONS D202): with the service and any replay
