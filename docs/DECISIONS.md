@@ -4472,6 +4472,19 @@ Rejected: the replay in the forward store; tickers as of each date (no free sour
 - **Fails closed:** no rate that day, or no positive value left, is unreadable, so buys are refused.
   A latched trip holds until the owner's reset.
 
+### D214 · A fund is costed by its size; an alert speaks the owner's language (§5.8, §5.13, §5.14; D119, D120, D208)
+
+- **Found (paper, 2026-12-01):** no fund had a size, so each cost 2.12 % a round trip plus impact on
+  its thin exchange volume, scored 0 on cost, and the reserve chose by the other criteria.
+- **Decision:** `attributes.fund_size_usd`, dated and sourced, is a fund's market capitalisation in
+  the friction tiers. A fund of known size pays no impact: its market makers create and redeem
+  shares, so its exchange volume is not its depth. A fund of unknown size is costed as before,
+  labelled, so H13's twin, H14's ledger and the closed studies reproduce (`test_locked_costs.py`).
+- **Rejected:** PR 104's list of classes that pay impact. It changed the hash of the cost
+  assumptions and the costs under the locked forward records.
+- **Alerts:** `reporting.alert_language` chooses the words; kind, severity and timing stay where the
+  alert is raised, and an alert with no words is sent as raised.
+
 ## Planning session (2026-12-23)
 
 ### D212 · Two answers before more machinery: is a small account viable, does the analyst beat a simple ranking (§5.5, §5.9, §5.19, §10; amends D150, D180, D191; affirms D154, D185, D186)

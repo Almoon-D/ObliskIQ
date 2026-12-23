@@ -124,14 +124,14 @@ def test_only_a_fund_or_an_etc_has_a_fund_size(shipped: Data) -> None:
 
 
 def test_every_declared_fund_size_says_where_and_when_it_was_read(shipped: Data) -> None:
-    sized = [
-        i["attributes"]
+    sources = {
+        i["symbol"]: i["attributes"]["source"]
         for i in shipped["universe"]["instruments"]
         if i["attributes"]["fund_size_usd"] is not None
-    ]
-    assert sized
+    }
+    assert sources
     dated = re.compile(r"fund size: .+ read \d{4}-\d{2}-\d{2}")
-    assert [a["isin"] for a in sized if not dated.search(a["source"])] == []
+    assert [symbol for symbol, source in sources.items() if not dated.search(source)] == []
 
 
 def test_a_proxy_names_a_reference_exactly_when_it_has_one(shipped: Data) -> None:

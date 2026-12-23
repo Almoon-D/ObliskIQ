@@ -306,7 +306,7 @@ def test_a_venue_line_names_what_the_calendars_cannot_answer(
     unknown = venue_line(service_calendars, "XXXX", BEFORE_EUROPE)
     assert unknown.blocked
     assert unknown.badge == "❔"
-    assert unknown.reason is BlockReason.UNKNOWN_VENUE
+    assert unknown.reason is BlockReason.CALENDAR_NOT_COVERED
     late = venue_line(service_calendars, "XAMS", datetime(2040, 1, 2, 12, 0, tzinfo=UTC))
     assert late.blocked
     assert "calendar_not_covered" in late.text or late.badge == "❔"

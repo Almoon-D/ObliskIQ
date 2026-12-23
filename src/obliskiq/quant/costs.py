@@ -471,7 +471,7 @@ class CostBook:
         has no spread model and is ``NO_FRICTION_MODEL``. A fund's or ETC's ``market_cap_usd`` is
         its size, and one whose size is given pays no impact on ``average_daily_value``: market
         makers quote it off its holdings and create or redeem units, so its exchange volume is
-        not its liquidity (DECISIONS D213). ``multiplier`` is the contract
+        not its liquidity (DECISIONS D214). ``multiplier`` is the contract
         multiplier for an option's notional and is required for an option: a premium per unit
         without it would be costed as one unit, a hundredth of the money at risk.
         """
