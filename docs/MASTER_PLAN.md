@@ -474,7 +474,8 @@ honest test is forward: the book exists to produce that record and to trade on i
   returns it to shadow at one of H13's looks.
 
 **The event sleeve — the Asymmetry Hunter.** Deferred: it is built when a research batch leaves
-one of its components sufficient or inconclusive-positive (DECISIONS D148, D150). Its design:
+one of its components sufficient or inconclusive-positive (DECISIONS D148, D150), by a prompt
+written then (D212). Its design:
 
 1. **Components**, typed and point-in-time: crowding (COT percentile and velocity); vol
    mispricing (IV percentile, IV versus a realised-vol forecast); IV term-structure
@@ -614,7 +615,7 @@ Hypotheses by batch (DECISIONS D71):
 |---|---|
 | 1 (Sessions 4c, 4d) | the core verdict (§5.4); one selection hypothesis chosen by a data audit among H1 cross-asset and country momentum through UCITS (Asness, Moskowitz & Pedersen 2013), H2 insider-purchase clusters in SEC Form 4 (Cohen, Malloy & Pomorski 2012) and H4 a stock-level composite — nearness to the 52-week high (George & Hwang 2004), 12-1 momentum with a crash guard (Jegadeesh & Titman 1993; Daniel & Moskowitz 2016), profitability (Novy-Marx 2013); H5, whether a volatility-scaled stop adds value to that signal (Kaminski & Lo 2014) |
 | Hunter (Sessions 23, 24) | Not run: no test reaches a probability of a sufficient outcome of 0.5 (D162, D168), and a test returns only on D180's conditions. On a US price history that keeps delisted companies, in a fixed sequence that starts with the composite H12, cheap companies of good quality in industries whose trend is rising (H10 with industry momentum, Moskowitz & Grinblatt 1999), then its size tiers, then each alone: H2 insider-purchase clusters; H3 forced selling: spin-offs and index deletions (Cusatis, Miles & Woolridge 1993); H4 the stock-level composite; H10 cheapness with quality (Greenblatt 2005; Piotroski 2000; Asness et al. 2018); H11 post-earnings drift (Bernard & Thomas 1989) |
-| Later (Session 21) | H6 conditioning the reserve's risk on the variance risk premium (Bollerslev, Tauchen & Zhou 2009), the excess bond premium (Gilchrist & Zakrajšek 2012) and trend; H9 hedging pressure in COT for commodity ETCs (de Roon, Nijman & Veld 2000); the event sleeve's components and their agreement rule; the §6.4 re-test group; each only with power of at least 0.5 |
+| Later (Session 21) | H6 conditioning the reserve's risk on the variance risk premium (Bollerslev, Tauchen & Zhou 2009), the excess bond premium (Gilchrist & Zakrajšek 2012) and trend; H9 hedging pressure in COT for commodity ETCs (de Roon, Nijman & Veld 2000); the §6.4 re-test group; each only with power of at least 0.5 |
 | Forward only | H7 LLM-extracted event features beyond the price signal (a minimal extractor from Session 10); H8 an option against a share with a stop for a sufficient signal, on option surfaces collected from Session 8 or bought; H13 the thesis book, ideas from the analyst and the owner against the equity reference (Sessions 27, 28) |
 | Ideas | carry in bonds and equities (Koijen et al. 2018); defensive/low beta (Frazzini & Pedersen 2014); low volatility (Ang et al. 2006); VIX term-structure inversion; dollar strength and EM stress; oil shocks (Hamilton 2009); pre-FOMC drift (Lucca & Moench 2015) |
 
@@ -652,8 +653,8 @@ replay on point-in-time sheets dated there is a record of its own that chooses a
 segments and funds nothing (D191). Only outputs produced live and stamped when produced count
 for capital, so
 a minimal EventExtractor starts in Session 10 with the first news collectors, under H7's
-pre-registration (do its features add to the price signal), and Session 16 builds the rest of
-the layer on its stored series. A role runs in shadow within its cost share of NAV and influences a
+pre-registration (do its features add to the price signal); the other roles below are not built
+(D212). A role runs in shadow within its cost share of NAV and influences a
 decision only when its activation condition holds (§2).
 
 ### 5.11 Decision layer
@@ -922,7 +923,7 @@ engine and tax ledger that call them.
 | GDELT DOC 2.0, curated RSS, exchange halt feeds | events, news, single-stock halts | none | verify |
 | ETF issuer holdings files (e.g. iShares) | single-stock candidates per grid cell | none | verify |
 | yfinance, Ken French and AQR data libraries, Cboe | research history only, never decisive live | none | research |
-| LLM providers | the six roles | API keys | Session 16 |
+| LLM providers | the six roles | API keys | not built (D212) |
 | Telegram Bot API | cockpit and alerts | bot token, owner chat id | Session 6 |
 | Heartbeat monitor, off-box backup storage | operations | ping URL, storage keys | Session 19 |
 
@@ -1188,9 +1189,7 @@ subset and inserts an `Na` prompt for the remainder.
 | 28 | LLM analyst | the point-in-time fact sheet, theses the engine proposes on its own, a second opinion on the owner's ideas |
 | 29 | Options for theses | a thesis held as a long call or a long put through the existing sleeve, inside the book's capital and the option budget, graded beside its underlying |
 | 23 | Hunter: data and power | vendors of survivorship-free stock history, the universe floors and size tiers, power before data for each hypothesis; the owner buys the data it recommends |
-| 24 | Hunter: verdict | loaders, the stock-book strategy in the simulator, the pre-registration in its own pull request, one confirmation run; runs only when a hypothesis reaches a probability of a sufficient outcome of 0.5 and the owner holds a source that keeps delisted names (D168, D180) |
 | 25 | Book breakers | rolling-month and peak-to-trough breakers on managed NAV, the freeze read by the rebalancers |
-| 26 | Hunter engine | the mechanism Session 24 tested, on the live book: universe, ranking, the book with its keep buffer, rebalancer, capacity |
 | 18 | Scoreboard, capital and promotion | TWR attribution, TCA, twins and monitoring, the automatic allocation rule (§5.19), promotion |
 | 19 | Cockpit, settings and deployment | MCP cockpit, Telegram, settings flow, dashboard, Docker, machine, backups, updates |
 | 20 | Red-team and cleanup | failure-mode audit, mutation tests, `legacy/` deleted, docs truth pass, 1.0.0 |
@@ -1200,21 +1199,22 @@ subset and inserts an `Na` prompt for the remainder.
 | 33 | Analyst registry and passes | providers and models in a registry, segments side by side in shadow, the daily scan, the dossier pass and the weekly review, one budget (D188) |
 | 34 | Events and company text | earnings, 8-K, IPO and lock-up, spin-off and index-change collectors stored forward; event lines and tags; the dossier's filing sections (D189) |
 | 35 | Replay after the cutoff | H15's pre-registration first; point-in-time sheets rebuilt for past dates after each model's training cutoff, the segments' calls graded at once, a leak control before the cutoff; runs after 33 and before 34 (D191) |
+| 36 | What a small account can trade | the smallest viable capital, the cost of an idea on the live gate, the live share after its ceilings (D212) |
+| 37 | The analyst against simple rankings | H16's pre-registration first; the models' ranking of the replay's names against the screen's and momentum's (D212) |
+| 38 | An analyst's stock reaches paper unaided | the ISIN from a free official source, cross-checked by the broker (D212) |
+| 39 | Fund costs and alert noise | funds costed by size, alerts that close (D212) |
+| 20a | The order path's mutants, before real money | the files that size, check, send, cancel or protect an order (D212) |
 
-They run in that order (DECISIONS D150, D156); 27, 28 and 29 follow 22 at once and beside 23
-and 24, because the thesis book's evidence is forward only and a week it does not run is a week of
-record lost. Session 26 starts only after the reserve's paper cycle
-is recorded, and builds only what Session 24 left sufficient or inconclusive-positive; if it
-left nothing, the next research batch runs in its place. Session 24 is not run (D168) and
-returns only on D180's conditions; Session 30 follows 20 and needs no bought data. Sessions 31
-to 34 give the thesis book its means (D185): 31, 32 and 33 in any order, 34 after 33. Built on
-a condition, not in sequence:
+They run in that order (DECISIONS D150, D156); 27, 28 and 29 follow 22 at once and beside 23,
+because the thesis book's evidence is forward only and a week it does not run is a week of
+record lost. Session 30 follows 20 and needs no bought data. Sessions 31
+to 34 give the thesis book its means (D185): 31, 32 and 33 in any order, 34 after 33. From there
+36 to 39 in order, and 20a before real money (D212). Sessions 15, 16, 24 and 26 are retired
+(D212). Built on a condition, not in sequence:
 
 | # | Session | Runs when |
 |---|---|---|
-| 15 | Event sleeve | a batch leaves one of its components sufficient or inconclusive-positive |
-| 16 | LLM layer | H7's forward test, or another LLM-derived signal, is sufficient |
-| 17 | Decision layer, the rest | a funded layer needs the expression selector, calibrated sizing or whole-book expected shortfall |
+| 17 | Decision layer, the rest | a segment's calibration passes H14's minimum, or real money is in four theses at once |
 | 19a | Capacity and scale | managed capital reaches an activation condition it serves |
 | 21 | Research: later batches | any time, for hypotheses with power of at least 0.5 |
 
