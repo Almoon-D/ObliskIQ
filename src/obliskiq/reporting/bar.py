@@ -4,9 +4,10 @@ waits in the reserve, and beside the owner's bar the book's growth.
 
 **The bar** is 50 % a year, read as the compound growth of the last three years (D193). The
 growth shown beside it is the managed book's own, from its daily closes (``managed_nav``, the
-breakers' readings), the owner's flows neutralised as the time-weighted return neutralises them:
-compounded a year over the last three years, or over the record so far while it is shorter, with
-its length said; and the current year's, so far. **After tax**: each year's tax on the realised
+breakers' readings, corrected as they correct them for a flow changed since), the owner's flows
+neutralised as the time-weighted return neutralises them: compounded a year over the last three
+years, or over the record so far while it is shorter, with its length said; and the current
+year's, so far. **After tax**: each year's tax on the realised
 gains (the tax lots' ledger, settled or provisional) is taken from the book at that year's last
 close. The shadow book keeps no tax lots (its fills are simulated), so its growth is before tax
 and says so. It is a bar, not a forecast: nothing in the machine raises risk because a year
@@ -24,7 +25,7 @@ from ..capital.allocation import THESIS_BOOK, recorded_shares
 from ..capital.budgets import thesis_share
 from ..capital.twr import Reading, time_weighted_return
 from ..config.schema import ObliskConfig
-from ..decision.breakers import book_flows, book_of, flow_timing
+from ..decision.breakers import book_flows, book_of, flow_timing, restated
 from ..domain.orders import ExecutionMode
 from ..domain.thesis import SLOT_STATES
 from ..errors import TaxError
@@ -115,11 +116,10 @@ def hunt_reading(
         ZERO,
     )
     book = book_of(mode)
-    closes = [
-        reading
-        for reading in breaker_repo.readings(store, book, as_of=as_of, closes_only=True)
-        if reading.as_of <= as_of
-    ]
+    corrected = restated(
+        store, settings, breaker_repo.readings(store, book, as_of=as_of, closes_only=True)
+    )
+    closes = [] if isinstance(corrected, str) else corrected
     in_reserve = None if not closes else max(ZERO, closes[-1].managed - in_theses)
 
     def measured(
@@ -127,6 +127,8 @@ def hunt_reading(
     ) -> HuntReading:
         return HuntReading(mode, share, in_theses, in_reserve, growth, span, year, taxed, note)
 
+    if isinstance(corrected, str):
+        return measured(None, 0, None, False, corrected)
     start = as_of - timedelta(days=int(YEAR_DAYS * BAR_YEARS))
     window = [close for close in closes if close.as_of >= start]
     if len(window) < 2:

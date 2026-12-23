@@ -5,6 +5,16 @@ All notable changes to ObliskIQ are recorded here. The format follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Every version below 1.0.0 is a
 pre-release; the release workflow publishes each version's section as its release notes.
 
+## [1.13.1] - 2026-12-23
+
+Moving interest outside the managed book read as a 57 % loss and tripped the breakers. No IBKR call.
+
+### Fixed
+
+- The breakers, the loss brake and the growth correct the stored daily closes for a flow
+  reclassified, cancelled or recorded late (D210). The stored values are not rewritten.
+- A tripped hard breaker still waits for `obliskiq breakers reset`.
+
 ## [1.13.0] - 2026-12-08
 
 European shares can be ordered, and the round trip covers every venue the bot buys on.

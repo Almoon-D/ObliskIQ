@@ -201,6 +201,10 @@ uv run obliskiq holdings external add --broker DEGIRO --symbol VWCE --quantity 1
 uv run obliskiq tax report --year 2026 --out tax-2026.csv   # not tax advice
 ```
 
+Correcting a flow (`cash reclassify`, `cash cancel`, a deposit recorded late) also corrects the
+daily closes behind the growth and the breakers, so it reads as neither a loss nor a gain. It
+releases no tripped breaker: that takes `breakers reset`.
+
 A reservation lowers investable capital at once; the bot raises the cash before the date and asks
 before selling a protected position. Without an answer by the deadline, the withdrawal wins.
 

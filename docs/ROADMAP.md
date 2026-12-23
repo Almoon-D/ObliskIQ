@@ -115,6 +115,16 @@ Session 4c (D61). Entries before Session 13 are in `docs/archive/ROADMAP_LOG.md`
 
 ## Session log
 
+### A corrected flow is not a loss (2026-12-23, v1.13.1)
+
+- Landed (D210): the breakers and the growth restate the stored closes for flows reclassified,
+  cancelled or recorded late; `managed_nav.account_bound` (025) marks readings that hold no flow.
+- Live finding (paper): interest moved outside the book on 2026-12-07 read as −57 % and tripped
+  the breakers of both books (7 and 14 December); the book itself is about flat.
+- Not explained: the +853 % a year shown before the correction; re-read it once this runs.
+- The owner's: `breakers reset` on both books, once `status` shows the corrected fall.
+- VERIFY-LIVE(the growth and the fall `status` shows on the machine's store after the update).
+
 ### The remaining sessions, replanned (2026-12-23)
 
 - **Asked:** the owner brought another AI's audit and brief, to be challenged and not followed. Plan
@@ -805,6 +815,7 @@ settles it.
 
 | Item | Added | Settled by |
 |---|---|---|
+| The growth and the fall `status` shows on the machine's store once closes are corrected for the interest moved outside the book (D210) | 2026-12-23 | the first `status` after v1.13.1 is installed |
 | The heartbeat's reconciliation keeps a green run in force on the machine: `execution.reconcile.max_age_seconds` (900) against a heartbeat of 300 s and IBKR's partial answers, so that new risk is not frozen by age in ordinary running (`VERIFY-LIVE(the reconciliation's age in service)`, D179) | 20 | the first week of `serve` |
 | A thesis's option on paper: the chain's contract id orders, its quote is real-time for the option and its underlying, its rules give a tick, and the entry and the exit fill (`decision/thesis_options.py`) | 29 | the first paper cycle with an option idea |
 | IBKR exchange codes → venues (38 codes in `ibkr_exchanges`; Sessions 8 and 9 pinned 57 universe conids with their listing exchanges through the owner's IBKR connector [MCP ✓ 2026-10-22]; the ten codes Session 8 added and Session 9's `IBIS2` are unverified on CP) | 2 | the collectors' live round |

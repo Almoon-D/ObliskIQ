@@ -7,6 +7,8 @@ the day's last cycle (``portfolio_circuit_breaker.close_cycle``) is the day's **
 taken from closes alone: a value read inside the day is measured against them and never raises
 them. The owner's flows are neutralised as the time-weighted return neutralises them
 (``capital/twr.py``), so a withdrawal is not a fall and a deposit hides none.
+A flow corrected after a close was stored (reclassified, cancelled, or recorded late) is corrected
+in that close too (:func:`restated`), so a change of the books is neither a loss nor a gain.
 
 **The fall beyond the reference.** From each close in scope the book has fallen ``1 - now /
 then`` (never below zero) and the equity reference has fallen its own fraction over the same
@@ -43,7 +45,7 @@ from ..capital.managed import CapitalReader, CapitalView, is_shadow_family
 from ..capital.twr import ExternalFlow, FlowTiming, Reading, reached_on, time_weighted_return
 from ..config.schema import ObliskConfig
 from ..config.schema_engines import LossBrakeStep, PortfolioCircuitBreakerConfig
-from ..domain.capital import Deposit, Withdrawal
+from ..domain.capital import CashFlow, Deposit, Withdrawal
 from ..domain.orders import ExecutionMode
 from ..errors import ObliskError
 from ..execution.account import CashRead
@@ -445,6 +447,62 @@ def book_flows(store: Store, settings: ObliskConfig, *, as_of: date) -> list[Ext
     return found
 
 
+def _held(flow: CashFlow, reading: ManagedReading) -> bool:
+    """Whether the capped book of ``reading`` counted ``flow`` when it was read."""
+    return (
+        flow.in_book
+        and flow.on <= reading.as_of
+        and flow.recorded_at <= reading.recorded_at
+        and (flow.cancelled_at is None or flow.cancelled_at > reading.recorded_at)
+    )
+
+
+def restated(
+    store: Store, settings: ObliskConfig, readings: Sequence[ManagedReading]
+) -> list[ManagedReading] | str:
+    """``readings`` as they would stand had the owner's flows been known then as they are now; why,
+    when one cannot be restated (DECISIONS D210).
+
+    A capped book's value holds its in-book flows (``capital/managed.py: virtual_cash``), so each
+    reading gives up the flows it counted and takes the ones that count now, at its own day's
+    rate. Only flows move it: what the book's holdings and fills did stays as it was read. A
+    whole account's value is the broker's and holds no recorded flow, and neither does a reading
+    bound by the account (``account_bound``): both stay as read."""
+    if settings.capital.mode != "cap" or not readings:
+        return list(readings)
+    base = settings.account.base_currency
+    flows = capital_repo.cash_flows(store, as_of=max(reading.as_of for reading in readings))
+    found: list[ManagedReading] = []
+    for reading in readings:
+        if reading.account_bound:
+            found.append(reading)
+            continue
+        change: dict[str, Decimal] = {}
+        for flow in flows:
+            counts = flow.in_book and flow.live and flow.on <= reading.as_of
+            sign = int(counts) - int(_held(flow, reading))
+            change[flow.currency] = change.get(flow.currency, ZERO) + sign * flow.signed
+        managed = reading.managed
+        day = reading.as_of.isoformat()
+        for currency, amount in change.items():
+            if amount == ZERO:
+                continue
+            rate = ONE
+            if currency != base:
+                recorded = fx_repo.rate_on(store, currency, reading.as_of)
+                if recorded is None:
+                    return (
+                        f"the reading of {day} cannot be corrected for a changed flow: no "
+                        f"{currency} rate was recorded that day"
+                    )
+                rate = recorded.rate_to_base
+            managed += amount * rate
+        if managed <= ZERO:
+            return f"the reading of {day}, corrected for a changed flow, leaves no positive value"
+        found.append(replace(reading, managed=managed))
+    return found
+
+
 def flow_timing(settings: ObliskConfig) -> FlowTiming:
     """Where a flow dated on a reading's day belongs: a capped book holds it from its day; the
     whole account as ``capital.twr.flow_timing`` says."""
@@ -479,12 +537,20 @@ def stored_report(
             "no managed NAV reading is recorded",
         )
         return replace(nothing, elsewhere=elsewhere)
+    closes = [reading for reading in every if reading.is_close]
+    current = live if live is not None else every[-1]
+    if not isinstance(current, str):
+        corrected = restated(store, settings, [*closes, current])
+        if isinstance(corrected, str):
+            current = corrected
+        else:
+            *closes, current = corrected
     report = judge(
         settings.portfolio_circuit_breaker,
         book=book,
         at=at,
-        closes=[reading for reading in every if reading.is_close],
-        current=live if live is not None else every[-1],
+        closes=closes,
+        current=current,
         flows=book_flows(store, settings, as_of=today),
         timing=flow_timing(settings),
         latched=latched,
@@ -551,6 +617,7 @@ class Breakers:
             reference_unit=unit if valued else None,
             is_close=is_close,
             recorded_at=at,
+            account_bound=view.account_bound,
         )
 
     async def _judge(self, mode: ExecutionMode, live: ManagedReading | str) -> BreakerReport:

@@ -7,6 +7,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 import sqlite3
 from collections.abc import AsyncIterator
+from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
@@ -27,9 +28,10 @@ from obliskiq.decision.breakers import (
     book_of,
     judge,
     release,
+    restated,
     stored_report,
 )
-from obliskiq.domain.capital import Deposit, Withdrawal
+from obliskiq.domain.capital import Adjustment, AdjustmentKind, CashFlow, Deposit, Withdrawal
 from obliskiq.domain.orders import ExecutionMode
 from obliskiq.errors import ExecutionError, ModeChangeRefusedError, StoreError
 from obliskiq.execution import modes as modes_module
@@ -37,6 +39,7 @@ from obliskiq.execution.killswitch import KillSwitch, file_flag_on
 from obliskiq.execution.modes import FORCED_SHADOW_FILE, Modes, forced_shadow_on
 from obliskiq.store import breakers as repo
 from obliskiq.store import capital as capital_repo
+from obliskiq.store import fx as fx_repo
 from obliskiq.store import open_database
 from obliskiq.store import orders as orders_repo
 from obliskiq.store.breakers import BreakerEvent, ManagedReading
@@ -787,3 +790,211 @@ def test_the_breakers_configuration_refuses_what_cannot_work(
     payload = {**shipped_settings.model_dump(), "portfolio_circuit_breaker": block}
     with pytest.raises(ValidationError, match=match):
         ObliskConfig.model_validate(payload)
+
+
+# ── a flow corrected after its closes were stored (DECISIONS D210) ──
+
+FALL_DAYS = 4  # the closes stored before the correction: DAY-4 .. DAY-1
+
+
+def interest(amount: str = "1305.80", **kw: Any) -> CashFlow:
+    """Interest classified inside the book the morning of the first close."""
+    first = DAY - timedelta(days=FALL_DAYS)
+    values: dict[str, Any] = {
+        "category": AdjustmentKind.INTEREST,
+        "amount": Decimal(amount),
+        "currency": "EUR",
+        "on": first,
+        "recorded_at": datetime(first.year, first.month, first.day, 8, tzinfo=UTC),
+        "recorded_by": "test",
+        "matched_at": datetime(first.year, first.month, first.day, 8, tzinfo=UTC),
+        "in_book": True,
+    }
+    return Adjustment(**(values | kw))
+
+
+def move_outside(store: Store, flow: CashFlow, at: datetime = NOON) -> None:
+    """``cash reclassify F<n> interest --outside-book``."""
+    assert flow.flow_id is not None
+    outside = flow.model_copy(update={"flow_id": None, "in_book": False, "recorded_at": at})
+    capital_repo.reclassify_flow(store, flow.flow_id, outside, at=at)
+
+
+def stored_closes(store: Store, *values: str, book: Any = "broker", **kw: Any) -> None:
+    for close in closes(*values):
+        repo.record_reading(store, replace(close, book=book, **kw))
+
+
+@pytest.mark.parametrize("book", ["broker", "shadow"])
+def test_interest_moved_outside_the_book_is_not_a_fall(
+    store: Store, shipped_settings: ObliskConfig, book: Any
+) -> None:
+    flow = capital_repo.record_flow(store, interest())
+    stored_closes(store, "2305.80", "2305.80", "2304.80", "2305.80", book=book)
+    move_outside(store, flow)
+    now = replace(live("1000"), book=book)
+    report = stored_report(store, shipped_settings, book, at=NOON, live=now)
+    assert (report.rolling.status, report.hard.status) == (OK, OK)
+    assert report.hard.worst is not None
+    assert report.hard.worst.fall == 0
+    assert report.brake is not None
+    assert not report.brake.braking
+    assert report.buys_refused is None
+    # The record keeps what was read.
+    assert repo.readings(store, book, as_of=DAY)[0].managed == Decimal("2305.80")
+
+
+def test_before_the_next_cycle_the_last_stored_reading_is_corrected_too(
+    store: Store, shipped_settings: ObliskConfig
+) -> None:
+    flow = capital_repo.record_flow(store, interest())
+    stored_closes(store, "2305.80", "2305.80", "2305.80", "2305.80")
+    move_outside(store, flow)
+    found = restated(store, shipped_settings, repo.readings(store, "broker", as_of=DAY))
+    assert not isinstance(found, str)
+    assert [r.managed for r in found] == [Decimal(1000)] * FALL_DAYS
+    assert stored_report(store, shipped_settings, "broker", at=NOON).hard.status == OK
+
+
+def test_a_close_read_after_the_correction_is_not_corrected_twice(
+    store: Store, shipped_settings: ObliskConfig
+) -> None:
+    flow = capital_repo.record_flow(store, interest())
+    stored_closes(store, "2305.80", "2305.80", "1000", "1000")
+    second_night = DAY - timedelta(days=3)
+    move_outside(
+        store,
+        flow,
+        at=datetime(second_night.year, second_night.month, second_night.day, 23, tzinfo=UTC),
+    )
+    found = restated(store, shipped_settings, repo.readings(store, "broker", as_of=DAY))
+    assert not isinstance(found, str)
+    assert [r.managed for r in found] == [Decimal(1000)] * FALL_DAYS
+
+
+def test_a_genuine_loss_still_trips_beside_a_correction(
+    store: Store, shipped_settings: ObliskConfig
+) -> None:
+    flow = capital_repo.record_flow(store, interest())
+    stored_closes(store, "2305.80", "2305.80", "2305.80", "2305.80")
+    move_outside(store, flow)
+    # The book itself went from 1,000 to 700: 30 %, which the 1,305.80 would have made 13 %.
+    report = stored_report(store, shipped_settings, "broker", at=NOON, live=live("700"))
+    assert (report.rolling.status, report.hard.status) == ("tripped", "tripped")
+    assert report.hard.worst is not None
+    assert report.hard.worst.fall == Decimal("0.3")
+    assert report.brake is not None
+    assert report.brake.entry_size == 0
+    assert report.newly_tripped
+
+
+def test_a_correction_releases_no_latch(store: Store, shipped_settings: ObliskConfig) -> None:
+    flow = capital_repo.record_flow(store, interest())
+    stored_closes(store, "2305.80", "2305.80", "2305.80", "2305.80")
+    move_outside(store, flow)
+    repo.record_event(store, BreakerEvent(NOON, "broker", "tripped", "breaker", "fell 57 %"))
+    report = stored_report(store, shipped_settings, "broker", at=NOON, live=live("1000"))
+    assert report.hard.status == "tripped"
+    assert "obliskiq breakers reset" in (report.buys_refused or "")
+
+
+def test_after_the_reset_a_corrected_history_refuses_no_buy(
+    store: Store, shipped_settings: ObliskConfig
+) -> None:
+    # The closes that held the interest are still inside the rolling month when the owner resets.
+    flow = capital_repo.record_flow(store, interest())
+    stored_closes(store, "2292.02", "2292.02", "2292.02", "2292.02", book="shadow")
+    move_outside(store, flow)
+    repo.record_event(store, BreakerEvent(NOON, "shadow", "tripped", "breaker", "fell 57 %"))
+    assert release(store, at=NOON, actor="owner", reason="false fall") == ["shadow"]
+    for days in range(3):
+        repo.record_reading(store, reading(DAY + timedelta(days=days), "983.84", book="shadow"))
+    at = NOON + timedelta(days=2, hours=8)
+    report = stored_report(store, shipped_settings, "shadow", at=at)
+    assert report.rolling.closes == FALL_DAYS + 3
+    assert (report.rolling.status, report.hard.status) == (OK, OK)
+    assert report.rolling.worst is not None
+    assert Decimal("0.002") < report.rolling.worst.fall < Decimal("0.003")  # the book's own
+    assert (report.buys_refused, report.entries_stopped) == (None, None)
+
+
+def test_a_correction_in_a_foreign_currency_uses_the_closes_own_rates_or_is_unreadable(
+    store: Store, shipped_settings: ObliskConfig
+) -> None:
+    flow = capital_repo.record_flow(store, interest("1000", currency="USD"))
+    stored_closes(store, "1900", "1800")
+    move_outside(store, flow)
+    refused = stored_report(store, shipped_settings, "broker", at=NOON, live=live("1000"))
+    assert refused.hard.status == UNREADABLE
+    assert "no USD rate was recorded that day" in refused.hard.reason
+    assert refused.buys_refused is not None
+    for days, rate in ((2, "0.9"), (1, "0.8")):
+        on = DAY - timedelta(days=days)
+        fx_repo.record_rates(store, [fx_repo.FxRate("USD", on, Decimal(rate), "test", NOON)])
+    found = restated(store, shipped_settings, repo.readings(store, "broker", as_of=DAY))
+    assert not isinstance(found, str)
+    assert [r.managed for r in found] == [Decimal(1000), Decimal(1000)]
+
+
+def test_a_correction_that_leaves_no_value_is_unreadable(
+    store: Store, shipped_settings: ObliskConfig
+) -> None:
+    flow = capital_repo.record_flow(store, interest())
+    stored_closes(store, "1305.80", "1305.80")
+    move_outside(store, flow)
+    report = stored_report(store, shipped_settings, "broker", at=NOON, live=live("1000"))
+    assert report.hard.status == UNREADABLE
+    assert "leaves no positive value" in report.hard.reason
+
+
+def test_a_value_that_was_the_accounts_is_never_corrected(
+    store: Store, shipped_settings: ObliskConfig
+) -> None:
+    # Bound by the account, the close did not hold the flow: taking it out would lower the peak
+    # and hide a fall.
+    flow = capital_repo.record_flow(store, interest())
+    stored_closes(store, "1500", "1500", account_bound=True)
+    move_outside(store, flow)
+    bound = repo.readings(store, "broker", as_of=DAY)
+    assert [r.account_bound for r in bound] == [True, True]
+    assert restated(store, shipped_settings, bound) == bound
+    report = stored_report(store, shipped_settings, "broker", at=NOON, live=live("1000"))
+    assert report.hard.status == "tripped"
+    # A whole account's value is the broker's: no recorded flow is in it.
+    capital = shipped_settings.capital.model_copy(update={"mode": "whole_account"})
+    whole = shipped_settings.model_copy(update={"capital": capital})
+    plain = [replace(r, account_bound=False) for r in bound]
+    assert restated(store, whole, plain) == plain
+
+
+def test_a_deposit_recorded_late_or_cancelled_is_neither_a_gain_nor_a_fall(
+    store: Store, shipped_settings: ObliskConfig
+) -> None:
+    deposit = Deposit(
+        amount=Decimal(500),
+        currency="EUR",
+        on=DAY - timedelta(days=2),
+        recorded_at=NOON,
+        recorded_by="test",
+    )
+    stored_closes(store, "1000", "1000", "1000", "1000")
+    made = capital_repo.record_flow(store, deposit)
+    report = stored_report(store, shipped_settings, "broker", at=NOON, live=live("1500"))
+    assert report.hard.worst is not None
+    assert report.hard.worst.fall == 0
+    fallen = stored_report(store, shipped_settings, "broker", at=NOON, live=live("1050"))
+    assert fallen.hard.status == "tripped"  # 30 % of the 1,500 the book held
+    # Cancelled the next day, after a close that held it.
+    repo.record_reading(store, reading(DAY, "1500"))
+    next_day = NOON + timedelta(days=1)
+    assert made.flow_id is not None
+    capital_repo.cancel_flow(store, made.flow_id, at=next_day)
+    after = stored_report(
+        store,
+        shipped_settings,
+        "broker",
+        at=next_day,
+        live=live("1000", day=DAY + timedelta(days=1)),
+    )
+    assert after.hard.worst is not None
+    assert (after.hard.status, after.hard.worst.fall) == (OK, 0)
