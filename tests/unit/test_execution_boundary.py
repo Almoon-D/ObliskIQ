@@ -430,6 +430,7 @@ async def test_an_unknown_warning_is_declined_cancelled_and_alerted(order_rig: A
     assert order_rig.broker.replies == [(order_rig.broker.replies[0][0], False)]
     assert await _state(order_rig, stored) is IntentState.REJECTED
     assert order_rig.alerts[-1].kind is OrderAlertKind.WARNING_DECLINED
+    assert order_rig.alerts[-1].case == ""
     history = await order_rig.book.history(stored.intent.intent_id)
     assert any("o382" in event.detail and "declined" in event.detail for event in history)
 
@@ -516,6 +517,17 @@ async def test_a_confirmed_no_market_data_warning_is_recorded(order_rig: Any) ->
     assert result.status is PlacementStatus.PLACED
     history = await order_rig.book.history(stored.intent.intent_id)
     assert any("o354" in e.detail and "confirmed" in e.detail for e in history)
+
+
+async def test_a_declined_no_market_data_warning_is_told_as_a_late_quote(order_rig: Any) -> None:
+    order_rig.broker.questions = deque([(["o354"], "no market data")])
+    stored = await order_rig.intent()
+    result = await order_rig.boundary.place(
+        stored.intent.intent_id, await order_rig.clear(stored.intent)
+    )
+    assert result.status is PlacementStatus.DECLINED
+    alert = order_rig.alerts[-1]
+    assert (alert.kind, alert.case) == (OrderAlertKind.WARNING_DECLINED, "late_quote")
 
 
 # ── cancel ──
@@ -833,3 +845,4 @@ async def test_a_declined_placement_whose_order_may_remain_stays_submitted(
     assert result.cleanup_verified is False
     assert await _state(order_rig, stored) is IntentState.SUBMITTED
     assert order_rig.alerts[-1].kind is OrderAlertKind.WARNING_DECLINED
+    assert order_rig.alerts[-1].case == "unverified"

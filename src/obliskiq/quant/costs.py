@@ -32,6 +32,7 @@ from typing import Literal
 
 from ..config import ObliskConfig
 from ..config.schema_costs import CommissionSchedule, TaxRule
+from ..config.schema_universe import FUND_CLASSES
 from ..domain.enums import AssetClass
 
 ZERO = Decimal(0)
@@ -467,7 +468,10 @@ class CostBook:
 
         Equity-like instruments take the equity tiers (an unknown market capitalisation is
         illiquid, the conservative tier); options take the half-spread tier; any other asset class
-        has no spread model and is ``NO_FRICTION_MODEL``. ``multiplier`` is the contract
+        has no spread model and is ``NO_FRICTION_MODEL``. A fund's or ETC's ``market_cap_usd`` is
+        its size, and one whose size is given pays no impact on ``average_daily_value``: market
+        makers quote it off its holdings and create or redeem units, so its exchange volume is
+        not its liquidity (DECISIONS D213). ``multiplier`` is the contract
         multiplier for an option's notional and is required for an option: a premium per unit
         without it would be costed as one unit, a hundredth of the money at risk.
         """
@@ -501,8 +505,9 @@ class CostBook:
             spread = value * (
                 tiers.liquid_spread_fraction if liquid else tiers.illiquid_spread_fraction
             )
+            sized_fund = terms.asset_class in FUND_CLASSES and market_cap_usd is not None
             slippage = value * self.equity_slippage_fraction(
-                value, average_daily_value, liquid=liquid
+                value, None if sized_fund else average_daily_value, liquid=liquid
             )
         elif terms.asset_class is AssetClass.OPTION:
             liquid_option = (

@@ -42,7 +42,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 import asyncio
 import contextlib
 import functools
-from collections.abc import Callable, Coroutine
+from collections.abc import Callable, Coroutine, Mapping
 from datetime import date, datetime, timedelta
 from typing import TYPE_CHECKING
 
@@ -72,7 +72,7 @@ from .analyst import PANEL, AnalystJob, judge_analyst, judge_panel
 from .clock import Clock
 from .compute import ALL, ComputeRunner
 from .health import write_heartbeat
-from .jobs import CycleResult, Jobs
+from .jobs import SESSION_ALERTS, CycleResult, Jobs
 from .pause import read_pause
 from .runlog import DEGRADED, ERROR, OK, PARTIAL, SKIPPED, RunRecord, StepOutcome
 from .schedule import (
@@ -150,8 +150,15 @@ class AlertHooks:
     a store is attached, each session alert is also recorded there (``session_events``): the
     promotion gate reads the re-logins from it."""
 
-    def __init__(self, reporter: Reporter, *, now: Callable[[], datetime]) -> None:
+    def __init__(
+        self,
+        reporter: Reporter,
+        *,
+        now: Callable[[], datetime],
+        venue_names: Mapping[str, str] | None = None,
+    ) -> None:
         self._reporter = reporter
+        self._venue_names = venue_names or {}
         self._now = now
         self.source: str | None = None
         self._tasks: set[asyncio.Task[object]] = set()
@@ -186,13 +193,14 @@ class AlertHooks:
         self._reporter.push(from_order(alert), self.source or UNOWNED_ORDER_SOURCE)
 
     def session(self, alert: SessionAlert) -> None:
-        self._reporter.push(from_session(alert), "session")
+        self._reporter.push(from_session(alert), SESSION_ALERTS)
         self._flush_soon()
         if self._worker is not None:
             self._soon(self._record(self._worker, alert))
 
     def calendar(self, found: Disagreement) -> None:
-        self._reporter.push(from_disagreement(found, self._now()), "calendar")
+        venue = self._venue_names.get(found.venue, found.venue)
+        self._reporter.push(from_disagreement(found, self._now(), venue=venue), "calendar")
         self._flush_soon()
 
     def sweep(self, report: SweepReport) -> None:
@@ -254,6 +262,8 @@ class Service:
         self._refreshed: date | None = None
         self._sweep_stop = asyncio.Event()
         self._sweep: asyncio.Task[None] | None = None
+        #: When the first heartbeat after the start falls due: the catch-up beats beside its jobs.
+        self._first_beat: datetime | None = None
         self.ran: list[Job] = []
 
     # ── start ──
@@ -315,6 +325,7 @@ class Service:
             refused = {conid: f"the confirmation failed: {type(exc).__name__}" for conid in conids}
         self._rebalancer.refuse(refused)
         for conid, why in sorted(refused.items()):
+            declared = self._settings.universe.pinned(conid)
             self._reporter.push(
                 Alert(
                     "service.target_unconfirmed",
@@ -322,6 +333,7 @@ class Service:
                     f"core vehicle conid {conid} is not traded: {why}",
                     Severity.CRITICAL,
                     self._clock.now(),
+                    facts={"fund": f"conid {conid}" if declared is None else declared.symbol},
                 ),
                 "startup",
             )
@@ -349,8 +361,10 @@ class Service:
         return any(run.status in _FINISHED for run in runs)
 
     async def _catch_up(self, now: datetime) -> None:
-        """Run the jobs the last day missed, if they are still fresh; record the stale ones."""
+        """Run the jobs the last day missed, if they are still fresh, with the heartbeat beside
+        them from the first (a restart's catch-up can take minutes); record the stale ones."""
         late = timedelta(minutes=self._runtime.catch_up_minutes)
+        beat = now
         for job in jobs_between(
             self._path.calendars,
             self._runtime,
@@ -364,9 +378,10 @@ class Service:
                 continue
             if now - job.at <= late:
                 log.warning("catching up a missed job", extra={"job": job.command})
-                await self._run_job(job)
+                beat = await self._run_beating(job, beat)
                 continue
             await self._missed(job, f"the service was not running at {job.at.isoformat()}")
+        self._first_beat = beat
 
     async def _missed(self, job: Job, why: str) -> None:
         """Record ``job`` as missed: more than ``runtime.catch_up_minutes`` late, it is not run."""
@@ -416,6 +431,7 @@ class Service:
                     f"the settings in force stay: {found.problem}",
                     Severity.WARNING,
                     self._clock.now(),
+                    facts={"file": watch.owner_file.name},
                 ),
                 SETTINGS,
             )
@@ -432,6 +448,7 @@ class Service:
                     self._clock.now(),
                     condition=False,
                     clears=("settings.invalid",),
+                    facts={"file": watch.owner_file.name},
                 ),
                 SETTINGS,
             )
@@ -442,7 +459,7 @@ class Service:
         self, stop: asyncio.Event, until: datetime | None, watch: SettingsWatch | None
     ) -> bool:
         last = self._clock.now()
-        beat = last
+        beat = last if self._first_beat is None else self._first_beat
         while not stop.is_set():
             job = next_job(
                 self._path.calendars,

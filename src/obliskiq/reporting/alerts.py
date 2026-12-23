@@ -23,7 +23,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 import json
 import os
 import re
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import StrEnum
@@ -57,7 +57,9 @@ BADGE = {Severity.INFO: "🔵", Severity.WARNING: "⚠️", Severity.CRITICAL: "
 class Alert:
     """Something the owner must hear. ``key`` names the condition: the same key is the same
     condition. ``condition``: held until it clears; otherwise an event, sent every time.
-    ``clears``: key prefixes of conditions this alert resolves."""
+    ``clears``: key prefixes of conditions this alert resolves. ``case`` and ``facts`` serve the
+    owner's wording alone (``reporting/wording.py``): the situation within the kind, and the
+    names and figures its words take."""
 
     kind: str
     key: str
@@ -66,6 +68,8 @@ class Alert:
     at: datetime
     condition: bool = True
     clears: tuple[str, ...] = ()
+    case: str = ""
+    facts: Mapping[str, str] = field(default_factory=dict)
 
     def message(self) -> str:
         return f"{BADGE[self.severity]} {self.kind}: {self.text}"
@@ -97,7 +101,7 @@ def from_order(alert: OrderAlert) -> Alert:
         else condition_key(kind, alert.detail)
     )
     severity = Severity.CRITICAL if alert.kind in _CRITICAL_ORDERS else Severity.WARNING
-    return Alert(kind, key, alert.detail, severity, alert.at)
+    return Alert(kind, key, alert.detail, severity, alert.at, case=alert.case)
 
 
 def from_session(alert: SessionAlert) -> Alert:
@@ -120,13 +124,22 @@ def from_session(alert: SessionAlert) -> Alert:
     return Alert(kind, kind, alert.detail, severity, alert.at)
 
 
-def from_disagreement(found: Disagreement, at: datetime) -> Alert:
+def from_disagreement(found: Disagreement, at: datetime, *, venue: str) -> Alert:
+    """``venue``: the name the owner knows the venue by."""
     kind = "calendar.disagreement"
     text = (
         f"{found.venue} {found.day.isoformat()} {found.kind.value}: the calendar says "
         f"{found.calendar}, {found.source} says {found.observed}"
     )
-    return Alert(kind, kind, text, Severity.WARNING, at, condition=False)
+    return Alert(
+        kind,
+        kind,
+        text,
+        Severity.WARNING,
+        at,
+        condition=False,
+        facts={"venue": venue, "day": found.day.isoformat()},
+    )
 
 
 def from_sweep(report: SweepReport, at: datetime) -> Alert | None:
@@ -138,8 +151,17 @@ def from_sweep(report: SweepReport, at: datetime) -> Alert | None:
         parts.append(f"failed {', '.join(report.failed)}")
     if report.error is not None:
         parts.append(report.error)
-    severity = Severity.CRITICAL if report.failed or report.error else Severity.WARNING
-    return Alert("kill_switch.sweep", "kill_switch.sweep", "; ".join(parts), severity, at, False)
+    failed = bool(report.failed or report.error)
+    return Alert(
+        "kill_switch.sweep",
+        "kill_switch.sweep",
+        "; ".join(parts),
+        Severity.CRITICAL if failed else Severity.WARNING,
+        at,
+        condition=False,
+        case="failed" if failed else "",
+        facts={"cancelled": str(len(report.cancelled))},
+    )
 
 
 @dataclass

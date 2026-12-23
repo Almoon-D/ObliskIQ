@@ -261,7 +261,13 @@ class Reconciler:
             anchor=anchor,
         )
         if status is not ReconcileStatus.GREEN:
-            detail = "; ".join(f"{f.kind}: {f.detail}" for f in findings if f.freezes)
+            freezing = [f for f in findings if f.freezes]
+            detail = "; ".join(f"{f.kind}: {f.detail}" for f in freezing)
+            case = ""
+            if status is ReconcileStatus.INCOMPLETE:
+                case = "incomplete"
+            elif all(f.kind == CASH_UNEXPLAINED for f in freezing):
+                case = "cash"
             raise_alert(
                 self._alert,
                 OrderAlert(
@@ -269,6 +275,7 @@ class Reconciler:
                     intent_id=None,
                     detail=f"reconciliation {status.value}, new risk frozen: {detail}",
                     at=run.at,
+                    case=case,
                 ),
             )
         return run

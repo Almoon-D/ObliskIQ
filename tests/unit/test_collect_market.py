@@ -17,6 +17,7 @@ from typing import Any
 
 import pytest
 import respx
+import yaml
 from fake_market import Chain, Option
 from market_rig import AFTER_CLOSE, ASML, EMIM, IBGM, SPX, SPY, MarketRig, build_market_rig
 
@@ -199,6 +200,16 @@ def test_pin_in_file_writes_the_conid_and_keeps_every_comment(config_dir: Path) 
         universe_module.pin_in_file(path, "JDEP", 1)
     with pytest.raises(Exception, match="declared 0 times"):
         universe_module.pin_in_file(path, "NOPE", 1)
+
+
+def test_pin_in_file_writes_ibkrs_description_where_none_is_declared(config_dir: Path) -> None:
+    """An unpinned instrument has no description either; pinning it writes IBKR's, quoted, so
+    the vehicle selector's "pinned and described" gate can pass."""
+    path = config_dir / "universe.yaml"
+    universe_module.pin_in_file(path, "JDEP", 12345, 'JDE PEET\'S N.V. "A": #1')
+    loaded = yaml.safe_load(path.read_text(encoding="utf-8"))
+    jdep = next(i for i in loaded["universe"]["instruments"] if i["symbol"] == "JDEP")
+    assert (jdep["conid"], jdep["description"]) == (12345, 'JDE PEET\'S N.V. "A": #1')
 
 
 # ── backfill ──

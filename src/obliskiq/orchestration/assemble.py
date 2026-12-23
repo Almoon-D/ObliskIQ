@@ -54,7 +54,7 @@ from .analyst import AnalystJob, panel_rules
 from .clock import Clock
 from .compute import ComputeRunner
 from .correlations import ResearchCorrelationSource
-from .jobs import Jobs
+from .jobs import AUTHENTICATED, Jobs
 from .nav import NavCollector
 from .parts import CapitalParts, build_capital
 from .schedule import CollectPlan, SourceMoment, SourcePlan
@@ -119,7 +119,11 @@ def build_notifier(settings: ObliskConfig, env: Environment) -> Notifier:
 
 
 def build_reporter(settings: ObliskConfig, notifier: Notifier, data_dir: Path) -> Reporter:
-    return Reporter(notifier, AlertBook(data_dir / settings.paths.alert_state))
+    return Reporter(
+        notifier,
+        AlertBook(data_dir / settings.paths.alert_state),
+        language=settings.reporting.alert_language,
+    )
 
 
 def session_state(session: BrokerSession | None) -> str:
@@ -129,7 +133,7 @@ def session_state(session: BrokerSession | None) -> str:
     wait = session.lost_for
     if wait is not None:
         return f"lost; the next login is allowed in {wait:.0f} s"
-    return "authenticated" if session.authenticated else "lost (not authenticated)"
+    return AUTHENTICATED if session.authenticated else "lost (not authenticated)"
 
 
 def _no_secret(_name: str) -> str | None:
@@ -378,7 +382,11 @@ async def open_service(
     login_driver: LoginDriver | None = None,
 ) -> AsyncIterator[Service]:
     """The service over a freshly opened order path; the path closes when the block ends."""
-    hooks = AlertHooks(reporter, now=clock.now)
+    hooks = AlertHooks(
+        reporter,
+        now=clock.now,
+        venue_names={mic: venue.name for mic, venue in settings.venues.items()},
+    )
     async with (
         open_order_path(
             env,

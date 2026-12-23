@@ -206,6 +206,7 @@ class Scoreboard:
                     severity,
                     at,
                     condition=False,
+                    facts={"layer": event.layer},
                 )
             )
         for look in changes.h13:
@@ -219,6 +220,8 @@ class Scoreboard:
                     Severity.CRITICAL if look.back else Severity.INFO,
                     at,
                     condition=False,
+                    case="back" if look.back else "",
+                    facts={"group": look.group},
                 )
             )
         for share in changes.shares:
@@ -231,6 +234,7 @@ class Scoreboard:
                     Severity.INFO,
                     at,
                     condition=False,
+                    facts={"layer": share.layer, "share": f"{share.share:.2%}"},
                 )
             )
         return found
