@@ -115,6 +115,10 @@ async def test_a_protected_cut_is_asked_and_alerted_before_anything_is_sold(make
     assert "proceed: " in alert
     assert "(the default)" in alert
     assert "`obliskiq questions answer 1 <option> --confirm`" in alert
+    (told,) = s.notifier.heard("ObliskIQ alert: capital.question")
+    assert told is not None
+    assert told.subject == "🚨 Pregunta 1: el bot necesita que decidas"
+    assert "tendría que vender EXV1" in told.body
     reserve_step = step_of(await europe_run(s), "reserve")
     assert reserve_step["status"] == "ok"
     assert reserve_step["questions"] == 1
@@ -147,6 +151,10 @@ async def test_a_question_past_its_deadline_takes_its_default_and_says_so(make: 
     await run_until(s, BEFORE_EUROPE, EUROPE_CYCLE + timedelta(minutes=1))
     (alert,) = s.notifier.alerts("capital.question_expired")
     assert "Q1 had no answer by its deadline; its default 'proceed' applies" in alert
+    (told,) = s.notifier.heard("ObliskIQ alert: capital.question_expired")
+    assert told is not None
+    assert told.subject == "⚠️ Pregunta 1: se acabó el plazo"
+    assert "vender lo que haga falta y cobrar en la fecha prevista" in told.body
     question = await s.rig.store(capital_repo.get_question, 1)
     assert (question.state, question.answer) == (QuestionState.EXPIRED, "proceed")
 
@@ -157,6 +165,10 @@ async def test_a_reservation_nothing_can_meet_degrades_the_step_and_is_alerted(m
     await run_until(s, BEFORE_EUROPE, EUROPE_CYCLE + timedelta(minutes=1))
     (alert,) = s.notifier.alerts("capital.reservation_short")
     assert alert.startswith("🚨 capital.reservation_short: R1")
+    (told,) = s.notifier.heard("ObliskIQ alert: capital.reservation_short")
+    assert told is not None
+    assert "Pediste 5.000,00 € para el 27/10/2026." in told.body
+    assert "faltan 4.000,00 €" in told.body
     reserve_step = step_of(await europe_run(s), "reserve")
     assert reserve_step["status"] == "degraded"
     assert reserve_step["reason"].startswith("R1")

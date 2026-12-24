@@ -71,7 +71,7 @@ async def test_a_dashboard_without_its_extras_still_goes_out(
 async def test_a_dashboard_that_cannot_be_sent_is_degraded(make: Any) -> None:
     s = await make()
 
-    async def refuse(caption: str, path: Path) -> bool:
+    async def refuse(caption: str, path: Path, *, told: str | None = None) -> bool:
         return False
 
     s.notifier.send_document = refuse  # type: ignore[method-assign]

@@ -78,15 +78,20 @@ wait_healthy() {
 }
 
 if ! "$DOCKER" pull "$image:$tag"; then
-    alert "update to $tag refused: $image:$tag could not be pulled; still on $previous"
+    alert "update to $tag refused: $image:$tag could not be pulled; still on $previous" \
+        "⚠️ No se ha podido descargar la versión $tag. El bot sigue con la $previous."
     exit 1
 fi
 kill_before=$(kill_state) || {
-    alert "update to $tag refused: the kill switch's state cannot be read; still on $previous"
+    alert "update to $tag refused: the kill switch's state cannot be read; still on $previous" \
+        "⚠️ No se ha actualizado a la $tag: no se sabe si el freno de emergencia está puesto. \
+El bot sigue con la $previous."
     exit 1
 }
 backup=$("$HERE/backup.sh" --local-only) || {
-    alert "update to $tag refused: the backup failed; still on $previous"
+    alert "update to $tag refused: the backup failed; still on $previous" \
+        "⚠️ No se ha actualizado a la $tag: falló la copia de seguridad. El bot sigue con la \
+$previous."
     exit 1
 }
 started=$(date -u +%Y-%m-%dT%H:%M:%SZ)
@@ -100,11 +105,16 @@ why=""
 rollback() {
     trap '' INT TERM HUP
     local restored="restored $backup" running="started"
+    local told="⚠️ La versión $tag no ha funcionado. El bot ha vuelto a la $previous y está en marcha."
     "$SYSTEMCTL" stop "${UNITS[@]}" || log "the units did not stop cleanly"
     restore_archive "$backup" || restored="the backup $backup could NOT be restored"
+    [ "$restored" = "restored $backup" ] || told="🚨 La versión $tag no ha funcionado, y al volver a \
+la $previous no se han podido recuperar los datos. Pregúntale a Claude hoy mismo."
     write_tag "$previous"
     "$SYSTEMCTL" start "${UNITS[@]}" || running="could NOT be started"
-    alert "update to $tag failed ($why): rolled back to $previous, which $running; $restored"
+    [ "$running" = started ] || told="🚨 La versión $tag no ha funcionado y el bot está PARADO. \
+Pregúntale a Claude hoy mismo."
+    alert "update to $tag failed ($why): rolled back to $previous, which $running; $restored" "$told"
     exit 1
 }
 trap 'why="interrupted before the new version proved healthy"; rollback' INT TERM HUP

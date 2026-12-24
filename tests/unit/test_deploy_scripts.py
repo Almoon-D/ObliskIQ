@@ -57,6 +57,7 @@ if [ "$1" = start ] && [ "$tag" != "$(cat "$STUB/first_tag")" ]; then
   # The updater is signalled while the new version is coming up.
   [ -e "$STUB/hangup_on_start" ] && kill -HUP "$PPID"
 fi
+[ "$1" = start ] && [ -e "$STUB/nothing_starts" ] && exit 1
 [ "$1" = stop ] && [ -e "$STUB/stop_fails" ] && exit 1
 exit 0
 """
@@ -173,6 +174,12 @@ class Machine:
     def calls(self) -> list[str]:
         return (self.stub / "calls").read_text(encoding="utf-8").splitlines()
 
+    def alert(self) -> tuple[str, str]:
+        """The one alert the machine raised: its record in the journal, and what Telegram got."""
+        (record,) = [c for c in self.calls() if c.startswith("logger")]
+        (sent,) = [c for c in self.calls() if c.startswith("curl")]
+        return record, sent.split(" text=")[1].split(" https://")[0]
+
     def tables(self) -> set[str]:
         with closing(sqlite3.connect(self.data / "obliskiq.db")) as db:
             return {row[0] for row in db.execute("SELECT name FROM sqlite_master")}
@@ -210,9 +217,12 @@ def test_an_unhealthy_update_is_rolled_back_with_the_store_restored(machine: Mac
     calls = machine.calls()
     assert calls.count("systemctl stop obliskiq.service obliskiq-cockpit.service") == 2
     assert calls.count("systemctl start obliskiq.service obliskiq-cockpit.service") == 2
-    (alert,) = [c for c in calls if c.startswith("curl")]
+    alert, told = machine.alert()
     assert "update to 0.28.0 failed (no fresh, healthy heartbeat within 1 s)" in alert
     assert "rolled back to 0.27.0" in alert
+    assert told == (
+        "⚠️ La versión 0.28.0 no ha funcionado. El bot ha vuelto a la 0.27.0 y está en marcha."
+    )
     assert (machine.data / "PAUSED").exists()
 
 
@@ -226,9 +236,20 @@ def test_a_new_version_that_does_not_start_is_rolled_back(machine: Machine) -> N
     assert machine.tables() == {"book"}
     calls = machine.calls()
     assert [c for c in calls if c.startswith("systemctl")][-1].startswith("systemctl start ")
-    (alert,) = [c for c in calls if c.startswith("curl")]
+    alert, told = machine.alert()
     assert "update to 0.28.0 failed (the units did not start)" in alert
     assert "rolled back to 0.27.0, which started" in alert
+    assert told.startswith("⚠️ La versión 0.28.0 no ha funcionado.")
+
+
+def test_a_rollback_that_cannot_start_the_bot_says_it_is_stopped(machine: Machine) -> None:
+    _write(machine.stub / "bad_tags", "0.28.0\n")
+    _write(machine.stub / "nothing_starts", "")
+    done = machine.run("update.sh", "0.28.0")
+    assert done.returncode == 1
+    alert, told = machine.alert()
+    assert "rolled back to 0.27.0, which could NOT be started" in alert
+    assert told.startswith("🚨 La versión 0.28.0 no ha funcionado y el bot está PARADO.")
 
 
 def test_units_that_do_not_stop_leave_the_previous_version_running(machine: Machine) -> None:
@@ -239,8 +260,9 @@ def test_units_that_do_not_stop_leave_the_previous_version_running(machine: Mach
     assert machine.tables() == {"book"}
     calls = machine.calls()
     assert [c for c in calls if c.startswith("systemctl")][-1].startswith("systemctl start ")
-    (alert,) = [c for c in calls if c.startswith("curl")]
+    alert, told = machine.alert()
     assert "update to 0.28.0 failed (the units did not stop)" in alert
+    assert "está en marcha" in told
 
 
 def test_an_interrupted_update_is_rolled_back(machine: Machine) -> None:
@@ -251,9 +273,10 @@ def test_an_interrupted_update_is_rolled_back(machine: Machine) -> None:
     assert done.returncode == 1
     assert machine.tag() == "0.27.0"
     assert machine.tables() == {"book"}
-    (alert,) = [c for c in machine.calls() if c.startswith("curl")]
+    alert, told = machine.alert()
     assert "interrupted before the new version proved healthy" in alert
     assert "rolled back to 0.27.0" in alert
+    assert "está en marcha" in told
 
 
 def test_an_update_that_loses_the_kill_switch_is_rolled_back(machine: Machine) -> None:
@@ -262,8 +285,9 @@ def test_an_update_that_loses_the_kill_switch_is_rolled_back(machine: Machine) -
     done = machine.run("update.sh", "0.28.0")
     assert done.returncode == 1
     assert machine.tag() == "0.27.0"
-    (alert,) = [c for c in machine.calls() if c.startswith("curl")]
+    alert, told = machine.alert()
     assert "the kill switch was 'kill switch ON' and is 'kill switch OFF'" in alert
+    assert "está en marcha" in told
 
 
 def test_the_kill_switch_is_read_from_a_stopped_service_too(machine: Machine) -> None:
@@ -292,7 +316,9 @@ def test_a_tag_that_cannot_be_pulled_changes_nothing(machine: Machine) -> None:
     assert done.returncode == 1
     assert machine.tag() == "0.27.0"
     assert not any(c.startswith("systemctl") for c in machine.calls())
-    assert any("could not be pulled" in c for c in machine.calls() if c.startswith("curl"))
+    alert, told = machine.alert()
+    assert "could not be pulled; still on 0.27.0" in alert
+    assert told == "⚠️ No se ha podido descargar la versión 0.28.0. El bot sigue con la 0.27.0."
 
 
 def test_a_failed_backup_refuses_the_update(machine: Machine) -> None:
@@ -339,14 +365,18 @@ def test_a_backup_without_an_off_machine_target_alerts(machine: Machine) -> None
     _write(machine.etc / "obliskiq.env", "TELEGRAM_BOT_TOKEN=1:t\nTELEGRAM_CHAT_ID=42\n")
     done = machine.run("backup.sh")
     assert done.returncode == 1
-    assert any("OBLISK_BACKUP_REMOTE is not set" in c for c in machine.calls())
+    alert, told = machine.alert()
+    assert "OBLISK_BACKUP_REMOTE is not set" in alert
+    assert told.startswith("⚠️ La copia de seguridad solo está en el servidor")
 
 
 def test_a_push_that_fails_alerts(machine: Machine) -> None:
     _write(machine.stub / "rclone_fails", "")
     done = machine.run("backup.sh")
     assert done.returncode == 1
-    assert any("could not be pushed" in c for c in machine.calls() if c.startswith("curl"))
+    alert, told = machine.alert()
+    assert "could not be pushed" in alert
+    assert "no se ha podido guardar fuera del servidor" in told
 
 
 def test_a_damaged_copy_is_never_kept_as_a_backup(machine: Machine) -> None:

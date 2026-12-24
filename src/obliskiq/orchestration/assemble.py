@@ -16,6 +16,7 @@ from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from datetime import date, datetime
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import httpx
 from pydantic import SecretStr
@@ -45,7 +46,9 @@ from ..llm.extractor import EventExtractor
 from ..llm.panel import ForecastPanel
 from ..quant.costs import CostBook
 from ..reporting.alerts import AlertBook
+from ..reporting.names import Names
 from ..reporting.notifier import LogNotifier, Notifier, TelegramNotifier
+from ..reporting.record import MessageRecord
 from ..reporting.reporter import Reporter
 from ..research.patterns import REGISTRY_PATH
 from ..scoreboard.service import Scoreboard
@@ -107,22 +110,26 @@ def calendar_extras(settings: ObliskConfig) -> tuple[str, ...]:
     return tuple(sorted(extras))
 
 
-def build_notifier(settings: ObliskConfig, env: Environment) -> Notifier:
-    """Telegram when its token and chat are set; the log otherwise."""
+def build_notifier(settings: ObliskConfig, env: Environment, data_dir: Path) -> Notifier:
+    """Telegram when its token and chat are set; the log otherwise. Both keep the record in
+    ``data_dir``."""
+    record = MessageRecord(data_dir / settings.paths.owner_messages)
     if env.telegram_bot_token is not None and env.telegram_chat_id is not None:
         return TelegramNotifier(
             settings.reporting,
             token=env.telegram_bot_token,
             chat_id=env.telegram_chat_id,
+            record=record,
         )
-    return LogNotifier()
+    return LogNotifier(record)
 
 
 def build_reporter(settings: ObliskConfig, notifier: Notifier, data_dir: Path) -> Reporter:
     return Reporter(
         notifier,
         AlertBook(data_dir / settings.paths.alert_state),
-        language=settings.reporting.alert_language,
+        language=settings.reporting.language,
+        zone=ZoneInfo(settings.reporting.timezone),
     )
 
 
@@ -403,7 +410,7 @@ async def open_service(
         ) as path,
         client_for(settings) as http,
     ):
-        hooks.attach(path.worker)
+        hooks.attach(path.worker, Names.of(path.directory, settings))
         correlations = ResearchCorrelationSource(settings, data_dir)
         try:
             yield build_service(

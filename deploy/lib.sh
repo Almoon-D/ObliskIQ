@@ -21,7 +21,8 @@ ZSTD=${ZSTD:-zstd}
 #: The databases a backup copies online; the small state files it copies as they are.
 DATABASES=(obliskiq.db research.db)
 STATE_FILES=(settings-audit.jsonl settings-applied.json alert-state.json KILL_SWITCH \
-    FORCED_SHADOW PAUSED telegram-state.json manual-incidents.yaml board.json)
+    FORCED_SHADOW PAUSED telegram-state.json manual-incidents.yaml board.json \
+    owner-messages.jsonl)
 UNITS=(obliskiq.service obliskiq-cockpit.service)
 
 log() { echo "obliskiq-deploy: $*" >&2; }
@@ -33,17 +34,19 @@ env_value() {
     sed -n "s/^$1=//p" "$file" | tail -n 1
 }
 
-# Tell the owner: the journal always, Telegram when its token and chat are set. Never fails.
+# alert <record> <told>: tell the owner. The journal always gets the record, in English and with
+# every detail; Telegram gets the few Spanish words of <told>, when its token and chat are set.
+# Never fails.
 alert() {
-    log "ALERT: $*"
-    command -v logger >/dev/null 2>&1 && logger -t obliskiq-deploy "ALERT: $*" || true
-    local token chat
+    local record=$1 told=$2 token chat
+    log "ALERT: $record"
+    command -v logger >/dev/null 2>&1 && logger -t obliskiq-deploy "ALERT: $record" || true
     token=$(env_value TELEGRAM_BOT_TOKEN)
     chat=$(env_value TELEGRAM_CHAT_ID)
     if [ -n "$token" ] && [ -n "$chat" ]; then
         "$CURL" -fsS -m 10 -o /dev/null \
             --data-urlencode "chat_id=$chat" \
-            --data-urlencode "text=ObliskIQ deploy: $*" \
+            --data-urlencode "text=$told" \
             "https://api.telegram.org/bot$token/sendMessage" || log "the Telegram alert failed"
     fi
     return 0
@@ -62,7 +65,8 @@ make_archive() {
         result=$("$SQLITE3" "$work/data/$db" "PRAGMA integrity_check;")
         if [ "$result" != "ok" ]; then
             rm -rf "$work"
-            alert "the backup of $db failed its integrity check: $result"
+            alert "the backup of $db failed its integrity check: $result" \
+                "🚨 La copia de seguridad ha salido dañada y no se ha guardado. Pregúntale a Claude."
             return 1
         fi
     done
@@ -88,7 +92,8 @@ restore_archive() {
         result=$("$SQLITE3" "$work/data/$db" "PRAGMA integrity_check;")
         if [ "$result" != "ok" ]; then
             rm -rf "$work"
-            alert "the archive $archive holds a damaged $db: nothing was restored"
+            alert "the archive $archive holds a damaged $db: nothing was restored" \
+                "🚨 Esa copia de seguridad está dañada: no se ha recuperado nada. Pregúntale a Claude."
             return 1
         fi
     done

@@ -22,6 +22,7 @@ from ..ibkr.orders import SMART_ROUTER
 from ..ibkr.preflight import PreflightReport, run_step
 from ..reporting.digest import venue_line
 from ..reporting.notifier import Notifier
+from ..reporting.record import Told
 from ..util.timeutil import utc_now
 from .paper_test import passive_limit
 from .pricing import tick_for
@@ -150,7 +151,11 @@ class FullPreflight:
             if self._telegram is None:
                 return "not configured (TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID unset): skipped"
             sent = await self._telegram.send(
-                "ObliskIQ preflight", "A test message from `obliskiq preflight --full`."
+                "ObliskIQ preflight",
+                "A test message from `obliskiq preflight --full`.",
+                told=Told("Mensaje de prueba", "Si lees esto, Telegram funciona.")
+                if self._path.settings.reporting.language == "es"
+                else None,
             )
             if not sent:
                 raise AuthError("the test message was not delivered")

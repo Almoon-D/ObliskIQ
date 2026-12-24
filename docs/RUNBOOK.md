@@ -141,8 +141,16 @@ The service recovers by itself when it starts: runs a killed process left open a
 `interrupted`, every order that may be at IBKR is looked up by its id (a crash never orders twice),
 and a cycle missed in the last two hours runs at once; an older one is recorded as missed.
 
-An alert says what happened, whether money moved and what to do, in `reporting.alert_language`
-(`es` or `en`). Its last line, `Detalle técnico`, begins with the kind this table lists.
+Every message the bot sends is made twice (`reporting.language`: `es`, or `en` for one text only):
+
+- **Telegram** gets a few lines in Spanish: what happened, whether money moved and what to do.
+- **The record** keeps the English original with every detail, and beside it what Telegram got:
+  `owner-messages.jsonl` in the data directory, one line per message (`at`, `subject`, `body`,
+  `told`, `delivered`), and the service's log. `delivered` is false when Telegram refused it.
+
+To read about a message from Telegram, search the record for its title:
+`grep "Una posición está sin protección" "$OBLISK_DATA_DIR/owner-messages.jsonl" | tail -n 1`. The
+`subject` of an alert ends with the kind this table lists.
 
 | You see | Do |
 |---|---|
