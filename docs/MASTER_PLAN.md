@@ -703,7 +703,8 @@ decision only when its activation condition holds (§2).
 - **Breakers.** Rolling-month drawdown → freeze new buys and audit; hard peak-to-trough →
   force `shadow`, latch until the owner's reset and alert; the peak is D88's (the managed NAV at
   the day's last cycle). A flow corrected after a close was stored corrects that close when it is
-  measured (DECISIONS D210). Both measure the managed book's fall, flows neutralised, beyond the
+  measured (DECISIONS D210). Each cycle reconciles before it values the book, and a book seen
+  halfway through an order has no value: no close, no buy (DECISIONS D219). Both measure the managed book's fall, flows neutralised, beyond the
   equity reference's over the same days, so a market's fall trips neither (DECISIONS D163).
   Their thresholds are keys of their own, and the owner sets no drawdown limit beside them (§11,
   DECISIONS D147). Neither sells.

@@ -29,6 +29,7 @@ from obliskiq.domain.orders import (
     IntentRole,
     IntentState,
     OrderSide,
+    ReconcileStatus,
     Sleeve,
 )
 from obliskiq.execution.instruments import UniverseDirectory
@@ -256,3 +257,136 @@ async def test_a_conversion_in_the_book_moves_its_cash_but_is_no_holding(rig: An
     assert view.holdings == ()
     # Buying EUR.USD: 100 euros in, the book's 116.51 dollars out.
     assert view.book_cash == D("1100")
+
+
+# ── cash and holdings of the same moment (DECISIONS D219) ──
+
+APART = "not of the same moment"
+
+
+async def anchored(rig: Any) -> None:
+    """A real reconciliation: its reads are what later positions are compared with."""
+    run = await rig.reconciler.run()
+    assert run.status is ReconcileStatus.GREEN, run.findings
+
+
+async def trade(rig: Any, conid: int, side: OrderSide, units: str, price: str) -> None:
+    """A fill of the bot's recorded now; the broker's position is the test's to move."""
+    role = IntentRole.ENTRY if side is OrderSide.BUY else IntentRole.EXIT
+    stored = await rig.intent(
+        terms(conid=conid, side=side, quantity=units, limit=price),
+        role=role,
+        reason="entry" if side is OrderSide.BUY else "rebalance",
+        state=IntentState.SUBMITTED,
+    )
+    await rig.store(
+        repo.upsert_fills,
+        [
+            Fill(
+                execution_id=f"{side.value}-{conid}-{units}", coid=stored.coid, conid=conid,
+                side=side, quantity=D(units), price=D(price), commission=D(1),
+                executed_at=rig.clock(), simulated=False,
+            )
+        ],
+    )  # fmt: skip
+
+
+async def apart(rig: Any) -> str | None:
+    view = await read(rig)
+    assert isinstance(view, CapitalView), view
+    return view.apart
+
+
+async def test_a_buy_that_shows_one_side_only_is_no_value_of_the_book(rig: Any) -> None:
+    rig.make_execution()
+    await anchored(rig)
+    assert await apart(rig) is None
+    rig.clock.advance(1)
+    await trade(rig, IBGM, OrderSide.BUY, "3", "177.50")
+    # The cash is spent and the position is not shown: 466.50 of 1,000 would be a false loss.
+    assert f"{APART}: the broker holds 0 of conid {IBGM}" in str(await apart(rig))
+    rig.broker.hold(IBGM, "3", "EUR")
+    assert f"{APART}: conid {IBGM} was bought and is not registered" in str(await apart(rig))
+    await rig.assign(IBGM, Sleeve.CORE)
+    whole = await read(rig)
+    assert isinstance(whole, CapitalView)
+    assert (whole.apart, whole.managed) == (None, D(999))  # the commission
+
+
+async def test_a_sale_that_shows_one_side_only_is_no_value_of_the_book(rig: Any) -> None:
+    rig.make_execution()
+    await bought(rig, IBGM, "3", "177.50", mode=PAPER)
+    rig.clock.advance(1)
+    await anchored(rig)
+    rig.clock.advance(1)
+    rig.broker.positions.pop(IBGM)  # sold, and the trade is not recorded yet
+    assert f"the broker holds 0 of conid {IBGM}, the bot's fills say 3" in str(await apart(rig))
+    await trade(rig, IBGM, OrderSide.SELL, "3", "177.50")
+    sold = await read(rig)
+    assert isinstance(sold, CapitalView)
+    assert (sold.apart, sold.managed) == (None, D(998))
+    rig.broker.hold(IBGM, "3", "EUR")  # the trade is recorded and the position still shown
+    assert "the broker holds 3.0 of conid" in str(await apart(rig))
+
+
+async def test_a_partial_fill_and_one_in_the_anchors_own_second_agree(rig: Any) -> None:
+    rig.make_execution()
+    await anchored(rig)
+    await trade(rig, IBGM, OrderSide.BUY, "2", "177.50")  # may or may not be in the anchor
+    rig.broker.hold(IBGM, "2", "EUR")
+    await rig.assign(IBGM, Sleeve.CORE)
+    assert await apart(rig) is None
+    rig.clock.advance(1)
+    await trade(rig, IBGM, OrderSide.BUY, "1", "177.50")
+    rig.broker.hold(IBGM, "3", "EUR")
+    assert await apart(rig) is None
+
+
+async def test_what_is_not_the_books_never_sets_it_apart(rig: Any) -> None:
+    rig.make_execution()
+    await anchored(rig)
+    rig.clock.advance(1)
+    rig.broker.hold(EMIM, "100", "EUR")  # the owner's own, moved by hand
+    await rig.assign(EMIM, UNMANAGED)
+    assert await apart(rig) is None
+    conversion = await rig.intent(
+        terms(side=OrderSide.BUY, cash="116.51", conversion=True, conid=EURUSD),
+        role=IntentRole.CONVERSION,
+        reason="fund a trade",
+        state=IntentState.SUBMITTED,
+    )
+    await rig.store(
+        repo.upsert_fills,
+        [
+            Fill(
+                execution_id="fx-real", coid=conversion.coid, conid=EURUSD, side=OrderSide.BUY,
+                quantity=D(100), price=D("1.1651"), commission=D(0), executed_at=rig.clock(),
+                simulated=False,
+            )
+        ],
+    )  # fmt: skip
+    assert await apart(rig) is None  # a conversion has no position to wait for
+    await bought(rig, IBGM, "1", "170", mode=SHADOW)  # no position at the broker, by design
+    shadow = await read(rig, SHADOW)
+    assert isinstance(shadow, CapitalView)
+    assert shadow.apart is None
+
+
+async def test_a_book_set_apart_plans_no_trade_of_the_reserve_and_no_withdrawal(rig: Any) -> None:
+    rig.make_execution()
+    await anchored(rig)
+    rig.clock.advance(1)
+    await trade(rig, IBGM, OrderSide.BUY, "3", "177.50")
+    await rig.store(
+        capital_repo.record_reservation,
+        WithdrawalReservation(
+            amount=D(300), currency="EUR", due_date=NOW.date() + timedelta(days=5), reason="r",
+            created_at=NOW, created_by="o", updated_at=NOW,
+        ),
+    )  # fmt: skip
+    reserve = await make_rebalancer(rig).survey(PAPER)
+    assert APART in str(reserve.blocked)
+    assert reserve.breakers is not None
+    assert APART in str(reserve.breakers.buys_refused)
+    withdrawal = await capital_parts(rig).planner.survey(PAPER)
+    assert APART in str(withdrawal.blocked)

@@ -439,8 +439,8 @@ class ReservationPlanner:
             plan.blocked = f"the account cannot be read: {exc}"
             return plan
         view = await self._capital.read(mode, cash=cash)
-        if isinstance(view, str):
-            plan.blocked = view
+        if isinstance(view, str) or view.apart is not None:
+            plan.blocked = view if isinstance(view, str) else view.apart
             return plan
         plan.capital = view
         try:

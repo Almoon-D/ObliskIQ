@@ -391,3 +391,81 @@ async def test_a_simulated_entry_never_claims_shares_the_broker_holds(rig: Any) 
     await rig.reconciler.register(STOCK)
     owner = await rig.store(repo.holding_assignment, STOCK)
     assert owner.owner == UNMANAGED  # D204
+
+
+# ── an order's two sides, shown at different moments (DECISIONS D219) ──
+
+
+async def test_a_first_buy_whose_position_is_not_shown_yet_settles_and_anchors_once_it_is(
+    rig: Any,
+) -> None:
+    rig.broker.settle_cash = True
+    assert (await rig.reconciler.run()).status is ReconcileStatus.GREEN
+    anchor = await rig.store(repo.reconciliation_anchor)
+    rig.clock.advance(1)
+    _, order_id = await placed(rig, quantity="5")
+    rig.broker.fill(order_id)
+    shown_later = rig.broker.positions.pop(STOCK)
+    rig.clock.advance(1)
+    settling = await rig.reconciler.run()
+    assert settling.status is ReconcileStatus.GREEN
+    assert "position_settling" in kinds(settling)
+    # An anchor taken without the shares would call them a drift once they appear.
+    assert await rig.store(repo.reconciliation_anchor) == anchor
+    rig.broker.positions[STOCK] = shown_later
+    rig.clock.advance(rig.settings.execution.reconcile.grace_seconds + 1)
+    shown = await rig.reconciler.run()
+    assert shown.status is ReconcileStatus.GREEN, shown.findings
+    assert "position_settling" not in kinds(shown)
+    assert await rig.store(repo.reconciliation_anchor) != anchor
+
+
+async def test_a_first_buy_whose_position_never_appears_is_drift(rig: Any) -> None:
+    assert (await rig.reconciler.run()).status is ReconcileStatus.GREEN
+    rig.clock.advance(1)
+    _, order_id = await placed(rig, quantity="5")
+    rig.broker.stale_positions = True
+    rig.broker.fill(order_id)
+    assert "position_settling" in kinds(await rig.reconciler.run())
+    rig.clock.advance(rig.settings.execution.reconcile.grace_seconds + 1)
+    run = await rig.reconciler.run()
+    assert run.status is ReconcileStatus.DRIFT
+    assert "position_mismatch" in kinds(run)
+
+
+async def test_shares_shown_before_their_trade_wait_for_it_and_are_never_unmanaged(
+    rig: Any,
+) -> None:
+    assert (await rig.reconciler.run()).status is ReconcileStatus.GREEN
+    anchor = await rig.store(repo.reconciliation_anchor)
+    rig.clock.advance(1)
+    _, order_id = await placed(rig, quantity="5")
+    rig.broker.fill(order_id)
+    trade = rig.broker.trades.pop()
+    rig.broker.orders[order_id].status = "Submitted"  # the order's row lags too
+    rig.broker.orders[order_id].filled = Decimal(0)
+    waiting = await rig.reconciler.run()
+    assert "holding_waits" in kinds(waiting)
+    assert await rig.store(repo.holding_assignment, STOCK) is None
+    assert await rig.store(repo.reconciliation_anchor) == anchor
+    rig.broker.trades.append(trade)
+    rig.broker.orders[order_id].status = "Filled"
+    rig.broker.orders[order_id].filled = Decimal(5)
+    rig.clock.advance(1)
+    assert "holding_registered" in kinds(await rig.reconciler.run())
+    owner = await rig.store(repo.holding_assignment, STOCK)
+    assert owner.owner is Sleeve.CORE
+
+
+async def test_the_owners_shares_beside_an_entry_that_ended_unfilled_are_unmanaged(
+    rig: Any,
+) -> None:
+    stored, order_id = await placed(rig, quantity="5")
+    rig.broker.orders[order_id].status = "Cancelled"
+    rig.broker.hold(STOCK, "7")  # bought by hand
+    assert "holding_waits" in kinds(await rig.reconciler.run())  # it ended a moment ago
+    assert (await rig.book.get(stored.intent.intent_id)).intent.state is IntentState.CANCELLED
+    rig.clock.advance(rig.settings.execution.reconcile.grace_seconds + 1)
+    assert "holding_registered" in kinds(await rig.reconciler.run())
+    owner = await rig.store(repo.holding_assignment, STOCK)
+    assert owner.owner == UNMANAGED

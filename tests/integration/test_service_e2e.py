@@ -18,10 +18,13 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 import pytest
+from order_rig import terms
 from service_rig import EMIM, IBGM, IWDA, ServiceRig
 
-from obliskiq.domain.orders import ExecutionMode, IntentRole, IntentState, Sleeve
+from obliskiq.decision.breakers import UNREADABLE
+from obliskiq.domain.orders import ExecutionMode, IntentRole, IntentState, OrderSide, Sleeve
 from obliskiq.orchestration.health import read_heartbeat
+from obliskiq.store import breakers as breaker_repo
 from obliskiq.store import nav as nav_repo
 from obliskiq.store import orders as repo
 from obliskiq.store import runs as run_repo
@@ -187,6 +190,108 @@ async def test_a_crash_between_place_and_fill_does_not_order_twice(make: Any) ->
     entries = [i for i in await intents(restarted) if i.intent.role is IntentRole.ENTRY]
     assert len(entries) == 3
     assert all(i.intent.state is IntentState.FILLED for i in entries)
+
+
+# ── the book is valued on every fill (DECISIONS D219) ──
+
+#: A restart after the day's last cycle (15:00 New York) and before the digest: the cycle is caught
+#: up at once, before any heartbeat.
+RESTART = datetime(2026, 10, 26, 20, 29, tzinfo=UTC)
+#: What the first cycle's buys cost the book of 1,000 euros: the spread, the commissions and the
+#: conversion's rate. Anything more is a loss nobody had.
+COSTS = Decimal(6)
+
+
+async def closes(service_rig: ServiceRig) -> list[Decimal]:
+    """The closes recorded for the broker's book."""
+    found = await service_rig.rig.store(
+        breaker_repo.readings, "broker", as_of=MONDAY, closes_only=True
+    )
+    return [reading.managed for reading in found]
+
+
+async def bought(make: Any) -> ServiceRig:
+    """Europe's cycle has sent its three buys, on an account whose dollars were bought for them."""
+    s: ServiceRig = await make(paper=True)
+    s.broker.cash["USD"] = (Decimal(0), Decimal("0.86"))
+    s.broker.settle_cash = True
+    for conid in (EMIM, IBGM):
+        s.broker.hold(conid, "0", "EUR")  # the currency their fills settle in
+    await run_until(s, BEFORE_EUROPE, EUROPE_CYCLE + timedelta(seconds=1))
+    s.rig.clock.advance(1)
+    return s
+
+
+async def test_orders_filled_while_the_service_was_stopped_are_no_loss_at_its_start(
+    make: Any,
+) -> None:
+    s = await bought(make)
+    s.fill_working()  # the process has died; the broker fills its orders
+    restarted = await make(paper=True)
+    await run_until(restarted, RESTART, RESTART + timedelta(seconds=1))
+    (value,) = await closes(restarted)
+    assert Decimal(1000) - COSTS < value < Decimal(1000)
+    assert await restarted.path.modes.current() is ExecutionMode.PAPER
+
+
+async def sale_at_the_broker(s: ServiceRig, conid: int, quantity: int) -> str:
+    """The bot's sale of a core holding, working at the broker; its order's id."""
+    stored = await s.rig.intent(
+        terms(side=OrderSide.SELL, conid=conid, quantity=str(quantity), limit="177.49"),
+        role=IntentRole.EXIT,
+        reason="rebalance",
+        state=IntentState.SUBMITTED,
+    )
+    order = s.broker.add_order(
+        side="SELL", conid=conid, quantity=str(quantity), coid=stored.coid, order_type="LMT"
+    )
+    s.rig.clock.advance(1)
+    return order.order_id
+
+
+async def test_a_sale_filled_between_a_heartbeat_and_the_close_is_no_loss(make: Any) -> None:
+    s = await bought(make)
+    s.fill_working()
+    late = datetime(2026, 10, 26, 19, 0, tzinfo=UTC)
+    await run_until(s, s.clock.now(), late - timedelta(minutes=5))
+    order_id = await sale_at_the_broker(s, IBGM, 3)  # 532 of the book's 1,000 euros
+    s.broker.fill(order_id, price="177.49")  # its position is gone and no heartbeat has seen it
+    s.clock.wall.now = late
+    result = await s.service.jobs.cycle("us_late", MONDAY)
+    (value,) = await closes(s)
+    assert Decimal(1000) - COSTS - 1 < value < Decimal(1000)
+    assert result.breakers.buys_refused is None
+
+
+@pytest.mark.parametrize("lag", ["the trade", "the position"])
+async def test_a_book_seen_halfway_through_a_fill_has_no_close_until_it_is_whole(
+    make: Any, lag: str
+) -> None:
+    """IBKR shows one side of a sale before the other: the day's close is not taken on it, new
+    buys are refused and nothing trips; the next cycle that sees both takes it."""
+    s = await bought(make)
+    s.fill_working()
+    late = datetime(2026, 10, 26, 19, 0, tzinfo=UTC)
+    await run_until(s, s.clock.now(), late - timedelta(minutes=5))
+    order_id = await sale_at_the_broker(s, IBGM, 3)
+    s.broker.stale_positions = lag == "the position"
+    s.broker.fill(order_id, price="177.49")
+    trade = s.broker.trades.pop() if lag == "the trade" else None
+    s.clock.wall.now = late
+    result = await s.service.jobs.cycle("us_late", MONDAY)
+    assert await closes(s) == []
+    assert result.breakers.hard.status == result.breakers.rolling.status == UNREADABLE
+    assert "not of the same moment" in result.breakers.buys_refused
+    assert result.made == []
+    assert await s.path.modes.current() is ExecutionMode.PAPER
+
+    if trade is not None:
+        s.broker.trades.append(trade)
+    s.broker.positions.pop(IBGM)
+    s.clock.wall.now = late + timedelta(minutes=5)
+    await s.service.jobs.cycle("us_late", MONDAY)
+    (value,) = await closes(s)
+    assert Decimal(1000) - COSTS - 1 < value < Decimal(1000)
 
 
 async def test_a_run_a_killed_process_left_open_is_closed_as_interrupted(make: Any) -> None:

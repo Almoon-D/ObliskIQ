@@ -30,8 +30,9 @@ readings to trip.
 
 **Honest states.** Fewer than ``min_observations`` closes in scope: ``n/a``, never "fine" and
 never a freeze (a book that has just started has no fall to measure). The managed value not
-readable now, the flows not valuable, or a last close older than ``max_close_age_days``:
-``unreadable``, and new buys are refused. No breaker creates a sell.
+readable now, or read halfway through an order (``CapitalView.apart``, DECISIONS D219), the flows
+not valuable, or a last close older than ``max_close_age_days``: ``unreadable``, and new buys are
+refused. No breaker creates a sell.
 
 SPDX-License-Identifier: AGPL-3.0-or-later
 """
@@ -636,6 +637,8 @@ class Breakers:
         at = self._now()
         if isinstance(view, str):
             return f"the managed NAV cannot be read: {view}"
+        if view.apart is not None:
+            return f"the managed NAV cannot be read: {view.apart}"
         if not view.managed.is_finite() or view.managed <= ZERO:
             return f"a managed NAV of {view.managed} is not a book's value"
         # VERIFY-LIVE(the equity reference's quote outside its venue's hours): without a quote

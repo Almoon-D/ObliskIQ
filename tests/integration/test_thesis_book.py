@@ -795,6 +795,38 @@ async def test_an_entry_on_paper_is_funded_placed_and_protected_and_leaves_witho
     assert [(b["orderType"], b["quantity"]) for b in sells][-1] == ("LMT", 27), sells
 
 
+async def test_an_exit_goes_on_while_the_book_cannot_be_valued_and_nothing_is_entered(
+    make: Any, shipped_settings: ObliskConfig
+) -> None:
+    """DECISIONS D219: another holding's units and fills disagree, so the book has no value now:
+    no new idea is entered nor capital recorded, and an idea at its target still leaves."""
+    s = await started(make, shipped_settings, paper=True)
+    s.broker.settle_cash = True
+    await idea(s)
+    await cycle(s)
+    s.fill_working()
+    await s.service.jobs.heartbeat()
+    await cycle(s)
+    s.rig.clock.advance(1)
+    await s.path.reconciler.accept(actor="test", reason="the test's own cash")
+    (other, *_) = [
+        a.conid
+        for a in await s.rig.store(repo.holding_assignments)
+        if a.owner is Sleeve.CORE and s.broker.positions[a.conid][0] > 0
+    ]
+    s.broker.positions[other] = (D(0), "EUR")  # gone, with no trade the bot knows
+    quote(s, SPPW, "60.5")
+    await idea(s, symbol="FCX")
+    plan = await cycle(s)
+    left, waits = plan.decisions
+    assert (left.action, left.reason) == ("exit", "target")
+    assert waits.action == "wait"
+    assert "not of the same moment" in str(plan.entries_blocked)
+    assert plan.capital is None
+    assert [b["side"] for b in stock_orders(s, SPPW)][-1] == "SELL"
+    assert stock_orders(s, FCX) == []
+
+
 async def test_a_position_its_stop_sold_is_closed_for_the_stop(
     make: Any, shipped_settings: ObliskConfig
 ) -> None:

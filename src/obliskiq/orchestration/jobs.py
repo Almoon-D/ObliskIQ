@@ -1,7 +1,8 @@
 """The service's jobs: a decision cycle, the heartbeat and the daily digest (MASTER_PLAN §5.14).
 
 **A decision cycle** is one run record of six guarded steps: ``nav`` (today's NAV row and the
-day's exchange rates, ``orchestration/nav.py``), ``breakers`` (the managed book's reading, the
+day's exchange rates, ``orchestration/nav.py``; the broker is then reconciled, so the book is
+valued on every fill so far), ``breakers`` (the managed book's reading, the
 day's close at ``portfolio_circuit_breaker.close_cycle``, and the book's breakers,
 ``decision/breakers.py``: a tripped rolling-month breaker freezes new buys and alerts; a tripped
 hard breaker stands the mode down to shadow, latches and alerts, and the rest of the cycle runs
@@ -187,13 +188,13 @@ class Jobs:
         try:
             mode = await path.modes.current()
             result.nav = await record.step("nav", lambda: self._read_nav(dry_run), _judge_nav)
+            if not dry_run:
+                await self._reconcile()
             watched = await record.step(
                 "breakers", lambda: self._watch(mode, name, dry_run=dry_run), _judge_breakers
             )
             if watched is not None:
                 result.breakers, mode = watched
-            if not dry_run:
-                await self._reconcile_if_aged()
 
             async def reserve() -> tuple[ReservationPlan, PlannerActions]:
                 if not dry_run:
@@ -256,16 +257,13 @@ class Jobs:
             await self._notify_cycle(name, mode=mode, result=result, errors=errors)
         return result
 
-    async def _reconcile_if_aged(self) -> None:
-        """A cycle that starts with no reconciliation in force, or an aged one (the service just
-        started, a heartbeat failed), reconciles before it decides: its plans would otherwise be
-        blocked for want of a fresh run. A failure is logged; the freeze then says why."""
-        path = self._path
+    async def _reconcile(self) -> None:
+        """The broker's fills and positions taken into the store before the book is valued: an
+        order that filled while the service was stopped, or since the last heartbeat, moves the
+        book's cash and its holdings together (DECISIONS D219). It is also the fresh run a plan
+        that adds risk needs. A failure is logged; the freeze and the reading then say why."""
         try:
-            latest = await path.worker.run(repo.latest_reconciliation)
-            max_age = timedelta(seconds=self._settings.execution.reconcile.max_age_seconds)
-            if latest is None or self._now() - latest.at > max_age:
-                await path.reconciler.run()
+            await self._path.reconciler.run()
         except Exception:
             log.exception("the reconciliation before the cycle failed")
 

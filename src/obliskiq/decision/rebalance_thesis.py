@@ -247,7 +247,9 @@ class ThesisRebalancer:
         elif breakers.brake is not None and breakers.brake.braking:
             plan.entries_reduced = breakers.brake.reason
         allocation = await allocation_now(self._worker, self._settings, view.investable, mode)
-        plan.capital = allocation.thesis_book
+        # H13's record: a book seen halfway through an order has no value to record (D219); the
+        # breakers then block the entries, and the exits go on.
+        plan.capital = allocation.thesis_book if view.apart is None else None
         if self._funding is not None:
             plan.funding_credit = await self._funding.funding_pending(mode, view)
         busy, buys = await self._cash.pending(mode)
@@ -364,7 +366,7 @@ class ThesisRebalancer:
             view = await self._capital.read(mode, cash=cash)
         except ObliskError:
             return None
-        if isinstance(view, str):
+        if isinstance(view, str) or view.apart is not None:
             return None
         allocation = await allocation_now(self._worker, self._settings, view.investable, mode)
         return allocation.thesis_book
