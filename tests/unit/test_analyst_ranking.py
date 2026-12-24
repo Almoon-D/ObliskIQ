@@ -191,6 +191,15 @@ def test_the_locked_registration_is_what_the_code_asks(
     assert shipped_settings.llm.replay.max_usd == 0  # nothing is spent until the owner says so
 
 
+def test_the_exam_it_replaced_stays_readable_and_is_never_asked(repo_root: Path) -> None:
+    replaced = load_locked_ranking(repo_root / RANKING_PATH.with_name("analyst-adds.md"))
+    spec = replaced.spec
+    assert names_a_batch(spec, "fallback") == names_a_batch(spec, "first") == 40
+    assert (spec.probe.questions_a_call, spec.probe.min_call_answers) == (1, 1)
+    with pytest.raises(ReplayRefusedError, match="memory system text is not the registered one"):
+        check_words(replaced.body)
+
+
 def test_the_dates_are_the_replay_s_rule(repo_root: Path, locked: AnalystRankingSpec) -> None:
     replay = load_locked_replay(repo_root / REPLAY_PATH).spec
     dates = sheet_dates(replay, replay.segments[0])

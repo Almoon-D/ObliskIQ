@@ -309,24 +309,26 @@ def replayed(store: Any, settings: ObliskConfig, day: date, reference: str) -> N
 def probed(store: Any, seq: int) -> None:
     """One probe answer in 2025Q1, right every time on a sample split down the middle."""
     rose = seq % 2 == 0
-    replay_repo.record_probe(
+    replay_repo.record_probes(
         store,
-        ProbeAnswer(
-            provider="gemini",
-            model_id="gemini-3.1-flash-lite",
-            quarter="2025Q1",
-            seq=seq,
-            sheet_date=AFTER,
-            ticker="AAPL",
-            rose=rose,
-            status=ExtractionStatus.OK,
-            probability=0.9 if rose else 0.1,
-            error=None,
-            input_tokens=10,
-            output_tokens=5,
-            cost_usd=0.001,
-            produced_at=NOW,
-        ),
+        [
+            ProbeAnswer(
+                provider="gemini",
+                model_id="gemini-3.1-flash-lite",
+                quarter="2025Q1",
+                seq=seq,
+                sheet_date=AFTER,
+                ticker="AAPL",
+                rose=rose,
+                status=ExtractionStatus.OK,
+                probability=0.9 if rose else 0.1,
+                error=None,
+                input_tokens=10,
+                output_tokens=5,
+                cost_usd=0.001,
+                produced_at=NOW,
+            )
+        ],
     )
 
 

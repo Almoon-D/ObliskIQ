@@ -6,8 +6,8 @@ to beat the median one, given a few simple facts. The front matter fixes the mod
 cutoffs, the dates, the question (its facts, names, batches, allowance and fallback), the outcome,
 the statistic, the leak rule, the memory probe, power and what a result may never touch. Every
 field is checked here against the others, so a file that contradicts itself is refused before
-anything reads it. ``research/replay/rank_*.py`` runs and grades it. H17's file, which H18 replaced
-before it ran, states fewer fields and is not read.
+anything reads it. ``research/replay/rank_*.py`` runs and grades it. H17's locked file, which H18
+replaced before it ran, stays readable: a field it does not state has the value its text gives it.
 
 SPDX-License-Identifier: AGPL-3.0-or-later
 """
@@ -102,7 +102,8 @@ class FirstCheckSpec(FrozenModel):
 
 class FallbackSpec(FrozenModel):
     names_a_sheet: PositiveInt
-    names_a_batch: PositiveInt
+    #: Unstated, the first setting's.
+    names_a_batch: PositiveInt | None = None
     output_tokens: dict[_Name, PositiveInt] = Field(min_length=1)
 
 
@@ -127,12 +128,19 @@ class QuestionSpec(FrozenModel):
     def _coherent(self) -> Self:
         if tuple(self.facts) != FACTS:
             raise ValueError(f"the question shows {', '.join(FACTS)}, in that order")
-        for setting in (self, self.fallback):
-            if setting.names_a_sheet % setting.names_a_batch:
-                raise ValueError(f"{setting.names_a_sheet} names a sheet are not whole batches")
+        for names, batch in (
+            (self.names_a_sheet, self.names_a_batch),
+            (self.fallback.names_a_sheet, self.fallback_names_a_batch),
+        ):
+            if names % batch:
+                raise ValueError(f"{names} names a sheet are not whole batches")
         if self.fallback.names_a_sheet > self.names_a_sheet:
             raise ValueError("the fallback asks for no more names than the first setting")
         return self
+
+    @property
+    def fallback_names_a_batch(self) -> int:
+        return self.fallback.names_a_batch or self.names_a_batch
 
 
 class RankingOutcomeSpec(FrozenModel):
@@ -174,9 +182,9 @@ class RankingProbeSpec(FrozenModel):
     rule: Literal["analyst-replay"]
     pool: Literal["names_the_draw_could_take_with_an_outcome"]
     questions_per_quarter: PositiveInt
-    questions_a_call: PositiveInt
+    questions_a_call: PositiveInt = 1
     #: The share of a call's questions its reply must answer, or it is asked for again.
-    min_call_answers: _Share
+    min_call_answers: _Share = Decimal(1)
     seed: int
     attempts: PositiveInt
     asked: Literal["before_any_batch"]

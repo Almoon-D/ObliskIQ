@@ -100,7 +100,7 @@ def names_a_sheet(spec: AnalystRankingSpec, setting: Setting) -> int:
 
 def names_a_batch(spec: AnalystRankingSpec, setting: Setting) -> int:
     question = spec.question
-    return question.names_a_batch if setting == FIRST else question.fallback.names_a_batch
+    return question.names_a_batch if setting == FIRST else question.fallback_names_a_batch
 
 
 def allowance(spec: AnalystRankingSpec, setting: Setting, model: str) -> int:

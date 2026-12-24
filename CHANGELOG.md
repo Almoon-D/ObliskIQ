@@ -17,7 +17,7 @@ The analyst's exam asks a whole sheet a call (H18, D217), so that a provider's f
 ### Changed
 
 - `research replay rank` reads H18: 120 names a call, twenty memory questions a call. H17, which H18
-  replaced before it ran, is no longer read.
+  replaced before it ran, stays readable and is refused.
 - A memory call that answers too few of its questions is asked for again once.
 
 ## [1.16.0] - 2026-12-24
