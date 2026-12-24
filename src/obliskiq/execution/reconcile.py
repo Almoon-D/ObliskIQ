@@ -431,7 +431,7 @@ class Reconciler:
         for stored in reversed(intents):
             intent = stored.intent
             if intent.mode is ExecutionMode.SHADOW or intent.role is not IntentRole.ENTRY:
-                continue  # a simulated fill opened nothing the broker holds (D204)
+                continue  # neither opened what the broker holds (D204)
             if await self._worker.run(repo.fills_for_intent, intent.intent_id):
                 owner = intent.sleeve
                 break
