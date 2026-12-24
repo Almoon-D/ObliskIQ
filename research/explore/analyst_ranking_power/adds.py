@@ -24,8 +24,11 @@ U >= theta) and ``none`` (L <= 0 and U < theta). Effects are in H15's unit, the 
 of a pick over the horizon: what the same skill adds to the mean outcome of the top fifth of the
 cleared answers.
 
+**H19** (a fourth argument, the names of a sheet after the cutoff) has fewer sheets and more names
+on each. It adds the window without each of its quarters, which the memory probe may trim.
+
 Usage: python -I research/explore/analyst_ranking_power/adds.py <dir of the panel files> <out>
-[<names a batch>]
+[<names a batch> [<names a sheet after the cutoff>]]
 """
 
 import hashlib
@@ -39,6 +42,7 @@ from pathlib import Path
 import numpy as np
 from scipy.stats import norm, rankdata
 
+from obliskiq.research.replay.probe import quarter_of
 from obliskiq.research.stats import block_bootstrap_indices, critical_value
 
 SEED = 17
@@ -94,7 +98,7 @@ def drawn(rows: list[dict], day: object, n: int) -> list[dict]:
 def simulate(
     sheets: dict, side: str, n: int, opinion: str, cleared_of: str, names_a_batch: int
 ) -> dict:
-    lags, block = RHYTHM[side]
+    lags, block = RHYTHM[side.partition(",")[0]]
     rng = np.random.default_rng([SEED, n, OPINIONS.index(opinion)])
     everyone = [row for sheet in sheets.values() for row in sheet["rows"]]
     place = {cik: i for i, cik in enumerate(sorted({row["cik"] for row in everyone}))}
@@ -184,6 +188,17 @@ def rounded(value: object) -> object:
     return value
 
 
+def recent(panel: dict[str, dict], n: int, names_a_batch: int) -> list[tuple[str, int, str, str]]:
+    """H19's cases; the window without a quarter is added to the panel under its own name."""
+    jobs = [("after", n, opinion, "shown") for opinion in OPINIONS]
+    jobs += [("after", m, "sticky", "shown") for m in (120, n - names_a_batch, n + names_a_batch)]
+    for quarter in sorted({quarter_of(day) for day in panel["after"]}):
+        kept = {day: v for day, v in panel["after"].items() if quarter_of(day) != quarter}
+        panel[f"after, no {quarter}"] = kept
+        jobs.append((f"after, no {quarter}", n, "sticky", "shown"))
+    return [*jobs, ("before", names_a_batch, "sticky", "shown")]
+
+
 def main() -> None:
     folder, out = Path(sys.argv[1]), Path(sys.argv[2])
     names_a_batch = int(sys.argv[3]) if len(sys.argv) > 3 else BATCH
@@ -191,13 +206,16 @@ def main() -> None:
     for side, sheets in panel.items():
         for path in sorted(folder.glob(f"panel_{side}_*.pkl")):
             sheets |= pickle.loads(path.read_bytes())
-    jobs = [("after", n, opinion, "shown") for n in (80, 120, 160) for opinion in OPINIONS]
-    jobs += [
-        ("after", 120, opinion, cleared_of)
-        for cleared_of in ("two", "screen")
-        for opinion in ("sticky", "momentum", "volatility", "division")
-    ]
-    jobs += [("before", n, "sticky", "shown") for n in (80, 120, 160)]
+    if len(sys.argv) > 4:
+        jobs = recent(panel, int(sys.argv[4]), names_a_batch)
+    else:
+        jobs = [("after", n, opinion, "shown") for n in (80, 120, 160) for opinion in OPINIONS]
+        jobs += [
+            ("after", 120, opinion, cleared_of)
+            for cleared_of in ("two", "screen")
+            for opinion in ("sticky", "momentum", "volatility", "division")
+        ]
+        jobs += [("before", n, "sticky", "shown") for n in (80, 120, 160)]
     with ProcessPoolExecutor(4) as pool:
         futures = [pool.submit(simulate, panel[job[0]], *job, names_a_batch) for job in jobs]
         results = [future.result() for future in futures]
@@ -210,9 +228,10 @@ def main() -> None:
             for effect in ("0.0", "0.005", str(THETA), "0.015")
         )
         print(
-            f"{r['side']:6s} n={r['names']} {r['opinion']:14s} {r['cleared_of']:10s} graded "
-            f"{r['graded_a_sheet']:.1f} per IC {r['excess_per_ic']:.3f} sd {r['sd_weekly']:.3f} "
-            f"d50 {two['d50']:.4f} d80 {two['d80']:.4f} pays/small/unknown/none {shares}"
+            f"{r['side']:6s} {r['sheets']} n={r['names']} {r['opinion']:14s} {r['cleared_of']:10s} "
+            f"graded {r['graded_a_sheet']:.1f} per IC {r['excess_per_ic']:.3f} "
+            f"sd {r['sd_weekly']:.3f} d50 {two['d50']:.4f} d80 {two['d80']:.4f} "
+            f"pays/small/unknown/none {shares}"
         )
 
 

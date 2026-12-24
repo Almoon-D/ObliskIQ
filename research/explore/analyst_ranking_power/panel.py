@@ -6,11 +6,11 @@ Exploration (DECISIONS D64), never evidence. Everything comes from the harness: 
 horizon, and the stock screen as of each sheet (``grid/stock_screen.py``). A name's 12-1 momentum
 is its own chained return over the screen's trend window, twelve months to one month back; its
 volatility and last month's return are of its daily changes to the sheet date. The sheets are H15's
-86 after the cutoff and every second one of its 86 before it. It prints counts and nothing about
-how any ranking did.
+86 after the cutoff and every second one of its 86 before it, or those of the exam's registration
+named last (H19). It prints counts and nothing about how any ranking did.
 
 Usage: python -I research/explore/analyst_ranking_power/panel.py <repo> <dir of the replay's store>
-       <out dir> <shard> <shards>
+       <out dir> <shard> <shards> [<the exam's registration>]
 """
 
 import math
@@ -21,10 +21,10 @@ from bisect import bisect_right
 from datetime import date, timedelta
 from pathlib import Path
 
-from obliskiq.cli.replay import _sessions, _span
 from obliskiq.config.loader import load_config
 from obliskiq.grid.stock_screen import _Screen, months_before, window_return
-from obliskiq.research.replay.prices import History, stock_histories
+from obliskiq.research.prereg import load_any
+from obliskiq.research.replay.prices import History, Sessions, stock_histories
 from obliskiq.research.replay.run import plan_of
 from obliskiq.scoreboard.rules import load_locked_replay
 from obliskiq.store import open_replay_store
@@ -46,14 +46,17 @@ def main() -> None:
     shard, shards = int(sys.argv[4]), int(sys.argv[5])
     settings = load_config(repo / "config").settings
     spec = load_locked_replay(repo / "research/preregistrations/analyst-replay.md").spec
-    plan = plan_of(spec, settings)
-    span = _span(settings, plan)
-    sessions = _sessions(settings, span)
+    if len(sys.argv) > 6:
+        exam = load_any(Path(sys.argv[6])).spec
+        after, before = exam.dates.after.days, exam.dates.before.days
+    else:
+        dates = plan_of(spec, settings).segments[0][1]
+        after, before = dates.after, dates.before[1::2]
+    first = min(*after, *before)
+    sessions = Sessions(settings.llm.replay.session_venue, first, date.today())
     window = settings.sources.stocks.screen
     age = spec.outcome.max_mark_age_days
-    dates = plan.segments[0][1]
-    sheets = [("after", day) for day in dates.after]
-    sheets += [("before", day) for day in dates.before[1::2]]
+    sheets = [("after", day) for day in after] + [("before", day) for day in before]
     found: dict[str, dict] = {"after": {}, "before": {}}
     with open_replay_store(settings, data) as store:
         histories = stock_histories(store)

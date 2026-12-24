@@ -435,8 +435,8 @@ honest test is forward: the book exists to produce that record and to trade on i
   pre-registration, with the same segments before the cutoff as a leak control. A record of
   its own, never pooled with the forward one: it says which segments are worth running and
   which to propose as the trading segment, and moves no capital.
-- **The exam** (DECISIONS D214, D217). On the replay's names and dates each model says how likely each
-  company is to beat the median one, and H18 reads what those answers hold beyond the facts the
+- **The exam** (DECISIONS D214, D221). On the replay's names and past dates each model says how likely
+  each company is to beat the median one, and H19 reads what those answers hold beyond the facts the
   question shows: go on, stop or cannot tell, each fixed in its pre-registration. It proposes the
   trading segment or none, and moves no capital.
 - **A thesis** names the instrument, what is expected and why, a target, a horizon and what
@@ -1220,7 +1220,7 @@ subset and inserts an `Na` prompt for the remainder.
 | 34 | Events and company text | earnings, 8-K, IPO and lock-up, spin-off and index-change collectors stored forward; event lines and tags; the dossier's filing sections (D189) |
 | 35 | Replay after the cutoff | H15's pre-registration first; point-in-time sheets rebuilt for past dates after each model's training cutoff, the segments' calls graded at once, a leak control before the cutoff; runs after 33 and before 34 (D191) |
 | 36 | What a small account can trade | the smallest viable capital, the cost of an idea on the live gate, the live share after its ceilings (D212) |
-| 37 | What the analyst adds to simple facts | H17's pre-registration first, asked as H18; what the models' answers on the replay's names hold beyond the facts they are shown (D212, D214, D217) |
+| 37 | What the analyst adds to simple facts | H17's pre-registration first, asked as H19; what the models' answers on the replay's names hold beyond the facts they are shown (D212, D214, D221) |
 | 38 | An analyst's stock reaches paper unaided | the ISIN from a free official source, cross-checked by the broker (D212) |
 | 39 | Fund costs and alert noise | funds costed by size, alerts that close (D212) |
 | 20a | The order path's mutants, before real money | the files that size, check, send, cancel or protect an order (D212) |
