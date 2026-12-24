@@ -6,12 +6,12 @@ row stamped with the day its source published it, then computes every sheet date
 registered segment on every registered sheet, after the probe, resumably and inside
 ``llm.replay.max_usd``; ``report`` grades the calls and writes
 ``research/reports/analyst-replay.md``. ``rank`` is another registration's exam on the same store
-(H17, D214): what the models' answers hold beyond the facts they are shown. ``rank --cost`` draws
+(H18, D217): what the models' answers hold beyond the facts they are shown. ``rank --cost`` draws
 its names and prints the most it can cost, asking nothing; ``rank`` asks and, once nothing is
-left, writes ``research/reports/analyst-adds.md``; ``rank --report`` writes it again. Every command
-reads its locked pre-registration and refuses what it does not allow. None reads the forward store
-or opens a broker session; ``load`` needs ``SEC_USER_AGENT`` and the network, ``probe``, ``run``
-and ``rank`` the providers' keys.
+left, writes ``research/reports/analyst-adds-sheet.md``; ``rank --report`` writes it again. Every
+command reads its locked pre-registration and refuses what it does not allow. None reads the
+forward store or opens a broker session; ``load`` needs ``SEC_USER_AGENT`` and the network,
+``probe``, ``run`` and ``rank`` the providers' keys.
 
 SPDX-License-Identifier: AGPL-3.0-or-later
 """
@@ -62,7 +62,7 @@ if TYPE_CHECKING:
 EXIT_OK = 0
 EXIT_REFUSED = 1
 REPORT_NAME = "analyst-replay.md"
-RANK_REPORT_NAME = "analyst-adds.md"
+RANK_REPORT_NAME = "analyst-adds-sheet.md"
 
 
 def _in_checkout(path: Path) -> Path:
@@ -277,7 +277,7 @@ def _rank(loaded: Loaded, out: TextIO) -> int:
 
 
 def _exam(loaded: Loaded, out: TextIO) -> int:
-    """The exam (H17): its names drawn, then its cost, its run or its report."""
+    """The exam (H18): its names drawn, then its cost, its run or its report."""
     settings = loaded.config.settings
     prereg = load_locked_ranking(loaded.args.prereg)
     spec = prereg.spec
@@ -382,7 +382,7 @@ def add_replay_commands(actions: argparse._SubParsersAction[argparse.ArgumentPar
         )
         parser.set_defaults(handler=handler)
     rank = steps.add_parser(
-        "rank", help="ask the models what they add to simple facts (H17; paid calls)"
+        "rank", help="ask the models what they add to simple facts (H18; calls a provider may bill)"
     )
     rank.add_argument(
         "--prereg",

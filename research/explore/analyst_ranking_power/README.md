@@ -1,7 +1,8 @@
 # The power of the analyst's exam (Session 37)
 
 The scripts behind `research/reports/analyst-ranking-power.md` (H16, which could not tell) and the
-power and cost of `research/preregistrations/analyst-adds.md` (H17, which takes its place). They are
+power and cost of `research/preregistrations/analyst-adds.md` (H17, which takes its place) and of
+`analyst-adds-sheet.md` (H18, the same exam with a whole sheet in a call). They are
 exploration (DECISIONS D64): no model is asked, and they print nothing about how any ranking or
 fact did. Run them in the project's environment (`uv run python -I ...`), with every output outside
 the repository:
@@ -13,8 +14,8 @@ the repository:
    over the 20 sessions. Four shards at once take about twelve minutes.
 3. `power.py <out dir> <results.json>` (H16) and `adds.py <out dir> <results.json>` (H17): the
    simulated models, the block bootstrap, the differences found and, for H17, how often each reading
-   comes out at each true effect. Half a minute each.
-4. `cost.py <repo>` (H16) and `adds_cost.py <repo>` (H17): the worst case of the paid run.
+   comes out at each true effect. Half a minute each. `adds.py ... 160` asks each sheet whole (H18).
+4. `cost.py <repo>` (H16) and `adds_cost.py <repo>` (H17, H18): the worst case at the paid price.
 5. `control.py <repo> <store dir> <results.json>`: how many of H15's cohorts its own limit lets
    be read, each side of the cutoff.
 

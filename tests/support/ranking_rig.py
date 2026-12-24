@@ -1,4 +1,4 @@
-"""A small exam (H17): the locked registration cut to few sheets, names and questions, its names and
+"""A small exam (H18): the locked registration cut to few sheets, names and questions, its names and
 prices on a replay store, and a model whose answers know as much as the test says.
 
 SPDX-License-Identifier: AGPL-3.0-or-later
@@ -48,9 +48,9 @@ def small_front(repo_root: Path) -> dict[str, Any]:
     }
     data["question"] |= {"names_a_sheet": 40, "names_a_batch": 20}
     data["question"]["first_check"] |= {"batches": 4, "min_valid": 3}
-    data["question"]["fallback"]["names_a_sheet"] = 20
+    data["question"]["fallback"] |= {"names_a_sheet": 20, "names_a_batch": 20}
     data["outcome"]["min_graded_a_sheet"] = 16
-    data["probe"]["questions_per_quarter"] = 1
+    data["probe"] |= {"questions_per_quarter": 2, "questions_a_call": 2}
     return data
 
 
@@ -159,6 +159,19 @@ def reply(content: str | None, *, finish: str = "stop", **usage: int) -> httpx.R
     )
 
 
+def is_memory(request: httpx.Request) -> bool:
+    """A call of the memory probe, not a batch."""
+    return "estimate p_rose" in json.loads(request.content)["messages"][1]["content"]
+
+
+def recall(request: httpx.Request, probability: float) -> httpx.Response:
+    """The same answer to every memory question of the call."""
+    text = json.loads(request.content)["messages"][1]["content"]
+    rows = json.loads(text[text.rindex("\n") + 1 :])
+    answers = [{"id": row["id"], "p_rose": probability} for row in rows]
+    return reply(json.dumps({"answers": answers}))
+
+
 def oracle(
     settings: ObliskConfig, spec: AnalystRankingSpec, knows: Callable[[str, date], float]
 ) -> Callable[[httpx.Request], httpx.Response]:
@@ -168,10 +181,10 @@ def oracle(
     sessions = Sessions(settings.llm.replay.session_venue, FIRST_DAY, LAST_DAY)
 
     def answer(request: httpx.Request) -> httpx.Response:
+        if is_memory(request):
+            return recall(request, 0.5)
         body = json.loads(request.content)
         text = body["messages"][1]["content"]
-        if text.startswith("Ticker:"):
-            return reply('{"probability": 0.5}')
         found = re.match(r"Today is (\S+)\.", text)
         assert found is not None
         day = date.fromisoformat(found.group(1))

@@ -4,7 +4,8 @@ Exploration (DECISIONS D64): outside the coverage floor and never evidence. As `
 reads the names' real outcomes (``panel.py``) and a **simulated** model; no model is asked.
 
 **The statistic.** On each sheet the first ``n`` names of the draw are asked in batches of
-``BATCH``. The answers' ranks and the outcomes' ranks are both cleared, by least squares, of the
+``BATCH`` (H17), or of as many as the third argument says (H18: a whole sheet, so any number of
+at least 160). The answers' ranks and the outcomes' ranks are both cleared, by least squares, of the
 batch each name was asked in and of the ranks of every number the question shows (``SHOWN``); the
 week's figure is the correlation of what is left. The estimate is the weeks' mean with a
 Newey-West error. ``two`` clears the screen's score and momentum alone, ``screen`` the screen's
@@ -24,6 +25,7 @@ of a pick over the horizon: what the same skill adds to the mean outcome of the 
 cleared answers.
 
 Usage: python -I research/explore/analyst_ranking_power/adds.py <dir of the panel files> <out>
+[<names a batch>]
 """
 
 import hashlib
@@ -89,7 +91,9 @@ def drawn(rows: list[dict], day: object, n: int) -> list[dict]:
     return sorted(pool, key=lambda r: order(r["cik"], day))[:n]
 
 
-def simulate(sheets: dict, side: str, n: int, opinion: str, cleared_of: str) -> dict:
+def simulate(
+    sheets: dict, side: str, n: int, opinion: str, cleared_of: str, names_a_batch: int
+) -> dict:
     lags, block = RHYTHM[side]
     rng = np.random.default_rng([SEED, n, OPINIONS.index(opinion)])
     everyone = [row for sheet in sheets.values() for row in sheet["rows"]]
@@ -100,7 +104,7 @@ def simulate(sheets: dict, side: str, n: int, opinion: str, cleared_of: str) -> 
     rho = 2 * math.sin(math.pi * SKILL_IC / 6)
     weekly, added, excess, graded = [], [], [], []
     for day in sorted(sheets):
-        asked = [(i // BATCH, r) for i, r in enumerate(drawn(sheets[day]["rows"], day, n))]
+        asked = [(i // names_a_batch, r) for i, r in enumerate(drawn(sheets[day]["rows"], day, n))]
         asked = [(batch, row) for batch, row in asked if row["growth"] is not None]
         batch = np.array([b for b, _ in asked])
         names = [row for _, row in asked]
@@ -182,6 +186,7 @@ def rounded(value: object) -> object:
 
 def main() -> None:
     folder, out = Path(sys.argv[1]), Path(sys.argv[2])
+    names_a_batch = int(sys.argv[3]) if len(sys.argv) > 3 else BATCH
     panel: dict[str, dict] = {"after": {}, "before": {}}
     for side, sheets in panel.items():
         for path in sorted(folder.glob(f"panel_{side}_*.pkl")):
@@ -194,7 +199,7 @@ def main() -> None:
     ]
     jobs += [("before", n, "sticky", "shown") for n in (80, 120, 160)]
     with ProcessPoolExecutor(4) as pool:
-        futures = [pool.submit(simulate, panel[job[0]], *job) for job in jobs]
+        futures = [pool.submit(simulate, panel[job[0]], *job, names_a_batch) for job in jobs]
         results = [future.result() for future in futures]
     lines = ",\n".join(json.dumps(rounded(r)) for r in results)
     out.write_text(f'{{"theta": {THETA}, "results": [\n{lines}\n]}}\n', "utf-8")
