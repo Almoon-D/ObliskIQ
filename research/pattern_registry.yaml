@@ -269,6 +269,7 @@ patterns:
     title: What the analyst's models know about a share beyond the simple facts, after March 2026
     status: pre-registered
     preregistration: research/preregistrations/analyst-adds-recent.md
+    lock: research/preregistrations/analyst-adds-recent.lock
   - id: options-for-theses
     hypothesis: H8
     title: A long option against the same thesis held in its underlying

@@ -1,4 +1,4 @@
-"""A small exam (H18): the locked registration cut to few sheets, names and questions, its names and
+"""A small exam (H19): the locked registration cut to few sheets, names and questions, its names and
 prices on a replay store, and a model whose answers know as much as the test says.
 
 SPDX-License-Identifier: AGPL-3.0-or-later
@@ -29,8 +29,8 @@ from obliskiq.store import stocks as stocks_repo
 from obliskiq.store.ranking import RankedName
 
 NOW = datetime(2026, 12, 24, 12, tzinfo=UTC)
-LITE, FLASH = "gemini_flash_lite_35", "gemini_flash"
-LITE_ID, FLASH_ID = "gemini-3.5-flash-lite", "gemini-3.8-flash"
+LITE, HELIUM = "gemini_flash_lite_35", "gemini_helium"
+LITE_ID, HELIUM_ID = "gemini-3.5-flash-lite", "gemini-helium"
 #: Names on each sheet; the exam asks about the first forty of them.
 NAMES = 44
 FIRST_DAY, LAST_DAY = date(2023, 12, 4), date(2025, 11, 28)
@@ -46,9 +46,10 @@ def small_front(repo_root: Path) -> dict[str, Any]:
         "last": date(2024, 11, 25),
         "sheets": 26,
     }
-    data["question"] |= {"names_a_sheet": 40, "names_a_batch": 20}
+    data["question"] |= {"names_a_sheet": 40, "control_names_a_sheet": 40, "names_a_batch": 20}
     data["question"]["first_check"] |= {"batches": 4, "min_valid": 3}
-    data["question"]["fallback"] |= {"names_a_sheet": 20, "names_a_batch": 20}
+    small = {"names_a_sheet": 20, "control_names_a_sheet": 20, "names_a_batch": 20}
+    data["question"]["fallback"] |= small
     data["outcome"]["min_graded_a_sheet"] = 16
     data["probe"] |= {"questions_per_quarter": 2, "questions_a_call": 2}
     return data

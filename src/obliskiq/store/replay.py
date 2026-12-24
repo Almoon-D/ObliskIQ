@@ -266,7 +266,7 @@ def replay_drafts(store: Store) -> list[tuple[DraftRecord, AnalystCall]]:
 
 def replay_spend(store: Store) -> float:
     """What the replay has spent in all: its analyst calls, its probe's, and the exam's of what
-    the models add to the facts they are shown (H18)."""
+    the models add to the facts they are shown (H19)."""
     row = store.execute(
         "SELECT (SELECT COALESCE(SUM(cost_usd), 0) FROM analyst_calls WHERE record = ?) + "
         "(SELECT COALESCE(SUM(cost_usd), 0) FROM replay_probes) + "

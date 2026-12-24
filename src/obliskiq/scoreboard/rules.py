@@ -36,8 +36,8 @@ H13_PATH: Final = Path("research") / "preregistrations" / "thesis-book.md"
 LEDGER_PATH: Final = Path("research") / "preregistrations" / "idea-ledger.md"
 #: The analyst's replay (H15), relative to the repository root.
 REPLAY_PATH: Final = Path("research") / "preregistrations" / "analyst-replay.md"
-#: What the analyst's models add to simple facts (H18), relative to the repository root.
-RANKING_PATH: Final = Path("research") / "preregistrations" / "analyst-adds-sheet.md"
+#: What the analyst's models add to simple facts (H19), relative to the repository root.
+RANKING_PATH: Final = Path("research") / "preregistrations" / "analyst-adds-recent.md"
 DAYS_PER_WEEK: Final = 7
 
 
@@ -92,7 +92,7 @@ def load_locked_replay(path: Path) -> AnalystReplayPrereg:
 
 
 def load_locked_ranking(path: Path) -> AnalystRankingPrereg:
-    """H18's pre-registration at ``path`` when its lock records exactly this text."""
+    """H19's pre-registration at ``path`` when its lock records exactly this text."""
     _check_lock(path)
     prereg = load_any(path)
     if not isinstance(prereg, AnalystRankingPrereg):

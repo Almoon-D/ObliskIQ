@@ -1,4 +1,4 @@
-"""What the analyst's models add to the facts they are shown (H18): the registration and its
+"""What the analyst's models add to the facts they are shown (H19): the registration and its
 dates, the draw and its point in time, the question's words, the measure by hand and against the
 exploration's, the three readings on both sides of θ and zero, the run (the first check and its
 fallback, a refused call, the second turn, the cap), the report's words and the record kept out of
@@ -27,8 +27,8 @@ import pytest
 import respx
 from pydantic import ValidationError
 from tests.support.ranking_rig import (
-    FLASH,
-    FLASH_ID,
+    HELIUM,
+    HELIUM_ID,
     LITE,
     LITE_ID,
     NOW,
@@ -57,7 +57,7 @@ from obliskiq.quant.inference import MeanEstimate
 from obliskiq.research.decide import Outcome
 from obliskiq.research.prereg_ranking import FACTS, AnalystRankingSpec
 from obliskiq.research.replay import rank_sheet
-from obliskiq.research.replay.plan import sheet_dates
+from obliskiq.research.replay.plan import cutoff_day, sheet_dates
 from obliskiq.research.replay.prices import Sessions, stock_histories
 from obliskiq.research.replay.probe import Probe, Question
 from obliskiq.research.replay.rank_grade import (
@@ -181,31 +181,51 @@ def test_the_locked_registration_is_what_the_code_asks(
     prereg = load_locked_ranking(repo_root / RANKING_PATH)
     check_words(prereg.body)
     check_models(locked, shipped_settings)
-    assert [m.name for m in locked.models] == [LITE, FLASH]
-    assert locked.cutoff == "2025-01"
-    assert len(batches_of(locked, "first")) == 129
-    assert len(batches_of(locked, "fallback")) == 129
-    assert names_a_batch(locked, "first") == locked.question.names_a_sheet == 120  # a whole sheet
-    assert names_a_batch(locked, "fallback") == locked.question.fallback.names_a_sheet == 80
-    assert batches_of(locked, "first")[0] == Batch(date(2023, 4, 17), 1)  # the control first
+    assert [m.name for m in locked.models] == [LITE, HELIUM]
+    assert locked.cutoff == "2026-03"
+    first, fallback = batches_of(locked, "first"), batches_of(locked, "fallback")
+    assert len(first) == len(fallback) == 29 + 29 * 4  # a control sheet is one batch
+    assert (names_a_batch(locked, "first"), names_a_batch(locked, "fallback")) == (120, 80)
+    assert first[0] == Batch(date(2023, 10, 30), 1)  # the control first
+    assert first[28:31] == (
+        Batch(date(2024, 11, 25), 1),
+        Batch(date(2026, 5, 4), 1),
+        Batch(date(2026, 5, 4), 2),
+    )
     assert shipped_settings.llm.replay.max_usd == 0  # nothing is spent until the owner says so
 
 
-def test_the_exam_it_replaced_stays_readable_and_is_never_asked(repo_root: Path) -> None:
+def test_the_exams_it_replaced_stay_readable_and_are_never_asked(
+    repo_root: Path, shipped_settings: ObliskConfig
+) -> None:
     replaced = load_locked_ranking(repo_root / RANKING_PATH.with_name("analyst-adds.md"))
     spec = replaced.spec
     assert names_a_batch(spec, "fallback") == names_a_batch(spec, "first") == 40
     assert (spec.probe.questions_a_call, spec.probe.min_call_answers) == (1, 1)
     with pytest.raises(ReplayRefusedError, match="memory system text is not the registered one"):
         check_words(replaced.body)
+    replaced = load_locked_ranking(repo_root / RANKING_PATH.with_name("analyst-adds-sheet.md"))
+    assert len(batches_of(replaced.spec, "first")) == 129  # as many names on every sheet
+    for exam in (spec, replaced.spec):  # both took January 2025 for a cutoff Google puts later
+        with pytest.raises(ReplayRefusedError, match=r"2026-03 \(stated\) is not the registered"):
+            check_models(exam, shipped_settings)
 
 
-def test_the_dates_are_the_replay_s_rule(repo_root: Path, locked: AnalystRankingSpec) -> None:
+def test_the_dates_are_the_registered_rule_s(
+    repo_root: Path, locked: AnalystRankingSpec, shipped_settings: ObliskConfig
+) -> None:
     replay = load_locked_replay(repo_root / REPLAY_PATH).spec
-    dates = sheet_dates(replay, replay.segments[0])
-    assert locked.dates.after.days == dates.after
-    assert locked.dates.before.days == dates.before[1::2]
-    assert replay.segment_cutoff(replay.segments[0]) == locked.cutoff
+    after, before = locked.dates.after, locked.dates.before
+    margin = timedelta(days=replay.dates.margin_days)
+    earliest = cutoff_day(locked.cutoff) + margin
+    assert after.first.weekday() == 0
+    assert earliest <= after.first < earliest + timedelta(days=7)
+    registered = locked.models[0].cutoff_read
+    sessions = Sessions(shipped_settings.llm.replay.session_venue, before.first, registered)
+    days = locked.outcome.horizon_sessions
+    ends = [sessions.horizon(day, days) for day in after.days]
+    assert all(end is not None for end in ends)
+    assert before.days == sheet_dates(replay, replay.segments[0]).before[1::2][-before.sheets :]
     assert locked.outcome.horizon_sessions == replay.outcome.horizon_sessions
     assert locked.outcome.max_mark_age_days == replay.outcome.max_mark_age_days
     assert float(replay.probe.alpha) == float(locked.statistic.alpha)
@@ -229,6 +249,8 @@ def _set(path: str, value: Any) -> Callable[[dict[str, Any]], None]:
         (_set("question.names_a_batch", 7), "whole batches"),
         (_set("question.fallback.names_a_batch", 7), "20 names a sheet are not whole batches"),
         (_set("question.fallback.names_a_sheet", 80), "no more names than the first"),
+        (_set("question.control_names_a_sheet", 30), "30 names a sheet are not whole batches"),
+        (_set("question.control_names_a_sheet", 60), "a control sheet asks about no more names"),
         (_set("probe.questions_a_call", 3), "2 questions a quarter are not whole calls"),
         (_set("question.facts", list(FACTS[1:])), "in that order"),
         (_set("question.first_check.min_valid", 9), "more valid batches"),
@@ -269,7 +291,7 @@ def test_the_registration_s_windows_and_models_are_apart_and_alike(repo_root: Pa
 def test_another_kind_or_an_unlocked_text_is_refused(repo_root: Path, tmp_path: Path) -> None:
     with pytest.raises(PreregistrationError, match="not the models' exam"):
         load_locked_ranking(repo_root / REPLAY_PATH)
-    copied = tmp_path / "analyst-adds-sheet.md"
+    copied = tmp_path / "analyst-adds-recent.md"
     copied.write_bytes((repo_root / RANKING_PATH).read_bytes())
     with pytest.raises(PreregistrationError, match="no readable lock"):
         load_locked_ranking(copied)
@@ -659,7 +681,7 @@ def test_a_model_s_setting_is_read_from_its_first_check(
 
     fresh = state()
     assert (fresh.setting, fresh.checking, fresh.pending) == ("first", first[:4], first)
-    others = state(*(stored(spec, b, model_id=FLASH_ID) for b in first[:4]))
+    others = state(*(stored(spec, b, model_id=HELIUM_ID) for b in first[:4]))
     assert others == fresh  # another model's batches are its own
     part = state(*(stored(spec, b, ok=False) for b in first[:3]))
     assert (part.setting, part.checking, part.evaluable) == ("first", first[3:4], True)
@@ -747,8 +769,15 @@ async def test_the_cost_is_the_worst_case_at_each_day_s_prices(
     worker: StoreWorker,
 ) -> None:
     seed_exam(replay_store, two_sheets, shipped_settings)
+    models = dict(shipped_settings.llm.models)
+    models[HELIUM] = models["gemini_flash"].model_copy(  # a model whose price is to change
+        update={"model_id": HELIUM_ID}
+    )
+    settings = shipped_settings.model_copy(
+        update={"llm": shipped_settings.llm.model_copy(update={"models": models})}
+    )
     async with httpx.AsyncClient() as client:
-        exam = ranker(shipped_settings, two_sheets, client, worker)
+        exam = ranker(settings, two_sheets, client, worker)
         now, later = NOW.date(), date(2027, 1, 1)
         quotes = [q for day in (now, later) for q in await exam.quotes([QUESTION], on=day)]
     lite, flash, lite_later, flash_later = quotes
@@ -781,7 +810,7 @@ async def test_a_whole_run_then_nothing_left_to_ask(
         route = router.post(COMPLETIONS).mock(side_effect=whole_answer)
         async with httpx.AsyncClient() as client:
             exam = ranker(settings, two_sheets, client, worker, said=said)
-            assert "gemini_flash: 1 memory questions, 4 batches, 0 second turns" in str(
+            assert "gemini_helium: 1 memory questions, 4 batches, 0 second turns" in str(
                 await exam.unfinished([QUESTION])
             )
             done = await exam.run([QUESTION])
@@ -793,7 +822,7 @@ async def test_a_whole_run_then_nothing_left_to_ask(
     bodies = [json.loads(call.request.content) for call in route.calls]
     kinds = ["probe" if is_memory(call.request) else "batch" for call in route.calls]
     assert kinds == ["probe"] * 2 + ["batch"] * 8  # the memory probe before any batch
-    assert [b["model"] for b in bodies[2:]] == [LITE_ID] * 4 + [FLASH_ID] * 4
+    assert [b["model"] for b in bodies[2:]] == [LITE_ID] * 4 + [HELIUM_ID] * 4
     assert [b["max_tokens"] for b in bodies[:3]] == [8192, 8192, 16384]
     assert bodies[-1]["max_tokens"] == 32768
     assert "Today is 2023-12-11." in bodies[2]["messages"][1]["content"]  # the control first
@@ -807,7 +836,7 @@ async def test_a_whole_run_then_nothing_left_to_ask(
     )
     assert first.answers == {name.cik: 0.6 for name in names_on(CONTROL)[:20]}
     assert replay_repo.replay_spend(replay_store) == pytest.approx(done.cost_usd)
-    assert said[-1] == "gemini_flash: 4 batches asked, 4 valid"
+    assert said[-1] == "gemini_helium: 4 batches asked, 4 valid"
 
 
 async def test_the_memory_questions_of_a_call_are_asked_and_kept_together(
@@ -861,7 +890,7 @@ async def test_the_memory_questions_of_a_call_are_asked_and_kept_together(
             ):
                 await probe.ask(LITE, calls[2])
             assert await probe.pending(LITE, questions) == [calls[2]]
-            assert len(await probe.pending(FLASH, questions)) == 3  # another model's are its own
+            assert len(await probe.pending(HELIUM, questions)) == 3  # another model's are its own
     assert [a.probability for a in first] == [0.6, 0.7, None, 0.2, 0.3]
     assert first[2].error == "no answer"
     assert {a.status for a in lost} == {ExtractionStatus.INVALID}
@@ -935,7 +964,7 @@ async def test_a_provider_that_keeps_refusing_stops_the_run_which_resumes(
             assert await exam.unfinished([QUESTION]) is None
     assert held + done.asked + 2 == 10
     probes = ranking_repo.probes(replay_store, two_sheets.id)
-    assert {p.model_id for p in probes} == {LITE_ID, FLASH_ID}
+    assert {p.model_id for p in probes} == {LITE_ID, HELIUM_ID}
 
 
 async def test_an_answer_cut_short_sends_a_model_to_the_fallback_and_then_out(
@@ -970,7 +999,7 @@ async def test_an_answer_cut_short_sends_a_model_to_the_fallback_and_then_out(
             exam = ranker(settings, exam_spec, client, worker, said=said)
             done = await exam.run([QUESTION])
             assert await exam.unfinished([QUESTION]) is None
-    calls = [c for c in ranking_repo.calls(replay_store, two_sheets.id) if c.model_id == FLASH_ID]
+    calls = [c for c in ranking_repo.calls(replay_store, two_sheets.id) if c.model_id == HELIUM_ID]
     assert [(c.setting, c.sheet_date, c.batch) for c in calls] == [
         ("first", CONTROL, 1),
         ("first", CONTROL, 2),
@@ -979,7 +1008,7 @@ async def test_an_answer_cut_short_sends_a_model_to_the_fallback_and_then_out(
     ]
     assert [c.output_tokens for c in calls] == [32768] * 4  # thinking is paid
     assert done.invalid == 4
-    assert "gemini_flash: not evaluable" in said[-1]
+    assert "gemini_helium: not evaluable" in said[-1]
     sessions = Sessions("XNYS", CONTROL, NOW.date())
     histories = stock_histories(replay_store)
     grader = RankGrader(replay_store, settings, exam_spec, histories=histories, sessions=sessions)
@@ -1006,7 +1035,7 @@ async def test_an_invalid_batch_has_a_second_turn_while_the_cap_leaves_room(
             "2023-12-11" in body["messages"][1]["content"]
             and '"id":20' in body["messages"][1]["content"]
         )
-        if first and broken["left"] and body["model"] == (LITE_ID, FLASH_ID)[2 - broken["left"]]:
+        if first and broken["left"] and body["model"] == (LITE_ID, HELIUM_ID)[2 - broken["left"]]:
             broken["left"] -= 1
             return reply('{"answers": [{"id": 1, "p_beats": 0.5}]}')
         return whole_answer(request)
@@ -1026,7 +1055,7 @@ async def test_an_invalid_batch_has_a_second_turn_while_the_cap_leaves_room(
             tight = capped(shipped_settings, 0)
             assert await ranker(tight, two_sheets, client, worker).unfinished([QUESTION]) is None
     calls = ranking_repo.calls(replay_store, two_sheets.id)
-    assert [(c.model_id, c.turn) for c in calls[-2:]] == [(LITE_ID, 2), (FLASH_ID, 2)]
+    assert [(c.model_id, c.turn) for c in calls[-2:]] == [(LITE_ID, 2), (HELIUM_ID, 2)]
     assert route.call_count == 12
 
 
@@ -1037,7 +1066,7 @@ async def test_a_second_turn_the_cap_cannot_pay_is_left(
     worker: StoreWorker,
 ) -> None:
     seed_exam(replay_store, two_sheets, shipped_settings)
-    for model_id in (LITE_ID, FLASH_ID):
+    for model_id in (LITE_ID, HELIUM_ID):
         for n, batch in enumerate(batches_of(two_sheets, "first")):
             ranking_repo.record_call(
                 replay_store,
@@ -1128,9 +1157,9 @@ async def test_a_model_that_knows_goes_on_and_one_that_remembers_stops(
     assert lite.beside.halves[0].n == 15  # under the minimum: not read
     text = report_text(book, spec, as_of=NOW.date())
     assert f"## {LITE_ID}: Go on" in text
-    assert f"## {FLASH_ID}: Stop" in text
+    assert f"## {HELIUM_ID}: Stop" in text
     assert f"{LITE_ID}: proposed to the owner as the trading segment. The live share" in text
-    assert f"{FLASH_ID}: proposed to lose its paid work." in text
+    assert f"{HELIUM_ID}: proposed to lose its paid work." in text
     assert "What looks like knowledge is memory" in text
     assert "EUR 345 (0 picks, 240 the cost model cannot price)" in text  # no exchange held here
 
@@ -1191,7 +1220,7 @@ def test_what_is_missing_is_counted_and_a_cost_is_taken_off(
     rate = Observation(observed_on=SHEET, available_on=SHEET, value=1.1)
     replace_research_series(replay_store, dollars, [rate])
     lost = Batch(SHEET, 2)
-    for model_id in (LITE_ID, FLASH_ID):
+    for model_id in (LITE_ID, HELIUM_ID):
         for batch in batches_of(two_sheets, "first"):
             for turn in (1, 2) if batch == lost else (1,):
                 call = stored(two_sheets, batch, ok=batch != lost, turn=turn, model_id=model_id)
@@ -1264,8 +1293,8 @@ async def test_each_reading_says_what_it_does_not_say(
     lost = plain(result("cannot_tell", "not_evaluable", UNREAD, base), words)
     assert "Nothing is concluded about what it knows" in lost
     small = plain(result("go_on", "adds", estimate(0.01, 0.05), base), words)
-    assert "about +0.72% a pick over 20 sessions, before costs" in small
-    assert "It may still be too small to pay for its own trading, which needs +1.10%" in small
+    assert "about +0.78% a pick over 20 sessions, before costs" in small
+    assert "It may still be too small to pay for its own trading, which needs +1.09%" in small
     large = plain(result("go_on", "adds", estimate(0.05, 0.09), base), words)
     assert "enough to pay for its own trading" in large
     some = plain(result("stop", "ruled_out", estimate(0.01, 0.04), base), words)
@@ -1316,6 +1345,10 @@ def test_the_command_from_its_cost_to_its_report(
 ) -> None:
     config_dir, data_dir = tmp_path / "config", tmp_path / "data"
     shutil.copytree(repo_root / "config", config_dir)
+    before, helium = (config_dir / "llm.yaml").read_text(encoding="utf-8").split("gemini_helium:")
+    dearer = "{from_day: 2027-01-01, input_usd_per_million: 3, output_usd_per_million: 15}"
+    helium = helium.replace("later_prices: null", f"later_prices: {dearer}", 1)
+    (config_dir / "llm.yaml").write_text(f"{before}gemini_helium:{helium}", encoding="utf-8")
     data_dir.mkdir()
     prereg = write_registration(repo_root, tmp_path / "repo" / RANKING_PATH)
     subprocess.run(["git", "init", "-q", str(tmp_path / "repo")], check=True)
@@ -1333,7 +1366,7 @@ def test_the_command_from_its_cost_to_its_report(
     assert "refused: the stock screen of 2023-12-11 is no_data" in out
     with open_replay_store(shipped_settings, data_dir) as store:
         seed_exam(store, spec, shipped_settings)
-    report = tmp_path / "repo" / "research" / "reports" / "analyst-adds-sheet.md"
+    report = tmp_path / "repo" / "research" / "reports" / "analyst-adds-recent.md"
     with respx.mock(assert_all_called=False) as router:
         route = router.post(COMPLETIONS).mock(
             side_effect=oracle(shipped_settings, spec, lambda *_: 0.5)
@@ -1356,12 +1389,12 @@ def test_the_command_from_its_cost_to_its_report(
         llm.write_text(text.replace("    max_usd: 0\n", "    max_usd: 50\n"), encoding="utf-8")
         status, out = command(*given)
         assert status == 0, out
-        assert "gemini_flash: 112 batches asked, 112 valid" in out
+        assert "gemini_helium: 112 batches asked, 112 valid" in out
         assert "invalid 0, refused by the provider 0" in out
         asked = route.call_count
         assert f"written to {report}" in out
         written = report.read_text(encoding="utf-8")
-        assert "## gemini-3.8-flash: Go on" in written
+        assert "## gemini-helium: Go on" in written
         assert KEYS["gemini"] not in out
         report.unlink()
         status, out = command(*given, "--report")
@@ -1374,7 +1407,7 @@ def test_the_command_from_its_cost_to_its_report(
 
 
 def test_a_call_costs_the_prices_of_its_day(shipped_settings: ObliskConfig) -> None:
-    flash, lite = shipped_settings.llm.models[FLASH], shipped_settings.llm.models[LITE]
+    flash, lite = shipped_settings.llm.models["gemini_flash"], shipped_settings.llm.models[LITE]
     million = 1_000_000
     assert cost_usd(flash, million, million, on=date(2026, 12, 31)) == pytest.approx(4.5)
     assert cost_usd(flash, million, million, on=date(2027, 1, 1)) == pytest.approx(9.0)

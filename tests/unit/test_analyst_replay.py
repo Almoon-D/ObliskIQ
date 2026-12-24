@@ -24,7 +24,7 @@ import pytest
 import respx
 
 from obliskiq.cli.replay import graded_book
-from obliskiq.config import ObliskConfig
+from obliskiq.config import ObliskConfig, load_config
 from obliskiq.config.schema_sources import FrameInputConfig
 from obliskiq.domain.analyst import FORWARD, REPLAY, AnalystCall, CallKind, DraftOutcome
 from obliskiq.domain.sources import ExtractionStatus
@@ -88,6 +88,19 @@ def with_model(settings: ObliskConfig, name: str, **changes: Any) -> ObliskConfi
     models = dict(settings.llm.models)
     models[name] = models[name].model_copy(update=changes)
     return settings.model_copy(update={"llm": settings.llm.model_copy(update={"models": models})})
+
+
+@pytest.fixture(scope="module")
+def shipped_settings(shipped_settings: ObliskConfig, spec: AnalystReplaySpec) -> ObliskConfig:
+    """The shipped configuration with the cutoff H15 registered for Gemini 3.8 Flash. Google's card
+    states a later one, so the shipped one refuses the replay (DECISIONS D221)."""
+    flash = spec.model("gemini_flash")
+    return with_model(
+        shipped_settings,
+        "gemini_flash",
+        training_cutoff=flash.training_cutoff,
+        cutoff_source=flash.cutoff_source,
+    )
 
 
 @pytest.fixture
@@ -154,6 +167,13 @@ def test_the_locked_registration_gives_its_segments_and_dates(
         86,
     )
     assert all(day.weekday() == 0 for day in dates.all)
+
+
+def test_the_shipped_cutoff_of_a_model_refuses_the_replay(
+    spec: AnalystReplaySpec, repo_root: Path
+) -> None:
+    with pytest.raises(ReplayRefusedError, match="segment mid is refused: gemini_flash's conf"):
+        plan_of(spec, load_config(repo_root / "config").settings)
 
 
 def test_a_date_inside_the_margin_or_off_the_windows_is_refused(spec: AnalystReplaySpec) -> None:
