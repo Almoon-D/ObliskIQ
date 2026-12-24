@@ -20,9 +20,9 @@ session in a thread of its own:
    ideas. Together they take the smallest account that can trade a US idea from about EUR 14,000 to
    about 2,000 (`docs/knowledge/costs.md`, `capital viability`).
 4. **Session 37, what the analyst adds to simple facts.** Its first question could not tell (D213);
-   the one that takes its place is H17 (D214), registered, locked and built. **Owner:** confirm the
-   cost, at most USD 23 until 31 December or 41 from 1 January, then its one paid run
-   (docs/RUNBOOK.md, "The analyst's exam").
+   the one that takes its place is H17 (D214), built. The owner approved the run only at no cost
+   (2026-12-24): H18 (D217) asks the same in 159 calls a model, which Google's free plan answers in
+   about eight days. Next: its code, then the run from the cloud, verdict in the first days of January.
 5. **The first verdict decides** (below).
 6. **Session 38, an analyst's stock reaches paper unaided.**
 7. **Session 20a, the order path's mutants**, when real money is near.
@@ -31,7 +31,7 @@ H15's second run waits: by its own power table it cannot see the effect it looks
 offered again only if 37 reads "go on", and its leak control cannot be read as registered (D213).
 
 **What the first verdict decides.** Session 37's reading of each model, after its training cutoff
-(H17, `research/preregistrations/analyst-adds.md`; θ is an edge that pays for its own trading):
+(H18, `research/preregistrations/analyst-adds-sheet.md`; θ is an edge that pays for its own trading):
 
 | Reading | When | What follows |
 |---|---|---|
@@ -91,7 +91,7 @@ have to earn about 240 % a year.
 | 34 | Events and company text | earnings, 8-K, IPO and lock-up, spin-off and index-change collectors; event lines and tags; filing text for the dossier | done (the SEC's filings; results dates and index changes `no_source`; no IBKR call) | v1.8.0 |
 | 35 | Replay after the cutoff | H15 pre-registered first; the segments' calls on point-in-time sheets after each model's training cutoff, graded at once, with a leak control | done (built; the owner runs it on the machine) | v1.7.0 |
 | 36 | What a small account can trade | the smallest capital at which an idea is viable, costs on the live gate, the live share shown after its ceilings, Madrid's commission | done (no IBKR call) | v1.15.0 |
-| 37 | What the analyst adds to simple facts | H17 pre-registered first (H16 could not tell, D213); what the models' answers hold beyond the facts they are shown | done (built; the owner confirms the cost and runs it once) | v1.16.0 |
+| 37 | What the analyst adds to simple facts | H17 pre-registered first (H16 could not tell, D213); what the models' answers hold beyond the facts they are shown | built; asked on the free plan as H18 (D217) | v1.16.0 |
 | 38 | An analyst's stock reaches paper unaided | the ISIN from a free official source, cross-checked by the broker; the whole chain tested once | after 37, unless it reads stop | |
 | 39 | Fund costs and alert noise | what is still right in PRs 104 and 113 | done (no IBKR call; two Xetra pins are the owner's) | v1.14.0 |
 | 15 | Event sleeve (the Asymmetry Hunter) | components, measured independence, lifecycle, triggers | retired (D212): Session 34's events reach the thesis book and H14 grades them | |
@@ -112,13 +112,24 @@ Session 4c (D61). Entries before Session 13 are in `docs/archive/ROADMAP_LOG.md`
 | Does any signal beat its benchmark after costs and tax? | None tested does: country momentum and its stop insufficient, no total-risk scaling sufficient | `research/pattern_registry.yaml` |
 | What does the reserve earn? | A, since D194: 3.22 % a year median after tax in Session 4c, largest fall 11 % (D50: 6.49 % and 20 %; equities held 7.13 %) | `research/reports/core-allocation.md` |
 | Can the account reach the 50 % bar? | Unknown, and unlikely on the record of others: no unlevered whole-account record sustains it. Only the thesis book could; it holds all investable capital by the owner's ruling once promoted, and its record decides whether it keeps it (D185) | `docs/DECISIONS.md` |
-| Does the analyst know something simple rules do not? | Unknown: no model has been asked. H17 would see an edge that pays for its trading 96 times in 100. Whether it ranks better than each rule could not be told (D213) | `research/preregistrations/analyst-adds.md` |
+| Does the analyst know something simple rules do not? | Unknown: no answer has been read. H18 would see an edge that pays for its trading 96 times in 100. Whether it ranks better than each rule could not be told (D213) | `research/preregistrations/analyst-adds-sheet.md` |
 | Do the analyst's or the owner's ideas beat the market? | Unknown: none has been graded. The thesis book grades what trades under H13's locked rule; the idea ledger grades every idea that passes its checks under H14, per segment, source and event, and needs about two years a segment for a verdict (`scoreboard ledger`) | `research/preregistrations/thesis-book.md` |
 | What would the Hunter earn? | Unknown: no stock-level test has run; the literature supports less than θ net of decay, costs and tax for every candidate | `research/reports/hunter-feasibility.md` |
 | Can the Hunter's test decide? | Not as registered: the literature supports −0.8 % to +0.8 % a year net for H12 against θ = 2 %, so a sufficient outcome has probability at most 0.009, and no later test reaches 0.05 | `research/reports/hunter-feasibility.md`, D162 |
 | Would paid or free data let the Hunter run? | No. The constraint is the effect the literature supports, not the data; no free source keeps delisted names in the US, Japan, the UK or Germany, and a survivor-only test is never run. Free data is used forward only, as an untested screen for the thesis book | D180, `docs/knowledge/research-sources.md` |
 
 ## Session log
+
+### Session 37 — H18 registered: the exam on the free plan (2026-12-24)
+
+- **Landed (D217):** H17's exam in 159 calls a model instead of 987, registered before any of its calls:
+  a whole sheet of 120 names a call, twenty memory questions a call. Same names, dates, measure, θ and
+  readings; its power on the real returns is H17's. No version; the code and the lock follow.
+- **Asked:** the owner approved the run on condition that it is free. A paid run is off the table.
+- **Live findings (`docs/knowledge/macro-sources.md`):** the key is on Google's free plan, which gives
+  Gemini 3.8 Flash 5 requests a minute and 20 a day, a project.
+- **Spent on finding it:** 89 of H17's memory questions to Flash-Lite, unread and void, and that day's
+  requests to 3.8 Flash. No money, no IBKR call.
 
 ### Session 37 — The analyst's exam, built (2026-12-24, v1.16.0)
 
@@ -997,8 +1008,8 @@ settles it.
 | Anthropic's Messages API: the first structured answer of `claude-fable-5-2` (the schema with its unsupported keywords stripped, `output_config.effort`, no temperature) and its token counts against the budget's worst case (`VERIFY-LIVE(the Messages API's first structured answer)`, D198) | 33 | the first analyst run with the owner's Anthropic key |
 | Gemini Flash (`gemini-3.8-flash`) as `mid`'s dossier model: a structured answer inside the schema (it answered 503 "high demand" on 2026-11-27) | 33 | the first analyst run on the machine |
 | The SEC's quarterly `xbrl.idx` (pipe rows after a dashed line) and the bulk `companyfacts.zip` (one `CIK##########.json` a company) as `research replay load` reads them (`VERIFY-LIVE(the SEC's bulk files)`, D199): settled from the cloud [SEC ✓ 2026-12-23], `docs/knowledge/research-sources.md` | 35 | settled (37) |
-| Gemini 3.8 Flash's reasoning and forty answers inside 8,192 output tokens, and whether the reply's `usage` counts the reasoning in `completion_tokens` or only in its total (`VERIFY-LIVE(the exam's first batches)`, H17's first check) | 37 | the exam's first ten batches |
-| The exam's cost against the worst case `--cost` prints, its hours, and what share of the batches comes back valid | 37 | the owner's `research replay rank` |
+| Gemini 3.8 Flash's reasoning and 120 answers inside 32,768 output tokens, and whether the reply's `usage` counts the reasoning in `completion_tokens` or only in its total (`VERIFY-LIVE(the exam's first batches)`, H18's first check) | 37 | the exam's first ten batches |
+| The days the exam takes on the free plan, its cost at the paid price against the worst case `--cost` prints, and what share of the batches comes back valid | 37 | the end of `research replay rank` |
 | The replay's cost: a replayed sheet's scan and dossiers against `unit_worst`, and the probe's answers inside `probe_max_output_tokens` (`VERIFY-LIVE(the replay's spend)`) | 35 | the owner's first `research replay run` |
 | `sec_filings` on the machine: the daily index's rows, an 8-K header's items and a 424B4's cover and lock-up read as the fixtures were, inside the SEC's pace (`VERIFY-LIVE(the SEC's filings in service)`, D200) | 34 | the owner's first `sources run sec_filings` |
 | A free results-date or index-change source reachable from the machine (Nasdaq's calendar, Yahoo's): until one is found both are `no_source` lines (`VERIFY-LIVE(a free results-date source)`) | 34 | a session after the events' first week |
