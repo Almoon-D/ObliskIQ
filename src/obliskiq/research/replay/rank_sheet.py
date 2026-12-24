@@ -1,4 +1,4 @@
-"""The exam's question on one sheet date (H18): the names it draws, the facts it shows, the words.
+"""The exam's question on one sheet date (H19): the names it draws, the facts it shows, the words.
 
 **The pool** is every name the stock screen ranks as of the sheet date that also has a whole 12-1
 return of its own and at least ``MIN_CHANGES`` known daily changes among its last

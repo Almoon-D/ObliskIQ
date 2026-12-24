@@ -367,9 +367,11 @@ The replay (H15, `research/preregistrations/analyst-replay.md`, DECISIONS D191, 
 `lite` and `mid` segments on 86 Monday sheets after their models' training cutoff and 86
 before it, rebuilt from the SEC and Yahoo as they stood on each date, and grades every call at
 once. It keeps its own store (`replay.sqlite3` in the data directory), never touches the
-forward record, the broker or a gate, and does not disturb `serve`. **Its second run waits** for Session 37's
-result (DECISIONS D212): do nothing here until a session says so. It needs `SEC_USER_AGENT`
-and `GEMINI_API_KEY` in `.env` (both already there for the stock screen and the analyst).
+forward record, the broker or a gate, and does not disturb `serve`. **Its second run waits** for
+Session 37's result (DECISIONS D212), and `probe` and `run` refuse to ask until it is registered
+again with the real cutoff of `mid`'s model (D221): do nothing here until a session says so. It
+needs `SEC_USER_AGENT` and `GEMINI_API_KEY` in `.env` (both already there for the stock screen and
+the analyst).
 
 0. **Only after the void run of 2026-11-30** (DECISIONS D202): with the service and any replay
    stopped, set the old store aside so the replay starts clean, then do steps 2 to 5 again (the
@@ -401,33 +403,32 @@ stay the owner's command (`llm.analyst.trading_segment`, step 5 above).
 
 ## The analyst's exam (once, at no cost)
 
-The exam (H18, `research/preregistrations/analyst-adds-sheet.md`, DECISIONS D217) asks two models
-which companies will beat the median one, on 129 past dates, and reads whether their answers hold
-something the simple facts they are shown do not. The owner approved it **only at no cost**
-(2026-12-24): a session runs it from the cloud on Google's free plan, which allows 20 requests a day
-to Gemini 3.8 Flash, so it lasts about eight days. It shares the replay's store, loader and cap, and
-touches neither the forward record, the broker nor a gate. It needs `SEC_USER_AGENT` and
-`GEMINI_API_KEY`.
+The exam (H19, `research/preregistrations/analyst-adds-recent.md`, DECISIONS D221) asks two models
+which companies will beat the median one, on 58 past dates, 29 of them after both models' training
+cutoff, and reads whether their answers hold something the simple facts they are shown do not. The owner
+approved it **only at no cost** (2026-12-24): a session runs it from the cloud on Google's free plan,
+which allows 20 requests a day to Gemini Helium, so it lasts about eight days. It shares the replay's
+store, loader and cap, and touches neither the forward record, the broker nor a gate. It needs
+`SEC_USER_AGENT` and `GEMINI_API_KEY`.
 
 1. **Load** (no cost), only into a store that holds nothing yet: `uv run obliskiq research replay load`
    (an hour or more; run it again if it stops).
 2. **The size of it** (no cost): `uv run obliskiq research replay rank --cost`. The first time it draws
-   the names of the 129 dates, about half an hour; it asks the models nothing. It prints the calls left
-   and the most they would cost at the paid price: USD 26 until 31 December 2026, 45 from 1 January.
+   the names of the 58 dates, about a quarter of an hour; it asks the models nothing. It prints the
+   calls left and the most they would cost at the paid price: USD 47.3.
 3. **The plan of the key**, before every stretch: a request to a model the free plan does not serve
    (`gemini-3.1-pro-preview`) has to be refused with HTTP 429 naming a `free_tier` limit of 0. Any other
    answer means that the key may be charged: stop, and ask the owner.
 4. **The cap**, above the figure of step 2:
-   `uv run obliskiq settings set llm.replay.max_usd 48 --reason "the exam (H18)"`, then the same line
+   `uv run obliskiq settings set llm.replay.max_usd 50 --reason "the exam (H19)"`, then the same line
    with `--confirm`. A cloud session sets it in a copy of the owner's file that `OBLISK_OWNER_FILE`
    names, never in the repository. It counts every call at the paid price, though the free plan
    charges nothing.
 5. **The exam**, once a day until it is over: `uv run obliskiq research replay rank`. When the day's
    requests end it stops and says so; the next day it goes on where it stopped, and no answer is asked
-   for twice. The day ends at midnight in California (09:00 in Madrid). The bot's segment `mid` uses the
-   same model: with the same key, run this after the bot's analyst and before that hour, so that the bot
-   goes first. It shows no result before the last question. At the end it writes
-   `research/reports/analyst-adds-sheet.md` and prints it.
+   for twice. The day ends at midnight in California (09:00 in Madrid). No segment of the bot uses
+   either model, so the exam takes none of its requests. It shows no result before the last question. At
+   the end it writes `research/reports/analyst-adds-recent.md` and prints it.
 6. **Back to zero**: `uv run obliskiq settings set llm.replay.max_usd 0 --reason "the exam is over"`,
    then the same line with `--confirm`.
 

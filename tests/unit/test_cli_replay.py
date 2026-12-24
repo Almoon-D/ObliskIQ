@@ -22,6 +22,7 @@ from typing import Any
 import httpx
 import pytest
 import respx
+from tests.support.replay_rig import configure_as_registered
 
 from obliskiq.cli import replay as cli
 from obliskiq.cli.app import EXIT_INVALID, EXIT_OK, run
@@ -190,7 +191,8 @@ def template(tmp_path_factory: pytest.TempPathFactory, repo_root: Path) -> tuple
         with respx.mock(assert_all_called=False) as router:
             _sec(router)
             status, out = _run("research", "replay", "load")
-    assert status == EXIT_OK, out
+    assert status == EXIT_OK, out  # it asks no model, so none is checked
+    configure_as_registered(config_dir)
     return config_dir, data_dir, out
 
 

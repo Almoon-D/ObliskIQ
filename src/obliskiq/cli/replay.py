@@ -6,9 +6,9 @@ row stamped with the day its source published it, then computes every sheet date
 registered segment on every registered sheet, after the probe, resumably and inside
 ``llm.replay.max_usd``; ``report`` grades the calls and writes
 ``research/reports/analyst-replay.md``. ``rank`` is another registration's exam on the same store
-(H18, D217): what the models' answers hold beyond the facts they are shown. ``rank --cost`` draws
+(H19, D221): what the models' answers hold beyond the facts they are shown. ``rank --cost`` draws
 its names and prints the most it can cost, asking nothing; ``rank`` asks and, once nothing is
-left, writes ``research/reports/analyst-adds-sheet.md``; ``rank --report`` writes it again. Every
+left, writes ``research/reports/analyst-adds-recent.md``; ``rank --report`` writes it again. Every
 command reads its locked pre-registration and refuses what it does not allow. None reads the
 forward store or opens a broker session; ``load`` needs ``SEC_USER_AGENT`` and the network,
 ``probe``, ``run`` and ``rank`` the providers' keys.
@@ -32,6 +32,7 @@ from ..research.data import Sources, http_fetch, yfinance_history
 from ..research.prereg_replay import AnalystReplaySpec
 from ..research.registry import Git
 from ..research.replay.grade import Grader, ReplayBook, grade_replay
+from ..research.replay.plan import sheet_dates
 from ..research.replay.prices import Sessions, every_cohort, stock_histories, stored
 from ..research.replay.probe import Question, draw
 from ..research.replay.rank_grade import RankGrader
@@ -62,7 +63,7 @@ if TYPE_CHECKING:
 EXIT_OK = 0
 EXIT_REFUSED = 1
 REPORT_NAME = "analyst-replay.md"
-RANK_REPORT_NAME = "analyst-adds-sheet.md"
+RANK_REPORT_NAME = "analyst-adds-recent.md"
 
 
 def _in_checkout(path: Path) -> Path:
@@ -137,8 +138,11 @@ def _keys(loaded: Loaded, settings: ObliskConfig) -> dict[str, str | None]:
 
 
 def _load(loaded: Loaded, out: TextIO) -> int:
-    settings, spec, plan, data_dir = _context(loaded)
-    span = _span(settings, plan)
+    """Fill the store. It asks no model, so it runs with models a replay would refuse."""
+    settings, data_dir = loaded.config.settings, loaded.env.require_data_dir()
+    spec = load_locked_replay(loaded.args.prereg).spec
+    dates = [sheet_dates(spec, segment) for segment in spec.segments]
+    span = span_of(settings, dates, today=utc_now().date())
     policy = RetryPolicy.from_settings(settings.http)
     agent = loaded.env.sec_user_agent
     user_agent = None if agent is None else agent.get_secret_value()
@@ -277,7 +281,7 @@ def _rank(loaded: Loaded, out: TextIO) -> int:
 
 
 def _exam(loaded: Loaded, out: TextIO) -> int:
-    """The exam (H18): its names drawn, then its cost, its run or its report."""
+    """The exam (H19): its names drawn, then its cost, its run or its report."""
     settings = loaded.config.settings
     prereg = load_locked_ranking(loaded.args.prereg)
     spec = prereg.spec
@@ -382,7 +386,7 @@ def add_replay_commands(actions: argparse._SubParsersAction[argparse.ArgumentPar
         )
         parser.set_defaults(handler=handler)
     rank = steps.add_parser(
-        "rank", help="ask the models what they add to simple facts (H18; calls a provider may bill)"
+        "rank", help="ask the models what they add to simple facts (H19; calls a provider may bill)"
     )
     rank.add_argument(
         "--prereg",

@@ -1,4 +1,4 @@
-"""The exam's run (H18): the names fixed, the probe, then every batch once, then the invalid ones
+"""The exam's run (H19): the names fixed, the probe, then every batch once, then the invalid ones
 once more.
 
 **The names** of every registered sheet are drawn and stored before any call
@@ -93,9 +93,10 @@ def exam_sheets(spec: AnalystRankingSpec) -> tuple[date, ...]:
     return spec.dates.before.days + spec.dates.after.days
 
 
-def names_a_sheet(spec: AnalystRankingSpec, setting: Setting) -> int:
-    question = spec.question
-    return question.names_a_sheet if setting == FIRST else question.fallback.names_a_sheet
+def names_a_sheet(spec: AnalystRankingSpec, setting: Setting, day: date) -> int:
+    held = spec.question if setting == FIRST else spec.question.fallback
+    control = day <= spec.dates.before.last
+    return (held.control_names_a_sheet if control else None) or held.names_a_sheet
 
 
 def names_a_batch(spec: AnalystRankingSpec, setting: Setting) -> int:
@@ -110,8 +111,12 @@ def allowance(spec: AnalystRankingSpec, setting: Setting, model: str) -> int:
 
 
 def batches_of(spec: AnalystRankingSpec, setting: Setting) -> tuple[Batch, ...]:
-    count = names_a_sheet(spec, setting) // names_a_batch(spec, setting)
-    return tuple(Batch(day, n) for day in exam_sheets(spec) for n in range(1, count + 1))
+    size = names_a_batch(spec, setting)
+    return tuple(
+        Batch(day, n)
+        for day in exam_sheets(spec)
+        for n in range(1, names_a_sheet(spec, setting, day) // size + 1)
+    )
 
 
 def check_models(spec: AnalystRankingSpec, settings: ObliskConfig) -> None:

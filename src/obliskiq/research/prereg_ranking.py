@@ -1,13 +1,14 @@
-"""What the analyst's models add to the facts they are shown (``kind: analyst_ranking``, H18;
-DECISIONS D214, D217): its pre-registration's front matter.
+"""What the analyst's models add to the facts they are shown (``kind: analyst_ranking``, H19;
+DECISIONS D214, D217, D221): its pre-registration's front matter.
 
 On past sheet dates after its training cutoff a model is asked how likely each of many shares is
 to beat the median one, given a few simple facts. The front matter fixes the models and their
 cutoffs, the dates, the question (its facts, names, batches, allowance and fallback), the outcome,
 the statistic, the leak rule, the memory probe, power and what a result may never touch. Every
 field is checked here against the others, so a file that contradicts itself is refused before
-anything reads it. ``research/replay/rank_*.py`` runs and grades it. H17's locked file, which H18
-replaced before it ran, stays readable: a field it does not state has the value its text gives it.
+anything reads it. ``research/replay/rank_*.py`` runs and grades it. The locked files of H17 and
+H18, replaced before they ran, stay readable: a field one does not state has the value its text
+gives it.
 
 SPDX-License-Identifier: AGPL-3.0-or-later
 """
@@ -68,8 +69,9 @@ class RankingWindowSpec(FrozenModel):
 
 
 class RankingDatesSpec(FrozenModel):
-    #: The dates are chosen by the rule H15's registration fixes; its windows are recomputed.
-    rule: Literal["analyst-replay"]
+    #: ``analyst-replay``: the windows H15's registration fixes. ``to_the_last_outcome``: its margin
+    #: after the cutoff, then every Monday whose horizon had ended when the exam was registered.
+    rule: Literal["analyst-replay", "to_the_last_outcome"]
     after: RankingWindowSpec
     before: RankingWindowSpec
 
@@ -102,6 +104,8 @@ class FirstCheckSpec(FrozenModel):
 
 class FallbackSpec(FrozenModel):
     names_a_sheet: PositiveInt
+    #: On a sheet before the cutoff; unstated, as many as after it.
+    control_names_a_sheet: PositiveInt | None = None
     #: Unstated, the first setting's.
     names_a_batch: PositiveInt | None = None
     output_tokens: dict[_Name, PositiveInt] = Field(min_length=1)
@@ -110,6 +114,8 @@ class FallbackSpec(FrozenModel):
 class QuestionSpec(FrozenModel):
     facts: list[FactName] = Field(min_length=1)
     names_a_sheet: PositiveInt
+    #: On a sheet before the cutoff; unstated, as many as after it.
+    control_names_a_sheet: PositiveInt | None = None
     names_a_batch: PositiveInt
     draw: NonEmptyText
     prompt: Literal["fixed_below"]
@@ -128,12 +134,16 @@ class QuestionSpec(FrozenModel):
     def _coherent(self) -> Self:
         if tuple(self.facts) != FACTS:
             raise ValueError(f"the question shows {', '.join(FACTS)}, in that order")
-        for names, batch in (
-            (self.names_a_sheet, self.names_a_batch),
-            (self.fallback.names_a_sheet, self.fallback_names_a_batch),
+        for held, batch in (
+            (self, self.names_a_batch),
+            (self.fallback, self.fallback_names_a_batch),
         ):
-            if names % batch:
-                raise ValueError(f"{names} names a sheet are not whole batches")
+            control = held.control_names_a_sheet or held.names_a_sheet
+            for names in (held.names_a_sheet, control):
+                if names % batch:
+                    raise ValueError(f"{names} names a sheet are not whole batches")
+            if control > held.names_a_sheet:
+                raise ValueError("a control sheet asks about no more names than the others")
         if self.fallback.names_a_sheet > self.names_a_sheet:
             raise ValueError("the fallback asks for no more names than the first setting")
         return self
@@ -251,7 +261,9 @@ class AnalystRankingSpec(FrozenModel):
             raise ValueError("the dates are one cutoff's: every model has the same")
         if self.statistic.cleared_of != [BATCH, *self.question.facts]:
             raise ValueError("the answers are cleared of the batch and of every fact shown")
-        if self.outcome.min_graded_a_sheet > self.question.fallback.names_a_sheet:
+        fallback = self.question.fallback
+        fewest = fallback.control_names_a_sheet or fallback.names_a_sheet
+        if self.outcome.min_graded_a_sheet > fewest:
             raise ValueError("a week needs more graded names than the fallback asks about")
         if self.statistic.min_weeks > min(self.dates.after.sheets, self.dates.before.sheets):
             raise ValueError("a model needs more weeks than a side has")

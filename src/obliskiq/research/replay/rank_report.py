@@ -1,4 +1,4 @@
-"""The exam's report (``research/reports/analyst-adds-sheet.md``; H18) and its cost, in plain words.
+"""The exam's report (H19; ``research/reports/analyst-adds-recent.md``), its cost, in plain words.
 
 Every reading is given with what it does not say, as the registration fixes it, and what it
 proposes; the owner decides. Every number is the grader's.
@@ -203,10 +203,10 @@ def report_text(book: RankBook, spec: AnalystRankingSpec, *, as_of: date) -> str
         for side, share in book.missing.items()
     )
     lines = [
-        "# What the analyst's models add to the facts they are shown (H18)",
+        "# What the analyst's models add to the facts they are shown (H19)",
         "",
         f"Graded on {as_of.isoformat()} from the replay's own store, under "
-        "`research/preregistrations/analyst-adds-sheet.md` (locked). The record is the replay's: "
+        "`research/preregistrations/analyst-adds-recent.md` (locked). The record is the replay's: "
         "never pooled with shadow, paper or live, never read by H13, H14 or H15, and it moves no "
         "capital. Not investment advice.",
         "",

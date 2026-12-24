@@ -11,7 +11,7 @@ alpha. A recalled quarter after the cutoff is trimmed from the primary statistic
 before are the control (a model that recalls none of them shows the probe has no power to see
 its memory).
 
-H18's exam asks the same of its own names, many questions of one quarter in a call and in its own
+H19's exam asks the same of its own names, many questions of one quarter in a call and in its own
 words: what differs between the two registrations is a :class:`ProbeRules`.
 
 Each answer is stored as produced, a call's together, its tokens and cost with its first question; a
@@ -60,7 +60,7 @@ PROBE_SYSTEM: Final = (
 )
 
 
-#: H18's words, its registration's own (``rank_sheet.check_words``).
+#: H19's words, its registration's own (``rank_sheet.check_words``).
 PROBE_LIST_SYSTEM: Final = (
     "You state probabilities about past price moves from what you know. You answer with one JSON "
     "object that matches the schema you are given, and nothing else."
@@ -138,7 +138,7 @@ def one_question(sessions: int) -> ProbeWords:
 
 
 def listed_questions(sessions: int) -> ProbeWords:
-    """H18's words: a list of questions a call. An id answered twice keeps its first answer, and one
+    """H19's words: a list of questions a call. An id answered twice keeps its first answer, and one
     outside 0 to 1 is no answer."""
 
     def messages(call: Sequence[Question]) -> list[dict[str, str]]:

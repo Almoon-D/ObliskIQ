@@ -5,6 +5,24 @@ All notable changes to ObliskIQ are recorded here. The format follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Every version below 1.0.0 is a
 pre-release; the release workflow publishes each version's section as its release notes.
 
+## [1.19.0] - 2026-12-24
+
+The exam of what the analyst's models know asks Gemini Helium and Gemini 3.5 Flash-Lite, on dates neither
+could have read about (H19, D221). No IBKR call and no money.
+
+### Changed
+
+- `research replay rank` reads H19: 29 weeks from May to November 2026 with 480 companies each, and 29
+  control dates with 120. It writes `research/reports/analyst-adds-recent.md`.
+- A registration can ask about fewer companies on its control dates than on the others.
+- The bot no longer shares its free requests with the exam.
+
+### Fixed
+
+- The config states the training cutoff Google gives for Gemini 3.8 Flash and 3.5 Flash-Lite, March 2026
+  and not January 2025. The replay after the cutoff (H15) has the old one for `mid`, so `research replay
+  probe` and `run` refuse to ask until it is registered again. `load` still works.
+
 ## [1.18.2] - 2026-12-24
 
 A small managed book no longer converts, spends or books the rest of the account's foreign cash (D220).

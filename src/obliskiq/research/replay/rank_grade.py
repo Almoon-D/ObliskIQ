@@ -1,4 +1,4 @@
-"""The exam graded (H18): what each model's answers hold beyond the facts it was shown.
+"""The exam graded (H19): what each model's answers hold beyond the facts it was shown.
 
 **A week's figure.** Over the names answered and with an outcome, the ranks of the answers and
 the ranks of the outcomes are both cleared, by least squares, of the batch each name was asked in
