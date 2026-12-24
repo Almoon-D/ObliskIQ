@@ -5,7 +5,8 @@
 * **L1 paper**: consecutive trading days of shadow with no unhandled error, clean reconciliation,
   no stuck intent and every daily reset re-logged unattended.
 * **L2 live-small**: weeks of paper with no rail violation, order success and slippage inside
-  their bounds, the breaker, kill and cash-flow drills passed, on a capped book.
+  their bounds, the breaker, kill and cash-flow drills passed, on a capped book whose stated
+  size opens one normal idea within the thesis book's cost ceiling (DECISIONS D215).
 * **L3 live**: months of live-small, a monthly scoreboard report, the owner's command.
 
 The criteria are operational, not alpha: a pass says the machine ran cleanly, never that it
@@ -21,6 +22,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 
+from ..capital.viability import FirstIdea
 from ..config.schema_scoreboard import PromotionConfig
 from ..domain.orders import ExecutionMode, ModeChange
 from ..store.scoreboard import DRILL_KINDS, Drill
@@ -88,6 +90,7 @@ class Evidence:
     tca: TcaReport | None
     drills: tuple[Drill, ...]
     capped_book: bool
+    first_idea: FirstIdea
     hard_breaker_tripped: bool
 
 
@@ -291,6 +294,13 @@ def evaluate(target: ExecutionMode, evidence: Evidence, promotion: PromotionConf
                 "capital.mode is cap: live-small trades a book of a stated size"
                 if evidence.capped_book
                 else "capital.mode is not cap: live-small would manage the whole account",
+            )
+        )
+        criteria.append(
+            Criterion(
+                "the capital opens one normal idea",
+                evidence.first_idea.opens,
+                evidence.first_idea.detail,
             )
         )
         return Verdict(target, tuple(criteria))

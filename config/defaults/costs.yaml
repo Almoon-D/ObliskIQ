@@ -57,7 +57,7 @@ costs:
     # third-party exchange, clearing and regulatory fees included. The same page's direct-routing
     # column is twice the rate with higher minimums (docs/knowledge/costs.md).
     - id: europe_eur
-      venues: [XETR, XLON, XAMS, XPAR, XMIL, XSWX]
+      venues: [XETR, XLON, XAMS, XPAR, XMIL, XSWX, XMAD]
       asset_classes: [stock, etf, etc]
       currency: EUR
       kind: fraction_of_value
@@ -65,9 +65,9 @@ costs:
       minimum: "3.00"
       maximum_fraction_of_value: null
       up_to_face: null
-      scope_note: EUR-denominated shares, ETFs and ETCs on Xetra, the LSE, Euronext Amsterdam and Paris, Borsa Italiana and SIX, fixed pricing, SmartRouted (0.05 % of value, minimum EUR 3.00)
+      scope_note: EUR-denominated shares, ETFs and ETCs on Xetra, the LSE, Euronext Amsterdam and Paris, Borsa Italiana, SIX and Bolsa de Madrid, fixed pricing, SmartRouted (0.05 % of value, minimum EUR 3.00)
       source:
-        origin: IBKR published commission page "Stocks, ETFs and Warrants - Europe" (interactivebrokers.ie/en/pricing/commissions-stocks-europe.php), Fixed - IB SmartRouting column, read 2026-10-20
+        origin: IBKR published commission page "Stocks, ETFs and Warrants - Europe" (interactivebrokers.ie/en/pricing/commissions-stocks-europe.php), Fixed - IB SmartRouting column, read 2026-10-20; its Spain row read 2026-12-24
         verify_live: true
     - id: europe_usd
       venues: [XLON, XAMS, XSWX]
@@ -250,6 +250,11 @@ costs:
       # A share whose market capitalisation (in USD) reaches this is liquid. Unknown is treated as
       # illiquid.
       liquid_market_cap_usd: "10000000000"
+      # A share whose capitalisation nothing states is liquid when its average daily traded value
+      # (in USD) reaches this, where the caller measured it: the thesis book's round trips
+      # (thesis.max_round_trip_cost). A judgement (DECISIONS D215): a company at the line above
+      # turns over about 0.5 to 1 % of its value a day, so it trades 50 to 100 million.
+      liquid_daily_value_usd: "100000000"
       # The cost of crossing the spread on one leg, and flat slippage, by liquidity tier.
       liquid_spread_fraction: "0.001"
       illiquid_spread_fraction: "0.005"

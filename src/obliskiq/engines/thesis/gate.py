@@ -12,7 +12,10 @@ Every idea, whoever wrote it, passes the same two stages:
    layer read them (:class:`GateFacts`): the mandate and the jurisdiction's eligibility (their
    verdicts, from the existing policies), an instrument another book holds, the levels against
    the price, the liquidity floor, the position, sector, country and currency caps, the minimum
-   gain-to-loss ratio, a free slot, and a size worth trading.
+   gain-to-loss ratio, a free slot, and a size worth trading (:meth:`ThesisGate.worth`): a whole
+   unit, the minimum trade and, with real money, a round trip whose cost is at most
+   ``thesis.max_round_trip_cost`` of the position (DECISIONS D215). One nothing can price is
+   refused with it: an unknown cost never passes.
 
 A finding is **permanent** (the idea is refused, or expires if it was already approved) or it
 **withholds** the idea for now: a later cycle may pass it. An unmeasured input withholds; it never
@@ -21,10 +24,10 @@ passes. The gate sizes by the book's rule alone (``book.py``): no model's probab
 SPDX-License-Identifier: AGPL-3.0-or-later
 """
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import date
-from decimal import ROUND_FLOOR, Decimal
+from decimal import Decimal
 from enum import StrEnum
 
 from ...config.schema_thesis import ThesisBookConfig
@@ -37,7 +40,8 @@ from ...domain.thesis import (
     ThesisSource,
     View,
 )
-from .book import Slot, position_size
+from .book import Slot, position_size, whole_units
+from .friction import RoundTrip
 
 ZERO = Decimal(0)
 ONE = Decimal(1)
@@ -73,6 +77,8 @@ class Reason(StrEnum):
     COUNTRY_CAP = "country_cap"
     CURRENCY_CAP = "currency_cap"
     TOO_SMALL = "too_small"
+    ROUND_TRIP_COST = "round_trip_cost"
+    COST_UNPRICED = "cost_unpriced"
     VENUE_NOT_TRADABLE = "venue_not_tradable"
     NO_CASH = "no_cash"
     WORKING = "working"
@@ -193,6 +199,9 @@ def view_findings(
 
 # ── the thesis against the market and the book ──
 
+#: The round trip of a number of whole units (``friction.RoundTripPricer``, bound to a listing).
+type Trip = Callable[[Decimal], RoundTrip]
+
 
 @dataclass(frozen=True, slots=True)
 class GateFacts:
@@ -204,9 +213,12 @@ class GateFacts:
     reference in the instrument's currency and ``rate`` that currency in the base (``None``: not
     read). ``daily_value`` is the average daily traded value over ``sessions`` stored bars.
     ``slots`` are the book's positions and approved ideas, this thesis left out. ``minimum`` is
-    the smallest trade worth making, in the base currency.
+    the smallest trade worth making, in the base currency. ``real_money`` says the account is the
+    live one: the cost ceiling is asked there alone, of ``trip``, which prices the round trip of
+    a number of units (``None``: nothing can).
     """
 
+    real_money: bool
     capital: Decimal
     base_currency: str
     prohibited: tuple[str, ...]
@@ -224,6 +236,7 @@ class GateFacts:
     #: The share of its size an unapproved thesis is entered at: below one while the loss brake
     #: is on (``decision/breakers.py``; DECISIONS D193).
     entry_size: Decimal = ONE
+    trip: Trip | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -360,17 +373,63 @@ class ThesisGate:
         self._liquidity(found, thesis, size / facts.rate, facts)
         if found or price is None:
             return Verdict(tuple(found))
-        quantity = (size / (price * facts.rate)).to_integral_value(rounding=ROUND_FLOOR)
-        if quantity < ONE or quantity * price * facts.rate < facts.minimum:
-            found.append(
-                Finding(
-                    Reason.TOO_SMALL,
-                    f"its size {size:.2f} buys {quantity} of {symbol} at {price}: less than one "
-                    f"unit or below the minimum trade {facts.minimum:.2f}",
-                )
+        return self.worth(
+            symbol,
+            size,
+            price=price,
+            rate=facts.rate,
+            minimum=facts.minimum,
+            real_money=facts.real_money,
+            trip=facts.trip,
+        )
+
+    def worth(
+        self,
+        symbol: str,
+        size: Decimal,
+        *,
+        price: Decimal,
+        rate: Decimal,
+        minimum: Decimal,
+        real_money: bool,
+        trip: Trip | None,
+    ) -> Verdict:
+        """Whether ``size`` (base currency) is worth trading in ``symbol`` at ``price``: at least
+        one whole unit, the minimum trade and, with ``real_money``, a priced round trip within
+        ``thesis.max_round_trip_cost`` of the position."""
+        quantity = whole_units(size, price * rate)
+        if quantity < ONE or quantity * price * rate < minimum:
+            reason = (
+                f"its size {size:.2f} buys {quantity} of {symbol} at {price}: less than one "
+                f"unit or below the minimum trade {minimum:.2f}"
             )
-            return Verdict(tuple(found))
+            return Verdict((Finding(Reason.TOO_SMALL, reason),))
+        if real_money:
+            dear = self._dear(symbol, None if trip is None else trip(quantity))
+            if dear is not None:
+                return Verdict((dear,))
         return Verdict((), size, quantity)
+
+    def _dear(self, symbol: str, trip: RoundTrip | None) -> Finding | None:
+        """What the cost of a round trip finds against an idea: a price above the ceiling, or
+        none at all."""
+        ceiling = self._thesis.max_round_trip_cost
+        share = None if trip is None else trip.share
+        if trip is None or share is None:
+            why = "nothing prices it" if trip is None else trip.missing
+            return Finding(
+                Reason.COST_UNPRICED,
+                f"the round trip in {symbol} has no price ({why}), and real money is not spent "
+                "on an unknown cost",
+            )
+        if share <= ceiling:
+            return None
+        paid = ", converting the money each way" if trip.converts else ""
+        return Finding(
+            Reason.ROUND_TRIP_COST,
+            f"buying and selling {trip.value:.2f} of {symbol} costs {share:.2%} of it{paid}, "
+            f"above the ceiling of {ceiling:.2%}",
+        )
 
     def _book(
         self, found: list[Finding], instrument: ThesisInstrument, size: Decimal, facts: GateFacts

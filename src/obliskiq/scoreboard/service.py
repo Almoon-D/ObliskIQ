@@ -15,6 +15,7 @@ from decimal import Decimal
 from pathlib import Path
 
 from ..calendars.service import Calendars
+from ..capital.allocation import live_allocation, live_shares
 from ..config.schema import ObliskConfig
 from ..domain.orders import ExecutionMode
 from ..domain.tax import TaxYearSummary
@@ -25,6 +26,7 @@ from ..research.patterns import REGISTRY_PATH
 from ..research.prereg import ForwardBookPrereg, ScoreboardPrereg
 from ..store import scoreboard as repo
 from ..store.h13 import H13Look, h13_looks
+from ..store.live_checks import live_checks
 from ..store.worker import StoreWorker
 from ..tax.book import TaxBook
 from .h13_run import run_h13
@@ -301,6 +303,8 @@ class Scoreboard:
                 if event.at.date() >= since
             ]
         shares: dict[str, Decimal] = await self._worker.run(repo.current_shares)
+        # What the account gives the thesis book of that, after every ceiling.
+        live = live_allocation(self._settings, Decimal(1), live_shares(shares))
         return ReportInputs(
             as_of=as_of,
             mode=mode,
@@ -316,4 +320,6 @@ class Scoreboard:
             notes=(),
             h13=h13,
             ledger=await self.ledger(as_of),
+            live_checks=await self._worker.run(live_checks, mode, as_of=as_of),
+            thesis_live_share=live.thesis_book,
         )

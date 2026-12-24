@@ -11,7 +11,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 """
 
 from dataclasses import dataclass
-from decimal import Decimal
+from decimal import ROUND_FLOOR, Decimal
 
 from ...config.schema_thesis import ThesisBookConfig
 from ...domain.thesis import Conviction
@@ -43,6 +43,11 @@ def position_size(capital: Decimal, conviction: Conviction, thesis: ThesisBookCo
         Conviction.MAX: thesis.conviction.max,
     }[conviction]
     return min(base_size(capital, thesis) * multiple, thesis.caps.position * capital)
+
+
+def whole_units(size: Decimal, unit_base: Decimal) -> Decimal:
+    """The whole units ``size`` buys at ``unit_base`` each, both in the base currency."""
+    return (size / unit_base).to_integral_value(rounding=ROUND_FLOOR)
 
 
 def rank_score(

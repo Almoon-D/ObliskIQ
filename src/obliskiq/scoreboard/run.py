@@ -18,13 +18,16 @@ from ..capital.allocation import (
     ALLOCATION_ACTOR,
     THESIS_BOOK,
     ShareDecision,
+    first_live_shares,
     sleeve_budget,
     step_share,
 )
 from ..capital.twr import Reading, account_flows
+from ..capital.viability import Viability, first_idea
 from ..config.schema import ObliskConfig
 from ..domain.orders import ExecutionMode, IntentRole, IntentState, OrderSide
 from ..domain.thesis import ThesisState, View
+from ..engines.fx.rates import BaseRates
 from ..quant.costs import CostBook
 from ..quant.costs import OrderTerms as CostTerms
 from ..research.prereg import ForwardBookSpec, ScoreboardSpec
@@ -464,6 +467,15 @@ def promotion_evidence(
         tca=analyse(measured),
         drills=tuple(repo.drills(store)),
         capped_book=settings.capital.mode == "cap",
+        first_idea=first_idea(
+            settings,
+            first_live_shares(settings, repo.current_shares(store)),
+            Viability(
+                settings,
+                rate_to_base=BaseRates(store, settings, as_of=now.date()).to_base,
+                on=now.date(),
+            ),
+        ),
         hard_breaker_tripped=breaker_repo.tripped(store, "broker") is not None,
     )
 

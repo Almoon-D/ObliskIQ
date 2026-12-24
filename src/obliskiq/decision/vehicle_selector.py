@@ -60,7 +60,7 @@ from ..execution.instruments import prohibited_reasons, traded_instrument
 from ..jurisdiction.eligibility import EligibilityPolicy
 from ..jurisdiction.tax import TaxPolicy
 from ..orchestration.schedule import moment
-from ..quant.costs import FX_VENUE, CostBook, LegCost
+from ..quant.costs import CostBook, LegCost
 from ..quant.costs import OrderTerms as CostTerms
 from ..quant.tracking import CorrelationReading
 from .capabilities import BrokerCapabilities
@@ -509,26 +509,14 @@ class VehicleSelector:
         """One conversion's commission as a fraction of the reference amount."""
         if currency == self._base:
             return ZERO
-        schedules = [
-            s for s in self._settings.costs.commissions if AssetClass.FX in s.asset_classes
-        ]
-        if not schedules:
-            gaps.append("no commission schedule prices a currency conversion")
-            return ZERO
-        quoted = schedules[0].currency
-        rate = self._rate(quoted, inputs)
-        if rate is None:
-            gaps.append(f"no rate values {quoted} in {self._base} to cost the conversion")
-            return ZERO
-        amount = self._ranking.reference_amount_base / rate
-        terms = CostTerms(
-            venue=FX_VENUE, asset_class=AssetClass.FX, currency=quoted, quantity=amount, price=ONE
+        amount = self._ranking.reference_amount_base
+        found = self._costs.conversion_cost(
+            amount, base=self._base, rate_to_base=lambda unit: self._rate(unit, inputs)
         )
-        estimate = self._costs.commission(terms)
-        if estimate.amount is None:
-            gaps.append(f"the conversion cannot be priced: {estimate.detail}")
+        if found.amount_base is None:
+            gaps.append(found.detail)
             return ZERO
-        return estimate.amount / amount
+        return found.amount_base / amount
 
     def _quote_policy(self, asset_class: AssetClass) -> str | None:
         return next(

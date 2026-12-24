@@ -1,4 +1,5 @@
-"""``obliskiq cash``, ``questions``, ``holdings external`` and ``tax report``.
+"""``obliskiq cash``, ``questions``, ``holdings external``, ``tax report`` and ``capital viability``
+(``cli/viability.py``).
 
 The owner's cash flows (MASTER_PLAN §5.15): ``cash deposit`` records money added, ``cash reserve``
 a dated withdrawal (investable capital drops at once and the reservation planner raises the
@@ -44,6 +45,7 @@ from ..store import theses as thesis_repo
 from ..store.worker import StoreWorker
 from ..tax.book import TaxBook, universe_tax_facts
 from ..tax.report import annual_csv, year_bounds
+from .viability import add_viability_command
 
 if TYPE_CHECKING:
     from .app import Loaded
@@ -522,6 +524,7 @@ def _tax_report(loaded: Loaded, out: TextIO) -> int:
 
 
 def add_capital_commands(commands: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    add_viability_command(commands)
     cash = commands.add_parser("cash", help="deposits, withdrawals and unexplained cash")
     actions = cash.add_subparsers(dest="action", required=True, metavar="ACTION")
 
