@@ -412,6 +412,14 @@ async def test_a_calendar_that_ends_is_blind(
     assert "does not cover" in of(look, SPY).detail
 
 
+async def test_hours_that_cannot_be_read_are_blind_and_not_closed(rig: AlarmRig) -> None:
+    await rig.look()
+    rig.rig.clock.now += timedelta(days=3650)  # past what the calendars were built for
+    look = await rig.look()
+    assert {r.status for r in look.readings} == {BLIND}
+    assert "hours cannot be read" in of(look, SPY).detail
+
+
 async def test_a_slow_read_is_left_to_end_and_never_cancelled(
     rig: AlarmRig, monkeypatch: pytest.MonkeyPatch
 ) -> None:
