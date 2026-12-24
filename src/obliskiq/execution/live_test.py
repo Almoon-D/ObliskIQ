@@ -93,9 +93,6 @@ class ExecutionTest:
         #: Whether item (d) passes only when every read showed the fill. The round trip measures
         #: the lag as information: IBKR's positions can lag its trades by minutes.
         self._lag_required = True
-        #: Whether the sale needs a real-time quote. The round trip asks the paper quote policy
-        #: instead (owner ruling 2026-12-07).
-        self._paper_policy = False
         # The annual volatility over the root of the sessions in a year is the daily one.
         self._sessions = Decimal(path.settings.execution.collar.sessions_per_year)
 
@@ -275,6 +272,14 @@ class ExecutionTest:
         touch = quote.bid or band.reference
         return max(to_tick(touch, tick, up=False), to_tick(band.lower, tick, up=True))
 
+    def _edge(self, read: QuoteRead, tick: Decimal) -> Decimal | str:
+        """The lowest sell limit the collar around ``read`` allows, on a whole tick inside it; why
+        not, when the quote cannot carry a collar. VERIFY-LIVE(a sale on a delayed quote)."""
+        band = self._quotes.band(read.evidence, sigma=read.sigma)
+        if isinstance(band, QuoteCheck):
+            return band.reason
+        return to_tick(band.lower, tick, up=True)
+
     async def _buy_plan(
         self, instrument: TradedInstrument
     ) -> tuple[OrderTerms, ProtectiveSpec] | str:
@@ -436,28 +441,33 @@ class ExecutionTest:
         return filled_at is not None and order.status.strip().lower() == "filled"
 
     async def _sale_limit(self, instrument: TradedInstrument) -> Decimal | str:
-        """The sale's limit at the bid of a real-time quote, read again once after a poll
-        interval when the first read of a new session cannot give one; why not, when neither
-        can. A delayed bid would leave the test's sale resting away from the market."""
+        """The sale's limit on a quote the paper quote policy accepts: the bid of a real-time
+        quote, or the collar's lower edge around a delayed one, whose bid may have left the market
+        (the edge is the furthest the policy lets a limit reach, and a sale fills at the bid or
+        better). Read twice, a poll interval apart, unless the first read is real-time: a new
+        session's first quote can be delayed or empty. Why not, when neither gives one."""
         why = ""
-        for attempt in range(2):
-            if attempt:
-                await self._sleep(self._poll)
+        for last in (False, True):
             found = await self._quote(instrument)
             if isinstance(found, str):
                 why = found
-                continue
-            read, _, tick = found
-            if not self._paper_policy and read.evidence.status is not MarketDataStatus.REALTIME:
-                why = f"the sale needs a real-time quote ({_described(read)})"
-                continue
-            if self._paper_policy and not (accepted := await self._accepts(instrument, read)).ok:
-                why = f"{accepted.reason} ({_described(read)})"
-                continue
-            limit = self._touch(OrderSide.SELL, read.evidence, read.sigma, tick)
-            if not isinstance(limit, str):
-                return limit
-            why = f"{limit} ({_described(read)})"
+            else:
+                read, _, tick = found
+                realtime = read.evidence.status is MarketDataStatus.REALTIME
+                accepted = await self._accepts(instrument, read)
+                if not accepted.ok:
+                    why = f"{accepted.reason} ({_described(read)})"
+                elif realtime or last:
+                    limit = (
+                        self._touch(OrderSide.SELL, read.evidence, read.sigma, tick)
+                        if realtime
+                        else self._edge(read, tick)
+                    )
+                    if not isinstance(limit, str):
+                        return limit
+                    why = f"{limit} ({_described(read)})"
+            if not last:
+                await self._sleep(self._poll)
         return why
 
     # ── phase two ──

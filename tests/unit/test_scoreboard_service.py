@@ -454,6 +454,11 @@ async def test_the_daily_and_monthly_runs_and_their_alerts(
             step, back, True, "[]", "d", NOW,
         )  # fmt: skip
 
+    # The thesis book's share is told as the account gives it, whatever its record allows.
+    given = [AllocationEvent(NOW, layer, D("0.50"), "rule", "r") for layer in ("thesis_book", "p")]
+    book, other = board._alerts(Changes(shares=given), NOW)
+    assert (book.facts["share"], other.facts["share"]) == ("20.00%", "50.00%")
+    assert "thesis_book now has 20.00% of investable capital" in book.text
     looked = board._alerts(
         Changes(h13=[h13(True, False), h13(False, True, "source:analyst"), h13(False, False)]),
         NOW,

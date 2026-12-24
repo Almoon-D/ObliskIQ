@@ -312,11 +312,13 @@ class ProtectiveManager:
             live = await self._reader.live_orders()
             positions = await self._reader.positions()
         except ObliskError as exc:
-            self._raise(None, f"the protective stops cannot be verified: {exc}")
+            self._raise(None, f"the protective stops cannot be verified: {exc}", case="unverified")
             return []
         if not live.complete:
             self._raise(
-                None, "the protective stops cannot be verified: the live orders are partial"
+                None,
+                "the protective stops cannot be verified: the live orders are partial",
+                case="unverified",
             )
             return []
         await self._boundary.record_orders(list(live.orders))
@@ -336,6 +338,7 @@ class ProtectiveManager:
                     anchor,
                     f"conid {conid}: {survey.needed} to protect, {survey.covered} covered; "
                     f"{outcome.action}: {outcome.detail}",
+                    case="" if outcome.action == "refused" else "repaired",
                 )
         return outcomes
 
@@ -376,7 +379,9 @@ class ProtectiveManager:
             target = stop.covers - min(excess, stop.covers)
             failure = await self._resize(stop, target)
             if failure is not None:
-                self._raise(stop.intent.intent_id, f"a stop beyond its position: {failure}")
+                self._raise(
+                    stop.intent.intent_id, f"a stop beyond its position: {failure}", case="beyond"
+                )
                 return failure
             excess -= stop.covers - target
             done.append(f"{stop.order.order_id} to {target}")
@@ -598,7 +603,9 @@ class ProtectiveManager:
         detail: str,
         *,
         kind: OrderAlertKind = OrderAlertKind.STOP_MISSING,
+        case: str = "",
     ) -> None:
         raise_alert(
-            self._alert, OrderAlert(kind=kind, intent_id=intent_id, detail=detail, at=self._now())
+            self._alert,
+            OrderAlert(kind=kind, intent_id=intent_id, detail=detail, at=self._now(), case=case),
         )

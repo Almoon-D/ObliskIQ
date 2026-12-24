@@ -272,7 +272,8 @@ async def test_an_owner_idea_goes_from_idea_add_to_a_shadow_fill_an_exit_and_its
     assert (status, "entry has filled" in said) == (EXIT_INVALID, True)
     # What real money would have done is written once, with the approval.
     (check,) = await s.rig.store(live_checks, ExecutionMode.SHADOW, as_of=MONDAY)
-    assert (check.thesis_id, check.size_base, check.code) == (1, D(1875), "round_trip_cost")
+    assert (check.thesis_id, check.size_base, check.code) == (1, D(1875), None)
+    assert "41 for 1875.00, a round trip at 0.73% of it" in check.reason  # a fund of 20 billion
     assert f"    with real money: {check.reason}" in plan.render()
 
     # Cycle two: the fill makes it active; inside its levels it is held.
@@ -1088,7 +1089,6 @@ async def test_a_held_back_source_is_refused_and_a_held_back_conviction_sized_as
     s = await started(make, shipped_settings)
     share = AllocationEvent(EUROPE, THESIS_BOOK, D("0.10"), "allocation rule", "exploration")
     await s.rig.store(record_allocation, share)
-    await seed_bars(s, SPPW, 45.0, volume=LIQUID)  # real money refuses what is dear to trade
     await idea(s, conviction="max")
     thesis_book = book(s)
     before = only(await thesis_book.survey(ExecutionMode.LIVE))

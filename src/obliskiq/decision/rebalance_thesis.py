@@ -618,12 +618,15 @@ class ThesisRebalancer:
         except CalendarError:
             return None
         found = read.market.get(described.conid)
+        declared = self._settings.universe.pinned(described.conid)
         return Listing(
             venue=venue,
             asset_class=described.asset_class,
             currency=described.currency,
             price=reference,
             country=thesis.instrument.country,
+            # A fund's size is its capitalisation to the cost model; nothing states a company's.
+            market_cap_usd=None if declared is None else declared.attributes.fund_size_usd,
             daily_value=None if found is None else found.average_daily_value,
         )
 

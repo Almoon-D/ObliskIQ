@@ -13,13 +13,14 @@ from typing import Any
 import pytest
 from service_rig import EMIM, ServiceRig
 
-from obliskiq.calendars.status import Disagreement, DisagreementKind
+from obliskiq.calendars.status import BlockReason, Disagreement, DisagreementKind
 from obliskiq.domain.orders import IntentState
 from obliskiq.execution.killswitch import SweepReport
 from obliskiq.ibkr.schedule_source import IbkrTradingSchedule
 from obliskiq.ibkr.session import SessionAlert, SessionAlertKind
 from obliskiq.orchestration import jobs as jobs_module
 from obliskiq.orchestration.health import read_heartbeat
+from obliskiq.orchestration.jobs import AUTHENTICATED
 from obliskiq.orchestration.schedule import Job
 from obliskiq.orchestration.service import AlertHooks
 from obliskiq.reporting.digest import VenueLine
@@ -87,7 +88,9 @@ async def test_the_heartbeat_alerts_stuck_intents_blocked_venues_and_a_lost_sess
     assert working  # simulated orders still resting at their patient limits
 
     def blocked(calendars: Any, mic: str, at: datetime) -> VenueLine:
-        return VenueLine(mic, "🚨", "blocked: incident_overlap", mic == "XAMS")
+        down = mic == "XAMS"
+        reason = BlockReason.INCIDENT_OVERLAP if down else None
+        return VenueLine(mic, "🚨", "blocked: incident_overlap", down, reason)
 
     monkeypatch.setattr(jobs_module, "venue_line", blocked)
     monkeypatch.setattr(s.service.jobs, "_session_state", lambda: "lost (not authenticated)")
@@ -303,6 +306,7 @@ def test_a_venue_line_names_what_the_calendars_cannot_answer(
     unknown = venue_line(service_calendars, "XXXX", BEFORE_EUROPE)
     assert unknown.blocked
     assert unknown.badge == "❔"
+    assert unknown.reason is BlockReason.CALENDAR_NOT_COVERED
     late = venue_line(service_calendars, "XAMS", datetime(2040, 1, 2, 12, 0, tzinfo=UTC))
     assert late.blocked
     assert "calendar_not_covered" in late.text or late.badge == "❔"
@@ -494,3 +498,60 @@ async def test_an_order_alert_raised_outside_a_job_clears_at_the_next_start(
     s.hooks.source = "cycle"
     await s.reporter.end_round("cycle")  # the next cycle, green, raises nothing
     assert s.reporter.book.active == {}
+
+
+async def test_session_alerts_clear_once_a_heartbeat_finds_the_session_authenticated(
+    make: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A lost session and a failed re-login stayed open after the session came back: the
+    session's alerts had no round that ended. A heartbeat that finds it authenticated ends it."""
+    s = await make()
+    at = s.clock.now()
+    s.hooks.session(SessionAlert(SessionAlertKind.SESSION_LOST, "lost", at))
+    s.hooks.session(SessionAlert(SessionAlertKind.REAUTHENTICATION_FAILED, "failed", at))
+    await s.hooks.drain()
+    assert len(s.reporter.book.active) == 2
+    monkeypatch.setattr(s.service.jobs, "_session_state", lambda: "lost (not authenticated)")
+    await s.service.jobs.heartbeat()
+    assert set(s.reporter.book.active) >= {
+        "session.session_lost",
+        "session.reauthentication_failed",
+    }
+    monkeypatch.setattr(s.service.jobs, "_session_state", lambda: AUTHENTICATED)
+    # The round in which they were raised ends first, so a session that flaps is not said twice.
+    await s.service.jobs.heartbeat()
+    assert "session.reauthentication_failed" in s.reporter.book.active
+    await s.service.jobs.heartbeat()
+    assert not [k for k in s.reporter.book.active if k.startswith("session.")]
+
+
+async def test_a_restarts_catch_up_beats_from_its_first_job(
+    make: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The catch-up collections ran ahead of the first heartbeat for five minutes; the heartbeat
+    now beats beside them from the start."""
+    from obliskiq.orchestration import service as service_module
+
+    s = await make(collect=True)
+    collector = s.service._collector
+    assert collector is not None
+    order: list[str] = []
+    release = asyncio.Event()
+
+    async def long(command: str, session_date: date, **kw: Any) -> Any:
+        order.append("job started")
+        await release.wait()
+        order.append("job done")
+
+    async def beat() -> None:
+        order.append("beat")
+        release.set()
+
+    now = s.clock.now()
+    due = Job(now - timedelta(minutes=1), "collect", "XAMS", "XAMS", MONDAY)
+    monkeypatch.setattr(service_module, "jobs_between", lambda *_a, **_k: [due])
+    monkeypatch.setattr(collector, "run", long)
+    monkeypatch.setattr(s.service.jobs, "heartbeat", beat)
+    await asyncio.wait_for(s.service._catch_up(now), timeout=5)
+    assert order.index("beat") < order.index("job done")
+    assert s.service._first_beat is not None

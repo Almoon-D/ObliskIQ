@@ -4547,3 +4547,38 @@ Rejected: relaxing the factor of three; calling the other statistic H16 without 
   control on every second week that can be read, and "remembering" needs the drop itself to show.
 
 Rejected: a θ of 0.5 % before costs (no idea pays for itself there); editing H15's control (locked).
+
+## Session 39 — Fund costs and alert noise (2026-12-24)
+
+### D215 · A fund is costed by its size; an alert speaks the owner's language (§5.8, §5.13, §5.14; D119, D120, D208)
+
+- **Found (paper, 2026-12-01):** no fund had a size, so each cost 2.12 % a round trip plus impact on
+  its thin exchange volume, scored 0 on cost, and the reserve chose by the other criteria.
+- **Decision:** `attributes.fund_size_usd`, dated and sourced, is a fund's market capitalisation in
+  the friction tiers. A fund of known size pays no impact: its market makers create and redeem
+  shares, so its exchange volume is not its depth. A fund of unknown size is costed as before,
+  labelled, so H13's twin, H14's ledger and the closed studies reproduce (`test_locked_costs.py`).
+- **Rejected:** PR 104's list of classes that pay impact. It changed the hash of the cost
+  assumptions and the costs under the locked forward records.
+- **Alerts:** `reporting.alert_language` chooses the words; kind, severity and timing stay where the
+  alert is raised, and an alert with no words is sent as raised.
+
+## Session 36 — What a small account can trade (2026-12-24)
+
+### D216 · Real money refuses an idea whose round trip costs more than 2 % of it (§5.5, §5.15, §5.19; D196, D212)
+
+- **Why 2 %.** At the gate's levels (a loss of 10 %, a gain of twice it) an idea must be right 33 % of
+  the time to break even free of cost, 40 % at 2 % and 53 % at the 5.9 % a EUR 100 position pays.
+- **What is priced:** the position real money would open, both ways, the money converted each way
+  unless the currency is held beyond open orders, this cycle's entries and the working balance. A
+  part without a price refuses. Both refusals withhold: a later cycle may pass.
+- **Liquidity:** a company's size is not read, so USD 100 million traded a day counts as a large
+  company's (a judgement); below it the assumed spread alone refuses. H13, H14 and H15 are untouched.
+- **Shadow and paper trade it anyway:** the record is of the idea, not of the account. Each approval
+  stores once what real money would have done. Options keep their own friction gate (§5.6).
+- **L2 needs it:** `capital.cap_base` opens a normal idea in one configured example, converting each way.
+- **The satellite ceiling** reserves no core budget beside it: the reserve gives up what the book
+  commits (D196). It stays 0.20 and is refused above 0.50, H13's locked ceiling.
+
+Rejected: a lower minimum trade; fractions (the API takes none); a threshold on the account's size (the
+cost answers per share, price and currency); moving to the tiered plan here (the owner's setting).

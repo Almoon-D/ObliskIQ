@@ -6,11 +6,12 @@ coordinator).
 The products are an allowlist in config (``ibkr.preflight.round_trip``): described tradable
 candidates, and option underlyings whose long call or put the test resolves from IBKR's contract
 search (the first expiry inside the configured window, at the strike nearest spot). The test
-needs a real-time quote before it buys, because its sale does (a delayed bid would leave the sale
-resting away from the market), and it sells only what it bought: a position the account already
-held is left as it was. It places no protective stop (part B of the execution test proved that
-path) and its intents give the reason ``round-trip test``, so the ledgers tell them from the
-bot's own. A sale that does not fill in time is cancelled and reported; the unit stays held.
+needs a quote the paper quote policy accepts before it buys, because its sale does (on a delayed
+one the sale rests at the collar's lower edge), and it sells only what it bought: a position the
+account already held is left as it was. It places no protective stop (part B of the execution
+test proved that path) and its intents give the reason ``round-trip test``, so the ledgers tell
+them from the bot's own. A sale that does not fill in time is cancelled and reported; the unit
+stays held.
 
 Every write goes through the pre-trade gate and the write boundary, in mode ``paper`` only.
 
@@ -68,7 +69,6 @@ class RoundTrip(ExecutionTest):
         self._quantity = config.quantity
         self._conversion = config.conversion_base
         self._lag_required = False
-        self._paper_policy = True
 
     async def run(self) -> PaperOrderReport:
         report = PaperOrderReport()

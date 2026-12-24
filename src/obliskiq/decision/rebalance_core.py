@@ -455,10 +455,12 @@ class CoreRebalancer:
             quantity=quantity,
             price=priced.unit / (instrument.multiplier * priced.rate),
         )
+        declared = self._settings.universe.pinned(instrument.conid)
         leg = self._costs.leg_cost(
             terms,
             side="buy" if side == BUY else "sell",
             on=today,
+            market_cap_usd=None if declared is None else declared.attributes.fund_size_usd,
             average_daily_value=None if found is None else found.average_daily_value,
         )
         return None if leg.total is None else leg.total * priced.rate

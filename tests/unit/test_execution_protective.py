@@ -155,6 +155,7 @@ async def test_a_missing_stop_is_replaced_and_alerted_also_with_the_kill_switch_
     assert working_sells(rig) == Decimal(10)
     assert [alert.kind for alert in rig.alerts] == [OrderAlertKind.STOP_MISSING]
     assert "placed" in rig.alerts[0].detail
+    assert rig.alerts[0].case == "repaired"
 
 
 async def test_a_stop_beyond_the_position_is_cut_to_it(rig: Any) -> None:
@@ -222,10 +223,12 @@ async def test_the_heartbeat_reports_what_it_cannot_read(rig: Any) -> None:
     assert await rig.protective.verify() == []
     assert rig.alerts[-1].kind is OrderAlertKind.STOP_MISSING
     assert "cannot be verified" in rig.alerts[-1].detail
+    assert rig.alerts[-1].case == "unverified"
     rig.broker.unavailable.clear()
     rig.broker.snapshot = False
     assert await rig.protective.verify() == []
     assert "partial" in rig.alerts[-1].detail
+    assert rig.alerts[-1].case == "unverified"
     outcome = await rig.protective.protect(STOCK)
     assert outcome.action == "unread"
 
@@ -238,6 +241,7 @@ async def test_a_stop_the_gate_refuses_is_alerted_and_rejected(rig: Any) -> None
     assert "protective_spec" in outcome.detail
     assert stops(rig) == []
     assert rig.alerts[-1].kind is OrderAlertKind.STOP_MISSING
+    assert rig.alerts[-1].case == ""
     rejected = await rig.store(repo.intents_in_states, [IntentState.REJECTED])
     assert [s.intent.role for s in rejected] == [IntentRole.PROTECTIVE]
 
@@ -470,6 +474,7 @@ async def test_a_cancel_that_fails_while_cutting_is_alerted(rig: Any) -> None:
     assert outcome.action == "resized down"
     assert "the cancel failed" in outcome.detail
     assert "a stop beyond its position" in rig.alerts[-1].detail
+    assert rig.alerts[-1].case == "beyond"
 
 
 async def test_a_stop_cannot_be_placed_without_rules_a_sleeve_a_mode_or_the_broker(

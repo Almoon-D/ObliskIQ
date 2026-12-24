@@ -16,14 +16,15 @@ session in a thread of its own:
    `scoreboard report weekly` and `sources health`, pasted into a thread. They say whether the
    analyst, the ledger and the weekly panel have recorded anything since 27 November. A record
    that never started is fixed before Session 38.
-3. **Session 36, what a small account can trade.** No spending.
+3. **Owner, a choice that costs nothing:** IBKR's tiered plan and a balance of dollars kept for the
+   ideas. Together they take the smallest account that can trade a US idea from about EUR 14,000 to
+   about 2,000 (`docs/knowledge/costs.md`, `capital viability`).
 4. **Session 37, what the analyst adds to simple facts.** Its first question could not tell (D213);
    the one that takes its place is H17 (D214), registered. Next: the code, then its one paid run once
    the owner has confirmed the cost: at most USD 23 until 31 December, 41 from 1 January.
 5. **The first verdict decides** (below).
 6. **Session 38, an analyst's stock reaches paper unaided.**
-7. **Session 39, fund costs and alert noise.** It waits for nothing but PR 122 and may go sooner.
-8. **Session 20a, the order path's mutants**, when real money is near.
+7. **Session 20a, the order path's mutants**, when real money is near.
 
 H15's second run waits: by its own power table it cannot see the effect it looks for. It is
 offered again only if 37 reads "go on", and its leak control cannot be read as registered (D213).
@@ -88,10 +89,10 @@ have to earn about 240 % a year.
 | 33 | Analyst registry and passes | several models side by side as segments; the scan, the dossier and the weekly review; one budget | done (three segments in shadow, `lite` trades; Anthropic waits on its key) | v1.6.0 |
 | 34 | Events and company text | earnings, 8-K, IPO and lock-up, spin-off and index-change collectors; event lines and tags; filing text for the dossier | done (the SEC's filings; results dates and index changes `no_source`; no IBKR call) | v1.8.0 |
 | 35 | Replay after the cutoff | H15 pre-registered first; the segments' calls on point-in-time sheets after each model's training cutoff, graded at once, with a leak control | done (built; the owner runs it on the machine) | v1.7.0 |
-| 36 | What a small account can trade | the smallest capital at which an idea is viable, costs on the live gate, the live share shown after its ceilings, Madrid's commission | next | |
+| 36 | What a small account can trade | the smallest capital at which an idea is viable, costs on the live gate, the live share shown after its ceilings, Madrid's commission | done (no IBKR call) | v1.15.0 |
 | 37 | What the analyst adds to simple facts | H17 pre-registered first (H16 could not tell, D213); what the models' answers hold beyond the facts they are shown | step 1 done (D214); the code next, then one paid run | |
 | 38 | An analyst's stock reaches paper unaided | the ISIN from a free official source, cross-checked by the broker; the whole chain tested once | after 37, unless it reads stop | |
-| 39 | Fund costs and alert noise | what is still right in PRs 104 and 113 | after 38; earlier if a slot is free | |
+| 39 | Fund costs and alert noise | what is still right in PRs 104 and 113 | done (no IBKR call; two Xetra pins are the owner's) | v1.14.0 |
 | 15 | Event sleeve (the Asymmetry Hunter) | components, measured independence, lifecycle, triggers | retired (D212): Session 34's events reach the thesis book and H14 grades them | |
 | 16 | LLM layer | provider and model registry, evaluation set, budget, structured outputs, six roles | retired (D212): 28, 33 and 35 built what it was for | |
 | 17 | Decision layer, the rest | expression selection, calibrated sizing, expected shortfall, stress | when a segment's calibration passes, or real money is in four theses at once | |
@@ -106,7 +107,7 @@ Session 4c (D61). Entries before Session 13 are in `docs/archive/ROADMAP_LOG.md`
 | Question | Answer so far | Source |
 |---|---|---|
 | Has the bot filled an order? | Yes, on paper: EXV1, XDWD, FCX and conversions from euros to dollars. No record shows an idea of the analyst going the whole way | Session log, 2026-12-01 to 2026-12-08 |
-| Can a small live account invest? | Not at EUR 1,000, but for an idea the owner marks max (EUR 50): a normal one is EUR 25 against a minimum of 50. From EUR 2,000 it can trade, at a loss to costs; from about 4,600 (dollars held) to 13,800 (a conversion each way) a round trip costs at most 2 % | D212, Session 36 |
+| Can a small live account invest? | Not at EUR 1,000. A normal idea opens from about EUR 14,000 in a large US share when the money is converted each way, from about 5,000 to 7,000 when the dollars are held, and from 16,000 to 17,000 in a German or Spanish one. A small company never does while its spread is assumed. Below that real money refuses; paper goes on and notes it | D216, `capital viability` |
 | Does any signal beat its benchmark after costs and tax? | None tested does: country momentum and its stop insufficient, no total-risk scaling sufficient | `research/pattern_registry.yaml` |
 | What does the reserve earn? | A, since D194: 3.22 % a year median after tax in Session 4c, largest fall 11 % (D50: 6.49 % and 20 %; equities held 7.13 %) | `research/reports/core-allocation.md` |
 | Can the account reach the 50 % bar? | Unknown, and unlikely on the record of others: no unlevered whole-account record sustains it. Only the thesis book could; it holds all investable capital by the owner's ruling once promoted, and its record decides whether it keeps it (D185) | `docs/DECISIONS.md` |
@@ -117,6 +118,32 @@ Session 4c (D61). Entries before Session 13 are in `docs/archive/ROADMAP_LOG.md`
 | Would paid or free data let the Hunter run? | No. The constraint is the effect the literature supports, not the data; no free source keeps delisted names in the US, Japan, the UK or Germany, and a survivor-only test is never run. Free data is used forward only, as an untested screen for the thesis book | D180, `docs/knowledge/research-sources.md` |
 
 ## Session log
+
+### Session 36 — What a small account can trade (2026-12-24, v1.15.0)
+
+- **Landed (D216):** `obliskiq capital viability`; `thesis.max_round_trip_cost` (2 %) on the live gate;
+  each idea shadow or paper opens as shares stores what real money would have done, counted in the weekly
+  report; L2 needs the named capital to open one normal idea; the live share is shown after its ceilings.
+- **Reproduced through the real functions:** D212's 9.7 %, 5.9 %, 2.0 % and 2.0 %, and its EUR 25. With whole
+  shares the smallest accounts are a little higher than D212's 4,600 and 13,800 (table above).
+- **Read on IBKR's pages, 2026-12-24:** Madrid costs as the rest of Europe; the tiered plan is cheaper for
+  a small account; the Web API takes no fraction of a share (`docs/knowledge/`).
+- **Found:** a small company opens at no size of account, because its spread is an assumption.
+- **Next:** Session 37's step 2.
+
+### Session 39 — Fund costs and alert noise (2026-12-24, v1.14.0)
+
+- Landed (D215), from PR 104: funds are costed by their size (33 sizes re-read on 2026-12-23), VAGT and
+  IUST are declared unpinned, and a pin writes IBKR's description. The locked studies' costs reproduce.
+- Landed, from PR 113: the heartbeat runs beside the jobs caught up after a restart; a lost session's
+  alerts close when it is back.
+- Checked against v1.11.0: the round trip took delayed quotes, `preflight --execution-test --finish`
+  still refused them. Both now sell on one, at the collar's lower edge.
+- Landed: the owner's alerts in Spanish (`reporting/wording.py`): what happened, whether money moved,
+  what to do. Which alerts exist and when they are sent is unchanged.
+- The owner's, once the paper test is over: update, then `universe pin VAGT` and `universe pin IUST`.
+- VERIFY-LIVE(the Xetra lines of VAGT and IUST on CP), VERIFY-LIVE(a sale on a delayed quote).
+- **Next:** Session 36.
 
 ### Session 37, step 1 again — H17 registered (2026-12-24)
 
@@ -849,6 +876,9 @@ settles it.
 
 | Item | Added | Settled by |
 |---|---|---|
+| Which plan (fixed or tiered) and which account type (cash or margin) IBKR has the live account on, and whether AutoFX applies to it (D216) | 36 | the owner, in Client Portal, before live-small |
+| VAGT and IUST resolve on IBIS2 in EUR through `/iserver/secdef/search`; IBKR's connector does not list these lines (D215) | 39 | `universe pin VAGT` and `universe pin IUST` on the machine |
+| The paper test's sale fills at the collar's lower edge when IBKR only gives a delayed quote (`execution/live_test.py`) | 39 | the next round trip or `preflight --execution-test --finish` on a delayed quote |
 | The simulated book's negative cash is alerted (`order.book_cash_negative`), its buys are refused and its sells planned, on the machine's store (D211) | 2026-12-23 | the first cycles after v1.13.2 is installed |
 | The growth and the fall `status` shows on the machine's store once closes are corrected for the interest moved outside the book (D210) | 2026-12-23 | the first `status` after v1.13.1 is installed |
 | The heartbeat's reconciliation keeps a green run in force on the machine: `execution.reconcile.max_age_seconds` (900) against a heartbeat of 300 s and IBKR's partial answers, so that new risk is not frozen by age in ordinary running (`VERIFY-LIVE(the reconciliation's age in service)`, D179) | 20 | the first week of `serve` |
@@ -971,6 +1001,9 @@ settles it.
   migration and an owner-facing choice.
 - **Retired sessions (D212):** a line below that names Session 15, 16, 24 or 26 waits for nothing;
   it is read only if a new hypothesis brings that work back.
+- **Session 36 (D216):** nothing reads a company's size or its real spread, so a share trading under USD
+  100 million a day is refused on the live account at any size. The quote's own spread, or shares
+  outstanding from the SEC's facts, would replace the assumption: before live-small.
 - **Session 31:** live keeps `capital.satellite_ceiling` (0.20) and H13's locked share ceiling
   (0.50) on the thesis book, so the hunting share of 1 holds in shadow and paper only; raising
   them is an owner ruling and, for H13, a new pre-registration (D196). A listed stock whose
@@ -982,9 +1015,7 @@ settles it.
   maintenance session watches IBKR for another exchange (D182). A credit matched after the
   day's last NAV reading is still counted in that reading (D184). The mutation pass's survivors
   left open are listed in docs/AUDIT.md, with why each was left.
-- **Scoreboard (Session 18):** `capital.satellite_ceiling` (0.20) and its validator keep the
-  core's budget, so D149's 50 % needs them reworked when a Hunter hypothesis exists (Session 26,
-  D171). A layer's activation condition and pooled re-test are registered per layer when one
+- **Scoreboard (Session 18):** a layer's activation condition and pooled re-test are registered per layer when one
   exists; none is, so no layer activates or steps. The thesis book's grading as calls uses the
   approval date and the 28-day horizon; H13 reads its own record (18a).
 - **Scoreboard (Session 18a):** a book H13 sends back to shadow stops its record instead of going
@@ -1117,9 +1148,6 @@ settles it.
   Add either when a graded record asks for it (D166).
 - The analyst runs once a day after New York's close; MASTER_PLAN §5.10's run "on event spikes"
   waits for a spike detector (Session 15's GDELT pulse and prediction-market velocity).
-- Session 26: `capital.satellite_ceiling`'s validation reserves a fixed core budget beside the
-  ceiling, so the owner's 50 % (D149) cannot be written until the budget reader lets the reserve
-  shrink. Until then the defaults stand: the Hunter is inactive and its share stays in the reserve.
 - Research harness: the moving-block bootstrap draws a sample's first and last months less often
   than the others, so on a short sample its interval can sit beside the mean (Session 4e's
   forecast check on 46 development months). A circular block bootstrap would not; a change applies
@@ -1217,9 +1245,9 @@ settles it.
   by a reviewed entry; Session 11's views decide which ones to propose.
 - Session 15: the old repository's ADR map (`modules/config/global_vehicles.py`, `ADR_MAP`, in the snapshot at v0.28.0): a company's US depositary
   line as another listing of a stock candidate, chosen when a thesis first orders it (D121).
-- Session 18: the cost book prices an ETF of unknown market capitalisation at the illiquid friction
-  tier (2.12 % a round trip, an assumption), so the selector separates European ETFs mostly by fee;
-  a friction tier for ETFs by average daily traded value, from TCA (D120).
+- **Fund costs (Session 39, D215):** the friction tiers are assumptions until TCA has fills. The TCA
+  legs and the shadow fills still cost a fund with no size, so at the illiquid tier. The sizes age:
+  re-read them with the universe's facts. The text of the bot's own questions is English.
 - The selector does not score the withholding a fund suffers by its domicile (MASTER_PLAN §5.8):
   every equity candidate is Irish and a fund's closes are net of it (D120). It joins when a
   candidate of another domicile competes for an equity role.

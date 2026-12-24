@@ -73,8 +73,8 @@ leg, computed from them:
 - **Other currencies.** The Netherlands in USD: fixed minimum 4.00, tiered 1.70. London in GBP:
   fixed 3.00, tiered 1.00 plus about 0.17.
 - **What it does for a small account.** At the live account's 20 % for ideas and the 2 % ceiling
-  (`thesis.max_round_trip_cost`), the smallest account that opens a normal idea in a large US share
-  goes from about EUR 13,800 to 10,800 when each leg converts its money, and from 4,600 to the
+  (`thesis.max_round_trip_cost`), and before rounding to whole shares, the smallest account that
+  opens a normal idea in a large US share goes from about EUR 13,800 to 10,800 when each leg converts its money, and from 4,600 to the
   minimum trade's 2,000 when the dollars are held; in a large German one from 16,000 to about
   10,000 or 11,000. The conversions' two minimums (USD 4.00 a round trip) weigh more than the plan.
 - **Recommendation.** Tiered, for an account under about EUR 100,000: its ideas are below every
@@ -126,7 +126,10 @@ half-spread for options by liquidity tier — are kept as **labelled assumptions
 `costs.friction`, not measurements. Session 18's transaction-cost analysis of the account's own
 fills replaces them. The market-capitalisation threshold for "liquid" and the list of
 penny-wide underlyings are inputs the legacy code held in its settings; an unknown market
-capitalisation is treated as illiquid.
+capitalisation is treated as illiquid. A fund or ETC reads its size as its market capitalisation
+(`attributes.fund_size_usd`) and then pays no square-root impact, because its exchange volume is
+not its liquidity; one whose size is not given pays the illiquid tier and the impact, which is
+what the locked records H13 and H14 have always charged (D215).
 
 An idea's round trip (`engines/thesis/friction.py`) also gives the share's average daily traded
 value. Where the capitalisation is unknown, a share trading at least

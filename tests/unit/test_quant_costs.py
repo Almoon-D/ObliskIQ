@@ -442,6 +442,39 @@ def test_impact_enters_the_slippage_of_a_share_leg(book):
     assert cost.slippage_cost == D("11000.000")  # (0.001 + 0.010) of 1,000,000
 
 
+def test_a_fund_takes_the_flat_tier_by_its_size_without_volume_impact(book):
+    """A 5,000 EUR buy of a 5 bn bond ETF that trades 184,000 EUR a day on Xetra: its exchange
+    volume is not its liquidity, so no square-root impact (1.65 % a leg) is added (D215)."""
+    etf = OrderTerms("XETR", AssetClass.ETF, "EUR", D(50), D("100"))
+    cost = leg(book, etf, market_cap_usd=D("5380000000"), average_daily_value=D(184_000))
+    assert cost.liquidity_tier == "illiquid"
+    assert cost.slippage_cost == D("25.000")  # the flat 0.5 % of 5,000, nothing more
+    assert "market_cap_unknown" not in cost.unverified
+    liquid = leg(book, etf, market_cap_usd=D("23000000000"), average_daily_value=D(184_000))
+    assert (liquid.liquidity_tier, liquid.slippage_cost) == ("liquid", D("5.000"))
+
+
+def test_a_share_still_pays_impact_on_its_traded_value(book):
+    share = leg(
+        book,
+        shares("50", "100", venue="XETR", currency="EUR"),
+        market_cap_usd=D("5380000000"),
+        average_daily_value=D(184_000),
+    )
+    assert share.slippage_cost > D("25.000")
+
+
+def test_a_fund_of_unknown_size_is_illiquid_and_says_so(book):
+    """Nothing says it is large, so nothing is waived: the illiquid tier, labelled, and the
+    impact its volume gives (what the locked records H13 and H14 pay, test_locked_costs)."""
+    etf = OrderTerms("XETR", AssetClass.ETF, "EUR", D(50), D("100"))
+    cost = leg(book, etf, average_daily_value=D(184_000))
+    assert cost.liquidity_tier == "illiquid_assumed"
+    assert "market_cap_unknown" in cost.unverified
+    assert cost.slippage_cost > D("25.000")
+    assert leg(book, etf).slippage_cost == D("25.000")
+
+
 def test_an_option_leg_books_the_half_spread_and_no_slippage(book):
     ten = OrderTerms("XNYS", AssetClass.OPTION, "USD", D(10), D("10"))
     cost = leg(book, ten, multiplier=D(100), underlying_symbol="AAPL", issuer_country="US")

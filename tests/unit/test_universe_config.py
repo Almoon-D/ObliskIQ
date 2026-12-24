@@ -5,6 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 """
 
 import copy
+import re
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -112,6 +113,25 @@ def test_attributes_name_a_hedge_and_a_futures_root_exactly_when_they_have_one(
         lambda d: instrument(d, "IWDA")["attributes"].update(replication="futures"),
         "names its futures_root",
     )
+
+
+def test_only_a_fund_or_an_etc_has_a_fund_size(shipped: Data) -> None:
+    refused(
+        shipped,
+        lambda d: instrument(d, "FCX")["attributes"].update(fund_size_usd="1000000000"),
+        "only a fund or an ETC has a fund size",
+    )
+
+
+def test_every_declared_fund_size_says_where_and_when_it_was_read(shipped: Data) -> None:
+    sources = {
+        i["symbol"]: i["attributes"]["source"]
+        for i in shipped["instruments"]
+        if i["attributes"]["fund_size_usd"] is not None
+    }
+    assert sources
+    dated = re.compile(r"fund size: .+ read \d{4}-\d{2}-\d{2}")
+    assert [symbol for symbol, source in sources.items() if not dated.search(source)] == []
 
 
 def test_a_proxy_names_a_reference_exactly_when_it_has_one(shipped: Data) -> None:

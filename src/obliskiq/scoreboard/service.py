@@ -8,14 +8,14 @@ order; its only writes are its own records.
 SPDX-License-Identifier: AGPL-3.0-or-later
 """
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 
 from ..calendars.service import Calendars
-from ..capital.allocation import live_allocation, live_shares
+from ..capital.allocation import THESIS_BOOK, live_allocation, live_shares
 from ..config.schema import ObliskConfig
 from ..domain.orders import ExecutionMode
 from ..domain.tax import TaxYearSummary
@@ -208,6 +208,7 @@ class Scoreboard:
                     severity,
                     at,
                     condition=False,
+                    facts={"layer": event.layer},
                 )
             )
         for look in changes.h13:
@@ -221,21 +222,31 @@ class Scoreboard:
                     Severity.CRITICAL if look.back else Severity.INFO,
                     at,
                     condition=False,
+                    case="back" if look.back else "",
+                    facts={"group": look.group},
                 )
             )
         for share in changes.shares:
+            given = share.share
+            if share.layer == THESIS_BOOK:  # what the account gives it, not what its record allows
+                given = self._live_thesis_share({THESIS_BOOK: given})
             found.append(
                 Alert(
                     "scoreboard.allocation",
                     f"scoreboard.allocation:{share.layer}",
-                    f"{share.layer} now has {share.share:.2%} of investable capital on the live "
+                    f"{share.layer} now has {given:.2%} of investable capital on the live "
                     f"account: {share.reason}",
                     Severity.INFO,
                     at,
                     condition=False,
+                    facts={"layer": share.layer, "share": f"{given:.2%}"},
                 )
             )
         return found
+
+    def _live_thesis_share(self, recorded: Mapping[str, Decimal]) -> Decimal:
+        """The thesis book's share of investable capital on the live account, after its ceilings."""
+        return live_allocation(self._settings, Decimal(1), live_shares(recorded)).thesis_book
 
     def sessions(self, first: date, last: date) -> list[date]:
         """The digest venue's trading days from ``first`` to ``last``."""
@@ -303,8 +314,6 @@ class Scoreboard:
                 if event.at.date() >= since
             ]
         shares: dict[str, Decimal] = await self._worker.run(repo.current_shares)
-        # What the account gives the thesis book of that, after every ceiling.
-        live = live_allocation(self._settings, Decimal(1), live_shares(shares))
         return ReportInputs(
             as_of=as_of,
             mode=mode,
@@ -321,5 +330,5 @@ class Scoreboard:
             h13=h13,
             ledger=await self.ledger(as_of),
             live_checks=await self._worker.run(live_checks, mode, as_of=as_of),
-            thesis_live_share=live.thesis_book,
+            thesis_live_share=self._live_thesis_share(shares),
         )

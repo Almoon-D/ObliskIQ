@@ -243,6 +243,11 @@ class TelegramConfig(FrozenModel):
     timeout_seconds: PositiveFloat
 
 
+#: The languages an alert can be read in (``reporting/wording.py``).
+type AlertLanguage = Literal["en", "es"]
+
+
 class ReportingConfig(FrozenModel):
     telegram: TelegramConfig
     digest_rows: PositiveInt
+    alert_language: AlertLanguage

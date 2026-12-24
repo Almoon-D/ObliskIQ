@@ -23,9 +23,10 @@ criterion scored 0 to 1 with its reason:
 
 * **cost**: the all-in cost a year of holding the reference amount — the fund's ongoing charge,
   plus a round trip (spread, slippage, commission and transaction tax from the cost model,
-  :class:`~obliskiq.quant.costs.CostBook`) and its two currency conversions spread over
-  ``holding_years``, plus the real-time market data the quote policy would need where the plan
-  does not cover the venue; a cost that cannot be priced scores 0 and says why;
+  :class:`~obliskiq.quant.costs.CostBook`, its friction tier set by the fund's size) and its
+  two currency conversions spread over ``holding_years``, plus the real-time market data the
+  quote policy would need where the plan does not cover the venue; a cost that cannot be priced
+  scores 0 and says why;
 * **tracking**: the correlation of the vehicle's returns with the exposure's data series, each
   period of ``vehicles.correlation``, measured on research history by the caller
   (:mod:`obliskiq.research.tracking`);
@@ -468,7 +469,12 @@ class VehicleSelector:
         issuer = declared.exposures.country if declared.asset_class is AssetClass.STOCK else None
         legs = [
             self._costs.leg_cost(
-                terms, side=side, on=inputs.as_of, issuer_country=issuer, average_daily_value=adv
+                terms,
+                side=side,
+                on=inputs.as_of,
+                issuer_country=issuer,
+                market_cap_usd=declared.attributes.fund_size_usd,
+                average_daily_value=adv,
             )
             for side in ("buy", "sell")
         ]
