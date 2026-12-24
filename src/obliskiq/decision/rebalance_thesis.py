@@ -91,7 +91,7 @@ from ..engines.thesis.friction import Listing, RoundTrip, RoundTripPricer
 from ..engines.thesis.gate import Finding, GateFacts, Reason, ThesisGate, Trip, describe
 from ..engines.thesis.grading import grade
 from ..errors import CalendarError, ObliskError
-from ..execution.account import CashRead
+from ..execution.account import CashRead, QuoteRead
 from ..execution.capped_book import book_fills
 from ..execution.freeze import new_risk_frozen
 from ..execution.instruments import (
@@ -121,6 +121,7 @@ from ..util.timeutil import utc_now
 from .book_cash import BookCash
 from .breakers import Breakers
 from .rebalance_core import minimum_trade
+from .spreads import SpreadReader
 from .thesis_intake import stock_candidate
 from .thesis_options import ThesisOptions
 from .thesis_plan import (
@@ -183,6 +184,7 @@ class ThesisRebalancer:
         self._reconcile_age = timedelta(seconds=settings.execution.reconcile.max_age_seconds)
         self._gate = ThesisGate(settings.thesis)
         self._pricer = RoundTripPricer(settings)
+        self._spreads = SpreadReader(settings, calendars)
         self._buffer = settings.execution.currency.buffer_base
         self._liquidity_sessions = settings.thesis.liquidity.sessions
         self._sleeve = Sleeve.SATELLITE
@@ -443,6 +445,7 @@ class ThesisRebalancer:
                 ),
             )
             return ThesisDecision(thesis, WAIT, describe(waits), waits)
+        listing = self._listing(thesis, described, reference, value.quote, read)
         shadow = self._shadow_segment(thesis, read)
         # A shadow segment's idea takes no slot, so another thesis's slot on its instrument does
         # not keep it from the idea ledger, where calls are one per instrument and segment.
@@ -451,6 +454,7 @@ class ThesisRebalancer:
             described,
             reference,
             value.rate,
+            listing,
             read,
             () if shadow is not None else slots,
             plan,
@@ -459,7 +463,7 @@ class ThesisRebalancer:
             ThesisDecision(thesis, WAIT, shadow)
             if shadow is not None
             else await self._candidate(
-                thesis, described, reference, value.rate, read, slots, spent, plan
+                thesis, described, reference, value.rate, listing, read, slots, spent, plan
             )
         )
         if thesis.state is ThesisState.CANDIDATE and not self._gate.market(thesis, own):
@@ -472,6 +476,7 @@ class ThesisRebalancer:
         described: TradedInstrument,
         reference: Decimal | None,
         rate: Decimal | None,
+        listing: Listing | None,
         read: BookRead,
         slots: tuple[Slot, ...],
         spent: Decimal,
@@ -500,7 +505,9 @@ class ThesisRebalancer:
                 )
                 return self._not_an_option(thesis, option)
             note = f"not held as an option: {describe(option)}"
-        decision = self._enter(thesis, described, reference, rate, read, slots, spent, plan)
+        decision = self._enter(
+            thesis, described, reference, rate, listing, read, slots, spent, plan
+        )
         decision = await self._funded(decision, read, spent, plan)
         if note is None:
             return decision
@@ -550,6 +557,7 @@ class ThesisRebalancer:
         described: TradedInstrument,
         reference: Decimal | None,
         rate: Decimal | None,
+        listing: Listing | None,
         read: BookRead,
         slots: tuple[Slot, ...],
         spent: Decimal,
@@ -558,7 +566,7 @@ class ThesisRebalancer:
         """A thesis without a position: the gate, then what stands between it and an order."""
         conid = described.conid
         judged = self._gate.evaluate(
-            thesis, self._facts(thesis, described, reference, rate, read, slots, plan)
+            thesis, self._facts(thesis, described, reference, rate, listing, read, slots, plan)
         )
         if judged.permanent:
             action = REFUSE if thesis.state is ThesisState.CANDIDATE else EXPIRE
@@ -582,7 +590,7 @@ class ThesisRebalancer:
         except CalendarError as exc:
             waits.append(Finding(Reason.VENUE_NOT_TRADABLE, f"its venue cannot be judged: {exc}"))
         size = judged.size_base
-        live = None if size is None else self._with_real_money(thesis, described, reference, read)
+        live = None if size is None else self._with_real_money(thesis, listing, read)
         if size is not None and size > read.spendable - spent:
             waits.append(
                 Finding(
@@ -611,10 +619,18 @@ class ThesisRebalancer:
         )
 
     def _listing(
-        self, thesis: Thesis, described: TradedInstrument, reference: Decimal, read: BookRead
+        self,
+        thesis: Thesis,
+        described: TradedInstrument,
+        reference: Decimal | None,
+        quote: QuoteRead | None,
+        read: BookRead,
     ) -> Listing | None:
-        """The thesis's instrument as the cost model asks for it; ``None`` when no calendar
-        names its venue."""
+        """The thesis's instrument as the cost model asks for it, with the spread of the
+        ``quote`` it was priced on; ``None`` without a price or when no calendar names its
+        venue."""
+        if reference is None:
+            return None
         try:
             venue = self._calendars.venue_for_ibkr(described.listing_exchange)
         except CalendarError:
@@ -630,20 +646,13 @@ class ThesisRebalancer:
             # A fund's size is its capitalisation to the cost model; nothing states a company's.
             market_cap_usd=None if declared is None else declared.attributes.fund_size_usd,
             daily_value=None if found is None else found.average_daily_value,
+            spread=self._spreads.read(described, quote, now=self._now()),
         )
 
-    def _trip(
-        self,
-        thesis: Thesis,
-        described: TradedInstrument,
-        reference: Decimal | None,
-        read: BookRead,
-        plan: ThesisPlan,
-    ) -> Trip | None:
+    def _trip(self, listing: Listing | None, read: BookRead, plan: ThesisPlan) -> Trip | None:
         """Prices a round trip in the thesis's instrument. It pays no conversion only when the
         book holds enough of the currency beyond its open orders, this cycle's entries and
         the working buffer: what the currency manager would otherwise convert."""
-        listing = None if reference is None else self._listing(thesis, described, reference, read)
         if listing is None:
             return None
         currency = listing.currency
@@ -663,17 +672,12 @@ class ThesisRebalancer:
         return price
 
     def _with_real_money(
-        self,
-        thesis: Thesis,
-        described: TradedInstrument,
-        reference: Decimal | None,
-        read: BookRead,
+        self, thesis: Thesis, listing: Listing | None, read: BookRead
     ) -> IdeaSize | None:
         """What the live account would do with a candidate shadow or paper is about to approve
         (D216): sized on the live book's capital and judged by the same gate."""
         if thesis.state is not ThesisState.CANDIDATE or read.live_capital is None:
             return None
-        listing = None if reference is None else self._listing(thesis, described, reference, read)
         if listing is None:
             return None
         return Viability(self._settings, rate_to_base=read.rates.get, on=read.today).idea(
@@ -691,6 +695,7 @@ class ThesisRebalancer:
         described: TradedInstrument,
         reference: Decimal | None,
         rate: Decimal | None,
+        listing: Listing | None,
         read: BookRead,
         slots: tuple[Slot, ...],
         plan: ThesisPlan,
@@ -713,7 +718,7 @@ class ThesisRebalancer:
             minimum=read.minimum,
             sized_as=_sized_as(thesis, read),
             entry_size=read.entry_size,
-            trip=self._trip(thesis, described, reference, read, plan),
+            trip=self._trip(listing, read, plan),
         )
 
     async def _funded(
@@ -1024,6 +1029,8 @@ def _live_check(thesis: Thesis, live: IdeaSize, mode: ExecutionMode, at: datetim
         cost=None if trip is None else trip.share_when(converts=True),
         cost_held=None if trip is None else trip.share_when(converts=False),
         known_at=at,
+        spread=None if trip is None else trip.spread.width,
+        spread_basis=None if trip is None else trip.spread.basis,
     )
 
 

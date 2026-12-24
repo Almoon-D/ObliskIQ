@@ -447,10 +447,11 @@ SHAPE = {
         "accession:TEXT!*, section:TEXT!*, cik:INTEGER!, form:TEXT!, filed:TEXT!, status:TEXT!, "
         "text:TEXT, detail:TEXT, known_at:TEXT!"
     ),
-    # 026_live_checks
+    # 026_live_checks, 029_live_check_spreads
     "thesis_live_checks": (
         "thesis_id:INTEGER*, mode:TEXT!, size_base:TEXT!, quantity:TEXT!, code:TEXT, "
-        "code_held:TEXT, reason:TEXT!, cost:TEXT, cost_held:TEXT, known_at:TEXT!"
+        "code_held:TEXT, reason:TEXT!, cost:TEXT, cost_held:TEXT, known_at:TEXT!, "
+        "spread:TEXT, spread_basis:TEXT"
     ),
     # 027_analyst_ranking
     "ranking_names": (

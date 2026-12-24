@@ -149,7 +149,8 @@ class TwrConfig(FrozenModel):
 
 class ViabilityExample(FrozenModel):
     """A listing an idea is priced in to say what an account's size can buy: its venue, currency,
-    one share's price, its issuer's country and its market capitalisation."""
+    one share's price, its issuer's country, its market capitalisation and the bid-ask spread its
+    quote shows over the mid (``None``: no quote, so the friction tier's assumption)."""
 
     name: NonEmptyText
     venue: Mic
@@ -157,6 +158,7 @@ class ViabilityExample(FrozenModel):
     price: QuotedMoney
     country: CountryCode
     market_cap_usd: QuotedMoney
+    spread: QuotedFraction | None = None
 
 
 class ViabilityConfig(FrozenModel):

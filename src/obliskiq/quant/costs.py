@@ -38,7 +38,7 @@ from ..domain.enums import AssetClass
 ZERO = Decimal(0)
 
 #: Asset classes that trade like shares, and so take the equity friction tiers.
-_EQUITY_LIKE = frozenset({AssetClass.STOCK, AssetClass.ETF, AssetClass.ETC})
+EQUITY_LIKE = frozenset({AssetClass.STOCK, AssetClass.ETF, AssetClass.ETC})
 
 #: A round trip pays every cost twice: once to enter, once to leave.
 LEGS_IN_A_ROUND_TRIP = 2
@@ -447,6 +447,16 @@ class CostBook:
         base = tiers.liquid_slippage_fraction if liquid else tiers.illiquid_slippage_fraction
         return base + self.market_impact_fraction(order_value, average_daily_value)
 
+    def quoted_friction_fractions(
+        self, half_spread: Decimal, order_value: Decimal, average_daily_value: Decimal | None = None
+    ) -> tuple[Decimal, Decimal]:
+        """The spread and the slippage of a leg whose half-spread a quote shows, as fractions of
+        notional: the half-spread itself, and a flat slippage as large as it, as both tiers have
+        it, never below the liquid tier's (a quote says nothing of what moves before the order
+        fills), plus square-root impact."""
+        flat = max(half_spread, self._friction.liquid_slippage_fraction)
+        return half_spread, flat + self.market_impact_fraction(order_value, average_daily_value)
+
     def is_liquid_option_underlying(self, symbol: str | None) -> bool:
         """Whether an underlying's listed options are in the deep-market tier."""
         return symbol is not None and symbol.upper() in self._friction.liquid_underlyings
@@ -507,6 +517,7 @@ class CostBook:
         market_cap_usd: Decimal | None = None,
         daily_value_usd: Decimal | None = None,
         average_daily_value: Decimal | None = None,
+        half_spread: Decimal | None = None,
         underlying_symbol: str | None = None,
         liquid_underlying: bool | None = None,
         multiplier: Decimal | None = None,
@@ -520,6 +531,9 @@ class CostBook:
         A fund's or ETC's ``market_cap_usd`` is its size, and one whose size is given pays no
         impact on ``average_daily_value``: market makers quote it off its holdings and create or
         redeem units, so its exchange volume is not its liquidity (DECISIONS D215).
+        ``half_spread`` is half the bid-ask spread over the mid, from a quote the caller trusts:
+        it takes the place of an equity-like instrument's tier
+        (:meth:`quoted_friction_fractions`; DECISIONS D224) and is refused for any other class.
         ``multiplier`` is the contract multiplier for an option's notional and is required for an
         option: a premium per unit without it would be costed as one unit, a hundredth of the
         money at risk.
@@ -528,6 +542,13 @@ class CostBook:
             raise ValueError(f"a contract multiplier must be positive and finite, got {multiplier}")
         if terms.asset_class is AssetClass.OPTION and multiplier is None:
             raise ValueError("an option leg needs its contract multiplier to be costed")
+        if half_spread is not None:
+            if terms.asset_class not in EQUITY_LIKE:
+                raise ValueError(
+                    f"a quoted spread does not cost a leg in {terms.asset_class.value}"
+                )
+            if not half_spread.is_finite() or half_spread <= ZERO:
+                raise ValueError(f"a quoted half-spread must be positive, got {half_spread}")
         value = terms.value(Decimal(1) if multiplier is None else multiplier)
         if value is None:
             raise ValueError("a leg needs the order's price to be costed")
@@ -544,21 +565,25 @@ class CostBook:
         unverified: list[str] = []
         spread: Decimal | None
         slippage: Decimal | None
-        if terms.asset_class in _EQUITY_LIKE:
-            liquid = self.is_liquid_share(market_cap_usd)
-            tier = "liquid" if liquid else "illiquid"
-            if market_cap_usd is None:
-                liquid = self.trades_as_liquid(daily_value_usd)
-                tier = "liquid_by_traded_value" if liquid else "illiquid_assumed"
-                unverified.append("tier_by_traded_value" if liquid else "market_cap_unknown")
-            tiers = self._friction
-            spread = value * (
-                tiers.liquid_spread_fraction if liquid else tiers.illiquid_spread_fraction
-            )
+        if terms.asset_class in EQUITY_LIKE:
             sized_fund = terms.asset_class in FUND_CLASSES and market_cap_usd is not None
-            slippage = value * self.equity_slippage_fraction(
-                value, None if sized_fund else average_daily_value, liquid=liquid
-            )
+            depth = None if sized_fund else average_daily_value
+            if half_spread is not None:
+                tier = "quoted"
+                crossing, slipping = self.quoted_friction_fractions(half_spread, value, depth)
+            else:
+                liquid = self.is_liquid_share(market_cap_usd)
+                tier = "liquid" if liquid else "illiquid"
+                if market_cap_usd is None:
+                    liquid = self.trades_as_liquid(daily_value_usd)
+                    tier = "liquid_by_traded_value" if liquid else "illiquid_assumed"
+                    unverified.append("tier_by_traded_value" if liquid else "market_cap_unknown")
+                tiers = self._friction
+                crossing = (
+                    tiers.liquid_spread_fraction if liquid else tiers.illiquid_spread_fraction
+                )
+                slipping = self.equity_slippage_fraction(value, depth, liquid=liquid)
+            spread, slippage = value * crossing, value * slipping
         elif terms.asset_class is AssetClass.OPTION:
             liquid_option = (
                 liquid_underlying

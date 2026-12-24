@@ -255,7 +255,9 @@ costs:
       # (thesis.max_round_trip_cost). A judgement (DECISIONS D216): a company at the line above
       # turns over about 0.5 to 1 % of its value a day, so it trades 50 to 100 million.
       liquid_daily_value_usd: "100000000"
-      # The cost of crossing the spread on one leg, and flat slippage, by liquidity tier.
+      # The cost of crossing the spread on one leg, and flat slippage, by liquidity tier. The
+      # thesis book's round trips use the quote's own spread instead where they can trust it, with
+      # a flat slippage as large as its half and never below liquid_slippage_fraction (D224).
       liquid_spread_fraction: "0.001"
       illiquid_spread_fraction: "0.005"
       liquid_slippage_fraction: "0.001"
