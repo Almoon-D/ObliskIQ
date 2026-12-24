@@ -5,7 +5,7 @@ All notable changes to ObliskIQ are recorded here. The format follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Every version below 1.0.0 is a
 pre-release; the release workflow publishes each version's section as its release notes.
 
-## [1.14.0] - 2026-12-23
+## [1.14.0] - 2026-12-24
 
 The reserve costs a fund by its size, and the alerts say in Spanish what happened, whether money
 moved and what to do (D214). No IBKR call.

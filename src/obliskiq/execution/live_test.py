@@ -274,7 +274,7 @@ class ExecutionTest:
 
     def _edge(self, read: QuoteRead, tick: Decimal) -> Decimal | str:
         """The lowest sell limit the collar around ``read`` allows, on a whole tick inside it; why
-        not, when the quote cannot carry a collar."""
+        not, when the quote cannot carry a collar. VERIFY-LIVE(a sale on a delayed quote)."""
         band = self._quotes.band(read.evidence, sigma=read.sigma)
         if isinstance(band, QuoteCheck):
             return band.reason

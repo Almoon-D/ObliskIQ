@@ -114,7 +114,7 @@ Session 4c (D61). Entries before Session 13 are in `docs/archive/ROADMAP_LOG.md`
 
 ## Session log
 
-### Session 39 — Fund costs and alert noise (2026-12-23, v1.14.0)
+### Session 39 — Fund costs and alert noise (2026-12-24, v1.14.0)
 
 - Landed (D214), from PR 104: funds are costed by their size (33 sizes re-read on 2026-12-23), VAGT and
   IUST are declared unpinned, and a pin writes IBKR's description. The locked studies' costs reproduce.

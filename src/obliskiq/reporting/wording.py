@@ -81,8 +81,8 @@ SPANISH: Final[Mapping[str, Words]] = {
     ),
     "service.venue_blocked:incident_overlap": Words(
         "{venue}: mercado parado por una incidencia",
-        "Hay una incidencia que afecta a {venue} (un cierre extraordinario o una suspensión, por "
-        "ejemplo). El bot no envía órdenes allí mientras dure.",
+        "Hay una incidencia en {venue} (un cierre extraordinario o una suspensión, por ejemplo). "
+        "El bot no envía órdenes allí mientras dure.",
         _VENUE_MONEY,
         "No. El bot vuelve a operar ahí solo, cuando acabe la incidencia.",
     ),
@@ -281,13 +281,13 @@ SPANISH: Final[Mapping[str, Words]] = {
         "revisión.",
     ),
     "breaker.hard_tripped": Words(
-        "Freno por pérdidas: el bot pasa a modo simulado",
+        "Freno por pérdidas: el bot queda en modo simulado",
         "La cartera ha caído frente a la bolsa mundial más de lo permitido. El bot deja de enviar "
         "órdenes y solo mantiene las protecciones.",
         "No. No se ha vendido nada.",
         "Sí: mira qué ha caído antes de nada. Cuando lo tengas claro, `uv run obliskiq breakers "
-        'reset --reason "…" --confirm`, y luego vuelve a poner el modo con `uv run obliskiq mode '
-        "set`.",
+        'reset --reason "…" --confirm`, y luego, si estaba en otro modo, vuelve a ponerlo con '
+        "`uv run obliskiq mode set`.",
     ),
     "breaker.frozen": Words(
         "Freno por pérdidas: compras paradas",
@@ -330,7 +330,8 @@ SPANISH: Final[Mapping[str, Words]] = {
     "service.cycle_failed": Words(
         "Una revisión del bot ha fallado ({cycle})",
         "El bot ha tenido un error en una de sus revisiones del día y no la ha terminado bien.",
-        "Puede que sí: alguna orden de esa revisión pudo salir antes del error.",
+        "Puede que sí: alguna orden de esa revisión pudo salir antes del error. En modo simulado, "
+        "no.",
         "No. Lo intenta otra vez en la siguiente. Si fallan {limit} seguidas, pasa solo a modo "
         "simulado y te avisa.",
     ),
@@ -351,13 +352,13 @@ SPANISH: Final[Mapping[str, Words]] = {
     "service.stuck_intent": Words(
         "Una orden lleva demasiado tiempo sin cerrarse",
         "Una orden sigue abierta después de su plazo.",
-        "Puede que una parte, si llegó a ejecutarse.",
+        "Puede que una parte, si llegó a ejecutarse. En modo simulado, no.",
         f"Mira en IBKR si esa orden sigue abierta y {_ASK}.",
     ),
     "service.stuck_intent:unanswered": Words(
         "Una orden enviada sigue sin respuesta",
         "El bot envió una orden e IBKR todavía no ha confirmado qué hizo con ella.",
-        "Puede que sí: la orden puede estar puesta.",
+        "Puede que sí: la orden puede estar puesta. En modo simulado, no.",
         f"Mira en IBKR si esa orden existe y {_ASK}.",
     ),
     "service.target_unconfirmed": Words(
