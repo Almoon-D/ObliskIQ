@@ -354,6 +354,13 @@ SPANISH: Final[Mapping[str, Words]] = {
         _NO,
         "Ahora no. Tenlo en cuenta en la declaración.",
     ),
+    "tax.incomplete:several": Words(
+        "{count} operaciones no encajan en las cuentas de impuestos",
+        "Falta parte de la historia de esos valores (por ejemplo, se vendió algo que el bot no "
+        "compró), y sus impuestos no están calculados.",
+        _NO,
+        "Ahora no. Tenlo en cuenta en la declaración.",
+    ),
     "tax.waiting": Words(
         "Las cuentas de impuestos esperan un dato",
         "Falta el cambio de moneda del día de una operación.",

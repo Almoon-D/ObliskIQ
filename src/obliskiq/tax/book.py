@@ -1,11 +1,19 @@
 """The live tax book: the account's fills become lots, under the active jurisdiction's policy
-(MASTER_PLAN §5.16, DECISIONS D74, D110).
+(MASTER_PLAN §5.16, DECISIONS D74, D110, D222).
 
 Session 4b's :class:`~obliskiq.tax.lots.LotEngine` is the engine; this module feeds it the fills
 the broker reported, in the order they were made, and saves its whole state after each one
 (``store/lots.py``): the open lots, the loss windows a purchase may still take, the ledger and the
 lot numbering, together with the fill and the realisations it made. A restart reloads that state;
 a fill is taken once.
+
+**Whose trades count** depends on the account. On a real one, every trade in it: the law takes the
+units a taxpayer sells for the first ones that taxpayer bought (LIRPF art. 37.2), whoever sent the
+order, so a trade the owner makes by hand moves the lots of the same security the bot holds. What
+the owner holds at other brokers counts there too, and this book does not see it. A paper account
+owes no tax: its record rehearses that of the managed book, so it takes the trades the book's cash
+counts, the bot's own but the owner's connectivity conversions (``execution/capped_book.py``), and
+the rest are recorded ``outside`` and move nothing.
 
 * **A security's fill** opens lots (a buy) or consumes them first in, first out (a sale). Its cost
   or proceeds include the commission (LIRPF art. 35) and are valued in the base currency at the
@@ -20,6 +28,9 @@ a fill is taken once.
   sale of units it holds no lots for (an unmanaged holding) — is recorded ``incomplete`` with why,
   and the security's lots are then incomplete: the hooks report it rather than answer from them.
 
+:meth:`TaxBook.rebuild` works a paper account's whole record out again from its fills. A real
+account's is never rewritten.
+
 The decision hooks (``tax_cost``, ``wash_sale_conflict``, ``harvestable_losses`` and the trial of
 several sales) are served from these lots through :class:`TaxHooks`. Years settle once the year is
 over and no loss window opened in it can still move a loss out of it.
@@ -27,6 +38,7 @@ over and no loss window opened in it can still move a loss out of it.
 SPDX-License-Identifier: AGPL-3.0-or-later
 """
 
+from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
@@ -47,8 +59,10 @@ from ..domain.tax import (
 )
 from ..errors import TaxError
 from ..execution.account import CashRead
+from ..execution.capped_book import is_test_conversion
 from ..execution.fill_cash import pair_of
 from ..execution.instruments import InstrumentDirectory
+from ..execution.modes import Profile
 from ..jurisdiction.tax import TaxPolicy
 from ..logging_setup import get_logger
 from ..store import fx as fx_repo
@@ -57,7 +71,7 @@ from ..store import orders as orders_repo
 from ..store import theses as thesis_repo
 from ..store.db import Store
 from ..store.fx import FxRate
-from ..store.lots import TakenFill, TaxState
+from ..store.lots import FillOutcome, TakenFill, TaxState
 from ..store.worker import StoreWorker
 from ..util.timeutil import utc_now
 from .lots import HarvestableLoss, LotEngine, TaxCostEstimate, WashSaleConflict
@@ -145,9 +159,33 @@ class CatchUp:
 
     applied: list[str] = field(default_factory=list)
     incomplete: list[str] = field(default_factory=list)
+    outside: list[str] = field(default_factory=list)
     waiting: str | None = None
     settled: list[int] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
+
+
+@dataclass(frozen=True, slots=True)
+class _Taken:
+    """What taking one fill made: ``engine`` is the engine after it, ``None`` when the fill left
+    it as it was."""
+
+    fill: TakenFill
+    engine: LotEngine | None = None
+    realisations: tuple[Realisation, ...] = ()
+    notes: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class Rebuild:
+    """A record worked out again beside the one it replaces: the saved states, and how many fills
+    each record applied, could not account for and left outside."""
+
+    before: TaxState
+    after: TaxState
+    outcomes_before: Mapping[str, int]
+    outcomes_after: Mapping[str, int]
+    waiting: str | None
 
 
 class TaxHooks:
@@ -237,9 +275,12 @@ class TaxBook:
         *,
         worker: StoreWorker,
         directory: InstrumentDirectory,
+        broker_profile: Profile | None,
         now: Callable[[], datetime] = utc_now,
     ) -> None:
+        """``broker_profile``: whose account the fills are of, a paper or a live one."""
         self._policy = policy
+        self._paper = broker_profile == "paper"
         self._worker = worker
         self._directory = directory
         self._now = now
@@ -273,12 +314,16 @@ class TaxBook:
         engine.restore(state.lots, windows=state.windows, sequence=state.sequence)
         return engine
 
-    async def engine(self) -> LotEngine:
-        """The engine as saved. The shares a thesis pinned outside the universe file are read
-        first: their theses carry the ISIN the lots are kept by."""
+    async def _read_pinned_shares(self) -> None:
+        """The tax facts of the shares a thesis pinned outside the universe file: their theses
+        carry the ISIN the lots are kept by."""
         for share in await self._worker.run(thesis_repo.pinned_shares):
             if share.isin is not None:  # a listed stock without one trades in shadow alone
                 self._facts[share.conid] = TaxFacts(share.conid, share.isin, None, None)
+
+    async def engine(self) -> LotEngine:
+        """The engine as saved."""
+        await self._read_pinned_shares()
         return self._engine_from(await self._worker.run(lots_repo.load_tax_state))
 
     async def hooks(self) -> TaxHooks:
@@ -331,34 +376,99 @@ class TaxBook:
             for fill in await self._worker.run(_all_fills)
             if not fill.simulated and fill.execution_id not in taken
         ]
+        own = await self._own_fills()
         for fill in fills:
-            rate_or_why = await self._rate(fill)
-            if isinstance(rate_or_why, str) and not rate_or_why.startswith("incomplete:"):
-                outcome.waiting = f"fill {fill.execution_id}: {rate_or_why}"
+            made = await self._take(engine, fill, own)
+            if isinstance(made, str):
+                outcome.waiting = made
                 break
-            trial = engine.copy()  # a fill that fails leaves the engine as it was
-            try:
-                if isinstance(rate_or_why, str):
-                    raise TaxError(rate_or_why.removeprefix("incomplete: "))
-                realisations, notes = self._apply(trial, fill, rate_or_why)
-            except TaxError as exc:
-                taken_fill = TakenFill(fill.execution_id, "incomplete", str(exc), self._now())
-                await self._worker.run(lots_repo.record_taken_fill, taken_fill, state=None)
-                outcome.incomplete.append(f"{fill.execution_id}: {exc}")
-                continue
-            detail = "; ".join(notes) or "applied"
-            taken_fill = TakenFill(fill.execution_id, "applied", detail, self._now())
             await self._worker.run(
                 lots_repo.record_taken_fill,
-                taken_fill,
-                state=self._state(trial),
-                realisations=realisations,
+                made.fill,
+                state=None if made.engine is None else self._state(made.engine),
+                realisations=made.realisations,
             )
-            engine = trial
-            outcome.applied.append(fill.execution_id)
-            outcome.notes += notes
+            engine = made.engine or engine
+            if made.fill.outcome == "applied":
+                outcome.applied.append(fill.execution_id)
+                outcome.notes += made.notes
+            elif made.fill.outcome == "outside":
+                outcome.outside.append(fill.execution_id)
+            else:
+                outcome.incomplete.append(f"{fill.execution_id}: {made.fill.detail}")
         outcome.settled = await self._settle_due(engine)
         return outcome
+
+    async def rebuild(self, *, actor: str, reason: str, save: bool) -> Rebuild:
+        """A paper account's record worked out again from every recorded fill, as if none had been
+        taken; ``save`` puts it in the place of the saved one, whole. Refused on a real account,
+        whose record a return may already rest on."""
+        if not self._paper:
+            raise TaxError("only a paper account's tax record can be worked out again")
+        before = await self._worker.run(lots_repo.load_tax_state)
+        taken = await self._worker.run(lots_repo.taken_fills)
+        await self._read_pinned_shares()
+        own = await self._own_fills()
+        engine = LotEngine(self._policy, ())
+        waiting: str | None = None
+        made: list[_Taken] = []
+        for fill in await self._worker.run(_all_fills):
+            if fill.simulated:
+                continue
+            one = await self._take(engine, fill, own)
+            if isinstance(one, str):
+                waiting = one  # the next heartbeat takes it and what came after it
+                break
+            made.append(one)
+            engine = one.engine or engine
+        after = self._state(engine)
+        if save:
+            await self._worker.run(
+                lots_repo.record_tax_rebuild,
+                [(one.fill, one.realisations) for one in made],
+                state=after,
+                at=self._now(),
+                actor=actor,
+                reason=reason,
+            )
+        return Rebuild(
+            before=before,
+            after=after,
+            outcomes_before=Counter(fill.outcome for fill in taken.values()),
+            outcomes_after=Counter(one.fill.outcome for one in made),
+            waiting=waiting,
+        )
+
+    async def _own_fills(self) -> frozenset[str] | None:
+        """The executions that count on a paper account; ``None`` on a real one, where all do."""
+        return await self._worker.run(_book_executions) if self._paper else None
+
+    async def _take(
+        self, engine: LotEngine, fill: Fill, own: frozenset[str] | None
+    ) -> _Taken | str:
+        """What ``fill`` makes of ``engine``, which is left as it was; why, when it must wait."""
+
+        def taken(outcome: FillOutcome, detail: str) -> TakenFill:
+            return TakenFill(fill.execution_id, outcome, detail, self._now())
+
+        if own is not None and fill.execution_id not in own:
+            return _Taken(taken("outside", "not a trade of the managed book: left out on paper"))
+        rate_or_why = await self._rate(fill)
+        if isinstance(rate_or_why, str) and not rate_or_why.startswith("incomplete:"):
+            return f"fill {fill.execution_id}: {rate_or_why}"
+        trial = engine.copy()  # a fill that fails leaves the engine as it was
+        try:
+            if isinstance(rate_or_why, str):
+                raise TaxError(rate_or_why.removeprefix("incomplete: "))
+            realisations, notes = self._apply(trial, fill, rate_or_why)
+        except TaxError as exc:
+            return _Taken(taken("incomplete", str(exc)))
+        return _Taken(
+            taken("applied", "; ".join(notes) or "applied"),
+            trial,
+            tuple(realisations),
+            tuple(notes),
+        )
 
     async def _rate(self, fill: Fill) -> Decimal | str:
         """The rate of the fill's currency to the base on its trade date; why when it has none
@@ -490,6 +600,15 @@ class TaxBook:
                 lots_repo.save_tax_state, self._state(engine), saved_at=self._now()
             )
         return settled
+
+
+def _book_executions(store: Store) -> frozenset[str]:
+    """The executions of the trades the managed book's cash counts."""
+    return frozenset(
+        entry.fill.execution_id
+        for entry in orders_repo.intent_fills(store)
+        if not is_test_conversion(entry)
+    )
 
 
 def _all_fills(store: Store) -> list[Fill]:

@@ -1,7 +1,7 @@
 """The service's capital work: the cycle's reserve step asks before cutting a protected position,
 applies the default of a question nobody answered and alerts a reservation nothing can meet; the
-heartbeat's tax book takes the day's fills, waits for the day's rate and says what it cannot
-account for.
+heartbeat's tax book takes the day's fills, waits for the day's rate, says once a pass what it
+cannot account for and leaves out, on paper, what the bot did not trade.
 
 SPDX-License-Identifier: AGPL-3.0-or-later
 """
@@ -215,6 +215,53 @@ async def test_the_heartbeat_takes_the_fills_and_alerts_what_it_cannot_account_f
     assert sorted(t.outcome for t in taken.values()) == ["applied", "incomplete"]
     state = await s.rig.store(lots_repo.load_tax_state)
     assert [(lot.security, lot.cost) for lot in state.lots] == [(str(IWDA), D("114.38"))]
+
+
+async def test_many_fills_it_cannot_account_for_are_one_message(make: Any) -> None:
+    s = await make(paper=True)
+    at = EUROPE_CYCLE
+    for _ in range(12):  # units the bot never bought
+        await filled(s, EMIM, "2", "46", side=OrderSide.SELL, at=at)
+    s.clock.wall.now = at + timedelta(minutes=5)
+    await s.service.jobs.heartbeat()
+    (alert,) = s.notifier.alerts("tax.incomplete")
+    assert "fills the tax lots cannot account for (12): svc-" in alert
+    assert alert.count("exceeds the 0 the lots hold") == 12  # the record names each of them
+    (told,) = s.notifier.heard("ObliskIQ alert: tax.incomplete")
+    assert told is not None
+    assert told.subject == "⚠️ 12 operaciones no encajan en las cuentas de impuestos"
+    s.clock.wall.now = at + timedelta(minutes=10)
+    await s.service.jobs.heartbeat()
+    assert len(s.notifier.alerts("tax.incomplete")) == 1
+
+
+async def test_trades_the_bot_did_not_make_stay_out_of_its_paper_record(make: Any) -> None:
+    """The paper market test of 24 December 2026: 92 executions beside the bot's, read at one
+    start, reached the owner as 77 messages and moved the bot's own lots."""
+    s = await make(paper=True)
+    at = EUROPE_CYCLE
+    await filled(s, EMIM, "2", "46", side=OrderSide.BUY, at=at)
+    foreign = [
+        Fill(
+            execution_id=f"hand-{n}", coid=None, conid=conid, side=side, quantity=D(1),
+            price=D(45), commission=D(1), executed_at=at + timedelta(seconds=n),
+        )
+        for n, (conid, side) in enumerate(
+            [(EMIM, OrderSide.BUY), (EMIM, OrderSide.SELL), *[(424242, OrderSide.BUY)] * 90]
+        )
+    ]  # fmt: skip
+    await s.rig.store(repo.upsert_fills, foreign)
+    s.clock.wall.now = at + timedelta(minutes=5)
+    await s.service.jobs.heartbeat()
+    assert [m for m in s.notifier.subjects() if "tax" in m] == []
+    state = await s.rig.store(lots_repo.load_tax_state)
+    assert [(lot.security, lot.quantity, lot.cost) for lot in state.lots] == [
+        (str(EMIM), D(2), D(92))
+    ]
+    assert state.ledger.years == ()
+    taken = await s.rig.store(lots_repo.taken_fills)
+    assert sorted({t.outcome for t in taken.values()}) == ["applied", "outside"]
+    assert len(taken) == 93
 
 
 async def test_a_tax_book_that_fails_degrades_the_heartbeat_and_nothing_else(

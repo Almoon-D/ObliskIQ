@@ -1,4 +1,5 @@
-"""``obliskiq cash``, ``questions``, ``holdings external`` and ``tax report``, run in-process.
+"""``obliskiq cash``, ``questions``, ``holdings external``, ``tax report`` and ``tax rebuild``, run
+in-process.
 
 Every command that records something echoes what it would do and records nothing without
 ``--confirm``; every refusal says why and records nothing.
@@ -37,8 +38,9 @@ from obliskiq.domain.orders import (
     Sleeve,
     TimeInForce,
 )
-from obliskiq.domain.tax import LedgerState, OpenLossWindow, Realisation, TaxLot
+from obliskiq.domain.tax import LedgerState, LedgerYear, OpenLossWindow, Realisation, TaxLot
 from obliskiq.execution.intents import new_intent
+from obliskiq.orchestration.lock import ServiceLock
 from obliskiq.store import capital as capital_repo
 from obliskiq.store import lots as lots_repo
 from obliskiq.store import open_store
@@ -501,6 +503,91 @@ def test_the_report_lists_realisations_deferred_losses_and_is_written_to_a_file(
     assert status == EXIT_OK
     assert f"the 2026 report is in {target} (not tax advice)" in out
     assert target.read_text(encoding="utf-8").splitlines()[1].startswith("realised,")
+
+
+# ── tax rebuild ──
+
+REBUILD = ("tax", "rebuild", "--reason", "trades of a paper test")
+
+
+def _polluted(store: Any) -> None:
+    """A sale of the bot's that the saved record holds a lot of somebody else's trades for."""
+    at = datetime(2026, 6, 1, tzinfo=UTC)
+    _fill(store, "x1", at=at)
+    lots_repo.record_taken_fill(
+        store,
+        lots_repo.TakenFill(execution_id="x1", outcome="applied", detail="sold", taken_at=at),
+        state=lots_repo.TaxState(
+            lots=(
+                TaxLot(
+                    lot_id="L2", security=IBGM, acquired_on=date(2026, 5, 20), quantity=D(2),
+                    cost=D(340), deferred_loss=D(8), replacement_units=D(2),
+                ),
+            ),
+            windows=(),
+            ledger=LedgerState(
+                years=(
+                    LedgerYear(
+                        tax_year=2026, income=D(0), gains=D("-60.43"), withheld=D(0),
+                        foreign_income=D(0),
+                    ),
+                ),
+                carried=(),
+                settled=(),
+            ),
+            sequence=2,
+        ),
+    )  # fmt: skip
+
+
+def test_a_paper_record_is_shown_then_worked_out_again(
+    data_dir: Path, store: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("OBLISK_IBKR_PROFILE", "paper")
+    _polluted(store)
+    before = lots_repo.load_tax_state(store)
+    status, out = _run(*REBUILD)
+    assert status == EXIT_INVALID
+    assert out.splitlines()[1:] == [
+        "  fills applied: 1 -> 0",
+        "  fills incomplete: 0 -> 1",  # the bot's sale has no purchase behind it
+        "  gains of 2026: -60.43 -> 0.00",
+        "  lot dropped: 43614383: 2 bought 2026-05-20 for 340.00, carrying a loss of 8.00",
+        "nothing was recorded: run the same command with --confirm to record it",
+    ]
+    assert lots_repo.load_tax_state(store) == before
+    status, out = _run(*REBUILD, "--confirm")
+    assert status == EXIT_OK
+    assert "recorded; the results of before stay in the store and count no more" in out
+    assert lots_repo.load_tax_state(store).lots == ()
+    (row,) = store.execute("SELECT actor, reason FROM tax_rebuilds").fetchall()
+    assert tuple(row) == ("owner (command line)", "trades of a paper test")
+
+
+@pytest.mark.parametrize("profile", ["live", ""])
+def test_a_record_that_is_not_papers_is_not_worked_out_again(
+    data_dir: Path, store: Any, monkeypatch: pytest.MonkeyPatch, profile: str
+) -> None:
+    monkeypatch.setenv("OBLISK_IBKR_PROFILE", profile)
+    _polluted(store)
+    before = lots_repo.load_tax_state(store)
+    status, out = _run(*REBUILD, "--confirm")
+    assert (status, "refused: only a paper account's" in out) == (EXIT_INVALID, True)
+    assert lots_repo.load_tax_state(store) == before
+
+
+def test_a_record_is_not_worked_out_again_beside_a_running_service(
+    data_dir: Path, store: Any, config_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("OBLISK_IBKR_PROFILE", "paper")
+    _polluted(store)
+    before = lots_repo.load_tax_state(store)
+    lock = data_dir / load_config(config_dir).settings.paths.service_lock
+    with ServiceLock(lock, command="serve"):
+        status, out = _run(*REBUILD, "--confirm")
+        assert (status, "stop it first" in out) == (EXIT_INVALID, True)
+        assert _run(*REBUILD)[1].startswith("the tax record")  # looking needs no lock
+    assert lots_repo.load_tax_state(store) == before
 
 
 def test_a_report_over_lots_no_tax_facts_describe_cannot_be_made(

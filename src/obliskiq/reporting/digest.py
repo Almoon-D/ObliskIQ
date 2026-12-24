@@ -160,6 +160,8 @@ class Digest:
     cash_events: list[CashEvent] = field(default_factory=list)
     intents: list[StoredIntent] = field(default_factory=list)
     fills: list[Fill] = field(default_factory=list)
+    #: Executions in the account the bot did not order: counted, never shown as its own.
+    foreign_fills: int = 0
     runs: list[RunRow] = field(default_factory=list)
     venues: list[VenueLine] = field(default_factory=list)
     health: list[str] = field(default_factory=list)
@@ -276,7 +278,10 @@ async def gather_digest(
     digest.intents = sorted(
         (s for s in every if s.intent.created_at >= start), key=lambda s: s.intent.created_at
     )
-    digest.fills = await worker.run(repo.fills_between, since=start, as_of=at)
+    executions = await worker.run(repo.fills_between, since=start, as_of=at)
+    ordered = {stored.coid for stored in every}
+    digest.fills = [fill for fill in executions if fill.coid in ordered]
+    digest.foreign_fills = len(executions) - len(digest.fills)
     digest.runs = [
         r for r in await worker.run(run_repo.runs_since, since=day) if r.started_at >= start
     ]
@@ -425,6 +430,8 @@ def render_digest(digest: Digest, *, rows: int, base_currency: str) -> tuple[str
         ],
         rows,
     )
+    if digest.foreign_fills:
+        lines.append(f"Fills today the bot did not order: {digest.foreign_fills}")
     lines.append(f"Runs today ({len(digest.runs)}), errors ({len(failed)}):")
     _more(lines, [_run_line(r) for r in failed], rows)
     lines.append("")

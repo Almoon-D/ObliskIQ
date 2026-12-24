@@ -58,6 +58,7 @@ def capital_parts(
         TAX_POLICIES.resolve(profile, chosen),
         worker=rig.worker,
         directory=described,
+        broker_profile=rig.modes.profile,
         now=rig.clock,
     )
     maker = IntentMaker(

@@ -1,5 +1,5 @@
-"""``obliskiq cash``, ``questions``, ``holdings external``, ``tax report`` and ``capital viability``
-(``cli/viability.py``).
+"""``obliskiq cash``, ``questions``, ``holdings external``, ``tax report``, ``tax rebuild`` and
+``capital viability`` (``cli/viability.py``).
 
 The owner's cash flows (MASTER_PLAN §5.15): ``cash deposit`` records money added, ``cash reserve``
 a dated withdrawal (investable capital drops at once and the reservation planner raises the
@@ -8,14 +8,16 @@ not shown, ``cash classify`` a broker cash change nothing explains, ``cash list`
 Every command that records something first echoes what it would do and records nothing without
 ``--confirm``. ``questions list|answer`` are the owner questions the planner asks; ``holdings
 external add|list|remove`` the holdings kept at brokers with no readable API (lite's
-external_positions); ``tax report`` the year's realised results and deferred losses as CSV. None
-opens a brokerage session, so all are safe beside a running service.
+external_positions); ``tax report`` the year's realised results and deferred losses as CSV; ``tax
+rebuild`` works a paper account's tax record out again. None opens a brokerage session, so all are
+safe beside a running service but ``tax rebuild --confirm``, which needs it stopped.
 
 SPDX-License-Identifier: AGPL-3.0-or-later
 """
 
 import argparse
 import asyncio
+from collections import Counter
 from collections.abc import Awaitable, Callable
 from datetime import UTC, date, datetime
 from decimal import Decimal, InvalidOperation
@@ -35,15 +37,17 @@ from ..domain.capital import (
     QuestionState,
     ReservationState,
 )
+from ..domain.tax import TaxLot
 from ..errors import ObliskError
 from ..execution.instruments import UniverseDirectory, describe_pinned
 from ..jurisdiction import TAX_POLICIES
+from ..orchestration.lock import ServiceLock
 from ..store import capital as capital_repo
 from ..store import lots as lots_repo
 from ..store import open_store
 from ..store import theses as thesis_repo
 from ..store.worker import StoreWorker
-from ..tax.book import TaxBook, universe_tax_facts
+from ..tax.book import Rebuild, TaxBook, universe_tax_facts
 from ..tax.report import annual_csv, year_bounds
 from .viability import add_viability_command
 
@@ -52,6 +56,7 @@ if TYPE_CHECKING:
 
 EXIT_OK = 0
 EXIT_INVALID = 1
+ZERO = Decimal(0)
 OWNER_ACTOR = "owner (command line)"
 #: What the owner may classify a cash event as.
 CLASSIFICATIONS = (*(kind.value for kind in AdjustmentKind), "deposit", "withdrawal")
@@ -472,16 +477,26 @@ def _external_remove(loaded: Loaded, out: TextIO) -> int:
 # ── tax ──
 
 
+async def _tax_book(loaded: Loaded, worker: StoreWorker) -> TaxBook:
+    settings = loaded.config.settings
+    directory = UniverseDirectory.from_settings(settings)
+    await describe_pinned(directory, worker)
+    return TaxBook(
+        settings,
+        TAX_POLICIES.resolve(loaded.profile, settings),
+        worker=worker,
+        directory=directory,
+        broker_profile=loaded.env.ibkr_profile,
+    )
+
+
 def _tax_report(loaded: Loaded, out: TextIO) -> int:
     settings = loaded.config.settings
     year: int = loaded.args.year
     first, last = year_bounds(year)
 
     async def work(worker: StoreWorker) -> str:
-        policy = TAX_POLICIES.resolve(loaded.profile, settings)
-        directory = UniverseDirectory.from_settings(settings)
-        await describe_pinned(directory, worker)
-        book = TaxBook(settings, policy, worker=worker, directory=directory)
+        book = await _tax_book(loaded, worker)
         engine = await book.engine()
         realisations = await worker.run(lots_repo.realisations_between, since=first, until=last)
         settled = {s.tax_year: s for s in engine.ledger.settled()}
@@ -518,6 +533,57 @@ def _tax_report(loaded: Loaded, out: TextIO) -> int:
         target.write_text(text, encoding="utf-8")
         print(f"the {year} report is in {target} (not tax advice)", file=out)
     return EXIT_OK
+
+
+def _lot_line(lot: TaxLot) -> str:
+    deferred = f", carrying a loss of {lot.deferred_loss:.2f}" if lot.deferred_loss else ""
+    return (
+        f"{lot.security}: {lot.quantity:f} bought {lot.acquired_on.isoformat()} for "
+        f"{lot.cost:.2f}{deferred}"
+    )
+
+
+def _rebuild_lines(made: Rebuild) -> list[str]:
+    """What the record says now and what it would say, where the two differ."""
+    lines = ["the tax record worked out again from every recorded fill, now -> after:"]
+    for outcome in sorted({*made.outcomes_before, *made.outcomes_after}):
+        now, after = made.outcomes_before.get(outcome, 0), made.outcomes_after.get(outcome, 0)
+        lines.append(f"  fills {outcome}: {now} -> {after}")
+    gains = [{y.tax_year: y.gains for y in s.ledger.years} for s in (made.before, made.after)]
+    for year in sorted({*gains[0], *gains[1]}):
+        was, would = (found.get(year, ZERO) for found in gains)
+        lines.append(f"  gains of {year}: {was:.2f} -> {would:.2f}")
+    held = [Counter(map(_lot_line, state.lots)) for state in (made.before, made.after)]
+    lines += [f"  lot dropped: {line}" for line in (held[0] - held[1]).elements()]
+    lines += [f"  lot made: {line}" for line in (held[1] - held[0]).elements()]
+    if made.waiting is not None:
+        lines.append(f"  the next heartbeat goes on from here: {made.waiting}")
+    return lines
+
+
+def _tax_rebuild(loaded: Loaded, out: TextIO) -> int:
+    """A paper account's tax record worked out again. Recording it needs the service stopped: a
+    heartbeat taking a fill meanwhile would save its lots over the new ones."""
+    confirm: bool = loaded.args.confirm
+
+    async def work(worker: StoreWorker) -> int:
+        book = await _tax_book(loaded, worker)
+        made = await book.rebuild(actor=OWNER_ACTOR, reason=loaded.args.reason, save=confirm)
+        print("\n".join(_rebuild_lines(made)), file=out)
+        if not confirm:
+            return _unconfirmed(out)
+        print("recorded; the results of before stay in the store and count no more", file=out)
+        return EXIT_OK
+
+    lock = loaded.env.require_data_dir() / loaded.config.settings.paths.service_lock
+    try:
+        if not confirm:
+            return _run(loaded, work)
+        with ServiceLock(lock, command="tax rebuild"):
+            return _run(loaded, work)
+    except ObliskError as exc:
+        print(f"refused: {exc}", file=out)
+        return EXIT_INVALID
 
 
 # ── the parser ──
@@ -618,6 +684,12 @@ def add_capital_commands(commands: argparse._SubParsersAction[argparse.ArgumentP
     report.add_argument("--year", type=int, required=True, help="the tax year")
     report.add_argument("--out", type=Path, help="write the CSV here instead of printing it")
     report.set_defaults(handler=_tax_report)
+    rebuild = tax_actions.add_parser(
+        "rebuild", help="work a paper account's tax record out again from its recorded fills"
+    )
+    rebuild.add_argument("--reason", required=True, help="why, for the record")
+    confirm(rebuild)
+    rebuild.set_defaults(handler=_tax_rebuild)
 
 
 def add_external_commands(

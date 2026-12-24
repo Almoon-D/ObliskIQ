@@ -504,16 +504,26 @@ class Jobs:
             log.exception("the tax book could not take the fills")
             problems.append(f"the tax book failed: {type(exc).__name__}: {exc}")
             return
-        for what in outcome.incomplete:
+        if outcome.outside:
+            log.info("fills outside the tax record", extra={"count": len(outcome.outside)})
+        if outcome.incomplete:  # one message a pass, however many trades it took (D222)
+            count = len(outcome.incomplete)
+            several = count > 1
             self._reporter.push(
                 Alert(
                     "tax.incomplete",
-                    f"tax.incomplete:{what.split(':')[0]}",
-                    f"a fill the tax lots cannot account for: {what}; that security's tax is "
-                    "not estimated until its lots are complete",
+                    "tax.incomplete",
+                    ("fills" if several else "a fill")
+                    + " the tax lots cannot account for"
+                    + (f" ({count})" if several else "")
+                    + f": {'; '.join(outcome.incomplete)}. The tax of "
+                    + ("those securities" if several else "that security")
+                    + " is not estimated until its lots are complete",
                     Severity.WARNING,
                     at,
                     condition=False,
+                    case="several" if several else "",
+                    facts={"count": str(count)},
                 ),
                 HEARTBEAT,
             )

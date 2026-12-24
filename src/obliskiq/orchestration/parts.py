@@ -55,6 +55,7 @@ def build_capital(
         TAX_POLICIES.resolve(path.profile, settings),
         worker=path.worker,
         directory=path.directory,
+        broker_profile=path.modes.profile,
         now=now,
     )
     maker = IntentMaker(
