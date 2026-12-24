@@ -119,7 +119,8 @@ uv run obliskiq scoreboard unfreeze <layer> --reason "what the investigation fou
 ```
 
 Record each drill in paper as you run it (`breaker`, `kill`, `cash_flow`): L2 needs the latest of
-each passed in paper. An upgrade to live-small or live is refused unless `promotion status`
+each passed in paper. L2 also needs `capital.cap_base`, the capital you name for real money, to
+open one normal idea: `capital viability` says how much that takes. An upgrade to live-small or live is refused unless `promotion status`
 passes for that level and the profile is `live` (OAuth, never from a cloud session); it is still
 your command (`obliskiq mode set live-small --reason ...`).
 
@@ -268,6 +269,12 @@ uv run obliskiq idea withdraw T1                             # before its first 
   cash than is free, the reserve sells for it pro rata (never a sale the two-month rule would
   defer) and the idea enters at a later cycle. On the live account the book's share is the
   capital allocation rule's, inside the satellite ceiling and H13's (DECISIONS D196).
+- **What your account can buy.** `uv run obliskiq capital viability` (add `--capital 5000` for
+  another size) says, for real money: how large an idea is, how many shares it buys, what buying
+  and selling them costs, and the smallest account at which a normal idea opens. It reads the
+  store alone. Real money refuses an idea whose round trip costs more than 2 % of it
+  (`thesis.max_round_trip_cost`), or that nobody can price; shadow and paper trade it anyway, and
+  the weekly report says how many real money would have refused (DECISIONS D216).
 
 ## The stock screen (owner, once)
 
