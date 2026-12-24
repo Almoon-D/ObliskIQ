@@ -45,18 +45,21 @@ from tests.support.stock_rig import AS_OF, seed_screen
 from obliskiq.cli import replay as cli
 from obliskiq.cli.app import run
 from obliskiq.config import ObliskConfig
+from obliskiq.domain.research import Frequency, Observation, PointInTime, ResearchSeries, Vendor
 from obliskiq.domain.sources import ExtractionStatus
-from obliskiq.domain.stocks import StockBar, StockFact
+from obliskiq.domain.stocks import StockBar, StockFact, StockListing
 from obliskiq.env import variable_names
 from obliskiq.errors import PreregistrationError, ReplayRefusedError
 from obliskiq.llm.transport import cost_usd
 from obliskiq.quant.inference import MeanEstimate
 from obliskiq.research.decide import Outcome
 from obliskiq.research.prereg_ranking import FACTS, AnalystRankingSpec
+from obliskiq.research.replay import rank_sheet
 from obliskiq.research.replay.plan import sheet_dates
 from obliskiq.research.replay.prices import Sessions, stock_histories
 from obliskiq.research.replay.probe import Question
 from obliskiq.research.replay.rank_grade import (
+    FIFTH,
     Answered,
     ModelResult,
     RankBook,
@@ -102,6 +105,7 @@ from obliskiq.store import ranking as ranking_repo
 from obliskiq.store import replay as replay_repo
 from obliskiq.store import stocks as stocks_repo
 from obliskiq.store.ranking import RankedName, RankingCall
+from obliskiq.store.research import replace_research_series
 from obliskiq.store.stocks import HeldBar
 from obliskiq.store.worker import StoreWorker
 
@@ -333,6 +337,14 @@ def test_a_sheet_that_cannot_be_drawn_refuses_the_exam(
         prepare(store, shipped_settings, one, tell=said.append)
     assert said == []
     assert ranking_repo.named_sheets(store, spec.id) == set()
+
+
+def test_a_name_with_too_few_known_changes_is_not_drawn(
+    store: Store, shipped_settings: ObliskConfig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seed_screen(store)
+    monkeypatch.setattr(rank_sheet, "MIN_CHANGES", rank_sheet.VOLATILITY_SESSIONS + 1)
+    assert pool_at(store, shipped_settings, as_of=AS_OF, seed=17) == []
 
 
 def test_the_names_of_a_sheet_are_drawn_once(
@@ -1051,6 +1063,65 @@ async def test_the_exam_s_record_reaches_no_other_registration(
     assert replay_repo.replay_spend(replay_store) == pytest.approx(done.cost_usd)
     with pytest.raises(Exception, match="append-only"):
         replay_store.execute("UPDATE ranking_calls SET cost_usd = 0")
+
+
+def test_what_is_missing_is_counted_and_a_cost_is_taken_off(
+    two_sheets: AnalystRankingSpec, shipped_settings: ObliskConfig, replay_store: Store
+) -> None:
+    seed_exam(replay_store, two_sheets, shipped_settings)
+    stocks_repo.save_snapshot(
+        replay_store,
+        [
+            StockListing(cik=n.cik, ticker=n.ticker, name=n.name, exchange="NYSE", venue="XNYS")
+            for n in names_on(SHEET)
+        ],
+        known_at=NOW,
+        content_sha256="0" * 64,
+    )
+    dataset = shipped_settings.llm.replay.fx_dataset
+    dollars = ResearchSeries(
+        series_id=f"{dataset}.USD",
+        dataset_id=dataset,
+        vendor=Vendor.ECB,
+        field="USD",
+        units="USD per EUR",
+        currency="USD",
+        frequency=Frequency.DAILY,
+        point_in_time=PointInTime.AS_OBSERVED,
+        source_url="x",
+        downloaded_at=NOW,
+        content_sha256="a" * 64,
+        bias_notes=("x",),
+    )
+    rate = Observation(observed_on=SHEET, available_on=SHEET, value=1.1)
+    replace_research_series(replay_store, dollars, [rate])
+    lost = Batch(SHEET, 2)
+    for model_id in (LITE_ID, FLASH_ID):
+        for batch in batches_of(two_sheets, "first"):
+            for turn in (1, 2) if batch == lost else (1,):
+                call = stored(two_sheets, batch, ok=batch != lost, turn=turn, model_id=model_id)
+                ranking_repo.record_call(replay_store, two_sheets.id, call)
+    histories = dict(stock_histories(replay_store))
+    gone = names_on(SHEET)[0].ticker  # answered in the first batch, without a price
+    del histories[gone]
+    sessions = Sessions("XNYS", CONTROL, NOW.date())
+    grader = RankGrader(
+        replay_store, shipped_settings, two_sheets, histories=histories, sessions=sessions
+    )
+    lite = grader.grade([]).models[0]
+    size = two_sheets.question.names_a_batch
+    elsewhere = sum(n.ticker == gone for n in names_on(CONTROL)[: 2 * size])
+    assert (lite.unanswered, lite.no_outcome, lite.small_weeks) == (size, 1 + elsewhere, 0)
+    assert (lite.reading, lite.why) == ("cannot_tell", "few_weeks")  # one week a side
+    picks = (size - 1) // FIFTH
+    gross = lite.beside.fifth_gross
+    assert gross is not None
+    for fifth in lite.beside.fifths:
+        assert (fifth.priced, fifth.unpriced) == (picks, 0)
+        assert fifth.mean is not None
+        assert fifth.mean < gross
+    text = report_text(grader.grade([]), two_sheets, as_of=NOW.date())
+    assert "Memory probe: not asked" in text
 
 
 def test_the_prices_must_reach_the_last_outcome(

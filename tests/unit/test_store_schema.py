@@ -443,6 +443,23 @@ SHAPE = {
         "accession:TEXT!*, section:TEXT!*, cik:INTEGER!, form:TEXT!, filed:TEXT!, status:TEXT!, "
         "text:TEXT, detail:TEXT, known_at:TEXT!"
     ),
+    # 027_analyst_ranking
+    "ranking_names": (
+        "exam:TEXT!*, sheet_date:TEXT!*, place:INTEGER!*, cik:INTEGER!, ticker:TEXT!, "
+        "name:TEXT!, industry:TEXT!, score:REAL!, facts:TEXT!"
+    ),
+    "ranking_calls": (
+        "call_id:INTEGER*, exam:TEXT!, provider:TEXT!, model_id:TEXT!, setting:TEXT!, "
+        "sheet_date:TEXT!, batch:INTEGER!, turn:INTEGER!, status:TEXT!, asked:INTEGER!, "
+        "answers:TEXT!, output:TEXT!, error:TEXT, prompt_sha256:TEXT!, input_tokens:INTEGER!, "
+        "output_tokens:INTEGER!, cost_usd:REAL!, produced_at:TEXT!, record:TEXT!"
+    ),
+    "ranking_probes": (
+        "probe_id:INTEGER*, exam:TEXT!, provider:TEXT!, model_id:TEXT!, quarter:TEXT!, "
+        "seq:INTEGER!, sheet_date:TEXT!, ticker:TEXT!, rose:INTEGER!, status:TEXT!, "
+        "probability:REAL, error:TEXT, input_tokens:INTEGER!, output_tokens:INTEGER!, "
+        "cost_usd:REAL!, produced_at:TEXT!, record:TEXT!"
+    ),
 }
 
 INDEXES = {

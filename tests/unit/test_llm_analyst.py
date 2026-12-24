@@ -37,10 +37,12 @@ from obliskiq.llm.analyst import (
     parse_opinion,
     parse_scan,
 )
+from obliskiq.llm.transport import TRANSPORTS, LlmCallError, Reply
 from obliskiq.store import Store
 from obliskiq.store import analyst as analyst_repo
 from obliskiq.store import theses as thesis_repo
 from obliskiq.store.worker import StoreWorker
+from obliskiq.util.http import RetryPolicy
 
 NOW = datetime(2026, 10, 26, 21, 30, tzinfo=UTC)  # a Monday evening
 AS_OF = NOW.date()
@@ -805,6 +807,45 @@ async def test_the_strong_segment_dossiers_through_anthropic_s_messages_api(
     assert dossier.cost_usd == pytest.approx(
         (900 * model.input_usd_per_million + 300 * model.output_usd_per_million) / 1e6
     )
+
+
+async def test_the_messages_api_without_its_options_and_when_it_refuses(
+    shipped_settings: ObliskConfig,
+) -> None:
+    answer = {
+        "content": [{"type": "text", "text": "{}"}],
+        "stop_reason": "end_turn",
+        "usage": {"input_tokens": 5, "output_tokens": 2},
+    }
+
+    async def ask(client: httpx.AsyncClient, version: str | None) -> Reply:
+        return await TRANSPORTS["anthropic"](
+            client,
+            base_url="https://api.anthropic.com/v1",
+            key=KEY,
+            model_id="claude-fable-5-2",
+            messages=[{"role": "user", "content": "one"}],
+            schema={"type": "object"},
+            temperature=0.0,
+            max_tokens=10,
+            policy=RetryPolicy.from_settings(quiet(shipped_settings).http),
+            worst_input_tokens=7,
+            api_version=version,
+        )
+
+    with respx.mock as router:
+        route = router.post(MESSAGES).mock(return_value=httpx.Response(200, json=answer))
+        async with httpx.AsyncClient() as client:
+            with pytest.raises(LlmCallError, match="names its API version"):
+                await ask(client, None)
+            assert not route.called
+            assert await ask(client, "2026-10-21") == Reply("{}", 5, 2)
+            body = json.loads(route.calls[0].request.content)
+            assert "system" not in body
+            assert "effort" not in body["output_config"]
+            route.mock(return_value=httpx.Response(401, text=f"bad key {KEY}"))
+            with pytest.raises(LlmCallError, match=r"HTTP 401: bad key \[key\]"):
+                await ask(client, "2026-10-21")
 
 
 @pytest.mark.parametrize(

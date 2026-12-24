@@ -1,4 +1,4 @@
--- 026_analyst_ranking — what the analyst's models add to the facts they are shown (H17,
+-- 027_analyst_ranking — what the analyst's models add to the facts they are shown (H17,
 -- research/preregistrations/analyst-adds.md; DECISIONS D214). In the replay's own store file
 -- (llm.replay.store_file), its record 'replay': never pooled with the forward one, and read by
 -- no other registration's grading. Each sheet date's names in the draw's order with the facts as

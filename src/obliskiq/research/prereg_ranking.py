@@ -248,6 +248,3 @@ class AnalystRankingSpec(FrozenModel):
     def cutoff(self) -> str:
         """The models' one training cutoff (``YYYY-MM``)."""
         return self.models[0].training_cutoff
-
-    def model(self, name: str) -> ReplayModelSpec:
-        return next(model for model in self.models if model.name == name)
