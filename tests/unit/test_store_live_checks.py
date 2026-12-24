@@ -54,6 +54,20 @@ def test_a_check_is_read_back_by_mode_and_by_date(store: Store, ideas: list[int]
     assert [c.thesis_id for c in live_checks(store, ExecutionMode.SHADOW, as_of=TODAY)] == [third]
 
 
+def test_a_check_keeps_the_spread_it_was_priced_with_or_why_none(
+    store: Store, ideas: list[int]
+) -> None:
+    quoted = check(ideas[0], spread=D("0.0012"), spread_basis="real-time quote")
+    assumed = check(ideas[1], spread_basis="it has no quote")
+    for one in (quoted, assumed, check(ideas[2])):  # the last: older than the record of it
+        record_live_check(store, one)
+    assert live_checks(store, ExecutionMode.PAPER, as_of=TODAY) == [
+        quoted,
+        assumed,
+        check(ideas[2]),
+    ]
+
+
 def test_a_check_is_written_once_and_never_changed(store: Store, ideas: list[int]) -> None:
     record_live_check(store, check(ideas[0]))
     with pytest.raises(StoreError, match="UNIQUE"):
@@ -68,6 +82,8 @@ def test_a_check_is_written_once_and_never_changed(store: Store, ideas: list[int
     [
         {"mode": ExecutionMode.LIVE},  # the live account needs no note of itself
         {"size_base": D(-1)},
+        {"spread": D(0), "spread_basis": "real-time quote"},
+        {"spread_basis": " "},
         {"quantity": D(-1)},
         {"code": " "},
         {"code_held": ""},

@@ -428,7 +428,7 @@ class ThesisGate:
         return Finding(
             Reason.ROUND_TRIP_COST,
             f"buying and selling {trip.value:.2f} of {symbol} costs {share:.2%} of it{paid}, "
-            f"above the ceiling of {ceiling:.2%}",
+            f"above the ceiling of {ceiling:.2%} ({trip.spread.words})",
         )
 
     def _book(

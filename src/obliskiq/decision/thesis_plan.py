@@ -166,9 +166,13 @@ def live_words(found: IdeaSize) -> str:
     """What real money would do with an idea, in words."""
     if found.refusal is not None:
         return f"refused, {found.refusal.code.value}: {found.refusal.reason}"
-    cost = None if found.trip is None else found.trip.share
-    assert cost is not None  # an idea real money opens has a priced round trip
-    return f"{found.quantity} for {found.size:.2f}, a round trip at {cost:.2%} of it"
+    trip = found.trip
+    assert trip is not None  # an idea real money opens has a priced round trip
+    assert trip.share is not None
+    return (
+        f"{found.quantity} for {found.size:.2f}, a round trip at {trip.share:.2%} of it "
+        f"({trip.spread.words})"
+    )
 
 
 @dataclass(frozen=True, slots=True)

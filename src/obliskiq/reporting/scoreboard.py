@@ -203,6 +203,13 @@ def _refusals(checks: Sequence[LiveCheck]) -> str:
     return f"{len(checks)} opened, {refused.total()} refused ({by_reason}{saved})"
 
 
+def _spreads(checks: Sequence[LiveCheck]) -> str:
+    """How many of ``checks`` were priced with the spread of their quote, by the record of it."""
+    known = [check for check in checks if check.spread_basis is not None]
+    quoted = sum(1 for check in known if check.spread is not None)
+    return f"{quoted} of {len(known)} priced with the spread of their quote, the rest assumed"
+
+
 def _with_real_money(inputs: ReportInputs) -> list[str]:
     checks = inputs.live_checks
     if inputs.mode in LIVE_MODES:
@@ -210,6 +217,8 @@ def _with_real_money(inputs: ReportInputs) -> list[str]:
     if not checks:
         return ["No idea held as shares has been opened since this is recorded."]
     lines = [f"- since it is recorded: {_refusals(checks)}"]
+    if any(check.spread_basis is not None for check in checks):
+        lines.append(f"- their spreads: {_spreads(checks)}")
     recent = [c for c in checks if c.known_at.date() >= inputs.performance.since]
     if recent:
         lines.append(f"- this period: {_refusals(recent)}")

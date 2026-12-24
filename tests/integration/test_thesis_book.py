@@ -274,7 +274,10 @@ async def test_an_owner_idea_goes_from_idea_add_to_a_shadow_fill_an_exit_and_its
     # What real money would have done is written once, with the approval.
     (check,) = await s.rig.store(live_checks, ExecutionMode.SHADOW, as_of=MONDAY)
     assert (check.thesis_id, check.size_base, check.code) == (1, D(1875), None)
-    assert "41 for 1875.00, a round trip at 0.73% of it" in check.reason  # a fund of 20 billion
+    assert (
+        "41 for 1875.00, a round trip at 0.61% of it (its spread is 0.09%: real-time quote)"
+        in check.reason
+    )
     assert f"    with real money: {check.reason}" in plan.render()
 
     # Cycle two: the fill makes it active; inside its levels it is held.
@@ -987,9 +990,11 @@ async def test_cash_that_cannot_be_valued_blocks_the_book(
 # ── what real money would do (DECISIONS D216) ──
 
 
-async def small_account(make: Any, settings: ObliskConfig, **kw: Any) -> ServiceRig:
+async def small_account(
+    make: Any, settings: ObliskConfig, *, cap_base: int = 10000, **kw: Any
+) -> ServiceRig:
     """A book of 1,000 (125 a normal idea) on paper, in New York, with the live share recorded."""
-    s = await started(make, settings, cap_base=10000, paper=True, **kw)
+    s = await started(make, settings, cap_base=cap_base, paper=True, **kw)
     s.clock.wall.now = NEW_YORK
     share = AllocationEvent(EUROPE, THESIS_BOOK, D("0.10"), "allocation rule", "exploration")
     await s.rig.store(record_allocation, share)
@@ -1007,10 +1012,10 @@ async def test_paper_trades_an_idea_that_live_refuses_each_with_its_reason(
     thesis_book = book(s)
     live = await thesis_book.survey(ExecutionMode.LIVE)
     assert (only(live).action, codes(live)) == ("wait", ["round_trip_cost"])
-    # Three shares at 45 dollars, 116 euros: 4.9 % of them, against a ceiling of 2 %.
+    # Three shares at 45 dollars, 116 euros: 4.7 % of them, against a ceiling of 2 %.
     refusal = (
-        "buying and selling 116.10 of FCX costs 4.86% of it, converting the money each way, "
-        "above the ceiling of 2.00%"
+        "buying and selling 116.10 of FCX costs 4.74% of it, converting the money each way, "
+        "above the ceiling of 2.00% (its spread is 0.09%: real-time quote)"
     )
     assert refusal in only(live).reason
     assert only(live).live is None  # the live account needs no note of itself
@@ -1029,6 +1034,67 @@ async def test_paper_trades_an_idea_that_live_refuses_each_with_its_reason(
     assert check.cost_held is not None
     assert check.cost > D("0.02") >= check.cost_held
     assert refusal in check.reason
+
+
+async def quiet_share(make: Any, settings: ObliskConfig) -> ServiceRig:
+    """An idea of 1,250 in a share that trades 4.5 million dollars a day: on the assumed spread
+    its round trip is above the ceiling at any size."""
+    s = await small_account(make, settings, cap_base=100000)
+    await seed_bars(s, FCX, 45.0)
+    await idea(s, symbol="FCX")
+    return s
+
+
+async def test_a_quiet_share_opens_with_real_money_on_the_spread_of_its_quote(
+    make: Any, shipped_settings: ObliskConfig
+) -> None:
+    """D224: the quote's 0.09 % in place of the 1 % a leg assumed for a share that trades little."""
+    s = await quiet_share(make, shipped_settings)
+    thesis_book = book(s)
+    live = await thesis_book.survey(ExecutionMode.LIVE)
+    assert only(live).action == "enter", live.render()
+    paper = await thesis_book.survey(ExecutionMode.PAPER)
+    assert "with real money: " in paper.render()
+    assert "(its spread is 0.09%: real-time quote)" in paper.render()
+    await thesis_book.apply(paper)
+    (check,) = await s.rig.store(live_checks, ExecutionMode.PAPER, as_of=MONDAY)
+    assert (check.code, check.spread_basis) == (None, "real-time quote")
+    assert check.spread is not None
+    assert check.spread == pytest.approx(D("0.04") / 45)
+
+
+@pytest.mark.parametrize(
+    ("row", "why"),
+    [
+        ({"availability": "ZB"}, "the quote is frozen"),
+        ({"bid": "45.03"}, "crossed or locked"),
+        ({"bid": "45.02"}, "crossed or locked"),
+        ({"updated_ms": int((NEW_YORK - timedelta(minutes=5)).timestamp() * 1000)}, "is stale"),
+    ],
+)
+async def test_a_quiet_share_whose_quote_cannot_be_trusted_is_refused_as_before(
+    make: Any, shipped_settings: ObliskConfig, row: dict[str, Any], why: str
+) -> None:
+    s = await quiet_share(make, shipped_settings)
+    s.broker.quote(FCX, **{"bid": "44.98", "ask": "45.02", "last": "45", "sigma": "15%", **row})
+    plan = await book(s).survey(ExecutionMode.LIVE)
+    assert (only(plan).action, codes(plan)) == ("wait", ["round_trip_cost"]), plan.render()
+    assert "its spread is assumed: " in only(plan).reason
+    assert why in only(plan).reason
+
+
+async def test_a_wide_quote_refuses_a_share_the_assumption_would_let_through(
+    make: Any, shipped_settings: ObliskConfig
+) -> None:
+    s = await quiet_share(make, shipped_settings)
+    await seed_bars(s, FCX, 45.0, volume=LIQUID)
+    s.broker.quote(FCX, bid="44.98", ask="45.02", last="45", sigma="15%", availability="ZB")
+    assumed = await book(s).survey(ExecutionMode.LIVE)
+    assert only(assumed).action == "enter", assumed.render()
+    s.broker.quote(FCX, bid="44.50", ask="45.50", last="45", sigma="15%")
+    wide = await book(s).survey(ExecutionMode.LIVE)
+    assert codes(wide) == ["round_trip_cost"]
+    assert "(its spread is 2.22%: real-time quote)" in only(wide).reason
 
 
 async def test_a_currency_already_held_pays_no_conversion_until_it_is_spoken_for(

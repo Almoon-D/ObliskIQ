@@ -5,6 +5,26 @@ All notable changes to ObliskIQ are recorded here. The format follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Every version below 1.0.0 is a
 pre-release; the release workflow publishes each version's section as its release notes.
 
+## [1.20.0] - 2026-12-24
+
+With real money, what an idea costs is read from the gap between bid and ask in its own quote, not from an
+assumption (D224). No IBKR call.
+
+### Added
+
+- `obliskiq capital spreads [SYMBOL ...]`: the spread each instrument shows now, or why its quote is not
+  trusted. It only reads.
+- Each idea opened on paper stores the spread real money would have been charged and where it came from;
+  the weekly report counts how many were read and how many assumed.
+- `capital viability` shows a small US company with a quote beside the one without.
+
+### Changed
+
+- The live cost gate no longer refuses every small company and mid-sized fund: one with a fresh, two-sided
+  quote of its session is charged its real spread. A large company with a wide quote is refused.
+- Without a quote it can trust the gate is as strict as before, and its reason says what was wrong with the
+  quote. The 2 % ceiling, the live share and the capital do not change.
+
 ## [1.19.1] - 2026-12-24
 
 Trades in the paper account that the bot did not order stay out of its tax record, and no longer flood
