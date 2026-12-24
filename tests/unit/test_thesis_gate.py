@@ -15,6 +15,7 @@ from obliskiq.config import ObliskConfig
 from obliskiq.domain.thesis import Conviction, ThesisSource, ThesisState, View
 from obliskiq.engines.thesis.book import Slot, base_size, position_size
 from obliskiq.engines.thesis.exits import exit_due
+from obliskiq.engines.thesis.friction import RoundTrip
 from obliskiq.engines.thesis.gate import (
     Reason,
     ThesisGate,
@@ -179,6 +180,69 @@ def test_each_finding_has_its_code(
     found = next(f for f in judged.findings if f.code.value == code)
     assert found.permanent is permanent
     assert bool(judged.permanent) is any(f.permanent for f in judged.findings)
+
+
+def trip(share: str, *, converts: bool = True, gaps: tuple[str, ...] = ()) -> Any:
+    """Prices a round trip of any size at ``share`` of it, a tenth of that in conversions."""
+
+    def price(quantity: Decimal) -> RoundTrip:
+        value = quantity * 45
+        cost = value * D(share)
+        return RoundTrip(
+            value=value,
+            commission=cost * D("0.9"),
+            friction=D(0),
+            tax=D(0),
+            conversion=cost * D("0.1"),
+            converts=converts,
+            gaps=gaps,
+            conversion_gap=None,
+            unverified=(),
+        )
+
+    return price
+
+
+def test_real_money_opens_an_idea_whose_round_trip_is_at_the_ceiling(gate: ThesisGate) -> None:
+    judged = gate.evaluate(thesis(), facts(real_money=True, trip=trip("0.02")))
+    assert (judged.passed, judged.quantity) == (True, D(2))
+
+
+@pytest.mark.parametrize(
+    ("changes", "code", "words"),
+    [
+        (
+            {"trip": trip("0.0201")},
+            "round_trip_cost",
+            "buying and selling 90.00 of EMIM costs 2.01% of it, converting the money each way, "
+            "above the ceiling of 2.00%",
+        ),
+        (
+            {"trip": trip("0.03", converts=False)},
+            "round_trip_cost",
+            "costs 2.70% of it, above the ceiling of 2.00%",
+        ),
+        (
+            {"trip": trip("0.001", gaps=("no commission schedule for it",))},
+            "cost_unpriced",
+            "has no price (no commission schedule for it), and real money is not spent",
+        ),
+        ({"trip": None}, "cost_unpriced", "has no price (nothing prices it)"),
+        # The minimum trade is asked first and stays beside the ceiling, never behind it.
+        ({"trip": trip("0.001"), "minimum": D(100)}, "too_small", "below the minimum trade"),
+    ],
+)
+def test_real_money_withholds_what_is_dear_or_has_no_price_and_other_money_does_not(
+    gate: ThesisGate, changes: dict[str, Any], code: str, words: str
+) -> None:
+    judged = gate.evaluate(thesis(), facts(real_money=True, **changes))
+    assert [(f.code.value, f.permanent) for f in judged.findings] == [(code, False)]
+    assert words in judged.findings[0].reason
+    assert (judged.size_base, judged.quantity) == (None, None)  # nothing an order could be made of
+    # An approved idea that has not filled is asked again: its size is fixed, its cost is not.
+    assert codes(gate.evaluate(approved(), facts(real_money=True, **changes)).findings) == [code]
+    simulated = gate.evaluate(thesis(), facts(**changes))
+    assert codes(simulated.findings) == (["too_small"] if code == "too_small" else [])
 
 
 def test_an_entry_limit_withholds_above_it(gate: ThesisGate) -> None:

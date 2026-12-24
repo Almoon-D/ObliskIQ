@@ -23,7 +23,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 """
 
 import re
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
@@ -158,10 +158,19 @@ class LegCost:
 
 
 @dataclass(frozen=True, slots=True)
+class ConversionCost:
+    """One spot currency conversion's commission in the base currency, or why it has no price."""
+
+    amount_base: Decimal | None
+    detail: str
+
+
+@dataclass(frozen=True, slots=True)
 class FrictionInputs:
     """The friction assumptions, read from ``costs.friction``."""
 
     liquid_market_cap_usd: Decimal
+    liquid_daily_value_usd: Decimal
     liquid_spread_fraction: Decimal
     illiquid_spread_fraction: Decimal
     liquid_slippage_fraction: Decimal
@@ -181,6 +190,7 @@ class FrictionInputs:
         option = friction.option
         return cls(
             liquid_market_cap_usd=equity.liquid_market_cap_usd,
+            liquid_daily_value_usd=equity.liquid_daily_value_usd,
             liquid_spread_fraction=equity.liquid_spread_fraction,
             illiquid_spread_fraction=equity.illiquid_spread_fraction,
             liquid_slippage_fraction=equity.liquid_slippage_fraction,
@@ -287,6 +297,32 @@ class CostBook:
             amount = min(amount, value * schedule.maximum_fraction_of_value)
         return CommissionEstimate(amount, None, schedule.id, unverified, schedule.scope_note)
 
+    def conversion_cost(
+        self, value_base: Decimal, *, base: str, rate_to_base: Callable[[str], Decimal | None]
+    ) -> ConversionCost:
+        """The commission of converting ``value_base`` between the base currency and another on
+        the spot market; ``rate_to_base`` gives what one unit of a currency is worth in the
+        base. The spread of the pair is not modelled."""
+        schedule = next((s for s in self._commissions if AssetClass.FX in s.asset_classes), None)
+        if schedule is None:
+            return ConversionCost(None, "no commission schedule prices a currency conversion")
+        quoted = schedule.currency
+        rate = Decimal(1) if quoted == base else rate_to_base(quoted)
+        if rate is None:
+            return ConversionCost(None, f"no rate values {quoted} in {base} to cost the conversion")
+        estimate = self.commission(
+            OrderTerms(
+                venue=FX_VENUE,
+                asset_class=AssetClass.FX,
+                currency=quoted,
+                quantity=value_base / rate,
+                price=Decimal(1),
+            )
+        )
+        if estimate.amount is None:
+            return ConversionCost(None, f"the conversion cannot be priced: {estimate.detail}")
+        return ConversionCost(estimate.amount * rate, estimate.detail)
+
     # ── transaction tax ──
 
     def transaction_tax(
@@ -378,6 +414,13 @@ class CostBook:
         """A share is liquid when its market capitalisation reaches the configured threshold."""
         return market_cap_usd is not None and market_cap_usd >= self._friction.liquid_market_cap_usd
 
+    def trades_as_liquid(self, daily_value_usd: Decimal | None) -> bool:
+        """A share trades as a liquid one does when what it trades a day reaches the configured
+        threshold: the evidence for one whose market capitalisation nothing states."""
+        return (
+            daily_value_usd is not None and daily_value_usd >= self._friction.liquid_daily_value_usd
+        )
+
     def market_impact_fraction(
         self, order_value: Decimal, average_daily_value: Decimal | None
     ) -> Decimal:
@@ -444,6 +487,9 @@ class CostBook:
                 origins[label] = f"{rule.source.origin} ({rule.confirmation}: {rule.note})"
             elif kind == "market_cap_unknown":
                 origins[label] = "no market capitalisation was given, so the illiquid tier applies"
+            elif kind == "tier_by_traded_value":
+                origins[label] = "no market capitalisation was given; its daily traded value is a "
+                origins[label] += "liquid share's"
             else:
                 origins[label] = "no transaction tax is configured for this issuer country"
         return origins
@@ -459,6 +505,7 @@ class CostBook:
         issuer_country: str | None = None,
         taxable_issuer: bool | None = None,
         market_cap_usd: Decimal | None = None,
+        daily_value_usd: Decimal | None = None,
         average_daily_value: Decimal | None = None,
         underlying_symbol: str | None = None,
         liquid_underlying: bool | None = None,
@@ -467,13 +514,15 @@ class CostBook:
         """The cost of one leg: spread, slippage, commission and transaction tax.
 
         Equity-like instruments take the equity tiers (an unknown market capitalisation is
-        illiquid, the conservative tier); options take the half-spread tier; any other asset class
-        has no spread model and is ``NO_FRICTION_MODEL``. A fund's or ETC's ``market_cap_usd`` is
-        its size, and one whose size is given pays no impact on ``average_daily_value``: market
-        makers quote it off its holdings and create or redeem units, so its exchange volume is
-        not its liquidity (DECISIONS D215). ``multiplier`` is the contract
-        multiplier for an option's notional and is required for an option: a premium per unit
-        without it would be costed as one unit, a hundredth of the money at risk.
+        illiquid, the conservative tier, unless the caller gives ``daily_value_usd``, what the
+        instrument trades a day, and it reaches the liquid threshold); options take the
+        half-spread tier; any other asset class has no spread model and is ``NO_FRICTION_MODEL``.
+        A fund's or ETC's ``market_cap_usd`` is its size, and one whose size is given pays no
+        impact on ``average_daily_value``: market makers quote it off its holdings and create or
+        redeem units, so its exchange volume is not its liquidity (DECISIONS D215).
+        ``multiplier`` is the contract multiplier for an option's notional and is required for an
+        option: a premium per unit without it would be costed as one unit, a hundredth of the
+        money at risk.
         """
         if multiplier is not None and (not multiplier.is_finite() or multiplier <= ZERO):
             raise ValueError(f"a contract multiplier must be positive and finite, got {multiplier}")
@@ -499,8 +548,9 @@ class CostBook:
             liquid = self.is_liquid_share(market_cap_usd)
             tier = "liquid" if liquid else "illiquid"
             if market_cap_usd is None:
-                tier = "illiquid_assumed"
-                unverified.append("market_cap_unknown")
+                liquid = self.trades_as_liquid(daily_value_usd)
+                tier = "liquid_by_traded_value" if liquid else "illiquid_assumed"
+                unverified.append("tier_by_traded_value" if liquid else "market_cap_unknown")
             tiers = self._friction
             spread = value * (
                 tiers.liquid_spread_fraction if liquid else tiers.illiquid_spread_fraction

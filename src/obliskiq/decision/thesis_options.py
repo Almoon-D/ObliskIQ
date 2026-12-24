@@ -167,6 +167,7 @@ class ThesisOptions:
         conid = thesis.instrument.conid
         taken = any(slot.conid == conid for slot in slots)
         return GateFacts(
+            real_money=read.real_money,
             capital=read.capital,
             base_currency=self._settings.account.base_currency,
             prohibited=prohibited,

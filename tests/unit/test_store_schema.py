@@ -443,9 +443,16 @@ SHAPE = {
         "accession:TEXT!*, section:TEXT!*, cik:INTEGER!, form:TEXT!, filed:TEXT!, status:TEXT!, "
         "text:TEXT, detail:TEXT, known_at:TEXT!"
     ),
+    # 026_live_checks
+    "thesis_live_checks": (
+        "thesis_id:INTEGER*, mode:TEXT!, size_base:TEXT!, quantity:TEXT!, code:TEXT, "
+        "code_held:TEXT, reason:TEXT!, cost:TEXT, cost_held:TEXT, known_at:TEXT!"
+    ),
 }
 
 INDEXES = {
+    # 026_live_checks
+    "ix_thesis_live_checks_known",
     # 024_sec_filings
     "ix_sec_filings_filed",
     "ix_sec_filings_cik",

@@ -31,7 +31,7 @@ from decimal import Decimal
 from ...config.schema import ObliskConfig
 from ...domain.enums import AssetClass
 from ...domain.research import RegisteredHypothesis
-from ...quant.costs import FX_VENUE, LEGS_IN_A_ROUND_TRIP, CostBook, OrderTerms
+from ...quant.costs import LEGS_IN_A_ROUND_TRIP, CostBook, OrderTerms
 from .penalty import ZERO
 
 #: The research outcome that activates a layer (DECISIONS D62).
@@ -93,11 +93,6 @@ class FrictionGate:
         self._costs = costs or CostBook.from_config(settings)
         self._base = settings.account.base_currency
         self._max_share = settings.option_sleeve.activation.friction_max_share_of_premium
-        self._fx_schedules = [
-            schedule
-            for schedule in settings.costs.commissions
-            if AssetClass.FX in schedule.asset_classes
-        ]
 
     @property
     def max_share(self) -> Decimal:
@@ -140,7 +135,7 @@ class FrictionGate:
                 f"the commission cannot be priced: {estimate.detail}",
             )
         commission = estimate.amount * LEGS_IN_A_ROUND_TRIP * to_base
-        conversion, why = self._conversion(local, currency, rate_to_base)
+        conversion, why = self._conversion(premium_base, currency, rate_to_base)
         if conversion is None:
             return FrictionReading(premium_base, commission, None, None, why)
         share = (commission + conversion) / premium_base
@@ -155,33 +150,19 @@ class FrictionGate:
         )
 
     def _conversion(
-        self, local: Decimal, currency: str, rate_to_base: Callable[[str], Decimal | None]
+        self,
+        premium_base: Decimal,
+        currency: str,
+        rate_to_base: Callable[[str], Decimal | None],
     ) -> tuple[Decimal | None, str]:
         """Converting the premium in and the proceeds out, in the base currency: nothing when
         the contract is in the base currency."""
         if currency == self._base:
             return ZERO, "no conversion"
-        if not self._fx_schedules:
-            return None, "no commission schedule prices a currency conversion"
-        schedule = self._fx_schedules[0]
-        quoted = schedule.currency
-        quoted_rate = Decimal(1) if quoted == self._base else rate_to_base(quoted)
-        local_rate = rate_to_base(currency)
-        if quoted_rate is None or local_rate is None:
-            return None, f"no rate values the conversion in {quoted} to price it"
-        amount = local * local_rate / quoted_rate
-        estimate = self._costs.commission(
-            OrderTerms(
-                venue=FX_VENUE,
-                asset_class=AssetClass.FX,
-                currency=quoted,
-                quantity=amount,
-                price=Decimal(1),
-            )
-        )
-        if estimate.amount is None:
-            return None, f"the conversion cannot be priced: {estimate.detail}"
-        return estimate.amount * LEGS_IN_A_ROUND_TRIP * quoted_rate, "converted in and out"
+        leg = self._costs.conversion_cost(premium_base, base=self._base, rate_to_base=rate_to_base)
+        if leg.amount_base is None:
+            return None, leg.detail
+        return leg.amount_base * LEGS_IN_A_ROUND_TRIP, "converted in and out"
 
     def holds(self, reading: FrictionReading) -> bool | None:
         return None if reading.share is None else reading.share <= self._max_share

@@ -65,23 +65,45 @@ class BookCash:
                 busy.append(intent)
         return busy, buys
 
-    async def _committed(self, buys: Sequence[OrderIntent], cash: CashRead) -> Decimal | None:
-        """What the open buys still commit, in the base currency (``None``: one is unvalued)."""
-        total = ZERO
+    async def _open_buys(self, buys: Sequence[OrderIntent]) -> list[tuple[str, Decimal]] | None:
+        """What each open buy still commits at its limit, with its currency (``None``: one
+        cannot be valued)."""
+        found: list[tuple[str, Decimal]] = []
         for intent in buys:
             instrument = self._directory.describe(intent.conid)
-            rate = (
-                None
-                if instrument is None
-                else await self._capital.valuer.rate(instrument.currency, cash)
-            )
             quantity = intent.terms.quantity
-            if instrument is None or rate is None or quantity is None:
+            if instrument is None or quantity is None:
                 return None
             fills = await self._worker.run(repo.fills_for_intent, intent.intent_id)
             left = max(ZERO, quantity - sum((fill.quantity for fill in fills), ZERO))
-            total += left * intent.terms.price.limit * instrument.multiplier * rate
-        return total
+            amount = left * intent.terms.price.limit * instrument.multiplier
+            found.append((instrument.currency, amount))
+        return found
+
+    async def _committed(self, buys: Sequence[OrderIntent], cash: CashRead) -> Decimal | None:
+        """What the open buys still commit, in the base currency (``None``: one is unvalued)."""
+        total = ZERO
+        open_buys = await self._open_buys(buys)
+        for currency, amount in open_buys or ():
+            rate = await self._capital.valuer.rate(currency, cash)
+            if rate is None:
+                return None
+            total += amount * rate
+        return None if open_buys is None else total
+
+    async def free_currency(
+        self, buys: Sequence[OrderIntent], cash: CashRead
+    ) -> dict[str, Decimal]:
+        """Each currency's cash less what the open buys in it commit: what a trade may use
+        without a conversion, as the currency manager counts it (``execution/currency.py``).
+        Empty while an open buy cannot be valued: then nothing is known to be free."""
+        open_buys = await self._open_buys(buys)
+        if open_buys is None:
+            return {}
+        free = {line.currency: line.cash for line in cash.lines}
+        for currency, amount in open_buys:
+            free[currency] = free.get(currency, ZERO) - amount
+        return free
 
     async def _held_back(self, cash: CashRead) -> Decimal | None:
         """The part of the deposits not released for deployment yet, in the base currency."""

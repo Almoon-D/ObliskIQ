@@ -91,6 +91,7 @@ def approved(**changes: Any) -> Thesis:
 
 def facts(**changes: Any) -> GateFacts:
     fields: dict[str, Any] = {
+        "real_money": False,
         "capital": D(1000),
         "base_currency": "EUR",
         "prohibited": (),

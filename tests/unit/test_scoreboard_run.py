@@ -566,6 +566,9 @@ def test_the_promotion_evidence_of_a_paper_period(
     assert len(evidence.runs) == 1
     assert evidence.sessions == (date(2026, 1, 5), now.date())
     assert evidence.capped_book
+    # The shipped capital opens no normal idea with real money (tests/unit/test_capital_viability).
+    assert evidence.first_idea.opens is False
+    assert "1000 EUR makes a normal idea 25.00" in evidence.first_idea.detail
     assert len(evidence.session_events) == 1
     assert not evidence.hard_breaker_tripped
     assert len(evidence.drills) == 1

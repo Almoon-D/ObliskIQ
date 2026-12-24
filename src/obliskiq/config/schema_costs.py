@@ -96,6 +96,7 @@ class TaxRule(FrozenModel):
 
 class EquityFriction(FrozenModel):
     liquid_market_cap_usd: Amount
+    liquid_daily_value_usd: Amount
     liquid_spread_fraction: Fraction
     illiquid_spread_fraction: Fraction
     liquid_slippage_fraction: Fraction

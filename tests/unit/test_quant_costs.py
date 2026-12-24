@@ -182,7 +182,7 @@ def test_a_euro_bond_pays_up_to_its_tier_and_is_unpriced_beyond_it(book):
 @pytest.mark.parametrize(
     "terms",
     [
-        OrderTerms("XMAD", AssetClass.STOCK, "EUR", D(10), D(100)),  # no Madrid share schedule
+        OrderTerms("XWBO", AssetClass.STOCK, "EUR", D(10), D(100)),  # no Vienna share schedule
         OrderTerms("XNAS", AssetClass.STOCK, "EUR", D(10), D(100)),  # right venue, wrong currency
         OrderTerms("XTKS", AssetClass.ETF, "JPY", D(100), D(3000)),
         OrderTerms("XNAS", AssetClass.FUND, "USD", D(10), D(100)),
@@ -405,6 +405,32 @@ def test_an_unknown_market_capitalisation_is_costed_as_illiquid_and_says_so(book
     assert "market_cap_unknown" in cost.unverified
 
 
+def test_an_unknown_market_capitalisation_is_costed_on_the_traded_value_where_given(book):
+    """The tier an idea's round trip is read at (DECISIONS D216): only where the caller asks."""
+    busy = leg(book, shares("100", "100"), issuer_country="US", daily_value_usd=D(100_000_000))
+    assert busy.liquidity_tier == "liquid_by_traded_value"
+    assert busy.spread_cost == D("10.000")
+    assert "tier_by_traded_value" in busy.unverified
+    quiet = leg(book, shares("100", "100"), issuer_country="US", daily_value_usd=D(99_999_999))
+    assert quiet.liquidity_tier == "illiquid_assumed"
+    # A stated capitalisation answers first, whatever is traded.
+    small = leg(
+        book,
+        shares("100", "100"),
+        issuer_country="US",
+        market_cap_usd=D("500000000"),
+        daily_value_usd=D(100_000_000),
+    )
+    assert small.liquidity_tier == "illiquid"
+
+
+def test_madrid_has_its_own_minimum(book):
+    madrid = OrderTerms("XMAD", AssetClass.STOCK, "EUR", D(10), D(100))
+    assert leg(book, madrid, issuer_country="ES").commission.amount == D("3.00")
+    large = OrderTerms("XMAD", AssetClass.STOCK, "EUR", D(1000), D(100))
+    assert leg(book, large, issuer_country="ES").commission.amount == D("50.00")  # 0.05 %
+
+
 def test_impact_enters_the_slippage_of_a_share_leg(book):
     cost = leg(
         book,
@@ -470,7 +496,7 @@ def test_an_option_on_a_deep_underlying_takes_the_tight_tier(book):
 
 
 def test_a_leg_with_a_gap_has_no_total(book):
-    european = OrderTerms("XMAD", AssetClass.STOCK, "EUR", D(100), D(100))
+    european = OrderTerms("XWBO", AssetClass.STOCK, "EUR", D(100), D(100))
     cost = leg(book, european, market_cap_usd=D("3000000000000"), issuer_country="DE")
     assert cost.gaps == (CostGap.NO_SCHEDULE,)
     assert cost.total is None

@@ -40,6 +40,7 @@ from obliskiq.scoreboard.tca import analyse
 from obliskiq.store import runs as run_repo
 from obliskiq.store import scoreboard as repo
 from obliskiq.store.h13 import H13Look
+from obliskiq.store.live_checks import LiveCheck
 from obliskiq.store.scoreboard import AllocationEvent, Call, LayerEvent, LayerMonth, Look
 from obliskiq.store.worker import StoreWorker
 
@@ -301,6 +302,54 @@ def test_the_monthly_report_adds_looks_capital_and_tax() -> None:
     assert "- paper book, look 2: no change" in looked
 
 
+def live_check(
+    thesis_id: int, at: datetime, code: str | None = None, held: str | None = None
+) -> LiveCheck:
+    words = "2 for 125.00, a round trip at 1.50% of it" if code is None else f"refused, {code}: r"
+    return LiveCheck(
+        thesis_id, ExecutionMode.PAPER, D(125), D(2), code, held, words, D("0.05"), D("0.02"), at
+    )
+
+
+def test_the_weekly_report_counts_what_real_money_would_have_refused() -> None:
+    before = datetime(2026, 9, 20, tzinfo=UTC)  # before the period, which starts on 1 October
+    checks = [
+        live_check(1, before, "too_small", "too_small"),
+        live_check(2, NOW, "round_trip_cost"),
+        live_check(3, NOW, "round_trip_cost", "round_trip_cost"),
+        live_check(4, NOW),
+    ]
+    text = report.weekly(inputs(live_checks=checks))
+    assert "## With real money" in text
+    assert (
+        "- since it is recorded: 4 opened, 3 refused (2 round_trip_cost, 1 too_small; "
+        "1 only for the currency conversions)"
+    ) in text
+    assert "- this period: 3 opened, 2 refused (2 round_trip_cost; 1 only for the" in text
+    assert "  - T2: refused, round_trip_cost: r" in text
+    assert "  - T4: 2 for 125.00, a round trip at 1.50% of it" in text
+    assert "T1:" not in text
+    assert "1 opened, none refused" in report.weekly(inputs(live_checks=[live_check(4, NOW)]))
+    old = report.weekly(inputs(live_checks=[live_check(1, before, "too_small", "too_small")]))
+    assert "this period:" not in old
+    assert "No idea held as shares has been opened" in report.weekly(inputs())
+    live = report.weekly(inputs(mode=ExecutionMode.LIVE_SMALL, live_checks=checks))
+    assert "the gate refuses a trade too small or too dear" in live
+    assert "since it is recorded" not in live
+
+
+def test_the_monthly_report_states_the_share_the_account_gives() -> None:
+    shares = {"thesis_book": D("0.50"), "stock_book": D("0.10")}
+    held = report.monthly(inputs(shares=shares, thesis_live_share=D("0.20")))
+    assert (
+        "- thesis_book: 20.00% of investable capital on the live account (its record allows "
+        "50.00%; capital.satellite_ceiling holds it lower)"
+    ) in held
+    assert "- stock_book: 10.00% of investable capital on the live account\n" in held
+    free = report.monthly(inputs(shares={"thesis_book": D("0.10")}, thesis_live_share=D("0.10")))
+    assert "- thesis_book: 10.00% of investable capital on the live account\n" in free
+
+
 def test_a_report_says_what_it_could_not_compute() -> None:
     from obliskiq.scoreboard.performance import Series
 
@@ -405,6 +454,11 @@ async def test_the_daily_and_monthly_runs_and_their_alerts(
             step, back, True, "[]", "d", NOW,
         )  # fmt: skip
 
+    # The thesis book's share is told as the account gives it, whatever its record allows.
+    given = [AllocationEvent(NOW, layer, D("0.50"), "rule", "r") for layer in ("thesis_book", "p")]
+    book, other = board._alerts(Changes(shares=given), NOW)
+    assert (book.facts["share"], other.facts["share"]) == ("20.00%", "50.00%")
+    assert "thesis_book now has 20.00% of investable capital" in book.text
     looked = board._alerts(
         Changes(h13=[h13(True, False), h13(False, True, "source:analyst"), h13(False, False)]),
         NOW,

@@ -13,8 +13,9 @@ configured instrument. ``obliskiq approvals list|approve|reject`` works the appr
 ``obliskiq serve``, ``run-cycle``, ``status``, ``intents list`` and ``holdings list|assign`` run
 and inspect the service (``cli/service.py``). ``obliskiq cash``, ``questions``, ``holdings
 external`` and ``tax report`` are the owner's cash flows, questions, external holdings and tax
-lots (``cli/capital.py``). ``obliskiq idea add|list|show|withdraw`` are the owner's ideas for the
-thesis book (``cli/idea.py``). Every command that opens a brokerage session takes
+lots (``cli/capital.py``), and ``capital viability`` what an account of a size could buy with real
+money (``cli/viability.py``). ``obliskiq idea add|list|show|withdraw`` are the owner's
+ideas for the thesis book (``cli/idea.py``). Every command that opens a brokerage session takes
 the service lock, so it refuses while the service runs.
 ``obliskiq cockpit serve``, ``dashboard`` and ``health`` are the owner's cockpit
 (``cli/cockpit.py``). ``obliskiq research data load|coverage``, ``research power``, ``research
