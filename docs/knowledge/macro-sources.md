@@ -251,6 +251,15 @@ November, thinks at `minimal` by default and **shuts down on 2027-05-07**; Googl
 by default. Its model card names 3.1 Flash-Lite's for its training data, which names Gemini 3 Pro's:
 a cutoff of January 2025, inherited.
 
+Gemini's **free plan** [Gemini ✓ 2026-12-24]: both are free of charge there (its pricing page), and
+the page of limits gives no figure for them; the refusals do. `gemini-3.8-flash`: 5 requests a minute
+and **20 a day**. `gemini-3.5-flash-lite`: 15 a minute; its daily limit was not met in some 100. The
+limits are a project's, for each model apart, and the day ends at midnight in California. An HTTP 429
+names its quota (`GenerateRequestsPerDayPerProjectPerModel-FreeTier`) and its value. A paid-only model
+(`gemini-3.1-pro-preview`) answers a 429 with a limit of 0 on that plan, so it tells the plan of a
+key at no cost: Google bills no 4xx. A request refused as malformed counts against the day all the
+same. What is sent on the free plan may be used to improve Google's products.
+
 Anthropic [DOC 2026-11-27]: the Messages API (`POST https://api.anthropic.com/v1/messages`,
 headers `x-api-key` and `anthropic-version`, current version `2026-10-21`). That version rejects
 `temperature`; a model's effort goes in `output_config.effort` and a structured answer in
