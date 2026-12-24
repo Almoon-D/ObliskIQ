@@ -233,7 +233,8 @@ async def test_a_conversion_inside_every_rule_is_cleared_against_what_it_convert
     assert clearance.notional_base == Decimal(1000)
     assert clearance.quote is not None
     assert clearance.quote.conid == EURUSD
-    # A buy of the pair sells dollars for euros: it is cleared against the dollars.
+    # A buy of the pair sells dollars for euros: it is cleared against the dollars, the book's own.
+    await rig.book_owns("1000")
     back = await cleared(rig, await conversion(rig, side=OrderSide.BUY, limit="1.168"))
     assert (back.currency, back.notional) == ("USD", Decimal(1000))
     assert back.notional_base == Decimal(860)
@@ -390,6 +391,7 @@ async def test_a_conversion_out_of_the_base_currency_skips_the_cap_on_the_way_ho
 ) -> None:
     pair_quote(rig)
     rig.broker.nav = Decimal(1000)  # far below any foreign exposure
+    await rig.book_owns("1000")
     home = await conversion(rig, side=OrderSide.BUY, limit="1.168")
     await cleared(rig, home)  # dollars into euros: the cap is on foreign currencies
 

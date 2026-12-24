@@ -31,8 +31,9 @@ from obliskiq.store.breakers import BreakerEvent, ManagedReading
 
 
 @pytest.fixture
-def rig(order_rig: Any) -> Any:
+async def rig(order_rig: Any) -> Any:
     order_rig.ready(book="1000")
+    await order_rig.book_owns("5000")
     order_rig.broker.settle_cash = True
     order_rig.broker.whatif_answer = whatif_answer("101.00", "EUR")
     order_rig.make_execution()

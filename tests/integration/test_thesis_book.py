@@ -1012,9 +1012,10 @@ async def test_a_currency_already_held_pays_no_conversion_until_it_is_spoken_for
     make: Any, shipped_settings: ObliskConfig
 ) -> None:
     s = await small_account(make, shipped_settings)
-    # 400 dollars less three shares at 45 leaves 228 euros, above the working balance of 100;
-    # three more would leave 112 and a third idea's 0, so its leg would convert.
-    s.broker.cash["USD"] = (D(400), D("0.86"))
+    # 410 dollars less three shares at 45 leaves 236 euros, above the working balance of 100;
+    # three more would leave 107 and a third idea's 0, so its leg would convert.
+    s.broker.cash["USD"] = (D(20000), D("0.86"))  # the account's, of which 410 are the book's
+    await s.rig.book_owns("410")
     for conid in (ALB, CCJ):
         quote(s, conid, "45")
         await seed_bars(s, conid, 45.0, volume=LIQUID)
@@ -1040,13 +1041,17 @@ async def test_dollars_an_open_buy_takes_are_not_free(
     assert (made.terms.quantity, made.terms.price.limit > D(0)) == (D(3), True)
     cash = await thesis_book._capital.cash()
     _, buys = await thesis_book._cash.pending(ExecutionMode.PAPER)
-    free = await thesis_book._cash.free_currency(buys, cash)
-    assert free["USD"] == D(20000) - 3 * made.terms.price.limit
-    assert free["EUR"] == D(200000)
+    free = await thesis_book._cash.free_currency(ExecutionMode.PAPER, buys, cash)
+    # The account's 20,000 dollars are not the book's, and neither are its 200,000 euros (D220).
+    assert free["USD"] == -3 * made.terms.price.limit
+    assert free["EUR"] == D(10000)
+    await s.rig.book_owns("1000")
+    free = await thesis_book._cash.free_currency(ExecutionMode.PAPER, buys, cash)
+    assert free["USD"] == D(1000) - 3 * made.terms.price.limit
     # A buy the order path cannot describe takes nobody knows what: nothing is known to be free.
     terms = made.terms.model_copy(update={"conid": 999999991})
     unknown = made.model_copy(update={"terms": terms})
-    assert await thesis_book._cash.free_currency([unknown], cash) == {}
+    assert await thesis_book._cash.free_currency(ExecutionMode.PAPER, [unknown], cash) == {}
 
 
 async def test_the_live_account_refuses_an_idea_no_schedule_prices(

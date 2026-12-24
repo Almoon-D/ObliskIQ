@@ -62,7 +62,7 @@ async def test_a_day_of_the_service_is_told_in_spanish(make: Any) -> None:
     assert digest is not None
     assert digest.subject == "Resumen del 26/10/2026: todo en orden"
     assert "Hoy: 3 compras.\n• Compra de 1 IWDA a 146,58" in digest.body
-    assert "• Cambio de 126,00 € a USD" in digest.body
+    assert "• Cambio de 227,00 € a USD" in digest.body
     assert "conid" not in digest.body
     assert "conid" in s.notifier.digest()  # the record keeps every detail
     assert s.notifier.captions == ["Panel del 26/10/2026"]

@@ -38,8 +38,9 @@ NEXT_MORNING = datetime(2026, 10, 14, 14, 30, tzinfo=UTC)
 
 
 @pytest.fixture
-def rig(order_rig: Any) -> Any:
+async def rig(order_rig: Any) -> Any:
     order_rig.ready()
+    await order_rig.book_owns("20000")  # the account's dollars, so that no buy needs a conversion
     order_rig.broker.settle_cash = True
     order_rig.make_execution()
     return order_rig

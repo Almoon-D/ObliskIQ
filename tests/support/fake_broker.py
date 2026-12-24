@@ -308,9 +308,8 @@ class FakeBroker:
         amount = Decimal(quantity) if quantity is not None else order.quantity - order.filled
         order.filled += amount
         order.status = "Filled" if order.filled >= order.quantity else "Submitted"
-        size = amount
         if order.sec_type == "CASH":
-            size = self._convert(order, amount, Decimal(price))
+            self._convert(order, amount, Decimal(price))
         elif not self.stale_positions:
             held, currency = self.positions.get(order.conid, (Decimal(0), "USD"))
             signed = amount if order.side == "BUY" else -amount
@@ -323,7 +322,7 @@ class FakeBroker:
             {
                 "execution_id": f"exec-{order_id}-{len(self.trades)}",
                 "side": "B" if order.side == "BUY" else "S",
-                "size": float(size),
+                "size": float(amount),
                 "price": price,
                 "order_ref": order.coid,
                 "commission": "1.00",
@@ -336,16 +335,14 @@ class FakeBroker:
             }
         )
 
-    def _convert(self, order: FakeOrder, amount: Decimal, rate: Decimal) -> Decimal:
-        """A conversion of ``amount`` of the currency it sells, at ``rate`` (quote per base):
-        both balances move; the trade's size is in the pair's base currency."""
+    def _convert(self, order: FakeOrder, amount: Decimal, rate: Decimal) -> None:
+        """A conversion of ``amount`` of the pair's base currency at ``rate`` (quote per base):
+        both balances move."""
         base, quote = self.pairs[order.conid]
-        source, target = (quote, base) if order.side == "BUY" else (base, quote)
-        received = amount / rate if order.side == "BUY" else amount * rate
-        for currency, change in ((source, -amount), (target, received)):
+        sign = 1 if order.side == "BUY" else -1
+        for currency, change in ((base, sign * amount), (quote, -sign * amount * rate)):
             cash, known = self.cash.get(currency, (Decimal(0), None))
             self.cash[currency] = (cash + change, known)
-        return amount / rate if order.side == "BUY" else amount
 
     def live(self) -> list[FakeOrder]:
         return [o for o in self.orders.values() if o.status not in ("Filled", "Cancelled")]

@@ -6,11 +6,13 @@ limit-capped spot conversion shortly before it; foreign cash above what is neede
   less what the open orders in it already commit, plus what conversions into it still working
   will bring. A shortfall is converted from the base currency in **one** conversion per currency
   for every buy of the batch (batching amortises IBKR's minimum commission), raised to
-  ``min_conversion_base`` where the base cash and the single-foreign-currency cap leave room. A
-  book under ``capital.mode: cap`` converts its shortfall alone: the account's cash beyond the cap
-  is not the book's to convert (DECISIONS D104).
+  ``min_conversion_base`` where the base cash and the single-foreign-currency cap leave room.
 * **Repatriation.** A foreign currency no pending buy needs, whose cash beyond its buffer and its
   open commitments reaches ``repatriate_above_base``, is converted home.
+* **Whose cash.** Under ``capital.mode: cap`` both go by the book's own cash in the currency
+  (``execution/capped_book.py``), never by what else the account holds: money outside the book
+  neither pays for its buys nor is brought home, and a shortfall is converted alone, never raised
+  to the minimum (DECISIONS D104, D220).
 * **Every conversion** is an intent (role ``conversion``) the pre-trade gate clears on its own
   path — the cash it converts from against every open commitment and the floor, the cap on what
   it buys — and the write boundary places, so a conversion adds risk and the kill switch refuses
@@ -56,6 +58,7 @@ from ..store.worker import StoreWorker
 from ..util.timeutil import utc_now
 from .account import AccountReader, CashRead
 from .boundary import OrderAlert, OrderAlertHook, OrderAlertKind, WriteBoundary, raise_alert
+from .capped_book import CappedBook
 from .fx import ConversionLeg, conversion_leg, leg_for
 from .instruments import InstrumentDirectory
 from .intents import new_intent
@@ -145,7 +148,7 @@ class CurrencyManager:
         self._poll = config.fill_poll_seconds
         self._floor = settings.execution.pretrade.cash_floor
         self._cap = settings.positions.max_single_foreign_currency_pct
-        self._capped_book = settings.capital.mode == "cap"
+        self._managed = CappedBook(settings, directory=directory)
 
     # ── what is needed ──
 
@@ -221,6 +224,10 @@ class CurrencyManager:
             return None
         return reference if currency == pair.base else 1 / reference
 
+    async def _usable(self, mode: ExecutionMode, cash: CashRead) -> dict[str, Decimal] | str:
+        """What the trades of ``mode`` may use of each currency; why, when it is unknown."""
+        return await self._managed.usable(self._worker, mode, cash, as_of=self._now().date())
+
     # ── funding ──
 
     async def fund(self, intents: Sequence[OrderIntent]) -> FundingReport:
@@ -265,10 +272,14 @@ class CurrencyManager:
         if rate is None:
             self._wait(report, group, f"no rate for {currency}: no quote for {pair.symbol}")
             return
+        mode = group[0].intent.mode
+        usable = await self._usable(mode, cash)
+        if isinstance(usable, str):
+            self._wait(report, group, f"the book's cash is unknown: {usable}")
+            return
         committed, incoming = await self._open(currency, {n.intent.intent_id for n in group})
-        held = ZERO if line is None else line.cash
         needed = sum((need.amount for need in group), ZERO)
-        shortfall = needed + self._buffer / rate - (held - committed)
+        shortfall = needed + self._buffer / rate - (usable.get(currency, ZERO) - committed)
         if shortfall <= 0:
             report.ready.update(need.intent.intent_id for need in group)
             return
@@ -280,7 +291,6 @@ class CurrencyManager:
         if incoming > 0:
             self._wait(report, group, f"a conversion into {currency} is still working")
             return
-        mode = group[0].intent.mode
         if mode is ExecutionMode.SHADOW:
             self._wait(report, group, "shadow mode converts nothing (D52)")
             return
@@ -289,7 +299,9 @@ class CurrencyManager:
             self._wait(report, group, f"no limit for {pair.symbol}: the rules give no tick")
             return
         least = leg.needed(shortfall, limit).to_integral_value(rounding=ROUND_CEILING)
-        amount = least if self._capped_book else max(least, await self._room(currency, cash, rate))
+        amount = (
+            least if self._managed.applies else max(least, await self._room(currency, cash, rate))
+        )
         outcome = await self._convert(
             leg,
             amount=amount,
@@ -323,11 +335,19 @@ class CurrencyManager:
     # ── repatriation ──
 
     async def repatriate(self) -> list[ConversionOutcome]:
-        """Bring home foreign cash no pending buy needs, beyond its buffer and commitments."""
+        """Bring home foreign cash no pending buy needs, beyond its buffer and commitments: under
+        a cap, the book's own alone."""
+        mode = await self._mode()
+        if mode is None or mode is ExecutionMode.SHADOW:
+            return []
         try:
             cash = await self._reader.cash()
         except ObliskError as exc:
             log.warning("no repatriation: the cash cannot be read", extra={"error": str(exc)})
+            return []
+        usable = await self._usable(mode, cash)
+        if isinstance(usable, str):
+            log.warning("no repatriation: the book's cash is unknown", extra={"error": usable})
             return []
         pending = await self._worker.run(repo.intents_in_states, _PENDING)
         busy: set[str] = set()
@@ -349,11 +369,8 @@ class CurrencyManager:
             if rate is None or reference is None:
                 continue
             committed, _ = await self._open(currency, set())
-            excess = line.cash - committed - self._buffer / rate
+            excess = usable.get(currency, ZERO) - committed - self._buffer / rate
             if excess * rate < self._repatriate:
-                continue
-            mode = await self._mode()
-            if mode is None or mode is ExecutionMode.SHADOW:
                 continue
             limit = await self._limit(leg, reference)
             if limit is None:

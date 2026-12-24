@@ -18,7 +18,8 @@ session in a thread of its own:
    that never started is fixed before Session 38.
 3. **Owner, a choice that costs nothing:** IBKR's tiered plan and a balance of dollars kept for the
    ideas. Together they take the smallest account that can trade a US idea from about EUR 14,000 to
-   about 2,000 (`docs/knowledge/costs.md`, `capital viability`).
+   about 2,000 (`docs/knowledge/costs.md`, `capital viability`). Dollars kept for the book are
+   recorded as its own (`obliskiq cash deposit --currency USD`): it uses no others (D220).
 4. **Session 37, what the analyst adds to simple facts.** Its first question could not tell (D213);
    the one that takes its place is H17 (D214), built. The owner approved the run only at no cost
    (2026-12-24): H18 (D217) asks the same in 159 calls a model, which Google's free plan answers in
@@ -120,6 +121,18 @@ Session 4c (D61). Entries before Session 13 are in `docs/archive/ROADMAP_LOG.md`
 | Would paid or free data let the Hunter run? | No. The constraint is the effect the literature supports, not the data; no free source keeps delisted names in the US, Japan, the UK or Germany, and a survivor-only test is never run. Free data is used forward only, as an untested screen for the thesis book | D180, `docs/knowledge/research-sources.md` |
 
 ## Session log
+
+### The account's dollars are not the book's (2026-12-24, v1.18.2)
+
+- **Landed (D220):** under a cap the currency manager, the gate and the cost of an idea go by the book's
+  own cash in a currency; a recorded conversion counts only as far as its money was the book's.
+- **Reproduced before the fix**, in the simulated service: a book of EUR 1,000 beside 20,000 idle dollars
+  sold them all. After it: one conversion, of the dollars its own fund needed, and the rest untouched.
+- **Read from the machine's store:** on 2026-12-07 a book with USD 2,772, all of it bought by the owner's
+  tests, brought home 3,310 and was left owing 538. It now reads as owing 52.84, the FCX share it holds.
+- **Unchanged:** `capital.mode: whole_account`, shadow, the tax lots and reconciliation, which follow the
+  account.
+- **VERIFY-LIVE:** the paper book's cash after the update (the queue).
 
 ### A start after fills is not a loss (2026-12-24, v1.18.1)
 
@@ -940,6 +953,8 @@ settles it.
 | Which plan (fixed or tiered) and which account type (cash or margin) IBKR has the live account on, and whether AutoFX applies to it (D216) | 36 | the owner, in Client Portal, before live-small |
 | VAGT and IUST resolve on IBIS2 in EUR through `/iserver/secdef/search`; IBKR's connector does not list these lines (D215) | 39 | `universe pin VAGT` and `universe pin IUST` on the machine |
 | The paper test's sale fills at the collar's lower edge when IBKR only gives a delayed quote (`execution/live_test.py`) | 39 | the next round trip or `preflight --execution-test --finish` on a delayed quote |
+| The paper book reads USD -52.84 (the FCX share it holds) and brings home none of the account's other dollars, once in paper mode with v1.18.2 (D220) | 2026-12-24 | the first paper cycle after v1.18.2 is installed |
+
 | Whether IBKR lists a trade and moves its position at the same moment: findings `position_settling` and `holding_waits`, and a cycle whose `breakers` step says the book's cash and holdings are not of the same moment (D219) | 2026-12-24 | the first fills after v1.18.1 is installed |
 | The simulated book's negative cash is alerted (`order.book_cash_negative`), its buys are refused and its sells planned, on the machine's store (D211) | 2026-12-23 | the first cycles after v1.13.2 is installed |
 | The growth and the fall `status` shows on the machine's store once closes are corrected for the interest moved outside the book (D210) | 2026-12-23 | the first `status` after v1.13.1 is installed |
@@ -955,7 +970,6 @@ settles it.
 | Holiday lists for XSHE, XNSE, CHIA, XSPX (blocked until sourced; XNSE holds data only) | 2 | 19a |
 | Precomputed calendars end 2026-12-31 for XSHG, XBOM, XSES (`Calendars.coverage()`); the universe holds data only there (510300 on XSHG), collected in New York's job past that date (D96, D116) | 2 | 19a (a tradable candidate there) |
 | 6509's qualifiers `i` and `v` (FCX `RivB` on the paper session, 2026-11-30) decoded by their first letter as real time; their meaning in IBKR's table (`VERIFY-LIVE(6509 qualifiers i and v)`) | 1.8.1 | the execution test (part B) |
-| A BUY conversion with `isCcyConv`, `fxQty` and `quantity` (a SELL of 100 EUR.USD filled on paper 2026-12-01 with `quantity`, D206) | 1.8.3 | the first conversion from dollars into euros |
 | TOPIX pinned to IBKR's `TOPX` (17951297) without a contract-info read: its currency JPY and listing OSE.JPN | 1.8.1 | the next collection on the machine |
 | IBKR market-data flag spellings: `FROZEN_DELAYED` → `frozen`, an unlisted or negated flag → NULL with the raw flag kept (CP's 6509 letter codes are decoded by `ibkr/decode.py`; MCP spellings unchanged) | 2 | T1 or the first command list after it |
 | US stock, US option and Eurex option commission schedules | 2 | T1 (the paper order test), 18 (TCA) |
@@ -1066,6 +1080,9 @@ settles it.
 - **The book's cash (D211):** a recorded flow counts in both the simulated and the broker's book,
   so a dividend of a holding only one of them has also reaches the other. Flows per book need a
   migration and an owner-facing choice.
+- **What a conversion and a test cost the book (D220):** a conversion's commission (about USD 2) is not
+  taken from the capped book's cash (`execution/fill_cash.py`), so the book reads that much too high. The
+  shares the owner's round trips buy and sell do count in it: about EUR 12 of commissions on 2026-12-07.
 - **Retired sessions (D212):** a line below that names Session 15, 16, 24 or 26 waits for nothing;
   it is read only if a new hypothesis brings that work back.
 - **Session 36 (D216), before live-small:** nothing measures a spread, so the live account refuses at any

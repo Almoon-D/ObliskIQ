@@ -21,6 +21,7 @@ from fake_broker import ACCOUNT, FakeBroker
 from obliskiq.calendars.service import Calendars
 from obliskiq.config import ObliskConfig
 from obliskiq.decision.breakers import StoredBrake
+from obliskiq.domain.capital import Adjustment, AdjustmentKind
 from obliskiq.domain.enums import AssetClass, MarketDataStatus
 from obliskiq.domain.instrument import TradedInstrument
 from obliskiq.domain.orders import (
@@ -66,6 +67,7 @@ from obliskiq.ibkr.guard import AccountGuard
 from obliskiq.ibkr.orders import OrderClient
 from obliskiq.ibkr.session import BrokerSession
 from obliskiq.quant.costs import CostBook
+from obliskiq.store import capital as capital_repo
 from obliskiq.store import open_database
 from obliskiq.store import orders as repo
 from obliskiq.store.orders import StoredIntent
@@ -432,6 +434,23 @@ class Rig:
             else:
                 broker.quote(conid)
         broker.whatif_answer = whatif_answer("1001.00", "USD")
+
+    async def book_owns(self, amount: str, currency: str = "USD") -> None:
+        """Cash of the managed book's own in ``currency``, as a flow counted in it: under a cap
+        what else the account holds is not the book's."""
+        at = self.clock()
+        await self.store(
+            capital_repo.record_flow,
+            Adjustment(
+                amount=Decimal(amount),
+                currency=currency,
+                on=at.date(),
+                recorded_at=at,
+                recorded_by="test",
+                matched_at=at,
+                category=AdjustmentKind.OTHER,
+            ),
+        )
 
     async def staged(
         self,

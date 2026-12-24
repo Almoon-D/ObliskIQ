@@ -45,7 +45,7 @@ class ConversionLeg:
 
     def spent(self, fills: Iterable[Fill]) -> Decimal:
         """The source amount the conversion's fills used: a fill's size is in the pair's base
-        currency and its price is the rate. VERIFY-LIVE(the trades of a conversion)."""
+        currency and its price is the rate (docs/knowledge/ibkr-orders.md)."""
         if self.side is OrderSide.BUY:
             return sum((fill.quantity * fill.price for fill in fills), Decimal(0))
         return sum((fill.quantity for fill in fills), Decimal(0))

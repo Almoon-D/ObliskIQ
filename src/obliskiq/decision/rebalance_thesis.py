@@ -278,7 +278,7 @@ class ThesisRebalancer:
             # A stopped brake blocks the entry above; the gate then sizes as it would unbraked.
             entry_size=breakers.entry_size if breakers.entry_size > ZERO else Decimal(1),
             rates=await self._rates(theses, cash),
-            free=await self._cash.free_currency(buys, cash) if live else {},
+            free=await self._cash.free_currency(mode, buys, cash) if live else {},
             live_capital=None if live else await self._live_capital(view.investable),
         )
         slots = {t.thesis_id: _slot(t) for t in theses if t.state in SLOT_STATES}
@@ -641,7 +641,7 @@ class ThesisRebalancer:
         plan: ThesisPlan,
     ) -> Trip | None:
         """Prices a round trip in the thesis's instrument. It pays no conversion only when the
-        account holds enough of the currency beyond its open orders, this cycle's entries and
+        book holds enough of the currency beyond its open orders, this cycle's entries and
         the working buffer: what the currency manager would otherwise convert."""
         listing = None if reference is None else self._listing(thesis, described, reference, read)
         if listing is None:

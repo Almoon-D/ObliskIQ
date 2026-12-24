@@ -33,7 +33,8 @@ far more than the book, so a buy is also held to what the book can pay: its cash
 withdrawal reservations and what its other open buys may still take, all in the base currency. A
 book whose cash is already negative buys nothing until a sale or a deposit brings it back; its
 sells never meet this check. A conversion out of the base currency funds buys, so what it takes
-beyond the working balance and its limit's allowance is held to the same cash.
+beyond the working balance and its limit's allowance is held to the same cash. One back into it is
+held to the book's own cash in the currency it sells (D220).
 
 **A currency conversion** (``execution/fx.py``) is checked on its own path: a configured pair, the
 paper guard, the mode, the kill switch and the freeze; the reads; the pair's quote under the
@@ -1187,6 +1188,8 @@ class PretradeGate:
         if leg.source == self._base:
             funds = amount * (1 - self._fx_allowance) - self._fx_buffer
             failures += self._book_check(store, request, found, clearances, funds, now)
+        else:
+            failures += self._own_currency(store, request, clearances, leg.source, amount, now)
         incoming = self._incoming(store, request, clearances, leg.target, now)
         failures += self._currency_cap(leg, amount, incoming, found)
         return failures, amount, amount_base
@@ -1330,6 +1333,43 @@ class PretradeGate:
                     f"the managed book may spend {spendable:.2f} {self._base} of its own, "
                     f"{committed:.2f} committed to open buys, and this takes {cost:.2f}: the "
                     "rest of the account's cash is not the book's",
+                )
+            ]
+        return []
+
+    def _own_currency(
+        self,
+        store: Store,
+        request: _Request,
+        clearances: Sequence[OpenClearance],
+        currency: str,
+        amount: Decimal,
+        now: datetime,
+    ) -> list[PretradeFailure]:
+        """The capped book brings home its own foreign cash, not the account's: what it holds in
+        ``currency`` less what its other orders may still take of it. An order the broker reports
+        filled whose trades have not arrived has moved nothing in the book yet, so it counts."""
+        if not self._book.applies or request.owner_test:
+            return []
+        held = self._book.cash(store, request.intent.mode, as_of=now.date())
+        if isinstance(held, str):
+            return [PretradeFailure(Reason.BOOK_CASH, f"the book's cash is unknown: {held}")]
+        filled = [
+            entry
+            for entry in repo.clearances_issued(store, since=now - CAP_WINDOW, as_of=now)
+            if entry.intent_state is IntentState.FILLED
+        ]
+        known = repo.fills_by_coid(store, [entry.coid for entry in filled])
+        unseen = [entry for entry in filled if entry.coid not in known]
+        committed = self._committed(store, request, [*clearances, *unseen], currency, now)
+        own = held.get(currency, ZERO)
+        if amount > own - committed:
+            return [
+                PretradeFailure(
+                    Reason.BOOK_CASH,
+                    f"the managed book holds {own:.2f} {currency} of its own, {committed:.2f} "
+                    f"committed to open orders, and this converts {amount}: the rest of the "
+                    f"account's {currency} is not the book's",
                 )
             ]
         return []
