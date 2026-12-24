@@ -19,6 +19,9 @@ paths:
   heartbeat_file: heartbeat.json
   # Which alerts the owner has already heard while their condition holds (reporting/alerts.py).
   alert_state: alert-state.json
+  # Every message sent to the owner, one JSON object a line, append-only: the full English text, and
+  # beside it the words the owner read when they differ (reporting/record.py).
+  owner_messages: owner-messages.jsonl
   # The lock one service or order command holds while it runs (one process runs the executor).
   service_lock: service.lock
   # Every effective setting as the service last started with it: at each start the service audits

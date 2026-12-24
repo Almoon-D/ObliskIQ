@@ -4560,8 +4560,8 @@ Rejected: a θ of 0.5 % before costs (no idea pays for itself there); editing H1
   labelled, so H13's twin, H14's ledger and the closed studies reproduce (`test_locked_costs.py`).
 - **Rejected:** PR 104's list of classes that pay impact. It changed the hash of the cost
   assumptions and the costs under the locked forward records.
-- **Alerts:** `reporting.alert_language` chooses the words; kind, severity and timing stay where the
-  alert is raised, and an alert with no words is sent as raised.
+- **Alerts:** kind, severity and timing stay where the alert is raised, and one with no words for the
+  owner is sent as raised. D218 says how they are worded and recorded.
 
 ## Session 36 — What a small account can trade (2026-12-24)
 
@@ -4599,6 +4599,21 @@ cost answers per share, price and currency); moving to the tiered plan here (the
 
 Rejected: fifty days; Flash-Lite alone (H17 reads nothing until both are done); a second Google project
 to double the limit (against its terms); OpenRouter (both models are paid there).
+
+## The owner's messages (2026-12-24)
+
+### D218 · Telegram is brief and in Spanish; the record is full and in English (§5.14, §5.17; D215)
+
+- **The owner's ruling (2026-12-24):** what Telegram shows is short, clear and in Spanish (Spain);
+  what Claude reads to review the bot keeps every detail, in English.
+- **Decision:** a message is made twice from the same facts, never translated by a model: the English
+  text goes to the log and to `owner-messages.jsonl`, the Spanish one to Telegram. Each record line
+  holds both, so a message the owner pastes leads to its details. No technical line on Telegram.
+- **A failure never costs a message:** without Spanish words, or if making them fails, Telegram gets
+  the English one. Nothing the owner reads decides, delays or repeats an alert.
+- **Not worded:** the attached HTML dashboard, and what the command line prints.
+
+Rejected: a model's translation (cost, and a wrong figure in a money message); a key per kind of message.
 
 ## The account's other money (2026-12-24)
 

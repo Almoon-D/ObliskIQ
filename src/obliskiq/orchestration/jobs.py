@@ -35,6 +35,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from pydantic import SecretStr
 
@@ -46,7 +47,7 @@ from ..data.health import source_health
 from ..decision.breakers import BREAKER_ACTOR, UNREADABLE, BreakerReport
 from ..decision.rebalance_core import CoreRebalancer, RebalancePlan
 from ..decision.rebalance_thesis import ThesisPlan, ThesisRebalancer
-from ..domain.capital import OwnerQuestion
+from ..domain.capital import OwnerQuestion, WithdrawalReservation
 from ..domain.orders import (
     TERMINAL_STATES,
     ExecutionMode,
@@ -59,15 +60,19 @@ from ..env import repository_root
 from ..execution.executor import CycleReport
 from ..execution.runtime import OrderPath
 from ..logging_setup import get_logger
+from ..reporting import brief
 from ..reporting.alerts import Alert, Severity, condition_key
 from ..reporting.board import build_board, read_patterns, write_board, write_text_atomically
 from ..reporting.dashboard import render_dashboard
 from ..reporting.digest import Digest, gather_digest, render_digest, venue_line
+from ..reporting.names import Names
 from ..reporting.reporter import Reporter
+from ..reporting.spanish import money
 from ..reporting.summary import CycleSummary, format_cycle
 from ..research.patterns import REGISTRY_PATH
 from ..scoreboard.run import PerformanceView
 from ..scoreboard.run import performance as scoreboard_performance
+from ..store import capital as capital_repo
 from ..store import orders as repo
 from ..store import scoreboard as scoreboard_repo
 from ..store import sources as source_repo
@@ -145,6 +150,8 @@ class Jobs:
         self._heartbeat_file = data_dir / settings.paths.heartbeat_file
         self._fingerprint = settings_fingerprint(settings)
         self._digest: Digest | None = None
+        self._zone = ZoneInfo(settings.reporting.timezone)
+        self._names = Names.of(path.directory, settings)
         self._stuck = timedelta(minutes=settings.runtime.stuck_after_minutes)
         self._reset_done = False
         self.last_heartbeat: datetime | None = None
@@ -191,7 +198,10 @@ class Jobs:
             async def reserve() -> tuple[ReservationPlan, PlannerActions]:
                 if not dry_run:
                     for answered in await self._capital.questions.expire_due():
-                        self._question_expired(answered.question, answered.effect)
+                        reservation = await path.worker.run(
+                            capital_repo.get_reservation, answered.question.reservation_id
+                        )
+                        self._question_expired(answered.question, answered.effect, reservation)
                 plan = await self._capital.planner.survey(mode)
                 if dry_run:
                     return plan, PlannerActions()
@@ -323,7 +333,9 @@ class Jobs:
             )
         return report, mode
 
-    def _question_expired(self, question: OwnerQuestion, effect: str) -> None:
+    def _question_expired(
+        self, question: OwnerQuestion, effect: str, reservation: WithdrawalReservation | None
+    ) -> None:
         self._reporter.push(
             Alert(
                 "capital.question_expired",
@@ -333,14 +345,20 @@ class Jobs:
                 Severity.WARNING,
                 self._now(),
                 condition=False,
-                facts={"number": str(question.question_id), "default": question.default},
+                facts={
+                    "number": str(question.question_id),
+                    "default": brief.default_option(question, reservation),
+                },
             ),
             CYCLE,
         )
 
     def _reservation_alerts(self, plan: ReservationPlan, actions: PlannerActions) -> None:
         at = self._now()
+        lines = {line.reservation.reservation_id: line for line in plan.lines}
         for question in actions.asked:
+            line = lines.get(question.reservation_id)
+            reservation = None if line is None else line.reservation
             options = "; ".join(
                 f"{o.key}: {o.label}" + ("" if o.key != question.default else " (the default)")
                 for o in question.options
@@ -357,21 +375,32 @@ class Jobs:
                     condition=False,
                     facts={
                         "number": str(question.question_id),
-                        "deadline": f"{question.deadline:%d/%m/%Y %H:%M} UTC",
-                        "options": ", ".join(o.key for o in question.options),
-                        "default": question.default,
+                        "deadline": question.deadline,
+                        "question": brief.question(
+                            question,
+                            reservation,
+                            currency=self._settings.account.base_currency,
+                            names=() if line is None else line.asked_about.get(question.kind, ()),
+                        ),
+                        "default": brief.default_option(question, reservation),
                     },
                 ),
                 CYCLE,
             )
-        for problem in plan.problems:
+        for short in plan.short:
+            asked = short.reservation
             self._reporter.push(
                 Alert(
                     "capital.reservation_short",
-                    condition_key("capital.reservation_short", problem.split(":")[0]),
-                    problem,
+                    condition_key("capital.reservation_short", short.label),
+                    f"{short.label}: {short.status}",
                     Severity.CRITICAL,
                     at,
+                    facts={
+                        "amount": money(asked.amount, asked.currency),
+                        "due": asked.due_date,
+                        "missing": money(short.shortfall, self._settings.account.base_currency),
+                    },
                 ),
                 CYCLE,
             )
@@ -393,7 +422,7 @@ class Jobs:
                     Severity.CRITICAL,
                     self._now(),
                     facts={
-                        "cycle": name,
+                        "cycle": brief.cycle_name(name),
                         "limit": str(self._settings.runtime.downgrade_after_failed_cycles),
                     },
                 ),
@@ -410,7 +439,14 @@ class Jobs:
                 errors=errors,
             )
             if summary.eventful:
-                await self._reporter.report(*format_cycle(summary))
+                await self._reporter.report(
+                    *format_cycle(summary),
+                    spanish=lambda: brief.cycle(
+                        summary,
+                        names=self._names,
+                        currency=self._settings.account.base_currency,
+                    ),
+                )
         await self._reporter.end_round(CYCLE)
 
     # ── the heartbeat ──
@@ -517,6 +553,7 @@ class Jobs:
                         Severity.WARNING,
                         at,
                         case="unanswered" if unanswered else "",
+                        intent_id=intent.intent_id,
                     ),
                     HEARTBEAT,
                 )
@@ -609,7 +646,9 @@ class Jobs:
         write_board(self._data_dir / paths.board, board)
         dashboard = self._data_dir / paths.dashboard
         write_text_atomically(dashboard, render_dashboard(board))
-        return await self._reporter.report_file(f"ObliskIQ dashboard {day.isoformat()}", dashboard)
+        return await self._reporter.report_file(
+            f"ObliskIQ dashboard {day.isoformat()}", dashboard, spanish=lambda: brief.dashboard(day)
+        )
 
     async def digest(self, session_date: date) -> str:
         """Gather and send the daily digest, as a run record of one step."""
@@ -639,13 +678,22 @@ class Jobs:
                 now=self._now,
                 policy=self._capital.tax.policy,
             )
-            subject, body = render_digest(
-                digest,
-                rows=self._settings.reporting.digest_rows,
-                base_currency=self._settings.account.base_currency,
-            )
+            settings = self._settings
+            rows, currency = settings.reporting.digest_rows, settings.account.base_currency
+            subject, body = render_digest(digest, rows=rows, base_currency=currency)
             self._digest = digest
-            return await self._reporter.report(subject, body)
+            return await self._reporter.report(
+                subject,
+                body,
+                spanish=lambda: brief.digest(
+                    digest,
+                    rows=rows,
+                    currency=currency,
+                    zone=self._zone,
+                    names=self._names,
+                    venues={mic: venue.name for mic, venue in settings.venues.items()},
+                ),
+            )
 
         await record.step("digest", send, _judge_sent)
         if self._digest is not None:

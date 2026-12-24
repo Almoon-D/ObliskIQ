@@ -6,6 +6,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 """
 
 import json
+import uuid
 from collections.abc import AsyncIterator, Iterator
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
@@ -33,6 +34,8 @@ from obliskiq.server.cockpit import Cockpit, CockpitRefusal
 from obliskiq.store import capital as capital_repo
 from obliskiq.store import open_store
 from obliskiq.store import orders as orders_repo
+from obliskiq.store import theses as thesis_repo
+from obliskiq.store.theses import PinnedShare
 from obliskiq.store.worker import StoreWorker
 
 NOW = datetime(2026, 11, 16, 21, 30, tzinfo=UTC)
@@ -244,6 +247,25 @@ async def test_long_tables_are_capped_and_say_so(
     assert (found["count"], len(found["intents"]), found["truncated"]) == (2, 1, True)
 
 
+async def test_an_intent_carries_its_symbol(
+    cockpit: Cockpit, loaded: LoadedConfig, store: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The universe's, or the one of a share a thesis pinned; none for an unknown security."""
+    share = PinnedShare(8, "SAN", "BM", "EUR", "BANCO SANTANDER SA", None, None)
+    monkeypatch.setattr(thesis_repo, "pinned_shares", lambda _: [share])
+    made = intent(loaded.settings)
+    for conid in (made.conid, 8, 9):
+        other = made.model_copy(
+            update={
+                "intent_id": uuid.uuid7(),
+                "terms": made.terms.model_copy(update={"conid": conid}),
+            }
+        )
+        orders_repo.insert_intent(store, other, coid=str(other.intent_id), at=NOW)
+    found = (await cockpit.intents())["intents"]
+    assert {i["conid"]: i["symbol"] for i in found} == {made.conid: "XDWD", 8: "SAN", 9: None}
+
+
 # ── commands ──
 
 
@@ -290,6 +312,7 @@ async def test_cash_is_previewed_then_recorded(mcp: FastMCP, store: Any) -> None
     assert shown == {
         "confirmed": False,
         "preview": "deposit of 1237.57 EUR on 2026-11-16",
+        "details": {"amount": "1237.57", "currency": "EUR", "on": "2026-11-16"},
         "next": "nothing was recorded: repeat the same command with confirm to record it",
     }
     assert (await _call(mcp, "cash_deposit", amount="1237.57", currency="EUR", confirm=True))[

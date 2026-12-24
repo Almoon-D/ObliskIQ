@@ -1,4 +1,4 @@
-"""The exam's report (``research/reports/analyst-adds.md``; H17) and its cost, in plain words.
+"""The exam's report (``research/reports/analyst-adds-sheet.md``; H18) and its cost, in plain words.
 
 Every reading is given with what it does not say, as the registration fixes it, and what it
 proposes; the owner decides. Every number is the grader's.
@@ -185,6 +185,7 @@ def model_lines(result: ModelResult, words: _Words) -> list[str]:
         f"- Batches: {state.asked} asked{setting}, {state.valid} valid; {result.unanswered} names "
         f"without an answer, {result.no_outcome} without an outcome, {result.small_weeks} weeks "
         "with too few names.",
+        f"- Asked from {result.asked_on[0].isoformat()} to {result.asked_on[1].isoformat()}.",
         _probe(result),
         "",
         "Beside it, never decisive:",
@@ -202,11 +203,11 @@ def report_text(book: RankBook, spec: AnalystRankingSpec, *, as_of: date) -> str
         for side, share in book.missing.items()
     )
     lines = [
-        "# What the analyst's models add to the facts they are shown (H17)",
+        "# What the analyst's models add to the facts they are shown (H18)",
         "",
         f"Graded on {as_of.isoformat()} from the replay's own store, under "
-        "`research/preregistrations/analyst-adds.md` (locked). The record is the replay's: never "
-        "pooled with shadow, paper or live, never read by H13, H14 or H15, and it moves no "
+        "`research/preregistrations/analyst-adds-sheet.md` (locked). The record is the replay's: "
+        "never pooled with shadow, paper or live, never read by H13, H14 or H15, and it moves no "
         "capital. Not investment advice.",
         "",
         "**What follows, for the owner to decide:** " + " ".join(proposals(book, words.theta)),
@@ -214,7 +215,8 @@ def report_text(book: RankBook, spec: AnalystRankingSpec, *, as_of: date) -> str
         f"An edge pays for its own trading from {words.money(words.theta)} a pick over "
         f"{words.sessions} sessions, before costs (θ = {spec.statistic.theta}). The confidence "
         f"level is split over {book.tests} (the models past the minimum, at least one). The "
-        f"replay's store has cost {book.spent:.2f} USD in all. Companies with no ticker or price "
+        f"replay's store has cost {book.spent:.2f} USD in all at the paid price, which a "
+        "provider's free plan does not charge. Companies with no ticker or price "
         f"today are in no sheet: {missing}. Google states no cutoff for these models: "
         f"{spec.cutoff} is inherited from their base model's card.",
         "",
@@ -232,7 +234,7 @@ def cost_lines(quotes: Sequence[Quote], *, spent: float, cap: float) -> list[str
         lines.append(f"At the prices of {on.isoformat()}, the most that is left can cost:")
         lines += [
             f"  {q.model}: {q.worst_usd:.2f} USD ({q.questions} memory questions, {q.batches} "
-            f"batches, on its {q.setting} setting)"
+            f"batches: {q.calls} calls, on its {q.setting} setting)"
             + (
                 f"; {q.fallback_usd:.2f} if its first check fails"
                 if q.fallback_usd != q.worst_usd

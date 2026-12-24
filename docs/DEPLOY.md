@@ -256,7 +256,8 @@ heartbeat written after the update began, `obliskiq status` succeeding and the k
 was. If any of that fails, if a unit will not stop or start, or if the script is interrupted (a
 signal, a closed terminal), it stops the units, restores the backup, starts the previous tag and
 alerts you on Telegram, saying whether the previous version started and whether the backup was
-restored. To go back by hand, run it with the previous version.
+restored (the journal has the reason: `journalctl -t obliskiq-deploy`). To go back by hand, run it
+with the previous version.
 
 If a release changes a unit file, copy it again (§5) and `sudo systemctl daemon-reload` before
 `update.sh`.

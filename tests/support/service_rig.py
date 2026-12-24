@@ -19,6 +19,7 @@ from datetime import datetime
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import httpx
 from fake_broker import EURUSD, FakeBroker
@@ -34,6 +35,8 @@ from obliskiq.jurisdiction import load_profile
 from obliskiq.orchestration.assemble import build_service
 from obliskiq.orchestration.service import AlertHooks, Service
 from obliskiq.reporting.alerts import AlertBook
+from obliskiq.reporting.names import Names
+from obliskiq.reporting.record import Told
 from obliskiq.reporting.reporter import Reporter
 
 #: The three funds the test core holds (config/universe.yaml).
@@ -82,18 +85,22 @@ class RecordingNotifier:
 
     sent: list[tuple[str, str]] = field(default_factory=list)
     files: list[tuple[str, Path]] = field(default_factory=list)
+    told: list[Told | None] = field(default_factory=list)
+    captions: list[str | None] = field(default_factory=list)
     fail: bool = False
 
-    async def send(self, subject: str, body: str) -> bool:
+    async def send(self, subject: str, body: str, *, told: Told | None = None) -> bool:
         if self.fail:
             return False
         self.sent.append((subject, body))
+        self.told.append(told)
         return True
 
-    async def send_document(self, caption: str, path: Path) -> bool:
+    async def send_document(self, caption: str, path: Path, *, told: str | None = None) -> bool:
         if self.fail:
             return False
         self.files.append((caption, path))
+        self.captions.append(told)
         return True
 
     def subjects(self) -> list[str]:
@@ -104,6 +111,11 @@ class RecordingNotifier:
         return [body for subject, body in self.sent if subject.startswith("ObliskIQ daily digest")][
             -1
         ]
+
+    def heard(self, subject: str) -> list[Told | None]:
+        """What the owner was told in each message whose record starts with ``subject``."""
+        said = zip(self.subjects(), self.told, strict=True)
+        return [told for written, told in said if written.startswith(subject)]
 
     def alerts(self, kind: str) -> list[str]:
         return [body for subject, body in self.sent if subject == f"ObliskIQ alert: {kind}"]
@@ -221,7 +233,12 @@ def build_service_rig(
         settings = settings.model_copy(update={"collectors": collectors})
     clock = SimClock(rig.clock)
     notifier = notifier if notifier is not None else RecordingNotifier()
-    reporter = Reporter(notifier, AlertBook(rig.data_dir / settings.paths.alert_state))
+    reporter = Reporter(
+        notifier,
+        AlertBook(rig.data_dir / settings.paths.alert_state),
+        language=settings.reporting.language,
+        zone=ZoneInfo(settings.reporting.timezone),
+    )
     hooks = AlertHooks(reporter, now=clock.now)
 
     async def fills_conversions(seconds: float) -> None:
@@ -243,6 +260,7 @@ def build_service_rig(
     )
     if not keep_session:
         path = dataclasses.replace(path, session=None)
+    hooks.attach(path.worker, Names.of(path.directory, settings))
     service = build_service(
         settings,
         path=path,

@@ -25,11 +25,13 @@ log "backed up to $archive"
 if ! $local_only; then
     remote=${OBLISK_BACKUP_REMOTE:-$(env_value OBLISK_BACKUP_REMOTE)}
     if [ -z "$remote" ]; then
-        alert "the backup $archive stayed on the machine: OBLISK_BACKUP_REMOTE is not set"
+        alert "the backup $archive stayed on the machine: OBLISK_BACKUP_REMOTE is not set" \
+            "⚠️ La copia de seguridad solo está en el servidor: falta decirle dónde guardar otra fuera."
         exit 1
     fi
     if ! "$RCLONE" copy "$archive" "$remote"; then
-        alert "the backup $archive could not be pushed to $remote"
+        alert "the backup $archive could not be pushed to $remote" \
+            "⚠️ La copia de seguridad está hecha, pero no se ha podido guardar fuera del servidor."
         exit 1
     fi
     log "pushed to $remote"

@@ -339,6 +339,7 @@ class ProtectiveManager:
                     f"conid {conid}: {survey.needed} to protect, {survey.covered} covered; "
                     f"{outcome.action}: {outcome.detail}",
                     case="" if outcome.action == "refused" else "repaired",
+                    conid=conid,
                 )
         return outcomes
 
@@ -604,8 +605,16 @@ class ProtectiveManager:
         *,
         kind: OrderAlertKind = OrderAlertKind.STOP_MISSING,
         case: str = "",
+        conid: int | None = None,
     ) -> None:
         raise_alert(
             self._alert,
-            OrderAlert(kind=kind, intent_id=intent_id, detail=detail, at=self._now(), case=case),
+            OrderAlert(
+                kind=kind,
+                intent_id=intent_id,
+                detail=detail,
+                at=self._now(),
+                case=case,
+                conid=conid,
+            ),
         )

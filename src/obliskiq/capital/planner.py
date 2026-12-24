@@ -153,6 +153,8 @@ class ReservationLine:
     shortfall: Decimal = ZERO
     status: str = "funded"
     notes: list[str] = field(default_factory=list)
+    #: The securities each question this plan asks is about.
+    asked_about: dict[QuestionKind, tuple[str, ...]] = field(default_factory=dict)
 
     @property
     def label(self) -> str:
@@ -175,13 +177,18 @@ class ReservationPlan:
         return [sale for line in self.lines for sale in line.sales if sale.today_units > ZERO]
 
     @property
-    def problems(self) -> list[str]:
-        """Reservations the plan cannot meet by their date."""
+    def short(self) -> list[ReservationLine]:
+        """The reservations the plan cannot meet by their date."""
         return [
-            f"{line.label}: {line.status}"
+            line
             for line in self.lines
             if line.shortfall > ZERO and not line.status.startswith("waiting")
         ]
+
+    @property
+    def problems(self) -> list[str]:
+        """The reservations the plan cannot meet, and why."""
+        return [f"{line.label}: {line.status}" for line in self.short]
 
     def render(self) -> str:
         lines = [f"reservation plan ({self.mode.value}) at {self.at.isoformat()}"]
@@ -643,6 +650,9 @@ class ReservationPlanner:
                 plan.to_ask.append(
                     self._protected_question(line, picked, protected_needed, today, rate)
                 )
+                line.asked_about[QuestionKind.PROTECTED_CUT] = tuple(
+                    c.candidate.symbol for c in protected_needed
+                )
                 line.status = "waiting for the owner's answer: meeting it cuts protected positions"
             else:
                 line.status = f"waiting for the owner's answer (Q{open_one.question_id})"
@@ -1006,6 +1016,9 @@ class ReservationPlanner:
         held = sum((choice.strategy for choice, _ in strong), ZERO)
         names = ", ".join(
             f"{choice.candidate.symbol} ({sale.reason.split(':')[0]})" for choice, sale in strong
+        )
+        line.asked_about[QuestionKind.LATER_DATE] = tuple(
+            choice.candidate.symbol for choice, _ in strong
         )
         return OwnerQuestion(
             kind=QuestionKind.LATER_DATE,

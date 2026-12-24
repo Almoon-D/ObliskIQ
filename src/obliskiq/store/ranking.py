@@ -1,5 +1,5 @@
 """What the analyst's models add to the facts they are shown, in the replay's own store
-(027_analyst_ranking; H17): each sheet date's names in the draw's order, each batch asked, and the
+(027_analyst_ranking; H18): each sheet date's names in the draw's order, each batch asked, and the
 memory probe's answers. No other registration's grading reads these tables, and what they cost
 counts in the replay's spend (``store/replay.py``).
 
@@ -187,12 +187,13 @@ def calls(store: Store, exam: str) -> list[RankingCall]:
 # ── the probe ──
 
 
-def record_probe(store: Store, exam: str, answer: ProbeAnswer) -> None:
+def record_probes(store: Store, exam: str, answers: Sequence[ProbeAnswer]) -> None:
+    """A call's answers, together or none."""
     with store.transaction():
-        store.execute(
+        store.executemany(
             f"INSERT INTO ranking_probes ({PROBE_COLUMNS}, exam, record) "
             "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (*probe_values(answer), exam, REPLAY),
+            [(*probe_values(answer), exam, REPLAY) for answer in answers],
         )
 
 

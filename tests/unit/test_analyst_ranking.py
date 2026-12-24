@@ -1,4 +1,4 @@
-"""What the analyst's models add to the facts they are shown (H17): the registration and its
+"""What the analyst's models add to the facts they are shown (H18): the registration and its
 dates, the draw and its point in time, the question's words, the measure by hand and against the
 exploration's, the three readings on both sides of θ and zero, the run (the first check and its
 fallback, a refused call, the second turn, the cap), the report's words and the record kept out of
@@ -32,8 +32,10 @@ from tests.support.ranking_rig import (
     LITE,
     LITE_ID,
     NOW,
+    is_memory,
     names_on,
     oracle,
+    recall,
     reply,
     seed_exam,
     small_front,
@@ -57,7 +59,7 @@ from obliskiq.research.prereg_ranking import FACTS, AnalystRankingSpec
 from obliskiq.research.replay import rank_sheet
 from obliskiq.research.replay.plan import sheet_dates
 from obliskiq.research.replay.prices import Sessions, stock_histories
-from obliskiq.research.replay.probe import Question
+from obliskiq.research.replay.probe import Probe, Question
 from obliskiq.research.replay.rank_grade import (
     FIFTH,
     Answered,
@@ -83,8 +85,10 @@ from obliskiq.research.replay.rank_run import (
     batches_of,
     check_models,
     model_state,
+    names_a_batch,
     prepare,
     probe_questions,
+    probe_rules,
 )
 from obliskiq.research.replay.rank_sheet import (
     batch_messages,
@@ -179,10 +183,21 @@ def test_the_locked_registration_is_what_the_code_asks(
     check_models(locked, shipped_settings)
     assert [m.name for m in locked.models] == [LITE, FLASH]
     assert locked.cutoff == "2025-01"
-    assert len(batches_of(locked, "first")) == 129 * 3
-    assert len(batches_of(locked, "fallback")) == 129 * 2
+    assert len(batches_of(locked, "first")) == 129
+    assert len(batches_of(locked, "fallback")) == 129
+    assert names_a_batch(locked, "first") == locked.question.names_a_sheet == 120  # a whole sheet
+    assert names_a_batch(locked, "fallback") == locked.question.fallback.names_a_sheet == 80
     assert batches_of(locked, "first")[0] == Batch(date(2023, 4, 17), 1)  # the control first
     assert shipped_settings.llm.replay.max_usd == 0  # nothing is spent until the owner says so
+
+
+def test_the_exam_it_replaced_stays_readable_and_is_never_asked(repo_root: Path) -> None:
+    replaced = load_locked_ranking(repo_root / RANKING_PATH.with_name("analyst-adds.md"))
+    spec = replaced.spec
+    assert names_a_batch(spec, "fallback") == names_a_batch(spec, "first") == 40
+    assert (spec.probe.questions_a_call, spec.probe.min_call_answers) == (1, 1)
+    with pytest.raises(ReplayRefusedError, match="memory system text is not the registered one"):
+        check_words(replaced.body)
 
 
 def test_the_dates_are_the_replay_s_rule(repo_root: Path, locked: AnalystRankingSpec) -> None:
@@ -212,7 +227,9 @@ def _set(path: str, value: Any) -> Callable[[dict[str, Any]], None]:
         (_set("dates.after.sheets", 29), "end on"),
         (_set("dates.before.first", date(2025, 3, 10)), "end on"),
         (_set("question.names_a_batch", 7), "whole batches"),
+        (_set("question.fallback.names_a_batch", 7), "20 names a sheet are not whole batches"),
         (_set("question.fallback.names_a_sheet", 80), "no more names than the first"),
+        (_set("probe.questions_a_call", 3), "2 questions a quarter are not whole calls"),
         (_set("question.facts", list(FACTS[1:])), "in that order"),
         (_set("question.first_check.min_valid", 9), "more valid batches"),
         (_set("question.output_tokens", {LITE: 100}), "the question gives an output allowance"),
@@ -252,7 +269,7 @@ def test_the_registration_s_windows_and_models_are_apart_and_alike(repo_root: Pa
 def test_another_kind_or_an_unlocked_text_is_refused(repo_root: Path, tmp_path: Path) -> None:
     with pytest.raises(PreregistrationError, match="not the models' exam"):
         load_locked_ranking(repo_root / REPLAY_PATH)
-    copied = tmp_path / "analyst-adds.md"
+    copied = tmp_path / "analyst-adds-sheet.md"
     copied.write_bytes((repo_root / RANKING_PATH).read_bytes())
     with pytest.raises(PreregistrationError, match="no readable lock"):
         load_locked_ranking(copied)
@@ -404,6 +421,10 @@ def test_words_that_are_not_the_registered_ones_are_refused(repo_root: Path) -> 
         check_words(body.replace("Stay near 0.50", "Stay near 0.60"))
     with pytest.raises(ReplayRefusedError, match="system text"):
         check_words(body.replace("systematic forecaster", "bold forecaster"))
+    with pytest.raises(ReplayRefusedError, match="memory question"):
+        check_words(body.replace("closed higher\n{sessions}", "closed lower\n{sessions}"))
+    with pytest.raises(ReplayRefusedError, match="memory system text"):
+        check_words(body.replace("past price moves", "future price moves"))
 
 
 def test_the_last_month_and_the_volatility_need_known_changes() -> None:
@@ -687,9 +708,9 @@ QUESTION = Question("2023Q4", 1, CONTROL, "T01", "Company 1", True)
 
 
 def whole_answer(request: httpx.Request) -> httpx.Response:
+    if is_memory(request):
+        return recall(request, 0.4)
     text = json.loads(request.content)["messages"][1]["content"]
-    if text.startswith("Ticker:"):
-        return reply('{"probability": 0.4}')
     rows = json.loads(text[text.rindex("\n") + 1 :])
     return reply(json.dumps({"answers": [{"id": r["id"], "p_beats": 0.6} for r in rows]}))
 
@@ -733,12 +754,13 @@ async def test_the_cost_is_the_worst_case_at_each_day_s_prices(
     lite, flash, lite_later, flash_later = quotes
     assert lite.worst_usd == lite_later.worst_usd  # its price does not change
     assert flash_later.worst_usd == pytest.approx(2 * flash.worst_usd)
-    # Four batches at 8192 tokens out and one question at 2048, and what is sent beside them.
-    floor = (4 * 8192 + 2048) * 3.75 / 1e6
-    assert floor < flash.worst_usd < floor * 1.15
-    # The first four at the first allowance, then two of the fallback's at twice it.
-    assert flash.fallback_usd > (4 * 8192 + 2 * 16384 + 2048) * 3.75 / 1e6
-    assert (flash.questions, flash.batches, flash.setting) == (1, 4, "first")
+    # Four batches at 32768 tokens out and a memory call twice at 8192, the second carrying the
+    # first answer back, and what is sent beside them.
+    floor = ((4 * 32768 + 2 * 8192) * 3.75 + 2 * 8192 * 0.75) / 1e6
+    assert floor < flash.worst_usd < floor * 1.05
+    # The first four at the first allowance, then two of the fallback's.
+    assert flash.fallback_usd > floor + 2 * 32768 * 3.75 / 1e6
+    assert (flash.questions, flash.batches, flash.calls, flash.setting) == (1, 4, 5, "first")
     lines = cost_lines(quotes, spent=1.0, cap=0.0)
     assert lines[0] == "At the prices of 2026-12-24, the most that is left can cost:"
     assert any(line.startswith("At the prices of 2027-01-01") for line in lines)
@@ -769,10 +791,11 @@ async def test_a_whole_run_then_nothing_left_to_ask(
     assert (done.asked, done.invalid, done.refused) == (10, 0, 0)
     assert (asked, route.call_count, again.asked) == (10, 10, 0)  # no paid call is repeated
     bodies = [json.loads(call.request.content) for call in route.calls]
-    kinds = ["probe" if "Ticker:" in b["messages"][1]["content"] else "batch" for b in bodies]
+    kinds = ["probe" if is_memory(call.request) else "batch" for call in route.calls]
     assert kinds == ["probe"] * 2 + ["batch"] * 8  # the memory probe before any batch
     assert [b["model"] for b in bodies[2:]] == [LITE_ID] * 4 + [FLASH_ID] * 4
-    assert {b["max_tokens"] for b in bodies} == {512, 2048, 4096, 8192}
+    assert [b["max_tokens"] for b in bodies[:3]] == [8192, 8192, 16384]
+    assert bodies[-1]["max_tokens"] == 32768
     assert "Today is 2023-12-11." in bodies[2]["messages"][1]["content"]  # the control first
     calls = ranking_repo.calls(replay_store, two_sheets.id)
     first = calls[0]
@@ -785,6 +808,77 @@ async def test_a_whole_run_then_nothing_left_to_ask(
     assert first.answers == {name.cik: 0.6 for name in names_on(CONTROL)[:20]}
     assert replay_repo.replay_spend(replay_store) == pytest.approx(done.cost_usd)
     assert said[-1] == "gemini_flash: 4 batches asked, 4 valid"
+
+
+async def test_the_memory_questions_of_a_call_are_asked_and_kept_together(
+    two_sheets: AnalystRankingSpec,
+    shipped_settings: ObliskConfig,
+    replay_store: Store,
+    worker: StoreWorker,
+) -> None:
+    """Five a call: a reply that answers too few is asked for again once; what then has no answer is
+    invalid; a call the provider refuses leaves its questions pending."""
+    rules = two_sheets.probe.model_copy(update={"questions_per_quarter": 10, "questions_a_call": 5})
+    exam = two_sheets.model_copy(update={"probe": rules})
+    questions = [
+        Question("2023Q4", n, CONTROL, f"T{n:02d}", f"Company {n}", n % 2 == 0)
+        for n in range(1, 11)
+    ] + [Question("2025Q1", 1, SHEET, "T01", "Company 1", True)]
+
+    def answers(*pairs: tuple[int, float]) -> httpx.Response:
+        return reply(json.dumps({"answers": [{"id": i, "p_rose": p} for i, p in pairs]}))
+
+    settings = capped(shipped_settings, 50)
+    with respx.mock as router:
+        route = router.post(COMPLETIONS).mock(
+            side_effect=[
+                answers((1, 0.6), (2, 0.7), (2, 0.1), (3, 1.7), (9, 0.5)),  # two of five
+                answers((1, 0.6), (2, 0.7), (4, 0.2), (5, 0.3)),
+                reply("I do not know"),
+                reply("nor now"),
+                httpx.ConnectError("refused"),
+            ]
+        )
+        async with httpx.AsyncClient() as client:
+            probe = Probe(
+                settings,
+                probe_rules(exam),
+                client=client,
+                worker=worker,
+                keys=KEYS,
+                now=lambda: NOW,
+            )
+            calls = await probe.pending(LITE, questions)
+            assert [[q.seq for q in call] for call in calls] == [
+                [1, 2, 3, 4, 5],
+                [6, 7, 8, 9, 10],
+                [1],
+            ]
+            first = await probe.ask(LITE, calls[0])
+            lost = await probe.ask(LITE, calls[1])
+            with pytest.raises(
+                ReplayRefusedError, match=r"probe question 2025Q1 #1: .*ConnectError"
+            ):
+                await probe.ask(LITE, calls[2])
+            assert await probe.pending(LITE, questions) == [calls[2]]
+            assert len(await probe.pending(FLASH, questions)) == 3  # another model's are its own
+    assert [a.probability for a in first] == [0.6, 0.7, None, 0.2, 0.3]
+    assert first[2].error == "no answer"
+    assert {a.status for a in lost} == {ExtractionStatus.INVALID}
+    again = json.loads(route.calls[1].request.content)["messages"]
+    assert "only 2 of 5 questions have a valid answer" in again[-1]["content"]
+    text = again[1]["content"]
+    assert json.loads(text[text.rindex("\n") + 1 :])[1] == {
+        "id": 2,
+        "ticker": "T02",
+        "company": "Company 2",
+        "date": "2023-12-11",
+    }
+    stored_answers = ranking_repo.probes(replay_store, exam.id)
+    assert len(stored_answers) == 10
+    assert replay_repo.probes(replay_store) == []  # H15's probe never sees them
+    # Two calls of two tries each, at 1,000 tokens in and 100 out, charged once.
+    assert replay_repo.replay_spend(replay_store) == pytest.approx(4 * (300 + 250) / 1e6)
 
 
 async def test_a_refused_call_is_stored_nowhere_and_asked_again(
@@ -800,8 +894,9 @@ async def test_a_refused_call_is_stored_nowhere_and_asked_again(
 
     def answer(request: httpx.Request) -> httpx.Response:
         text = json.loads(request.content)["messages"][1]["content"]
-        due = text.startswith("Ticker:") if refusing["left"] == 3 else "2023-12-11" in text
-        if refusing["left"] and due and not (refusing["left"] < 3 and text.startswith("Ticker:")):
+        memory = is_memory(request)
+        due = memory if refusing["left"] == 3 else not memory and "2023-12-11" in text
+        if refusing["left"] and due:
             refusing["left"] -= 1
             return busy
         return whole_answer(request)
@@ -859,7 +954,7 @@ async def test_an_answer_cut_short_sends_a_model_to_the_fallback_and_then_out(
 
     def answer(request: httpx.Request) -> httpx.Response:
         body = json.loads(request.content)
-        if body["model"] == LITE_ID or body["messages"][1]["content"].startswith("Ticker:"):
+        if body["model"] == LITE_ID or is_memory(request):
             return whole_answer(request)
         return reply(
             None,
@@ -882,7 +977,7 @@ async def test_an_answer_cut_short_sends_a_model_to_the_fallback_and_then_out(
         ("fallback", CONTROL, 1),
         ("fallback", SHEET, 1),
     ]
-    assert [c.output_tokens for c in calls] == [8192, 8192, 16384, 16384]  # thinking is paid
+    assert [c.output_tokens for c in calls] == [32768] * 4  # thinking is paid
     assert done.invalid == 4
     assert "gemini_flash: not evaluable" in said[-1]
     sessions = Sessions("XNYS", CONTROL, NOW.date())
@@ -1238,7 +1333,7 @@ def test_the_command_from_its_cost_to_its_report(
     assert "refused: the stock screen of 2023-12-11 is no_data" in out
     with open_replay_store(shipped_settings, data_dir) as store:
         seed_exam(store, spec, shipped_settings)
-    report = tmp_path / "repo" / "research" / "reports" / "analyst-adds.md"
+    report = tmp_path / "repo" / "research" / "reports" / "analyst-adds-sheet.md"
     with respx.mock(assert_all_called=False) as router:
         route = router.post(COMPLETIONS).mock(
             side_effect=oracle(shipped_settings, spec, lambda *_: 0.5)

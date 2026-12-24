@@ -23,7 +23,8 @@ session in a thread of its own:
 4. **Session 37, what the analyst adds to simple facts.** Its first question could not tell (D213);
    the one that takes its place is H17 (D214), built. The owner approved the run only at no cost
    (2026-12-24): H18 (D217) asks the same in 159 calls a model, which Google's free plan answers in
-   about eight days. Next: its code, then the run from the cloud, verdict in the first days of January.
+   about eight days. Built; it runs from the cloud (docs/RUNBOOK.md, "The analyst's exam"), and its
+   verdict is due in the first days of January.
 5. **The first verdict decides** (below).
 6. **Session 38, an analyst's stock reaches paper unaided.**
 7. **Session 20a, the order path's mutants**, when real money is near.
@@ -92,7 +93,7 @@ have to earn about 240 % a year.
 | 34 | Events and company text | earnings, 8-K, IPO and lock-up, spin-off and index-change collectors; event lines and tags; filing text for the dossier | done (the SEC's filings; results dates and index changes `no_source`; no IBKR call) | v1.8.0 |
 | 35 | Replay after the cutoff | H15 pre-registered first; the segments' calls on point-in-time sheets after each model's training cutoff, graded at once, with a leak control | done (built; the owner runs it on the machine) | v1.7.0 |
 | 36 | What a small account can trade | the smallest capital at which an idea is viable, costs on the live gate, the live share shown after its ceilings, Madrid's commission | done (no IBKR call) | v1.15.0 |
-| 37 | What the analyst adds to simple facts | H17 pre-registered first (H16 could not tell, D213); what the models' answers hold beyond the facts they are shown | built; asked on the free plan as H18 (D217) | v1.16.0 |
+| 37 | What the analyst adds to simple facts | H17 pre-registered first (H16 could not tell, D213); what the models' answers hold beyond the facts they are shown | built; being asked on the free plan as H18 (D217) | v1.17.0 |
 | 38 | An analyst's stock reaches paper unaided | the ISIN from a free official source, cross-checked by the broker; the whole chain tested once | after 37, unless it reads stop | |
 | 39 | Fund costs and alert noise | what is still right in PRs 104 and 113 | done (no IBKR call; two Xetra pins are the owner's) | v1.14.0 |
 | 15 | Event sleeve (the Asymmetry Hunter) | components, measured independence, lifecycle, triggers | retired (D212): Session 34's events reach the thesis book and H14 grades them | |
@@ -132,6 +133,27 @@ Session 4c (D61). Entries before Session 13 are in `docs/archive/ROADMAP_LOG.md`
 - **Unchanged:** `capital.mode: whole_account`, shadow, the tax lots and reconciliation, which follow the
   account.
 - **VERIFY-LIVE:** the paper book's cash after the update (the queue).
+
+### The owner's messages (2026-12-24, v1.18.0)
+
+- **Landed (D218), at the owner's request:** every Telegram message is short and in Spanish; the full
+  English text goes to the log and to `owner-messages.jsonl`, beside what Telegram got.
+- **Checked:** a simulated day of the service (alert, cycle, digest, dashboard, week, month) has no
+  message left in English. A currency conversion is no longer counted as a purchase in the owner's day.
+- **Found, not fixed here:** after a start, fills that came while the bot was stopped are stored before
+  their holdings are assigned, so the first cycle's `breakers` reading leaves the holdings out: a false
+  loss the brakes judge (Follow-ups).
+- **Deferred:** the attached HTML dashboard is in English.
+- **Next:** unchanged.
+
+### Session 37 — H18 built (2026-12-24, v1.17.0)
+
+- **Landed:** H18 locked, and `research replay rank` reads it: a whole sheet a call, the memory questions
+  twenty a call and kept together, a second try for a call that answers too few, the calls left in
+  `--cost`, the days each model was asked in the report. H15's replay asks as before.
+- **Live findings:** none. No IBKR call.
+- **VERIFY-LIVE:** the exam's first batches and its days (the queue).
+- **Next:** the run from the cloud, day by day, then its verdict.
 
 ### Session 37 — H18 registered: the exam on the free plan (2026-12-24)
 
@@ -1291,7 +1313,13 @@ settles it.
   line as another listing of a stock candidate, chosen when a thesis first orders it (D121).
 - **Fund costs (Session 39, D215):** the friction tiers are assumptions until TCA has fills. The TCA
   legs and the shadow fills still cost a fund with no size, so at the illiquid tier. The sizes age:
-  re-read them with the universe's facts. The text of the bot's own questions is English.
+  re-read them with the universe's facts.
+- **A false loss at a start (2026-12-24):** `Executor.resume()` stores the fills that came while the bot
+  was stopped, and `Reconciler.register()` assigns their holdings only at the next reconciliation. The
+  first cycle's `breakers` step runs between the two: `CapitalReader.holdings()` leaves the new holdings
+  out while the book's cash already paid them. Reproduced in the simulated service: a book of EUR 968
+  stored as EUR 217, as the day's close. Read a brake's trip after a restart with this in mind.
+- The daily dashboard (`reporting/dashboard.py`) is in English; the owner reads its caption in Spanish.
 - The selector does not score the withholding a fund suffers by its domicile (MASTER_PLAN §5.8):
   every equity candidate is Irish and a fund's closes are net of it (D120). It joins when a
   candidate of another domicile competes for an equity role.

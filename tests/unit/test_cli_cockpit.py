@@ -226,7 +226,7 @@ async def test_telegram_sends_the_dashboard_as_a_document(
         shipped_settings.reporting, token=SecretStr("1:t"), chat_id=SecretStr("42")
     )
     reporter = Reporter(notifier, book=None)  # type: ignore[arg-type]
-    assert await reporter.report_file("ObliskIQ dashboard", page)
+    assert await reporter.report_file("ObliskIQ dashboard", page, spanish=lambda: "Panel")
     body = route.calls[0].request.content
     assert b'name="document"; filename="dashboard.html"' in body
     assert b"<p>x</p>" in body

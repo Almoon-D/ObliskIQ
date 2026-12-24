@@ -26,12 +26,15 @@ from obliskiq.ibkr.session import BrokerSession, SessionAlertKind
 from obliskiq.orchestration.assemble import session_state
 from obliskiq.orchestration.service import AlertHooks
 from obliskiq.reporting.alerts import AlertBook
+from obliskiq.reporting.names import Names
 from obliskiq.reporting.reporter import Reporter
 from obliskiq.store import open_store
 from obliskiq.store.session_events import session_events
 from obliskiq.store.worker import StoreWorker
 from obliskiq.util.timeutil import utc_now
 
+#: Nothing here names a security.
+NAMES = Names(lambda _: None, ())
 BASE = "https://gw.test/v1/api"
 LOST = {"session": "abc", "iserver": {"authStatus": {"authenticated": False}}}
 ALIVE = {"session": "abc", "iserver": {"authStatus": {"authenticated": True}}}
@@ -110,7 +113,7 @@ async def test_the_session_alerts_are_recorded_once_a_store_is_attached(
 ) -> None:
     _, _, hooks = channel
     worker = StoreWorker(lambda: open_store(shipped_settings, tmp_path))
-    hooks.attach(worker)
+    hooks.attach(worker, NAMES)
     session = make_session(alert=hooks.session)
     try:
         with respx.mock(assert_all_called=False) as router:
@@ -138,7 +141,7 @@ async def test_a_session_event_the_store_refuses_is_logged_and_the_alert_still_g
         async def run(self, *_: object, **__: object) -> None:
             raise sqlite3.OperationalError("disk I/O error")
 
-    hooks.attach(Broken())  # type: ignore[arg-type]
+    hooks.attach(Broken(), NAMES)  # type: ignore[arg-type]
     session = make_session(alert=hooks.session)
     with respx.mock(assert_all_called=False) as router:
         gateway = Gateway(router)
