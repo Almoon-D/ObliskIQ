@@ -155,8 +155,14 @@ def test_budgets_and_the_ceiling_are_checked(shipped_settings: ObliskConfig) -> 
         CapitalConfig.model_validate(over)
     with pytest.raises(ValueError, match="below the equity satellite"):
         CapitalConfig.model_validate(data | {"satellite_ceiling": "0.10"})
-    with pytest.raises(ValueError, match="leaves less than"):
-        CapitalConfig.model_validate(data | {"satellite_ceiling": "0.30"})
+    # The reserve's budget is not set aside beside the ceiling: it gives up what the book commits.
+    assert CapitalConfig.model_validate(data | {"satellite_ceiling": "0.50"})
+    with pytest.raises(ValueError, match=r"above 0\.50"):
+        CapitalConfig.model_validate(data | {"satellite_ceiling": "0.501"})
+    wide = {"core": "0.25", "equity_satellite": "0.20", "option_premium": "0.30"}
+    budgets = data["budgets"] | wide | {"cash_floor": "0.25"}
+    with pytest.raises(ValueError, match="leaves less than the option and cash budgets"):
+        CapitalConfig.model_validate(data | {"satellite_ceiling": "0.50", "budgets": budgets})
     with pytest.raises(ValueError, match="rank overweight"):
         CapitalConfig.model_validate(
             data

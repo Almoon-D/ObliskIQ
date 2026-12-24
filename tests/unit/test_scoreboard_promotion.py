@@ -13,6 +13,7 @@ from decimal import Decimal
 import pytest
 
 from obliskiq.capital.twr import ExternalFlow, Reading
+from obliskiq.capital.viability import FirstIdea
 from obliskiq.config import ObliskConfig
 from obliskiq.domain.orders import ExecutionMode, Fill, IntentRole, ModeChange, OrderSide, Sleeve
 from obliskiq.scoreboard.performance import (
@@ -110,6 +111,7 @@ def evidence(mode: ExecutionMode, since: datetime, **changes: object) -> Evidenc
             for kind in ("breaker", "kill", "cash_flow")
         ),
         capped_book=True,
+        first_idea=FirstIdea(True, "opens in a large US share"),
         hard_breaker_tripped=False,
     )
     return replace(base, **changes)  # type: ignore[arg-type]
@@ -233,6 +235,8 @@ def test_l2_passes_after_eight_clean_weeks_of_paper(shipped_settings: ObliskConf
         ({"tca": analyse([execution("101")] * 25)}, "slippage"),
         ({"drills": ()}, "breaker drill"),
         ({"capped_book": False}, "a capped book"),
+        ({"first_idea": FirstIdea(False, "too small")}, "the capital opens one normal idea"),
+        ({"first_idea": FirstIdea(None, "no rate")}, "the capital opens one normal idea"),
     ],
 )
 def test_l2_cannot_pass_on_missing_data_or_a_fault(

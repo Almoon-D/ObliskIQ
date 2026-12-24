@@ -182,7 +182,7 @@ def test_a_euro_bond_pays_up_to_its_tier_and_is_unpriced_beyond_it(book):
 @pytest.mark.parametrize(
     "terms",
     [
-        OrderTerms("XMAD", AssetClass.STOCK, "EUR", D(10), D(100)),  # no Madrid share schedule
+        OrderTerms("XWBO", AssetClass.STOCK, "EUR", D(10), D(100)),  # no Vienna share schedule
         OrderTerms("XNAS", AssetClass.STOCK, "EUR", D(10), D(100)),  # right venue, wrong currency
         OrderTerms("XTKS", AssetClass.ETF, "JPY", D(100), D(3000)),
         OrderTerms("XNAS", AssetClass.FUND, "USD", D(10), D(100)),
@@ -437,7 +437,7 @@ def test_an_option_on_a_deep_underlying_takes_the_tight_tier(book):
 
 
 def test_a_leg_with_a_gap_has_no_total(book):
-    european = OrderTerms("XMAD", AssetClass.STOCK, "EUR", D(100), D(100))
+    european = OrderTerms("XWBO", AssetClass.STOCK, "EUR", D(100), D(100))
     cost = leg(book, european, market_cap_usd=D("3000000000000"), issuer_country="DE")
     assert cost.gaps == (CostGap.NO_SCHEDULE,)
     assert cost.total is None
