@@ -87,7 +87,7 @@ penny-wide underlyings are inputs the legacy code held in its settings; an unkno
 capitalisation is treated as illiquid. A fund or ETC reads its size as its market capitalisation
 (`attributes.fund_size_usd`) and then pays no square-root impact, because its exchange volume is
 not its liquidity; one whose size is not given pays the illiquid tier and the impact, which is
-what the locked records H13 and H14 have always charged (D214).
+what the locked records H13 and H14 have always charged (D215).
 
 ## Behaviour that differs from the legacy module
 

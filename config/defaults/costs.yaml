@@ -256,7 +256,7 @@ costs:
       liquid_slippage_fraction: "0.001"
       illiquid_slippage_fraction: "0.005"
       # Square-root market impact: coefficient * sqrt(order value / average daily value), capped.
-      # A fund or ETC of known size pays none: its exchange volume is not its liquidity (D214).
+      # A fund or ETC of known size pays none: its exchange volume is not its liquidity (D215).
       impact_coefficient: "0.10"
       impact_cap_fraction: "0.05"
     option:

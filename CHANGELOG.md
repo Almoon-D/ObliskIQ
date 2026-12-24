@@ -8,7 +8,7 @@ pre-release; the release workflow publishes each version's section as its releas
 ## [1.14.0] - 2026-12-24
 
 The reserve costs a fund by its size, and the alerts say in Spanish what happened, whether money
-moved and what to do (D214). No IBKR call.
+moved and what to do (D215). No IBKR call.
 
 ### Added
 

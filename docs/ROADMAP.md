@@ -17,10 +17,9 @@ session in a thread of its own:
    analyst, the ledger and the weekly panel have recorded anything since 27 November. A record
    that never started is fixed before Session 38.
 3. **Session 36, what a small account can trade.** No spending.
-4. **Session 37, the analyst against simple rankings: stopped at its first step** (D213). The test
-   it words is 2.1 times finer than H15, not three, so it is not built and nothing was spent. The
-   owner decides whether the question changes to one that can be answered
-   (`research/reports/analyst-ranking-power.md`); if so, a planning session rewrites the prompt.
+4. **Session 37, what the analyst adds to simple facts.** Its first question could not tell (D213);
+   the one that takes its place is H17 (D214), registered. Next: the code, then its one paid run once
+   the owner has confirmed the cost: at most USD 23 until 31 December, 41 from 1 January.
 5. **The first verdict decides** (below).
 6. **Session 38, an analyst's stock reaches paper unaided.**
 7. **Session 20a, the order path's mutants**, when real money is near.
@@ -28,13 +27,14 @@ session in a thread of its own:
 H15's second run waits: by its own power table it cannot see the effect it looks for. It is
 offered again only if 37 reads "go on", and its leak control cannot be read as registered (D213).
 
-**What the first verdict decides.** Session 37's reading of each model, after its training cutoff:
+**What the first verdict decides.** Session 37's reading of each model, after its training cutoff
+(H17, `research/preregistrations/analyst-adds.md`; θ is an edge that pays for its own trading):
 
 | Reading | When | What follows |
 |---|---|---|
-| Go on | it ranks better than both the screen and momentum (the lower bound of each difference above zero) and is not remembering | proposed to the owner as the trading segment; the live share is put to him again |
-| Revise | anything between the other two | the cheapest segment alone goes on being graded forward; the paid ones stop; one new registration at most, on company text |
-| Stop | worse than either (an upper bound below zero), or better only before its cutoff | the analyst takes no slot and spends nothing; the book takes the owner's ideas; the rest is the reserve, and he is told a plain index fund is the alternative |
+| Go on | it knows something the simple facts do not (lower bound above zero), an edge of θ is not ruled out, and it is not remembering | proposed to the owner as the trading segment; the live share is put to the owner again only if the estimate reaches θ |
+| Cannot tell | anything between the other two: nothing is concluded against the analyst | the cheapest segment alone goes on being graded forward; the paid ones stop; one new registration at most, on company text |
+| Stop | an edge of θ is ruled out (upper bound below it), or it is remembering | the analyst takes no slot and spends nothing; the book takes the owner's ideas; the rest is the reserve, and the owner is told a plain index fund is the alternative |
 
 **Not now:** new markets (until "go on"), new kinds of product, paid data, more AI roles, another
 review of the plan before the first verdict. The mandate is not widened (D186).
@@ -88,7 +88,7 @@ have to earn about 240 % a year.
 | 34 | Events and company text | earnings, 8-K, IPO and lock-up, spin-off and index-change collectors; event lines and tags; filing text for the dossier | done (the SEC's filings; results dates and index changes `no_source`; no IBKR call) | v1.8.0 |
 | 35 | Replay after the cutoff | H15 pre-registered first; the segments' calls on point-in-time sheets after each model's training cutoff, graded at once, with a leak control | done (built; the owner runs it on the machine) | v1.7.0 |
 | 36 | What a small account can trade | the smallest capital at which an idea is viable, costs on the live gate, the live share shown after its ceilings, Madrid's commission | next | |
-| 37 | The analyst against simple rankings | H16 pre-registered first; the models' ranking of the replay's names against the screen's and momentum's | stopped at step 1: the test could not tell (D213); waits for the owner's choice of question | |
+| 37 | What the analyst adds to simple facts | H17 pre-registered first (H16 could not tell, D213); what the models' answers hold beyond the facts they are shown | step 1 done (D214); the code next, then one paid run | |
 | 38 | An analyst's stock reaches paper unaided | the ISIN from a free official source, cross-checked by the broker; the whole chain tested once | after 37, unless it reads stop | |
 | 39 | Fund costs and alert noise | what is still right in PRs 104 and 113 | done (no IBKR call; two Xetra pins are the owner's) | v1.14.0 |
 | 15 | Event sleeve (the Asymmetry Hunter) | components, measured independence, lifecycle, triggers | retired (D212): Session 34's events reach the thesis book and H14 grades them | |
@@ -109,7 +109,7 @@ Session 4c (D61). Entries before Session 13 are in `docs/archive/ROADMAP_LOG.md`
 | Does any signal beat its benchmark after costs and tax? | None tested does: country momentum and its stop insufficient, no total-risk scaling sufficient | `research/pattern_registry.yaml` |
 | What does the reserve earn? | A, since D194: 3.22 % a year median after tax in Session 4c, largest fall 11 % (D50: 6.49 % and 20 %; equities held 7.13 %) | `research/reports/core-allocation.md` |
 | Can the account reach the 50 % bar? | Unknown, and unlikely on the record of others: no unlevered whole-account record sustains it. Only the thesis book could; it holds all investable capital by the owner's ruling once promoted, and its record decides whether it keeps it (D185) | `docs/DECISIONS.md` |
-| Does the analyst rank stocks better than simple rankings? | Unknown, and the test worded for it could not tell: 2.1 times finer than H15 where three were asked. Whether it knows something they do not could be told for the same money | `research/reports/analyst-ranking-power.md`, D213 |
+| Does the analyst know something simple rules do not? | Unknown: no model has been asked. H17 would see an edge that pays for its trading 96 times in 100. Whether it ranks better than each rule could not be told (D213) | `research/preregistrations/analyst-adds.md` |
 | Do the analyst's or the owner's ideas beat the market? | Unknown: none has been graded. The thesis book grades what trades under H13's locked rule; the idea ledger grades every idea that passes its checks under H14, per segment, source and event, and needs about two years a segment for a verdict (`scoreboard ledger`) | `research/preregistrations/thesis-book.md` |
 | What would the Hunter earn? | Unknown: no stock-level test has run; the literature supports less than θ net of decay, costs and tax for every candidate | `research/reports/hunter-feasibility.md` |
 | Can the Hunter's test decide? | Not as registered: the literature supports −0.8 % to +0.8 % a year net for H12 against θ = 2 %, so a sufficient outcome has probability at most 0.009, and no later test reaches 0.05 | `research/reports/hunter-feasibility.md`, D162 |
@@ -119,7 +119,7 @@ Session 4c (D61). Entries before Session 13 are in `docs/archive/ROADMAP_LOG.md`
 
 ### Session 39 — Fund costs and alert noise (2026-12-24, v1.14.0)
 
-- Landed (D214), from PR 104: funds are costed by their size (33 sizes re-read on 2026-12-23), VAGT and
+- Landed (D215), from PR 104: funds are costed by their size (33 sizes re-read on 2026-12-23), VAGT and
   IUST are declared unpinned, and a pin writes IBKR's description. The locked studies' costs reproduce.
 - Landed, from PR 113: the heartbeat runs beside the jobs caught up after a restart; a lost session's
   alerts close when it is back.
@@ -130,6 +130,14 @@ Session 4c (D61). Entries before Session 13 are in `docs/archive/ROADMAP_LOG.md`
 - The owner's, once the paper test is over: update, then `universe pin VAGT` and `universe pin IUST`.
 - VERIFY-LIVE(the Xetra lines of VAGT and IUST on CP), VERIFY-LIVE(a sale on a delayed quote).
 - **Next:** Session 36.
+
+### Session 37, step 1 again — H17 registered (2026-12-24)
+
+- **Landed (D214):** the exam's new question, its measure, its power and what each result means, on
+  the owner's delegation. No code, no call, no spending, no version.
+- **Checked on the registered sheets:** each of the 43 control weeks has over 1,000 names, all with an
+  outcome, so this control can be read.
+- **Next:** Session 37's step 2, the code; then the owner confirms the cost.
 
 ### Session 37, step 1 — The analyst against simple rankings (2026-12-23)
 
@@ -854,7 +862,7 @@ settles it.
 
 | Item | Added | Settled by |
 |---|---|---|
-| VAGT and IUST resolve on IBIS2 in EUR through `/iserver/secdef/search`; IBKR's connector does not list these lines (D214) | 39 | `universe pin VAGT` and `universe pin IUST` on the machine |
+| VAGT and IUST resolve on IBIS2 in EUR through `/iserver/secdef/search`; IBKR's connector does not list these lines (D215) | 39 | `universe pin VAGT` and `universe pin IUST` on the machine |
 | The paper test's sale fills at the collar's lower edge when IBKR only gives a delayed quote (`execution/live_test.py`) | 39 | the next round trip or `preflight --execution-test --finish` on a delayed quote |
 | The simulated book's negative cash is alerted (`order.book_cash_negative`), its buys are refused and its sells planned, on the machine's store (D211) | 2026-12-23 | the first cycles after v1.13.2 is installed |
 | The growth and the fall `status` shows on the machine's store once closes are corrected for the interest moved outside the book (D210) | 2026-12-23 | the first `status` after v1.13.1 is installed |
@@ -959,6 +967,7 @@ settles it.
 | Anthropic's Messages API: the first structured answer of `claude-fable-5-2` (the schema with its unsupported keywords stripped, `output_config.effort`, no temperature) and its token counts against the budget's worst case (`VERIFY-LIVE(the Messages API's first structured answer)`, D198) | 33 | the first analyst run with the owner's Anthropic key |
 | Gemini Flash (`gemini-3.8-flash`) as `mid`'s dossier model: a structured answer inside the schema (it answered 503 "high demand" on 2026-11-27) | 33 | the first analyst run on the machine |
 | The SEC's quarterly `xbrl.idx` (pipe rows after a dashed line) and the bulk `companyfacts.zip` (one `CIK##########.json` a company) as `research replay load` reads them (`VERIFY-LIVE(the SEC's bulk files)`, D199): settled from the cloud [SEC ✓ 2026-12-23], `docs/knowledge/research-sources.md` | 35 | settled (37) |
+| Gemini 3.8 Flash's reasoning and forty answers inside 8,192 output tokens, and whether the reply's `usage` counts the reasoning in `completion_tokens` or only in its total (`VERIFY-LIVE(the exam's first batches)`, H17's first check) | 37 | the exam's first ten batches |
 | The replay's cost: a replayed sheet's scan and dossiers against `unit_worst`, and the probe's answers inside `probe_max_output_tokens` (`VERIFY-LIVE(the replay's spend)`) | 35 | the owner's first `research replay run` |
 | `sec_filings` on the machine: the daily index's rows, an 8-K header's items and a 424B4's cover and lock-up read as the fixtures were, inside the SEC's pace (`VERIFY-LIVE(the SEC's filings in service)`, D200) | 34 | the owner's first `sources run sec_filings` |
 | A free results-date or index-change source reachable from the machine (Nasdaq's calendar, Yahoo's): until one is found both are `no_source` lines (`VERIFY-LIVE(a free results-date source)`) | 34 | a session after the events' first week |
@@ -968,9 +977,7 @@ settles it.
 
 ## Follow-ups
 
-- **Session 37, step 1:** whatever is registered next on the replay's dates needs a leak control
-  whose cohorts can be read (D213), and a test call to see whether 2,048 output tokens hold Gemini
-  Flash's thinking and a batch of 40. `gemini-3.1-flash-lite`, the model of `lite`, shuts down on
+- **Session 37, step 1:** `gemini-3.1-flash-lite`, the model of `lite`, shuts down on
   2027-05-07: its successor is a new segment with its own record. `llm/transport.py` and
   `config/llm.yaml` cite `docs/knowledge/llm-providers.md`, which does not exist; the facts are in
   `macro-sources.md`. The OpenAI-compatible route drops a model's `effort`.
@@ -1225,7 +1232,7 @@ settles it.
   by a reviewed entry; Session 11's views decide which ones to propose.
 - Session 15: the old repository's ADR map (`modules/config/global_vehicles.py`, `ADR_MAP`, in the snapshot at v0.28.0): a company's US depositary
   line as another listing of a stock candidate, chosen when a thesis first orders it (D121).
-- **Fund costs (Session 39, D214):** the friction tiers are assumptions until TCA has fills. The TCA
+- **Fund costs (Session 39, D215):** the friction tiers are assumptions until TCA has fills. The TCA
   legs and the shadow fills still cost a fund with no size, so at the illiquid tier. The sizes age:
   re-read them with the universe's facts. The text of the bot's own questions is English.
 - The selector does not score the withholding a fund suffers by its domicile (MASTER_PLAN §5.8):

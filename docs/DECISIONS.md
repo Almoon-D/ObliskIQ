@@ -4532,9 +4532,25 @@ beside the panel and the replay; a lower minimum trade to make EUR 1,000 fit.
 
 Rejected: relaxing the factor of three; calling the other statistic H16 without his word.
 
+### D214 · H17 asks what the analyst adds to the simple facts, and fixes what each result means (§5.9, §5.10; amends D212; D62, D191, D213)
+
+- **Who decided.** The owner left how to go on to us (2026-12-23); the project's coordinator chose this
+  question on that delegation. It is not the owner's own pick, and the owner confirms the cost
+  before the run.
+- **The measure.** Each week, the rank correlation of the answers with the returns once both are
+  cleared of the seven facts the question shows. Volatility and last month are among them: without
+  them a model that only leans on volatile shares passes by chance 11 % of the time.
+- **θ is 1.1 % a pick over 20 sessions before costs:** H15's 0.5 % after them, plus D212's 2 % round
+  trip over thirteen weeks. At θ it reads "go on" 96 % of the time; of the edges of 0.5 % it misses
+  half, and those do not pay for their trading. "Cannot tell" is never read against the model.
+- **Changed from D212 and H15:** Gemini 3.5 Flash-Lite in place of 3.1, which shuts down in May; a
+  control on every second week that can be read, and "remembering" needs the drop itself to show.
+
+Rejected: a θ of 0.5 % before costs (no idea pays for itself there); editing H15's control (locked).
+
 ## Session 39 — Fund costs and alert noise (2026-12-24)
 
-### D214 · A fund is costed by its size; an alert speaks the owner's language (§5.8, §5.13, §5.14; D119, D120, D208)
+### D215 · A fund is costed by its size; an alert speaks the owner's language (§5.8, §5.13, §5.14; D119, D120, D208)
 
 - **Found (paper, 2026-12-01):** no fund had a size, so each cost 2.12 % a round trip plus impact on
   its thin exchange volume, scored 0 on cost, and the reserve chose by the other criteria.

@@ -1,4 +1,4 @@
-"""The locked studies price their legs as they did when they were locked (DECISIONS D214): a fund's
+"""The locked studies price their legs as they did when they were locked (DECISIONS D215): a fund's
 size changes what the reserve pays for it, and no number a registration rests on. The figures were
 computed on v1.13.1, before a fund declared its size.
 
