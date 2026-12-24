@@ -716,6 +716,14 @@ decision only when its activation condition holds (§2).
   a buy not sent yet waits, one working at the broker is cancelled, and so is the conversion
   that funds it. Sells, protective stops and conversions back to the base currency go on. A brake
   that cannot be read holds new buys and cancels nothing.
+- **The off-hours alarm** (DECISIONS D225), off until the owner turns it on. Every heartbeat and
+  cycle it reads two broad funds and the book's holdings while their venue trades, before the
+  opening and after the close included. A fund's sharp fall from its last close, proven twice on
+  prices that moved, stops every new buy and cancels those at the broker; a holding's stops the
+  buys of it alone. The stop ends by itself at that venue's next close, or by the owner's
+  `alarm resume`. It never sells, headlines alone trigger nothing, and it works only while the
+  service runs. A missing, stale, still, frozen, halted or one-sided price is *blind*: it neither
+  starts a stop nor ends one.
 - **Inertia.** Intents only for a band breach, an approved thesis, a scale-up confirmation,
   a fired trigger, stop, zombie or mandatory close, a cash-flow reservation or a risk breach;
   monthly turnover and realised-gain budgets.
@@ -826,7 +834,8 @@ earns them. The vehicle selector prefers venues the plan covers.
 ### 5.14 Scheduling
 
 One asyncio service (`obliskiq serve`): a heartbeat every few minutes (health, kill switch,
-broker session, trigger evaluation, intents whose venue is open); four decision cycles per
+broker session, the off-hours alarm when it is on, trigger evaluation, intents whose venue is
+open); four decision cycles per
 trading day anchored to venue sessions (Asia, Europe, US, US-late), computed from
 calendars, none of which rebuilds the book (DECISIONS D151); collectors per venue after the close and per source cadence; the
 measurement store's compute step and the analyst daily after New York's close (D166); monthly core

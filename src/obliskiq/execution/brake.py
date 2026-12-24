@@ -1,5 +1,5 @@
-"""The loss brake at execution: what a tripped breaker does to buys already planned
-(MASTER_PLAN §5.11, DECISIONS D211).
+"""The loss brake at execution: what a tripped breaker, or a fall the off-hours alarm confirmed,
+does to buys already planned (MASTER_PLAN §5.11, DECISIONS D211, D225).
 
 The book's breakers are measured by every decision cycle (``decision/breakers.py``). A buy planned
 before one tripped may still wait to be sent, or rest at the broker, so the verdict is read again
@@ -14,8 +14,8 @@ new buys and cancels nothing: it is no measured loss.
 SPDX-License-Identifier: AGPL-3.0-or-later
 """
 
-from collections.abc import Iterable
-from dataclasses import dataclass
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass, field
 from typing import Protocol
 
 from ..config.schema_execution import CurrencyPair
@@ -27,15 +27,21 @@ from .fx import conversion_leg
 class BrakeVerdict:
     """What one book may not buy now, and why. ``buys``: nothing at all; ``entries``: nothing
     for the thesis book (its shares and its options). ``measured``: the reason is a measured fall
-    and not a reading that failed."""
+    and not a reading that failed. ``securities``: no more of these, by conid, each for a measured
+    fall of its own."""
 
     buys: str | None = None
     entries: str | None = None
     measured: bool = True
+    securities: Mapping[int, str] = field(default_factory=dict)
+
+    def cancels(self, intent: OrderIntent) -> bool:
+        """Whether a held ``intent`` already at the broker is cancelled, not only kept from it."""
+        return self.measured or intent.conid in self.securities
 
 
 class BuyBrake(Protocol):
-    """The breakers' verdict on the book that ``mode`` runs; it never raises."""
+    """The verdict of the breakers and the alarm on the book that ``mode`` runs; it never raises."""
 
     async def verdict(self, mode: ExecutionMode) -> BrakeVerdict: ...
 
@@ -53,4 +59,6 @@ def held_by(
         return None
     if verdict.buys is not None:
         return verdict.buys
+    if intent.conid in verdict.securities:
+        return verdict.securities[intent.conid]
     return None if intent.sleeve is Sleeve.CORE else verdict.entries

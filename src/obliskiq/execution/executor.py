@@ -354,7 +354,7 @@ class Executor:
         for stored in await self._worker.run(repo.intents_in_states, BROKER_STATES):
             intent = stored.intent
             held = await self._braked(intent)
-            if held is None or not (await self._verdict(intent.mode)).measured:
+            if held is None or not (await self._verdict(intent.mode)).cancels(intent):
                 continue
             self._halted.add(intent.intent_id)
             if intent.mode is ExecutionMode.SHADOW:

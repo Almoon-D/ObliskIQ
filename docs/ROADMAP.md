@@ -123,6 +123,19 @@ Session 4c (D61). Entries before Session 13 are in `docs/archive/ROADMAP_LOG.md`
 
 ## Session log
 
+### The off-hours alarm (2026-12-24, v1.21.0)
+
+- **Landed (D225), switched off:** `market_alarm.enabled` turns it on. It watches SPY, XDWD and the holdings
+  while their venue trades, about 09:00 to 02:00 in Madrid; a sharp fall seen twice stops new buys until that
+  venue's next close. It never sells. `alarm status` and `alarm resume` on the machine.
+- **Landed:** the stop reaches the core, the theses, their options, the gate and the orders already resting,
+  through the breakers' own report; one Telegram message for all that fell.
+- **Not covered:** the hours when the service is off, the Asian night, a venue's weekend, and news as such.
+- **Calibrated** on daily bars from 2007 (Yahoo, read by a throwaway script; not evidence of any return): a
+  stop on 7 days a year on average, 0 to 3 in calm years.
+- **Live findings:** none; no IBKR call.
+- **VERIFY-LIVE:** the extended-hours quotes on the machine (the queue), before anyone relies on it.
+
 ### The day's versions, read together (2026-12-24, v1.20.1)
 
 - **Landed (D223):** four faults, each reproduced in a test before its fix. A stop placed in shadow that sold
@@ -1010,6 +1023,7 @@ settles it.
 
 | Item | Added | Settled by |
 |---|---|---|
+| The off-hours alarm's prices: that SPY (ARCA) before 15:30 and after 22:00 in Madrid, and XDWD in Xetra's session, come with a bid, an ask and an `_updated` that moves, so `alarm status` reads calm and not blind; the paper login's delay against `max_quote_age_minutes`; and that the day's close is served soon after it (`VERIFY-LIVE(quotes outside the regular session)`, D225) | 2026-12-24 | two days of `alarm status` on the machine, once the owner turns it on |
 | The spreads the universe shows in its session, and how many quotes the gate trusts: a thin fund whose quote changes less than once a minute may read as stale and keep the assumed cost (D224) | 2026-12-24 | `capital spreads` on the machine with v1.20.0, the service stopped, on Monday 28 December: once from 10:00 to 17:00 in Madrid for Xetra, once from 16:30 to 21:30 for New York |
 | Which plan (fixed or tiered) and which account type (cash or margin) IBKR has the live account on, and whether AutoFX applies to it (D216) | 36 | the owner, in Client Portal, before live-small |
 | No protective stop on the machine is one IBKR never got: with v1.20.1 the first cycles send no "Protección repuesta" message, or send it once and the stop shows at IBKR (D223) | 2026-12-24 | the first hour after the update of 28 December |
@@ -1132,6 +1146,9 @@ settles it.
 
 ## Follow-ups
 
+- **The off-hours alarm (D225):** it does not see the Asian night: no broad fund on Tokyo or Hong Kong is
+  pinned to stand for the market there. A split or a large dividend of a holding reads as a fall: it stops the
+  buys of that holding until the close and says so; the events' calendar could excuse it.
 - **Profit per sleeve (D223):** the weekly and monthly report's profit of each sleeve adds the simulated fills
   to the broker's (`scoreboard/performance.py`), so on a store that has run in shadow and on paper it is of
   neither book. It moves no money; the report should say one line per book.

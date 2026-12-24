@@ -4714,3 +4714,18 @@ faint one); older models with the older cutoff (nobody would run them); waiting 
 Rejected: keeping the 0.5 % of slippage a leg beside the quote's spread (it doubles the account a small
 company needs, on a figure nobody measured); an average of stored quotes (they are collected after the
 close); refusing delayed quotes (orders already rest on them, and paper reads the US so).
+
+## The off-hours alarm (2026-12-24)
+
+### D225 · A sharp fall outside hours stops buys until the next close, and sells nothing (§5.11, §5.12, §5.14; D163, D211)
+
+- **Asked:** the owner, whether the bot watches the hours before and after the session, and acts on a war or
+  a bankruptcy. It did not. Built off by default: turning it on (`market_alarm.enabled`) is their decision.
+- **Decision:** 3 % down on SPY or XDWD from the last close stops every buy; three daily volatilities (5 % to
+  15 %) on a holding stop the buys of it. SPY reached it on 7 days a year since 2007, 40 in 2008.
+- **A fall is proven on the ask, calm on the bid.** Anything else is blind: no stop starts or ends on it. A
+  second look, 4 minutes on, at a price that moved confirms it; until then new buys wait, none is cancelled.
+- **The end:** the next close of the venue that fell, when the breakers measure the day; no command needed,
+  since the machine may be unattended. The owner may end it before; that same fall does not start it again.
+- **Rejected:** selling (thin prices, and the regular-hours stops are the plan); headlines as a trigger; an end
+  by recovery (a rebound at night is not calm); index quotes (no bid and ask to prove anything with).

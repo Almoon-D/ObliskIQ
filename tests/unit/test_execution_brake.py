@@ -9,6 +9,7 @@ from decimal import Decimal as D
 from typing import Any
 
 import pytest
+from alarm_rig import SPY, alarmed, confirmed
 from fake_broker import EURUSD
 from order_rig import EUR_ETF, STOCK, spec, terms, whatif_answer
 
@@ -26,8 +27,10 @@ from obliskiq.execution.brake import BrakeVerdict, held_by
 from obliskiq.execution.executor import RETRY_NEXT_WINDOW
 from obliskiq.execution.pretrade import PretradeRefusal
 from obliskiq.store import breakers as breaker_repo
+from obliskiq.store import market_alarm as alarm_repo
 from obliskiq.store import orders as repo
 from obliskiq.store.breakers import BreakerEvent, ManagedReading
+from obliskiq.store.market_alarm import FALLING, INDEX, AlarmReading
 
 
 @pytest.fixture
@@ -276,3 +279,108 @@ async def test_the_owners_paper_test_is_not_the_books_decision(rig: Any) -> None
     answer = await rig.gate.check(simulated.intent, assume={}, simulated=True, owner_test=True)
     assert answer is not None
     assert "loss_brake" in answer.codes  # only a paper test is exempt
+
+
+# ── the off-hours alarm ──
+
+
+@pytest.fixture
+async def watched(rig: Any) -> Any:
+    """The rig with the alarm on."""
+    rig.settings = alarmed(rig.settings)
+    brake = StoredBrake(rig.settings, worker=rig.worker, now=rig.clock)
+    rig.executor._brake = brake
+    rig.gate._brake = brake
+    rig.broker.whatif_for = lambda order: whatif_answer(
+        "101.00", "USD" if order["conid"] == STOCK else "EUR"
+    )
+    return rig
+
+
+async def test_an_index_fall_cancels_a_resting_buy_and_sends_no_new_one_until_it_ends(
+    watched: Any,
+) -> None:
+    resting = await buy(watched)
+    await watched.executor.cycle()
+    assert live(watched, resting) == [True]
+    fall = await confirmed(watched.store, SPY, watched.clock())
+    waiting = await buy(watched)
+    await watched.executor.cycle()
+    assert live(watched, resting) == [False]
+    assert orders_for(watched, waiting) == []
+    refused = await watched.gate.clear(waiting.intent)
+    assert isinstance(refused, PretradeRefusal)
+    assert refused.codes == ("loss_brake",)
+
+    watched.clock.now = fall.until  # by itself, with nobody asked
+    assert (
+        await StoredBrake(watched.settings, worker=watched.worker, now=watched.clock).verdict(
+            ExecutionMode.PAPER
+        )
+        == BrakeVerdict()
+    )
+
+
+async def test_an_index_fall_touches_no_sale(watched: Any) -> None:
+    await watched.hold(STOCK, "10")
+    exit_ = await watched.staged(STOCK, side=OrderSide.SELL)
+    await confirmed(watched.store, SPY, watched.clock())
+    await confirmed(watched.store, STOCK, watched.clock())
+    assert isinstance(await watched.gate.clear(exit_.intent), PretradeClearance)
+    sells = await watched.store(repo.intents_in_states, list(IntentState))
+    assert [i.intent.intent_id for i in sells] == [exit_.intent.intent_id]  # and it creates none
+
+
+async def test_a_holdings_fall_cancels_and_stops_the_buys_of_it_alone(watched: Any) -> None:
+    fund = await buy(watched)
+    stock = await watched.intent(
+        terms(quantity="1", conid=STOCK, limit="100"), state=IntentState.STAGED
+    )
+    await watched.executor.cycle()
+    assert (live(watched, fund), live(watched, stock)) == ([True], [True])
+    await confirmed(watched.store, STOCK, watched.clock())
+    again = await watched.intent(
+        terms(quantity="1", conid=STOCK, limit="100"), state=IntentState.STAGED
+    )
+    await watched.executor.cycle()
+    assert (live(watched, fund), live(watched, stock)) == ([True], [False])
+    assert orders_for(watched, again) == []
+
+
+async def test_a_holdings_fall_cancels_even_while_the_breakers_cannot_be_read(
+    watched: Any,
+) -> None:
+    fund = await buy(watched)
+    stock = await watched.intent(
+        terms(quantity="1", conid=STOCK, limit="100"), state=IntentState.STAGED
+    )
+    await watched.executor.cycle()
+    stale = watched.clock() - timedelta(days=9)
+    await watched.store(
+        breaker_repo.record_reading,
+        ManagedReading("broker", stale.date(), D(1000), 1, D(100), True, stale),
+    )
+    await confirmed(watched.store, STOCK, watched.clock())
+    await watched.executor.cycle()
+    assert (live(watched, fund), live(watched, stock)) == ([True], [False])
+
+
+async def test_a_fall_seen_once_sends_nothing_new_and_cancels_nothing(watched: Any) -> None:
+    resting = await buy(watched)
+    await watched.executor.cycle()
+    at = watched.clock()
+    seen = AlarmReading(
+        1, "It", INDEX, at, FALLING, "It fell", at.date(), at + timedelta(hours=1), at, D("0.04")
+    )
+    await watched.store(alarm_repo.save_look, [seen], [])
+    waiting = await buy(watched)
+    await watched.executor.cycle()
+    assert live(watched, resting) == [True]
+    assert orders_for(watched, waiting) == []
+
+
+async def test_with_the_alarm_off_a_recorded_fall_holds_nothing(rig: Any) -> None:
+    await confirmed(rig.store, SPY, rig.clock())
+    stored = await buy(rig)
+    await rig.executor.cycle()
+    assert live(rig, stored) == [True]

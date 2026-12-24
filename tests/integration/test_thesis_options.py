@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from alarm_rig import alarmed, confirmed
 from eligibility_double import AllowlistEligibility
 from options_rig import EXPIRIES, SPY, seed_options
 from service_rig import CURRENCY, ServiceRig
@@ -36,6 +37,7 @@ from obliskiq.store import options as options_repo
 from obliskiq.store import orders as repo
 from obliskiq.store import theses as thesis_repo
 from obliskiq.store import thesis_options as link_repo
+from obliskiq.store.market_alarm import HOLDING
 
 D = Decimal
 #: The contracts of the rig's chain are numbered from here, in the order it writes them.
@@ -768,3 +770,18 @@ async def test_a_new_option_waits_for_the_kill_switch_and_a_full_book(
     quote_spy(s, "415")
     plan = await surveyed(s)
     assert (only(plan).action, codes(plan)) == ("refuse", ["target_passed"])
+
+
+async def test_a_new_option_waits_while_the_off_hours_alarm_holds_its_underlying(
+    make: Any, shipped_settings: ObliskConfig
+) -> None:
+    s = await started(make, alarmed(shipped_settings))
+    await idea(s)
+    assert only(await surveyed(s)).action == "enter"
+    fall = await confirmed(s.rig.store, SPY, s.clock.now(), "SPY", kind=HOLDING)
+    assert (only(await surveyed(s)).action, codes(await surveyed(s))) == (
+        "wait",
+        ["entries_blocked"],
+    )
+    s.clock.wall.now = fall.until
+    assert only(await surveyed(s)).action == "enter"

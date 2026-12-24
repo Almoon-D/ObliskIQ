@@ -266,8 +266,9 @@ class ThesisOptions:
         if barred:
             return barred
         found += self._gate.slot(thesis, chosen.premium_base, facts)
-        if plan.entries_blocked is not None:
-            found.append(Finding(Reason.ENTRIES_BLOCKED, plan.entries_blocked))
+        blocked = plan.blocked_for(underlying.conid)
+        if blocked is not None:
+            found.append(Finding(Reason.ENTRIES_BLOCKED, blocked))
         found += self._venue(option, read.at)
         live = await self._capital.valuer.unit(option.conid, read.cash)
         if live.unit is None:
@@ -393,8 +394,9 @@ class ThesisOptions:
                 action=EXPIRE,
                 reason=f"its contract must be sold by {chosen.close_by.isoformat()}",
             )
-        if plan.entries_blocked is not None:
-            found.append(Finding(Reason.ENTRIES_BLOCKED, plan.entries_blocked))
+        blocked = plan.blocked_for(chosen.underlying_conid)
+        if blocked is not None:
+            found.append(Finding(Reason.ENTRIES_BLOCKED, blocked))
         found += self._venue(chosen.traded(), read.at)
         status = await self._worker.run(
             self._link.status,

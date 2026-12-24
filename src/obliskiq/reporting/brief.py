@@ -1,5 +1,5 @@
-"""The bot's reports as the owner reads them: a decision cycle, the day, the week or the month, and
-the bot's questions, short and in Spanish.
+"""The bot's reports as the owner reads them: a decision cycle, the day, the week or the month, the
+bot's questions and the off-hours alarm's falls, short and in Spanish.
 
 Each one stands beside its English original (``reporting/summary.py``, ``reporting/digest.py``,
 ``reporting/scoreboard.py``), which the record keeps in full: these say what was done with the
@@ -26,13 +26,15 @@ from ..domain.capital import (
 )
 from ..domain.orders import ExecutionMode, Fill, IntentRole, OrderSide, ReconcileStatus
 from ..research.decide import Outcome
+from ..store.market_alarm import INDEX, MarketFall
+from .alerts import Severity
 from .digest import FAILED_RUNS, Digest
 from .names import Names, changed, layer
 from .record import Told
 from .scoreboard import ReportInputs
 from .spanish import counted, day, listed, moment, money, percent, portion, sentence, units
 from .summary import QUIET_ACTIONS, CycleSummary
-from .wording import headline
+from .wording import headline, told
 
 ONE = Decimal(1)
 ZERO = Decimal(0)
@@ -106,6 +108,8 @@ _NOT_GREEN: Final[Mapping[ReconcileStatus, str]] = {
 }
 #: Decimals of the average price of an order filled in parts.
 _PRICE_DIGITS: Final = 4
+#: The most falls one message lists.
+_FALL_ROWS: Final = 5
 _NOTHING_TO_DO: Final = "No tienes que hacer nada."
 
 
@@ -165,6 +169,73 @@ def cycle(summary: CycleSummary, *, names: Names, currency: str) -> Told:
         lines.append("Algo ha fallado. El detalle está en el registro que lee Claude.")
     lines += ["", MODES[summary.mode]]
     return Told(title, "\n".join(lines).strip())
+
+
+# ── the off-hours alarm ──
+
+
+def market_falls(falls: Sequence[MarketFall], *, zone: ZoneInfo) -> Told:
+    """The sharp falls the alarm confirmed since its last message, in one."""
+    market = [fall for fall in falls if fall.kind == INDEX]
+    shown = _first([_fallen(fall) for fall in (*market, *_holdings(falls))], _FALL_ROWS)
+    if market:
+        until = moment(max(fall.until for fall in market), zone)
+        return told(
+            Severity.CRITICAL,
+            "Caída fuerte de la bolsa: compras paradas",
+            "\n".join(
+                [
+                    *shown,
+                    f"El bot no compra nada nuevo hasta el {until} y cancela las compras que "
+                    "esperaban. Luego sigue solo.",
+                ]
+            ),
+            money="No. La alarma no vende nada.",
+            act="No hace falta. Si quieres vender algo, o que vuelva a comprar antes, díselo a "
+            "Claude.",
+        )
+    until = moment(max(fall.until for fall in falls), zone)
+    return told(
+        Severity.WARNING,
+        f"Caída fuerte de {listed([fall.name for fall in falls][:_FALL_ROWS])}",
+        "\n".join(
+            [
+                *shown,
+                f"Hasta el {until}, el bot no compra más de lo que ha caído. Puede ser una mala "
+                "noticia, pero también un dividendo grande o un cambio en el número de acciones.",
+            ]
+        ),
+        money="No. La alarma no vende nada.",
+        act="Míralo. Vender es decisión tuya: si quieres hacerlo, díselo a Claude.",
+    )
+
+
+def _holdings(falls: Sequence[MarketFall]) -> list[MarketFall]:
+    return [fall for fall in falls if fall.kind != INDEX]
+
+
+def _fallen(fall: MarketFall) -> str:
+    return f"{fall.name}: ha caído un {portion(fall.fall)} o más desde su último cierre."
+
+
+def _held(report: BreakerReport | None, zone: ZoneInfo) -> list[str]:
+    """What the alarm holds now."""
+    if report is None or report.alarm is None:
+        return []
+    lines = []
+    hold = report.alarm
+    if hold.market:
+        until = moment(max(fall.until for fall in hold.market), zone)
+        names = listed([fall.name for fall in hold.market])
+        lines.append(f"Caída fuerte de {names}: no compra nada nuevo hasta el {until}.")
+    elif hold.suspected:
+        names = listed([reading.name for reading in hold.suspected])
+        lines.append(f"Posible caída fuerte de {names}, sin confirmar: las compras esperan.")
+    lines += [
+        f"Caída fuerte de {fall.name}: no compra más hasta el {moment(fall.until, zone)}."
+        for fall in _holdings(hold.falls)
+    ]
+    return lines
 
 
 # ── the day ──
@@ -277,7 +348,7 @@ def _brakes(report: BreakerReport | None) -> list[str]:
         return []
     if report.hard.tripped or report.rolling.tripped:
         return ["El freno por pérdidas está puesto: no compra nada nuevo."]
-    if report.buys_refused is not None:
+    if report.breaker_refusal is not None:
         return ["Compras paradas: falta un valor reciente de la cartera."]
     if report.entry_size <= ZERO:
         return ["Por las pérdidas, no entra en ideas nuevas."]
@@ -290,7 +361,7 @@ def _to_look_at(found: Digest, *, zone: ZoneInfo, venues: Mapping[str, str]) -> 
     items = []
     if found.kill_on:
         items.append("El freno de emergencia está puesto: no compra nada nuevo.")
-    items += _brakes(found.breakers)
+    items += [*_brakes(found.breakers), *_held(found.breakers, zone)]
     if found.reconcile is not None:
         items += filter(None, [reconciled(found.reconcile.status)])
     items += [

@@ -17,6 +17,10 @@ run reads and plans, and writes nothing: no NAV row, no run record, no question,
 order. The owner hears a run summary when a cycle did something or something failed, and every
 question the planner asks.
 
+**The off-hours alarm** (``orchestration/market_alarm.py``), when the owner has turned it on, looks
+first in both the cycle and the heartbeat: what it stops is stopped before anything is decided or
+sent.
+
 **The heartbeat** (every ``runtime.heartbeat_seconds``): the executor's cycle over the intents
 already made, so reprices keep their pace, a staged intent goes out as its venue opens, a fill
 (one a restart's cOID lookup found included) is followed and its holding registered, the stops are
@@ -78,6 +82,7 @@ from ..store import orders as repo
 from ..store import scoreboard as scoreboard_repo
 from ..store import sources as source_repo
 from .health import ping, write_heartbeat
+from .market_alarm import AlarmRound
 from .nav import NavCollector, NavOutcome
 from .parts import CapitalParts
 from .runlog import DEGRADED, ERROR, OK, PARTIAL, SKIPPED, RunRecord, StepOutcome
@@ -134,9 +139,11 @@ class Jobs:
         now: Callable[[], datetime],
         ping_url: SecretStr | None = None,
         scoreboard: ScoreboardJobs | None = None,
+        alarm: AlarmRound | None = None,
     ) -> None:
         self._settings = settings
         self._scoreboard = scoreboard
+        self._alarm = alarm
         self._path = path
         self._rebalancer = rebalancer
         self._thesis = thesis
@@ -190,6 +197,8 @@ class Jobs:
             result.nav = await record.step("nav", lambda: self._read_nav(dry_run), _judge_nav)
             if not dry_run:
                 await self._reconcile()
+                if self._alarm is not None:
+                    await self._alarm.run()
             watched = await record.step(
                 "breakers", lambda: self._watch(mode, name, dry_run=dry_run), _judge_breakers
             )
@@ -315,7 +324,7 @@ class Jobs:
             await self._reporter.flush()
             await breakers.latch(report)
             return report, await self._path.modes.current()
-        refused = report.buys_refused
+        refused = report.breaker_refusal  # the alarm tells its own
         if refused is not None:
             unreadable = UNREADABLE in (report.rolling.status, report.hard.status)
             kind = "breaker.unreadable" if unreadable else "breaker.frozen"
@@ -454,6 +463,8 @@ class Jobs:
         path = self._path
         at = self._now()
         problems: list[str] = []
+        if self._alarm is not None:
+            await self._alarm.run(blind_to=HEARTBEAT)
         try:
             await path.executor.cycle()
         except Exception as exc:  # the heartbeat must outlive any one failure
@@ -733,7 +744,8 @@ def _judge_nav(outcome: NavOutcome) -> StepOutcome:
 
 def _judge_breakers(watched: tuple[BreakerReport, ExecutionMode]) -> StepOutcome:
     """Measured and clear is ok; a trip, a freeze or a breaker that cannot be read is degraded,
-    so the owner hears of it and the cycle does not count as failed."""
+    so the owner hears of it and the cycle does not count as failed. What the off-hours alarm
+    holds is among the lines: it works as meant and has told the owner itself."""
     report, mode = watched
     detail = {
         "book": report.book,
@@ -748,7 +760,7 @@ def _judge_breakers(watched: tuple[BreakerReport, ExecutionMode]) -> StepOutcome
             f"forced shadow: the hard breaker tripped ({report.hard.reason})",
             detail,
         )
-    refused = report.buys_refused
+    refused = report.breaker_refusal
     if refused is not None:
         return StepOutcome("breakers", DEGRADED, f"new buys frozen: {refused}", detail)
     return StepOutcome("breakers", OK, "; ".join(report.lines()), detail)

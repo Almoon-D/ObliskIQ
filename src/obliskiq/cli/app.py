@@ -14,9 +14,10 @@ configured instrument. ``obliskiq approvals list|approve|reject`` works the appr
 and inspect the service (``cli/service.py``). ``obliskiq cash``, ``questions``, ``holdings
 external`` and ``tax report|rebuild`` are the owner's cash flows, questions, external holdings and
 tax lots (``cli/capital.py``), and ``capital viability`` what an account of a size could buy with
-real money (``cli/viability.py``). ``obliskiq idea add|list|show|withdraw`` are the owner's
-ideas for the thesis book (``cli/idea.py``). Every command that opens a brokerage session takes
-the service lock, so it refuses while the service runs.
+real money (``cli/viability.py``). ``obliskiq alarm status|resume`` are the off-hours alarm's last
+look and the owner's early end of what it holds (``cli/alarm.py``). ``obliskiq idea
+add|list|show|withdraw`` are the owner's ideas for the thesis book (``cli/idea.py``). Every command
+that opens a brokerage session takes the service lock, so it refuses while the service runs.
 ``obliskiq cockpit serve``, ``dashboard`` and ``health`` are the owner's cockpit
 (``cli/cockpit.py``). ``obliskiq research data load|coverage``, ``research power``, ``research
 run`` and ``research lock`` drive the research harness (``cli/research.py``).
@@ -67,6 +68,7 @@ from ..store import open_store
 from ..store import orders as repo
 from ..store.worker import StoreWorker
 from ..util.timeutil import utc_now
+from .alarm import add_alarm_commands
 from .capital import add_capital_commands
 from .cockpit import add_cockpit_commands
 from .collect import add_collect_commands
@@ -630,6 +632,7 @@ def build_parser() -> argparse.ArgumentParser:
     mode_set.set_defaults(handler=_mode_set)
 
     add_service_commands(commands)
+    add_alarm_commands(commands)
     add_pause_commands(commands)
     add_cockpit_commands(commands)
     add_capital_commands(commands)
