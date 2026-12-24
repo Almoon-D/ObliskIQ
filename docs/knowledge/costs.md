@@ -137,8 +137,9 @@ value. Where the capitalisation is unknown, a share trading at least
 million, a judgement (no published table tying spread to traded value was found), well above what
 a company at the capitalisation threshold usually trades. The illiquid tier's assumed 1 % a leg
 already takes the whole ceiling real money accepts, so a share in it is refused on the live account
-at any size until its spread is measured. So is an Italian share, whose tax rate is not known, and
-a foreign company listed in New York, whose issuer country nothing states.
+at any size until its spread is measured. So are a fund of under USD 10 billion, though funds
+usually trade closer than that; an Italian share, whose tax rate is not known; and a foreign
+company listed in New York, whose issuer country nothing states.
 
 ## Behaviour that differs from the legacy module
 

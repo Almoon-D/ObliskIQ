@@ -1001,9 +1001,10 @@ settles it.
   migration and an owner-facing choice.
 - **Retired sessions (D212):** a line below that names Session 15, 16, 24 or 26 waits for nothing;
   it is read only if a new hypothesis brings that work back.
-- **Session 36 (D216):** nothing reads a company's size or its real spread, so a share trading under USD
-  100 million a day is refused on the live account at any size. The quote's own spread, or shares
-  outstanding from the SEC's facts, would replace the assumption: before live-small.
+- **Session 36 (D216), before live-small:** nothing measures a spread, so the live account refuses at any
+  size a share trading under USD 100 million a day and a fund of under USD 10 billion (25 of the 35
+  sized), whose real spread is likely far below the assumed 1 % a leg. The quote's own spread, already
+  read for the order's price, would replace the assumption.
 - **Session 31:** live keeps `capital.satellite_ceiling` (0.20) and H13's locked share ceiling
   (0.50) on the thesis book, so the hunting share of 1 holds in shadow and paper only; raising
   them is an owner ruling and, for H13, a new pre-registration (D196). A listed stock whose
