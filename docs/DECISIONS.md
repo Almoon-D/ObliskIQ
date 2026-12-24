@@ -4485,19 +4485,6 @@ Rejected: the replay in the forward store; tickers as of each date (no free sour
 - **Rejected:** freezing on a negative book cash; it would stop the plans whose sales mend it. It
   alerts. Tests the owner runs by hand on paper are exempt (`owner_test`), never on live.
 
-### D214 · A fund is costed by its size; an alert speaks the owner's language (§5.8, §5.13, §5.14; D119, D120, D208)
-
-- **Found (paper, 2026-12-01):** no fund had a size, so each cost 2.12 % a round trip plus impact on
-  its thin exchange volume, scored 0 on cost, and the reserve chose by the other criteria.
-- **Decision:** `attributes.fund_size_usd`, dated and sourced, is a fund's market capitalisation in
-  the friction tiers. A fund of known size pays no impact: its market makers create and redeem
-  shares, so its exchange volume is not its depth. A fund of unknown size is costed as before,
-  labelled, so H13's twin, H14's ledger and the closed studies reproduce (`test_locked_costs.py`).
-- **Rejected:** PR 104's list of classes that pay impact. It changed the hash of the cost
-  assumptions and the costs under the locked forward records.
-- **Alerts:** `reporting.alert_language` chooses the words; kind, severity and timing stay where the
-  alert is raised, and an alert with no words is sent as raised.
-
 ## Planning session (2026-12-23)
 
 ### D212 · Two answers before more machinery: is a small account viable, does the analyst beat a simple ranking (§5.5, §5.9, §5.19, §10; amends D150, D180, D191; affirms D154, D185, D186)
@@ -4528,3 +4515,34 @@ writing that it does not);
 a study of past winners with hindsight (it measures luck, on survivors); the audit's ten AI
 roles, new markets and five-part certification before an edge; a new set of dated predictions
 beside the panel and the replay; a lower minimum trade to make EUR 1,000 fit.
+
+## Session 37 — The analyst against simple rankings, step 1 (2026-12-23)
+
+### D213 · H16 is not registered as Session 37 words it: the test could not tell (§5.9; D154, D162, D212)
+
+- **Measured** before any call, on the names' real returns and a simulated ranker: at the 120 names
+  a sheet the cap allows, the weekly rank correlation less the screen's and less momentum's finds
+  0.0149 a pick at even odds, 2.1 times finer than H15; Session 37 asks for three, else stop. Every
+  name gives 2.4: the floor is the two rankings' own good and bad weeks.
+- **So** nothing is built or spent. H16 stays an `idea` with its report as `audit` and no file in
+  `preregistrations/`: a locked test that will not run would block a better one (as H12, D162).
+- **Put to the owner:** ask instead whether the model knows something the two rankings do not. It
+  finds about 0.005 a pick for the same money. It changes D212's statistic and readings, so it
+  needs a new prompt and registration, with a leak control that can be read (H15's cannot).
+
+Rejected: relaxing the factor of three; calling the other statistic H16 without his word.
+
+## Session 39 — Fund costs and alert noise (2026-12-24)
+
+### D214 · A fund is costed by its size; an alert speaks the owner's language (§5.8, §5.13, §5.14; D119, D120, D208)
+
+- **Found (paper, 2026-12-01):** no fund had a size, so each cost 2.12 % a round trip plus impact on
+  its thin exchange volume, scored 0 on cost, and the reserve chose by the other criteria.
+- **Decision:** `attributes.fund_size_usd`, dated and sourced, is a fund's market capitalisation in
+  the friction tiers. A fund of known size pays no impact: its market makers create and redeem
+  shares, so its exchange volume is not its depth. A fund of unknown size is costed as before,
+  labelled, so H13's twin, H14's ledger and the closed studies reproduce (`test_locked_costs.py`).
+- **Rejected:** PR 104's list of classes that pay impact. It changed the hash of the cost
+  assumptions and the costs under the locked forward records.
+- **Alerts:** `reporting.alert_language` chooses the words; kind, severity and timing stay where the
+  alert is raised, and an alert with no words is sent as raised.
