@@ -407,16 +407,18 @@ touches neither the forward record, the broker nor a gate. It needs `SEC_USER_AG
    the most the exam can cost at today's prices and at those already announced. **Go on only if you
    accept that figure.** The worst case is USD 23 until 31 December 2026 and 41 from 1 January 2027;
    if both models needed their fallback setting, 28 and 50.
-3. **The cap**, also when an older one is set:
-   `uv run obliskiq settings set llm.replay.max_usd <the figure you accept> --reason "the analyst's
-   exam (H17)"`, read the preview, then the same line with `--confirm`. It covers everything the
-   replay's store has cost, this exam and H15's replay together.
+3. **The cap**, also when an older one is set (30 is an example: the figure you accept):
+   `uv run obliskiq settings set llm.replay.max_usd 30 --reason "the exam (H17)"`,
+   read the preview, then the same line with `--confirm`. It covers everything the replay's store
+   has cost, this exam and H15's replay together. It cannot see a call that timed out, which Google
+   may still bill: its billing page has the last word.
 4. **The exam** (paid, a few hours): `uv run obliskiq research replay rank`. It can be stopped
    (Ctrl+C) and started again: no answer is paid twice. When Google refuses several calls in a row
    it stops and says so; run it again later. It shows no result before the last question. At the
    end it writes `research/reports/analyst-adds.md` and prints it.
-5. **Back to zero**: `uv run obliskiq settings set llm.replay.max_usd 0 --reason "the exam is
-   over"`, then with `--confirm`. Paste the report into a Claude session.
+5. **Back to zero**:
+   `uv run obliskiq settings set llm.replay.max_usd 0 --reason "the exam is over"`,
+   then the same line with `--confirm`. Paste the report into a Claude session.
 
 The report gives each model one of three readings, fixed before any answer: go on, stop or cannot
 tell. "Cannot tell" says nothing against a model. It proposes and never changes anything
