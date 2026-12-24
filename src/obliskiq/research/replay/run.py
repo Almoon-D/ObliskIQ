@@ -48,14 +48,14 @@ from ...llm.analyst_prompts import (
     dossier_prompt,
     scan_prompt,
 )
-from ...llm.extractor import TOKENS_PER_PRICE_UNIT
+from ...llm.transport import cost_usd
 from ...store import analyst as analyst_repo
 from ...store import replay as replay_repo
 from ...store.replay import Unit
 from ...store.worker import StoreWorker
 from ..prereg_replay import AnalystReplaySpec, ReplaySegmentSpec
 from .plan import Dates, check_segment, replay_settings, sheet_dates
-from .probe import Probe, Question
+from .probe import Probe, ProbeRules, Question
 
 #: Why a valid replayed draft is not a thesis: nothing of the replay reaches the intake.
 REPLAYED: Final = "replayed: no intake (H15)"
@@ -85,15 +85,10 @@ def plan_of(spec: AnalystReplaySpec, settings: ObliskConfig) -> Plan:
     return Plan(spec, tuple(found))
 
 
-def _cost(model: LlmModelConfig, input_tokens: int, output_tokens: int) -> float:
-    return (
-        input_tokens * model.input_usd_per_million + output_tokens * model.output_usd_per_million
-    ) / TOKENS_PER_PRICE_UNIT
-
-
-def unit_worst(settings: ObliskConfig, segment: str, sheet: FactSheet) -> float:
+def unit_worst(settings: ObliskConfig, segment: str, sheet: FactSheet, *, on: date) -> float:
     """A unit's worst case: its scan and a dossier for every candidate the scan may name, each
-    at its full output allowance and retried once, each dossier given the whole sheet.
+    at its full output allowance and retried once, each dossier given the whole sheet, at the
+    prices of the day it is asked (``on``).
     VERIFY-LIVE(the replay's spend): a replayed sheet's cost against this."""
     llm = settings.llm
     config = llm.analyst
@@ -104,7 +99,7 @@ def unit_worst(settings: ObliskConfig, segment: str, sheet: FactSheet) -> float:
         return int(characters / llm.budget.chars_per_token_estimate) + 1
 
     def worst(model: LlmModelConfig, characters: int, cap: int) -> float:
-        return attempts * _cost(model, tokens(characters) + cap, cap)
+        return attempts * cost_usd(model, tokens(characters) + cap, cap, on=on)
 
     scan_chars = len(SCAN_SYSTEM) + len(
         scan_prompt(
@@ -192,14 +187,15 @@ class Replayer:
             raise ReplayRefusedError(f"{', '.join(missing)} unset: the probe asks nothing")
         probe = Probe(
             self._settings,
-            self._spec,
+            ProbeRules.replay(self._spec, self._settings),
             client=self._client,
             worker=self._worker,
             keys=self._keys,
             now=self._now,
         )
         owed = {name: await probe.pending(name, questions) for name in self._plan.models}
-        worst = sum(probe.worst_cost(name, pending) for name, pending in owed.items())
+        today = self._now().date()
+        worst = sum(probe.worst_cost(name, pending, on=today) for name, pending in owed.items())
         self._refuse_past_cap(await self._spent(), worst, "the probe")
         for name, pending in owed.items():
             for question in pending:
@@ -213,7 +209,7 @@ class Replayer:
     async def _probe_complete(self, questions: Sequence[Question]) -> list[str]:
         probe = Probe(
             self._settings,
-            self._spec,
+            ProbeRules.replay(self._spec, self._settings),
             client=self._client,
             worker=self._worker,
             keys=self._keys,
@@ -264,7 +260,8 @@ class Replayer:
         if not todo:
             return report
         first = await self._sheet(todo[0][2])
-        estimate = unit_worst(self._settings, todo[0][0].name, first) * len(todo)
+        today = self._now().date()
+        estimate = unit_worst(self._settings, todo[0][0].name, first, on=today) * len(todo)
         self._refuse_past_cap(await self._spent(), estimate, f"the {len(todo)} sheets left")
         for segment, dates, day in sorted(todo, key=lambda item: (item[2], item[0].name)):
             analyst = analysts[segment.name]
@@ -294,7 +291,7 @@ class Replayer:
         sheet = await self._sheet(day)
         self._refuse_past_cap(
             await self._spent(),
-            unit_worst(self._settings, analyst.segment, sheet),
+            unit_worst(self._settings, analyst.segment, sheet, on=self._now().date()),
             f"segment {analyst.segment} on {day.isoformat()}",
         )
         result = await analyst.run(sheet)

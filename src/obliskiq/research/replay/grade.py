@@ -147,6 +147,71 @@ class Graded:
     path: CallPath | None
 
 
+class StockCosts:
+    """What a round trip in a listed stock costs over a horizon, on the replay's store."""
+
+    def __init__(
+        self,
+        store: Store,
+        settings: ObliskConfig,
+        histories: Mapping[str, History],
+        *,
+        max_age_days: int,
+    ) -> None:
+        self._store = store
+        self._settings = settings
+        self._histories = histories
+        self._age = max_age_days
+        self._base = settings.account.base_currency
+        self._costs = CostBook.from_config(settings)
+        currencies = {d.currency for d in settings.universe.instruments} | {USD, self._base}
+        self.fx = FxRates.from_store(
+            store,
+            settings.llm.replay.fx_dataset,
+            currencies,
+            as_of=date.max - timedelta(days=1),
+            max_age_days=max_age_days,
+        )
+
+    def round_trip(
+        self, symbol: str, start: date, end: date, *, trade_value: Decimal
+    ) -> float | str:
+        """The share of a trade of ``trade_value`` in the base currency its two legs cost; or why
+        it cannot be priced."""
+        history = self._histories.get(symbol)
+        exchange = replay_repo.listing_exchange(self._store, symbol)
+        venue = (
+            None
+            if exchange is None
+            else self._settings.sources.stocks.listings.exchanges.get(exchange)
+        )
+        rate = self.fx.to_base(1.0, USD, self._base, start)
+        if history is None or venue is None or rate is None:
+            return f"{symbol} has no venue, close or rate to price its round trip"
+        closes = _closes(history, start, end, self._age)
+        if closes is None:
+            return f"{symbol} has no close at either end"
+        sessions = self._settings.thesis.liquidity.sessions
+
+        def leg(day: date, close: float) -> Leg:
+            traded = replay_repo.average_traded_value(
+                self._store, symbol, before=day, sessions=sessions
+            )
+            return Leg(day, Decimal(repr(close)), traded)
+
+        return round_trip(
+            self._costs,
+            symbol=symbol,
+            venue=venue,
+            asset_class=AssetClass.STOCK,
+            currency=USD,
+            trade_value=trade_value,
+            rate_to_base=Decimal(repr(rate)),
+            buy=leg(start, closes[0]),
+            sell=leg(end, closes[1]),
+        )
+
+
 class Grader:
     """Grades replayed calls on the replay's store."""
 
@@ -170,14 +235,8 @@ class Grader:
         self._base = settings.account.base_currency
         self._costs = CostBook.from_config(settings)
         self._reference = settings.portfolio_circuit_breaker.equity_reference_conid
-        currencies = {d.currency for d in settings.universe.instruments} | {USD, self._base}
-        self._fx = FxRates.from_store(
-            store,
-            settings.llm.replay.fx_dataset,
-            currencies,
-            as_of=date.max - timedelta(days=1),
-            max_age_days=self._age,
-        )
+        self.stock_costs = StockCosts(store, settings, histories, max_age_days=self._age)
+        self._fx = self.stock_costs.fx
         self._instruments = {
             declared.symbol: declared
             for declared in settings.universe.instruments
@@ -223,42 +282,8 @@ class Grader:
     # costs
 
     def _stock_cost(self, symbol: str, start: date, end: date) -> float | str:
-        history = self._histories.get(symbol)
-        exchange = replay_repo.listing_exchange(self._store, symbol)
-        venue = (
-            None
-            if exchange is None
-            else self._settings.sources.stocks.listings.exchanges.get(exchange)
-        )
-        rate = self._to_base(USD, start)
-        if history is None or venue is None or rate is None:
-            return f"{symbol} has no venue, close or rate to price its round trip"
-        closes = _closes(history, start, end, self._age)
-        if closes is None:
-            return f"{symbol} has no close at either end"
-        sessions = self._settings.thesis.liquidity.sessions
-        return round_trip(
-            self._costs,
-            symbol=symbol,
-            venue=venue,
-            asset_class=AssetClass.STOCK,
-            currency=USD,
-            trade_value=self._spec.outcome.cost_trade_value,
-            rate_to_base=Decimal(repr(rate)),
-            buy=Leg(
-                start,
-                Decimal(repr(closes[0])),
-                replay_repo.average_traded_value(
-                    self._store, symbol, before=start, sessions=sessions
-                ),
-            ),
-            sell=Leg(
-                end,
-                Decimal(repr(closes[1])),
-                replay_repo.average_traded_value(
-                    self._store, symbol, before=end, sessions=sessions
-                ),
-            ),
+        return self.stock_costs.round_trip(
+            symbol, start, end, trade_value=self._spec.outcome.cost_trade_value
         )
 
     def _instrument_cost(self, symbol: str, start: date, end: date) -> float | str:

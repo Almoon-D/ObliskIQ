@@ -11,10 +11,14 @@ alpha. A recalled quarter after the cutoff is trimmed from the primary statistic
 before are the control (a model that recalls none of them shows the probe has no power to see
 its memory).
 
+H17's exam asks the same questions of its own names, with its own seed and allowance: what differs
+between the two registrations is a :class:`ProbeRules`.
+
 Each answer is stored as produced with its cost; a question already answered for a model is
-never asked again. An answer that is not the schema's JSON is asked once more, then counted as
-invalid and unscored. A call that fails outright (the provider refusing past its retries) is not
-stored and stops the probe: its question stays pending, so a refusal never reads as an answer.
+never asked again. An answer that is not the schema's JSON is asked again as often as the
+registration allows, then counted as invalid and unscored. A call that fails outright (the
+provider refusing past its retries) is not stored and stops the probe: its question stays
+pending, so a refusal never reads as an answer.
 
 SPDX-License-Identifier: AGPL-3.0-or-later
 """
@@ -32,14 +36,13 @@ import httpx
 from pydantic import ValidationError
 
 from ...config.schema import ObliskConfig
-from ...config.schema_llm import LlmModelConfig
 from ...domain.base import DomainModel
 from ...domain.sources import ExtractionStatus, Probability
 from ...errors import ReplayRefusedError
 from ...llm.analyst_prompts import schema_of
-from ...llm.extractor import TOKENS_PER_PRICE_UNIT
-from ...llm.transport import TRANSPORTS
+from ...llm.transport import TRANSPORTS, cost_usd
 from ...store import replay as replay_repo
+from ...store.db import Store
 from ...store.replay import ProbeAnswer
 from ...store.worker import StoreWorker
 from ...util.http import RetryPolicy
@@ -83,30 +86,44 @@ def probe_prompt(question: Question, *, sessions: int) -> str:
     )
 
 
+def draw_of(
+    pools: Mapping[date, Mapping[str, float]],
+    companies: Mapping[date, Mapping[str, str]],
+    *,
+    seed: int,
+    questions_per_quarter: int,
+) -> list[Question]:
+    """A probe's questions: per quarter, in date order, drawn with ``seed`` among the names of
+    the quarter's sheets, each with its gross return over the horizon; ``companies`` names each
+    ticker by date."""
+    rng = random.Random(seed)
+    by_quarter: dict[str, list[date]] = {}
+    for sheet in sorted(pools):
+        by_quarter.setdefault(quarter_of(sheet), []).append(sheet)
+    questions: list[Question] = []
+    for quarter, sheets in sorted(by_quarter.items()):
+        pool = sorted(
+            (sheet, ticker, growth) for sheet in sheets for ticker, growth in pools[sheet].items()
+        )
+        chosen = rng.sample(pool, min(questions_per_quarter, len(pool)))
+        for seq, (sheet, ticker, growth) in enumerate(sorted(chosen), start=1):
+            company = companies.get(sheet, {}).get(ticker, ticker)
+            questions.append(Question(quarter, seq, sheet, ticker, company, growth > 1))
+    return questions
+
+
 def draw(
     spec: AnalystReplaySpec,
     cohorts: Sequence[Cohort],
     companies: Mapping[date, Mapping[str, str]],
 ) -> list[Question]:
-    """The probe's questions: per quarter, in date order, drawn with the registered seed among
-    the evaluable names of the quarter's cohorts; ``companies`` names each ticker by date."""
-    rng = random.Random(spec.probe.seed)
-    by_quarter: dict[str, list[Cohort]] = {}
-    for found in sorted(cohorts, key=lambda c: c.sheet):
-        if found.benchmark is not None:
-            by_quarter.setdefault(quarter_of(found.sheet), []).append(found)
-    questions: list[Question] = []
-    for quarter, members in sorted(by_quarter.items()):
-        pool = sorted(
-            (found.sheet, ticker, growth)
-            for found in members
-            for ticker, growth in found.growth.items()
-        )
-        chosen = rng.sample(pool, min(spec.probe.questions_per_quarter, len(pool)))
-        for seq, (sheet, ticker, growth) in enumerate(sorted(chosen), start=1):
-            company = companies.get(sheet, {}).get(ticker, ticker)
-            questions.append(Question(quarter, seq, sheet, ticker, company, growth > 1))
-    return questions
+    """H15's questions: drawn among the evaluable names of its evaluable cohorts."""
+    return draw_of(
+        {found.sheet: found.growth for found in cohorts if found.benchmark is not None},
+        companies,
+        seed=spec.probe.seed,
+        questions_per_quarter=spec.probe.questions_per_quarter,
+    )
 
 
 def binomial_tail(hits: int, n: int, p: float) -> float:
@@ -153,13 +170,37 @@ def score(answers: Sequence[ProbeAnswer]) -> list[QuarterRecall]:
     return found
 
 
+@dataclass(frozen=True, slots=True)
+class ProbeRules:
+    """What a registration fixes of its probe: the horizon asked about, each model's output
+    allowance, how often a question may be asked, and where its answers are kept."""
+
+    sessions: int
+    output_tokens: Mapping[str, int]
+    attempts: int
+    read: Callable[[Store], list[ProbeAnswer]]
+    record: Callable[[Store, ProbeAnswer], None]
+
+    @classmethod
+    def replay(cls, spec: AnalystReplaySpec, settings: ObliskConfig) -> ProbeRules:
+        """H15's: one allowance for every model, one retry."""
+        cap = settings.llm.replay.probe_max_output_tokens
+        return cls(
+            sessions=spec.outcome.horizon_sessions,
+            output_tokens={model.name: cap for model in spec.models},
+            attempts=settings.llm.analyst.retries_on_invalid + 1,
+            read=replay_repo.probes,
+            record=replay_repo.record_probe,
+        )
+
+
 class Probe:
-    """Asks each replayed model the probe's questions not yet answered for it."""
+    """Asks each model a probe's questions not yet answered for it."""
 
     def __init__(
         self,
         settings: ObliskConfig,
-        spec: AnalystReplaySpec,
+        rules: ProbeRules,
         *,
         client: httpx.AsyncClient,
         worker: StoreWorker,
@@ -167,7 +208,7 @@ class Probe:
         now: Callable[[], datetime],
     ) -> None:
         self._settings = settings
-        self._spec = spec
+        self._rules = rules
         self._client = client
         self._worker = worker
         self._keys = keys
@@ -182,30 +223,24 @@ class Probe:
     def _tokens(self, characters: int) -> int:
         return int(characters / self._settings.llm.budget.chars_per_token_estimate) + 1
 
-    @staticmethod
-    def _cost(model: LlmModelConfig, input_tokens: int, output_tokens: int) -> float:
-        return (
-            input_tokens * model.input_usd_per_million
-            + output_tokens * model.output_usd_per_million
-        ) / TOKENS_PER_PRICE_UNIT
-
-    def worst_cost(self, name: str, questions: Sequence[Question]) -> float:
-        """Every question at its full output allowance, retried once."""
+    def worst_cost(self, name: str, questions: Sequence[Question], *, on: date) -> float:
+        """Every question at its full output allowance, as often as it may be asked: an answer
+        asked again carries the first one back. At the prices of ``on``."""
         model = self._settings.llm.models[name]
-        cap = self._settings.llm.replay.probe_max_output_tokens
-        attempts = self._settings.llm.analyst.retries_on_invalid + 1
-        sessions = self._spec.outcome.horizon_sessions
+        cap, attempts = self._rules.output_tokens[name], self._rules.attempts
+        carried = cap if attempts > 1 else 0
         total = 0.0
         for question in questions:
-            prompt = len(PROBE_SYSTEM) + len(probe_prompt(question, sessions=sessions))
-            total += attempts * self._cost(model, self._tokens(prompt) + cap, cap)
+            prompt = len(PROBE_SYSTEM) + len(probe_prompt(question, sessions=self._rules.sessions))
+            total += attempts * cost_usd(model, self._tokens(prompt) + carried, cap, on=on)
         return total
 
     async def pending(self, name: str, questions: Sequence[Question]) -> list[Question]:
         model = self._settings.llm.models[name]
         done = {
             (a.quarter, a.seq)
-            for a in await self._worker.run(replay_repo.probes, model_id=model.model_id)
+            for a in await self._worker.run(self._rules.read)
+            if a.model_id == model.model_id
         }
         return [q for q in questions if (q.quarter, q.seq) not in done]
 
@@ -216,17 +251,17 @@ class Probe:
         key = self._keys.get(model.provider)
         if key is None:
             raise ValueError(f"{provider.key_env} unset")
-        cap = self._settings.llm.replay.probe_max_output_tokens
+        cap = self._rules.output_tokens[name]
         messages = [
             {"role": "system", "content": PROBE_SYSTEM},
             {
                 "role": "user",
-                "content": probe_prompt(question, sessions=self._spec.outcome.horizon_sessions),
+                "content": probe_prompt(question, sessions=self._rules.sessions),
             },
         ]
         used_in = used_out = 0
         status, probability, problem = ExtractionStatus.INVALID, None, "no answer"
-        for _ in range(self._settings.llm.analyst.retries_on_invalid + 1):
+        for _ in range(self._rules.attempts):
             try:
                 reply = await TRANSPORTS[provider.protocol](
                     self._client,
@@ -282,8 +317,8 @@ class Probe:
             error=None if status is ExtractionStatus.OK else problem,
             input_tokens=used_in,
             output_tokens=used_out,
-            cost_usd=self._cost(model, used_in, used_out),
+            cost_usd=cost_usd(model, used_in, used_out, on=self._now().date()),
             produced_at=self._now(),
         )
-        await self._worker.run(replay_repo.record_probe, answer)
+        await self._worker.run(self._rules.record, answer)
         return answer

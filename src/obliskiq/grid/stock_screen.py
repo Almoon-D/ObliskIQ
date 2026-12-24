@@ -98,6 +98,17 @@ RANKED_ON: Final = ("earnings_yield", "gross_profitability", "industry_trend")
 
 
 @dataclass(frozen=True, slots=True)
+class ScreenRead:
+    """The screen with what it read of its names: each one's average daily traded value, and
+    every bar since the trend window's start (the window itself ends on ``trend_end``)."""
+
+    screen: StockScreen
+    traded: Mapping[str, float]
+    bars: Mapping[str, Sequence[HeldBar]]
+    trend_end: date
+
+
+@dataclass(frozen=True, slots=True)
 class _Ranked:
     listing: StockListing
     last: HeldBar
@@ -159,6 +170,14 @@ class _Screen:
         self._as_of = as_of
         self._config = settings.sources.stocks.screen
         self._costs = CostBook.from_config(settings)
+        self._bars: Mapping[str, Sequence[HeldBar]] = {}
+        self._traded: Mapping[str, float] = {}
+
+    def read(self) -> ScreenRead:
+        screen = self.build()
+        return ScreenRead(
+            screen, self._traded, self._bars, months_before(self._as_of, self._config.skip_months)
+        )
 
     def build(self) -> StockScreen:
         as_of, store = self._as_of, self._store
@@ -180,6 +199,7 @@ class _Screen:
                 listed=len(names),
             )
         passing = self._passing(names)
+        self._traded = {listing.ticker: value for listing, _, value in passing}
         trends = self._industry_trends(start, end)
         inputs = self._inputs(passing, trends)
         ranked = self._rank(inputs)
@@ -258,17 +278,14 @@ class _Screen:
     def _industry_trends(self, start: date, end: date) -> dict[str, float]:
         """Each SIC division's equally weighted 12-1 return over the names with a whole chain
         in the window, one listing per company (its most traded in the window)."""
-        window = [
-            bar
-            for bar in stocks_repo.bars_since(
-                self._store, since=start + timedelta(days=1), as_of=self._as_of
-            )
-            if bar.session <= end
-        ]
+        self._bars = _by_symbol(
+            stocks_repo.bars_since(self._store, since=start + timedelta(days=1), as_of=self._as_of)
+        )
         ciks = stocks_repo.symbol_ciks(self._store, as_of=self._as_of)
         sics = stocks_repo.company_sics(self._store, as_of=self._as_of)
         chosen: dict[int, tuple[float, float]] = {}
-        for symbol, bars in _by_symbol(window).items():
+        for symbol, held in self._bars.items():
+            bars = [bar for bar in held if bar.session <= end]
             cik = ciks.get(symbol)
             growth = window_return(bars)
             if cik is None or growth is None:
@@ -361,6 +378,11 @@ class _Screen:
 def stock_screen(store: Store, settings: ObliskConfig, *, as_of: date) -> StockScreen:
     """The stock screen as of ``as_of`` (the store worker's entry point)."""
     return _Screen(store, settings, as_of).build()
+
+
+def screen_read(store: Store, settings: ObliskConfig, *, as_of: date) -> ScreenRead:
+    """The stock screen as of ``as_of`` with the bars and traded values it was built on."""
+    return _Screen(store, settings, as_of).read()
 
 
 def floor_passing(

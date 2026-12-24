@@ -5,6 +5,24 @@ All notable changes to ObliskIQ are recorded here. The format follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Every version below 1.0.0 is a
 pre-release; the release workflow publishes each version's section as its release notes.
 
+## [1.16.0] - 2026-12-24
+
+The analyst's exam (H17) can be run: whether a model knows something about a share that simple facts
+do not say. Nothing was asked of a model and `llm.replay.max_usd` stays 0. No IBKR call.
+
+### Added
+
+- `obliskiq research replay rank`: `--cost` prints the most the exam can cost and asks nothing; the
+  run stays inside `llm.replay.max_usd` and resumes; its report reads go on, stop or cannot tell.
+- The model `gemini_flash_lite_35`, which only the exam uses.
+- `later_prices` for a model whose provider has announced them: Gemini 3.8 Flash from 2027-01-01.
+
+### Changed
+
+- Reasoning a provider counts only in a reply's total is charged as output, in every budget.
+- An OpenAI-compatible answer cut at its token cap before writing anything is an empty answer: it is
+  charged and asked again where the caller retries, instead of a failed call.
+
 ## [1.15.0] - 2026-12-24
 
 What a small account can buy with real money, and a limit on what an idea may lose to costs (D216).

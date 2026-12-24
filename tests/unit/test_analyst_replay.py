@@ -894,9 +894,10 @@ def _reply(content: str) -> httpx.Response:
 async def test_a_probe_answer_is_asked_once_more_then_stored_as_it_came(
     spec: AnalystReplaySpec, shipped_settings: ObliskConfig, replay_worker: StoreWorker
 ) -> None:
-    from obliskiq.research.replay.probe import Probe
+    from obliskiq.research.replay.probe import Probe, ProbeRules
 
     settings = capped(shipped_settings, 10.0)
+    rules = ProbeRules.replay(spec, settings)
     with respx.mock(assert_all_called=False) as router:
         route = router.post(COMPLETIONS).mock(
             side_effect=[
@@ -909,7 +910,7 @@ async def test_a_probe_answer_is_asked_once_more_then_stored_as_it_came(
         )
         async with httpx.AsyncClient() as client:
             probe = Probe(
-                settings, spec, client=client, worker=replay_worker, keys=KEYS, now=lambda: NOW
+                settings, rules, client=client, worker=replay_worker, keys=KEYS, now=lambda: NOW
             )
             second = await probe.ask("gemini_flash_lite", question())
             invalid = await probe.ask(
@@ -918,7 +919,7 @@ async def test_a_probe_answer_is_asked_once_more_then_stored_as_it_came(
             with pytest.raises(ReplayRefusedError, match=r"ConnectError.*resumes on the next"):
                 await probe.ask("gemini_flash_lite", Question("2025Q1", 3, SHEET, "B", "B", True))
             keyless = Probe(
-                settings, spec, client=client, worker=replay_worker, keys={}, now=lambda: NOW
+                settings, rules, client=client, worker=replay_worker, keys={}, now=lambda: NOW
             )
             with pytest.raises(ValueError, match="GEMINI_API_KEY unset"):
                 await keyless.ask("gemini_flash_lite", question())
@@ -983,7 +984,7 @@ async def test_a_sheet_the_analyst_s_budget_stops_is_recorded_interrupted(
     from obliskiq.research.replay import run as run_module
 
     # The replay's own check passes (a worst case of nothing); the analyst's does not.
-    monkeypatch.setattr(run_module, "unit_worst", lambda *_: 0.0)
+    monkeypatch.setattr(run_module, "unit_worst", lambda *_, **__: 0.0)
     settings = capped(shipped_settings, 1e-9)
     plan = one_sheet_plan(spec, settings)
     with respx.mock(assert_all_called=False) as router:
