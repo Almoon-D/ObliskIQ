@@ -3026,7 +3026,9 @@ allocation above H13's ceiling is refused (test); `make check` green.
 ## Session 37 — What the analyst adds to simple facts
 
 **Step 1 is done.** Its first question could not tell (D213, 2026-12-23); H17 takes its place (D214,
-`research/preregistrations/analyst-adds.md`). What is left is step 2, below.
+`research/preregistrations/analyst-adds.md`). **Step 2, below, is done** (v1.16.0). The owner then
+approved the run only at no cost, so H18 (`analyst-adds-sheet.md`, D217) asks the same in a sixth of the
+calls and takes H17's place in what is run.
 
 **Launcher:** `Execute Session 37 exactly as specified in docs/SESSION_PROMPTS.md on main.` (model: Opus 5.6, effort xhigh; network: Full)
 

@@ -4583,6 +4583,23 @@ Rejected: a θ of 0.5 % before costs (no idea pays for itself there); editing H1
 Rejected: a lower minimum trade; fractions (the API takes none); a threshold on the account's size (the
 cost answers per share, price and currency); moving to the tiered plan here (the owner's setting).
 
+## Session 37 — The exam on the free plan (2026-12-24)
+
+### D217 · The exam is asked a whole sheet a call, because it has to be free (H18; §5.9, §5.10; amends D214)
+
+- **The owner's ruling (2026-12-24):** the exam runs only at no cost. Google's free plan answers both
+  models free of charge and limits the calls: 20 a day to Gemini 3.8 Flash. H17's 987 take fifty days.
+- **Decision:** H18 takes H17's place before any batch was asked: 120 names a call and twenty memory
+  questions a call, 159 calls a model, about eight days. The names, facts, measure, θ and readings are
+  H17's, and so is the power, which depends on the names of a sheet and not on its calls.
+- **The price:** a long list may get less thought a name. That can hide knowledge, never invent it.
+- **Shared limits:** they are the project's, and the bot's segment `mid` writes with the same model. The
+  exam asks late in Google's day, after the bot's own run.
+- **The cap stays** at the paid price: a key that changes plan cannot spend unseen.
+
+Rejected: fifty days; Flash-Lite alone (H17 reads nothing until both are done); a second Google project
+to double the limit (against its terms); OpenRouter (both models are paid there).
+
 ## The owner's messages (2026-12-24)
 
 ### D218 · Telegram is brief and in Spanish; the record is full and in English (§5.14, §5.17; D215)
