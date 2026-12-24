@@ -6,9 +6,10 @@ and slippage and the transaction tax of the buy and of the sale, and the convers
 in and back out. The conversion is always priced and always kept apart: a leg pays one unless the
 account already holds the currency, and both figures are worth reading.
 
-**Liquidity.** The friction tier is the issuer's market capitalisation's where something states
-it, else the traded value's (``costs.friction.equity.liquid_daily_value_usd``); a share nobody
-measured is illiquid.
+**The spread** is the quote's own where the caller read one it trusts (:class:`Spread`; DECISIONS
+D224), on the buy and on the sale. Without one the friction tier stands: the issuer's market
+capitalisation's where something states it, else the traded value's
+(``costs.friction.equity.liquid_daily_value_usd``); a share nobody measured is illiquid.
 
 A part without a price leaves the round trip without one: :attr:`RoundTrip.share` is ``None`` and
 :attr:`RoundTrip.missing` says why.
@@ -34,10 +35,36 @@ type Rates = Callable[[str], Decimal | None]
 
 
 @dataclass(frozen=True, slots=True)
+class Spread:
+    """The bid-ask spread a round trip is priced with. ``width`` is the whole of it over the mid,
+    from a quote that can be trusted; ``None`` when there is none, and the friction tier's
+    assumption stands. ``basis`` says which quote, or why none."""
+
+    width: Decimal | None
+    basis: str
+
+    @property
+    def half(self) -> Decimal | None:
+        """What one leg pays to cross from the mid."""
+        return None if self.width is None else self.width / 2
+
+    @property
+    def words(self) -> str:
+        if self.width is None:
+            return f"its spread is assumed: {self.basis}"
+        return f"its spread is {self.width:.2%}: {self.basis}"
+
+
+#: The spread of a listing nobody read a quote for.
+UNQUOTED = Spread(None, "no quote was read for it")
+
+
+@dataclass(frozen=True, slots=True)
 class Listing:
     """What is traded, as the cost model asks for it: the listing venue's MIC, the price of one
     share and the average daily traded value in its currency, the issuer's country (its
-    transaction tax) and its market capitalisation, a fund's size (``None``: nothing states it)."""
+    transaction tax), its market capitalisation, a fund's size (``None``: nothing states it) and
+    its spread."""
 
     venue: str
     asset_class: AssetClass
@@ -46,6 +73,7 @@ class Listing:
     country: str | None = None
     market_cap_usd: Decimal | None = None
     daily_value: Decimal | None = None
+    spread: Spread = UNQUOTED
 
 
 @dataclass(frozen=True, slots=True)
@@ -64,6 +92,8 @@ class RoundTrip:
     conversion_gap: str | None
     #: What the figures rest on without a live reading (the cost model's labels).
     unverified: tuple[str, ...]
+    #: The spread the friction was priced with.
+    spread: Spread = UNQUOTED
 
     def share_when(self, *, converts: bool) -> Decimal | None:
         """The cost over the position's value (0.02 is 2 %), with the conversions or without."""
@@ -126,7 +156,9 @@ class RoundTripPricer:
         rate = self._rate(listing.currency, rate_to_base)
         if rate is None:
             why = f"no rate converts {listing.currency} into {self._base}"
-            return RoundTrip(None, None, None, None, None, converts, (why,), None, ())
+            return RoundTrip(
+                None, None, None, None, None, converts, (why,), None, (), listing.spread
+            )
         value = quantity * listing.price
         legs = [
             self._costs.leg_cost(
@@ -143,6 +175,7 @@ class RoundTripPricer:
                 market_cap_usd=listing.market_cap_usd,
                 daily_value_usd=self._in_usd(listing.daily_value, rate, rate_to_base),
                 average_daily_value=listing.daily_value,
+                half_spread=listing.spread.half,
             )
             for side in ("buy", "sell")
         ]
@@ -162,6 +195,7 @@ class RoundTripPricer:
             gaps=tuple(dict.fromkeys(gap for leg in legs for gap in _leg_gaps(leg))),
             conversion_gap=conversion_gap,
             unverified=tuple(dict.fromkeys(label for leg in legs for label in leg.unverified)),
+            spread=listing.spread,
         )
 
     def _rate(self, currency: str, rate_to_base: Rates) -> Decimal | None:

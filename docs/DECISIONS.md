@@ -4694,3 +4694,23 @@ faint one); older models with the older cutoff (nobody would run them); waiting 
   again under its own cOID, looked up first: one that did arrive is found or refused as a duplicate.
 - **The gate's position** is the broker's reads and real fills; a simulated sale had lowered it.
 - **Rejected:** giving those stops the mode of the entry they protect: rows already stored would stay wrong.
+
+## What a trade really costs (2026-12-24)
+
+### D224 · Real money reads the spread in the quote, and assumes one only without a quote to trust (§5.5, §5.13; amends D216)
+
+- **Found (D216's follow-up):** the assumed 1 % a leg took the whole 2 % ceiling, so the live account refused
+  every share trading under USD 100 million a day and 25 of the 35 sized funds, at any size.
+- **Decision:** the bid and ask already read for the idea's price give its spread, for better or worse: a
+  wide quote refuses a large company too. The ceiling, the live share and the capital are as they were.
+- **To be trusted** a quote passes the live quote policy (at most 60 s old; delayed by at most 1200 s), is not
+  halted, shows a bid below an ask, and is of the session at both ends of its delay. Any other leaves the
+  assumption, as strict as before, and the reason says why.
+- **Slippage** stays an assumption: as large as the half-spread, as in both tiers, never below the liquid
+  tier's 0.1 % a leg. So a share 0.2 % wide costs what a large one does, and none 1 % wide passes.
+- **One quote stands for the exit too**, months later. The slippage is the margin for that.
+- **Untouched:** the tiers, and with them H13, H14, H15, the reserve's choice of fund and shadow's fills.
+
+Rejected: keeping the 0.5 % of slippage a leg beside the quote's spread (it doubles the account a small
+company needs, on a figure nobody measured); an average of stored quotes (they are collected after the
+close); refusing delayed quotes (orders already rest on them, and paper reads the US so).

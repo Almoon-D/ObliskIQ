@@ -465,7 +465,10 @@ honest test is forward: the book exists to produce that record and to trade on i
   conversion of the money each way unless the currency is already held and free), and withholds an
   idea above `thesis.max_round_trip_cost` or with a part nobody can price. Shadow and paper trade
   it all the same, because the record is of the idea and not of the account's size, and store with
-  each approval what real money would have done; the weekly report counts it.
+  each approval what real money would have done; the weekly report counts it. The spread is the
+  one in the quote the idea was priced on, when that quote is fresh, two-sided and of the venue's
+  session; without one it is the friction tier's assumption, which is stricter for anything but a
+  large company (DECISIONS D224).
 - **Conviction.** The owner marks his idea `normal`, `high` or `max`. `normal` is sized as
   any other idea; `high` and `max` multiply the base size by configured factors within the
   position cap. Each level is graded apart, so the record says whether his stronger

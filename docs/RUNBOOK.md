@@ -293,6 +293,10 @@ uv run obliskiq idea withdraw T1                             # before its first 
   store alone. Real money refuses an idea whose round trip costs more than 2 % of it
   (`thesis.max_round_trip_cost`), or that nobody can price; shadow and paper trade it anyway, and
   the weekly report says how many real money would have refused (DECISIONS D216).
+- **What crossing the market costs.** `uv run obliskiq capital spreads` (or with symbols: `capital
+  spreads SPPW FCX`), with the service stopped and the exchange open, shows the gap between bid and
+  ask of each instrument now, or why its quote is not trusted and the assumed cost stands
+  (DECISIONS D224). It only reads.
 
 ## The stock screen (owner, once)
 

@@ -136,10 +136,12 @@ value. Where the capitalisation is unknown, a share trading at least
 `liquid_daily_value_usd` a day takes the liquid tier, labelled `tier_by_traded_value`: USD 100
 million, a judgement (no published table tying spread to traded value was found), well above what
 a company at the capitalisation threshold usually trades. The illiquid tier's assumed 1 % a leg
-already takes the whole ceiling real money accepts, so a share in it is refused on the live account
-at any size until its spread is measured. So are a fund of under USD 10 billion, though funds
-usually trade closer than that; an Italian share, whose tax rate is not known; and a foreign
-company listed in New York, whose issuer country nothing states.
+already takes the whole ceiling real money accepts, so on the live account that tier refuses a
+share or a fund of under USD 10 billion at any size. It applies only without a quote to trust:
+with one, the quote's own spread takes its place, and a flat slippage as large as half of it, at
+least the liquid tier's (`decision/spreads.py`, D224). `capital spreads` lists them. No spread read
+in a session is recorded here yet. Still refused at any size: an Italian share, whose tax rate is
+not known, and a foreign company listed in New York, whose issuer country nothing states.
 
 ## Behaviour that differs from the legacy module
 

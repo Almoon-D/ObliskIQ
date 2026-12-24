@@ -475,6 +475,54 @@ def test_a_fund_of_unknown_size_is_illiquid_and_says_so(book):
     assert leg(book, etf).slippage_cost == D("25.000")
 
 
+def test_a_quoted_spread_takes_the_tier_s_place_and_the_slippage_follows_it(book):
+    """Both tiers slip as much as they pay to cross (D224): a quote at a tier's own spread costs
+    what the tier does, and one between them costs something between."""
+    terms = shares("100", "100")
+    small = {"market_cap_usd": D("500000000"), "issuer_country": "US"}
+
+    def friction(half: str | None) -> tuple[Decimal, Decimal]:
+        cost = leg(book, terms, half_spread=None if half is None else D(half), **small)
+        assert cost.liquidity_tier == ("illiquid" if half is None else "quoted")
+        return cost.spread_cost, cost.slippage_cost
+
+    assert friction(None) == (D(50), D(50))
+    assert friction("0.005") == (D(50), D(50))
+    assert friction("0.002") == (D(20), D(20))
+    assert friction("0.001") == (D(10), D(10))  # the liquid tier's
+    assert friction("0.0001") == (D(1), D(10))  # never less slippage than the liquid tier's
+    assert friction("0.02") == (D(200), D(200))  # a wide quote costs more than any assumption
+    wide = leg(book, terms, market_cap_usd=D("3000000000000"), half_spread=D("0.02"))
+    assert wide.spread_cost == D(200)  # and a large company's is not spared
+
+
+def test_a_quoted_leg_still_pays_impact_and_says_its_slippage_is_assumed(book):
+    terms = shares("10000", "100")  # 1,000,000 of value
+    volume = {"average_daily_value": D(100_000_000), "issuer_country": "US"}
+    cost = leg(book, terms, half_spread=D("0.002"), **volume)
+    assert cost.slippage_cost == D("12000.000")  # (0.002 + 0.010) of 1,000,000
+    assert "friction_assumption" in cost.unverified
+    assert "market_cap_unknown" not in cost.unverified
+    # A fund of known size pays none, as in its tier (D215); one of unknown size does.
+    etf = OrderTerms("XETR", AssetClass.ETF, "EUR", D(50), D("100"))
+    thin = {"average_daily_value": D(184_000), "half_spread": D("0.002")}
+    sized = leg(book, etf, market_cap_usd=D("500000000"), **thin)
+    assert sized.slippage_cost == D("10.000")
+    assert leg(book, etf, **thin).slippage_cost > D("10.000")
+
+
+@pytest.mark.parametrize("half", ["0", "-0.001", "NaN", "Infinity"])
+def test_a_half_spread_that_is_not_one_is_refused(book, half):
+    with pytest.raises(ValueError, match="half-spread must be positive"):
+        leg(book, shares(), half_spread=D(half))
+
+
+def test_a_quoted_spread_costs_only_what_trades_like_a_share(book):
+    bond = OrderTerms("XNYS", AssetClass.BOND, "USD", D(1000), D(1))
+    with pytest.raises(ValueError, match="does not cost a leg in bond"):
+        leg(book, bond, half_spread=D("0.001"))
+
+
 def test_an_option_leg_books_the_half_spread_and_no_slippage(book):
     ten = OrderTerms("XNYS", AssetClass.OPTION, "USD", D(10), D("10"))
     cost = leg(book, ten, multiplier=D(100), underlying_symbol="AAPL", issuer_country="US")

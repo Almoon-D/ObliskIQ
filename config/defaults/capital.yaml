@@ -34,11 +34,15 @@ capital:
     # The sizes of account shown beside the managed book's, in the base currency. QUOTED.
     ladder: ["1000", "2000", "5000", "10000", "20000", "50000"]
     # The listings an idea is priced in: round examples of each kind, not recommendations. Each
-    # price is one share's, because only whole shares are bought. QUOTED. A judgement.
+    # price is one share's, because only whole shares are bought. `spread` is the distance between
+    # bid and ask over their middle, as a quote would show it; without one the assumed spread of
+    # costs.friction.equity is used, as the live gate does when it trusts no quote. QUOTED. A
+    # judgement.
     examples:
       - {name: "a large US share at USD 100", venue: XNYS, currency: USD, price: "100", country: US, market_cap_usd: "100000000000"}
       - {name: "a large US share at USD 20", venue: XNYS, currency: USD, price: "20", country: US, market_cap_usd: "100000000000"}
       - {name: "a small US company at USD 20", venue: XNAS, currency: USD, price: "20", country: US, market_cap_usd: "2000000000"}
+      - {name: "a small US company at USD 20, quoted 0.4 % wide", venue: XNAS, currency: USD, price: "20", country: US, market_cap_usd: "2000000000", spread: "0.004"}
       - {name: "a large German share at EUR 50", venue: XETR, currency: EUR, price: "50", country: DE, market_cap_usd: "100000000000"}
       - {name: "a large Spanish share at EUR 10", venue: XMAD, currency: EUR, price: "10", country: ES, market_cap_usd: "100000000000"}
 

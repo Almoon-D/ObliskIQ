@@ -25,7 +25,14 @@ from ..domain.enums import AssetClass
 from ..domain.orders import ExecutionMode
 from ..domain.thesis import Conviction
 from ..engines.thesis.book import position_size, whole_units
-from ..engines.thesis.friction import Listing, Rates, RoundTrip, RoundTripPricer
+from ..engines.thesis.friction import (
+    UNQUOTED,
+    Listing,
+    Rates,
+    RoundTrip,
+    RoundTripPricer,
+    Spread,
+)
 from ..engines.thesis.gate import Finding, Reason, ThesisGate
 from .allocation import LIVE_MODES, LiveShares, allocation_in
 
@@ -231,4 +238,5 @@ def example_listing(example: ViabilityExample) -> Listing:
         price=example.price,
         country=example.country,
         market_cap_usd=example.market_cap_usd,
+        spread=UNQUOTED if example.spread is None else Spread(example.spread, "an example"),
     )

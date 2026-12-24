@@ -111,7 +111,7 @@ Session 4c (D61). Entries before Session 13 are in `docs/archive/ROADMAP_LOG.md`
 | Question | Answer so far | Source |
 |---|---|---|
 | Has the bot filled an order? | Yes, on paper: EXV1, XDWD, FCX and conversions from euros to dollars. No record shows an idea of the analyst going the whole way | Session log, 2026-12-01 to 2026-12-08 |
-| Can a small live account invest? | Not at EUR 1,000. A normal idea opens from about EUR 14,000 in a large US share when the money is converted each way, from about 5,000 to 7,000 when the dollars are held, and from 16,000 to 17,000 in a German or Spanish one. A small company never does while its spread is assumed. Below that real money refuses; paper goes on and notes it | D216, `capital viability` |
+| Can a small live account invest? | Not at EUR 1,000. A normal idea opens from about EUR 14,000 in a large US share when the money is converted each way, from about 5,000 to 7,000 when the dollars are held, and from 16,000 to 17,000 in a German or Spanish one. A small company does from about EUR 14,000 to 19,000 when its quote is 0.2 to 0.4 % wide, and never without a quote to trust. Below that real money refuses; paper goes on and notes it | D216, D224, `capital viability` |
 | Does any signal beat its benchmark after costs and tax? | None tested does: country momentum and its stop insufficient, no total-risk scaling sufficient | `research/pattern_registry.yaml` |
 | What does the reserve earn? | A, since D194: 3.22 % a year median after tax in Session 4c, largest fall 11 % (D50: 6.49 % and 20 %; equities held 7.13 %) | `research/reports/core-allocation.md` |
 | Can the account reach the 50 % bar? | Unknown, and unlikely on the record of others: no unlevered whole-account record sustains it. Only the thesis book could; it holds all investable capital by the owner's ruling once promoted, and its record decides whether it keeps it (D185) | `docs/DECISIONS.md` |
@@ -123,7 +123,7 @@ Session 4c (D61). Entries before Session 13 are in `docs/archive/ROADMAP_LOG.md`
 
 ## Session log
 
-### The day's versions, read together (2026-12-24, v1.19.2)
+### The day's versions, read together (2026-12-24, v1.20.1)
 
 - **Landed (D223):** four faults, each reproduced in a test before its fix. A stop placed in shadow that sold
   for real was in no book (a false loss of the whole position); a stop the broker never acknowledged counted
@@ -135,6 +135,19 @@ Session 4c (D61). Entries before Session 13 are in `docs/archive/ROADMAP_LOG.md`
 - **Read and left as it is:** the brake where orders are sent, the book's own dollars, the book seen halfway
   through an order, the tax record of paper, the messages in Spanish.
 - **Deferred:** the weekly report's profit per sleeve (Follow-ups). **VERIFY-LIVE:** one item (the queue).
+
+### What a trade really costs (2026-12-24, v1.20.0)
+
+- **Landed (D224):** the live cost gate prices an idea with the spread of its own quote. Without one it can
+  trust (missing, stale, frozen, halted, one-sided, crossed, out of hours, or late enough to be from before
+  the open) it assumes the spread as before. Each paper idea's check stores the spread and where it came
+  from, and the weekly report counts them.
+- **Landed:** `capital spreads` shows each instrument's spread now, as the gate reads it; `capital viability`
+  has a small company with a quote.
+- **Computed, not measured:** a small US company 0.4 % wide opens from about EUR 18,000, or 6,500 with the
+  dollars held; before, at no size.
+- **Live findings:** none; no IBKR call. No real spread has been read yet.
+- **VERIFY-LIVE:** the spreads and how many quotes are trusted, in Europe and in New York (the queue).
 
 ### The account's other trades (2026-12-24, v1.19.1)
 
@@ -997,8 +1010,9 @@ settles it.
 
 | Item | Added | Settled by |
 |---|---|---|
+| The spreads the universe shows in its session, and how many quotes the gate trusts: a thin fund whose quote changes less than once a minute may read as stale and keep the assumed cost (D224) | 2026-12-24 | `capital spreads` on the machine with v1.20.0, the service stopped, on Monday 28 December: once from 10:00 to 17:00 in Madrid for Xetra, once from 16:30 to 21:30 for New York |
 | Which plan (fixed or tiered) and which account type (cash or margin) IBKR has the live account on, and whether AutoFX applies to it (D216) | 36 | the owner, in Client Portal, before live-small |
-| No protective stop on the machine is one IBKR never got: with v1.19.2 the first cycles send no "Protección repuesta" message, or send it once and the stop shows at IBKR (D223) | 2026-12-24 | the first hour after the update of 28 December |
+| No protective stop on the machine is one IBKR never got: with v1.20.1 the first cycles send no "Protección repuesta" message, or send it once and the stop shows at IBKR (D223) | 2026-12-24 | the first hour after the update of 28 December |
 | `tax rebuild` on the machine's store gives the figures of the session log (gains of 2026 about -5.98, the FCX lot of 1 December back, no `CCY:USD` lot), and trades placed by hand afterwards send no message (D222) | 2026-12-24 | the owner's word after the paper market test ends on 29 December |
 | VAGT and IUST resolve on IBIS2 in EUR through `/iserver/secdef/search`; IBKR's connector does not list these lines (D215) | 39 | `universe pin VAGT` and `universe pin IUST` on the machine |
 | The paper test's sale fills at the collar's lower edge when IBKR only gives a delayed quote (`execution/live_test.py`) | 39 | the next round trip or `preflight --execution-test --finish` on a delayed quote |
@@ -1141,10 +1155,8 @@ settles it.
   shares the owner's round trips buy and sell do count in it: about EUR 12 of commissions on 2026-12-07.
 - **Retired sessions (D212):** a line below that names Session 15, 16, 24 or 26 waits for nothing;
   it is read only if a new hypothesis brings that work back.
-- **Session 36 (D216), before live-small:** nothing measures a spread, so the live account refuses at any
-  size a share trading under USD 100 million a day and a fund of under USD 10 billion (25 of the 35
-  sized), whose real spread is likely far below the assumed 1 % a leg. The quote's own spread, already
-  read for the order's price, would replace the assumption.
+- **Slippage (D224):** it is still assumed, on every round trip. The account's own fills measure it at
+  live-small, not before: IBKR simulates the paper ones.
 - **Session 31:** live keeps `capital.satellite_ceiling` (0.20) and H13's locked share ceiling
   (0.50) on the thesis book, so the hunting share of 1 holds in shadow and paper only; raising
   them is an owner ruling and, for H13, a new pre-registration (D196). A listed stock whose

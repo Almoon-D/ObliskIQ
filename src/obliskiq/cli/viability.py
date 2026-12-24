@@ -33,6 +33,7 @@ from ..store import breakers as breaker_repo
 from ..store import open_store
 from ..store import orders as order_repo
 from ..store.db import Store
+from .spreads import add_spreads_command
 
 if TYPE_CHECKING:
     from .app import Loaded
@@ -183,8 +184,10 @@ def _viability(loaded: Loaded, out: TextIO) -> int:
         ]
         lines += [
             "",
-            "Commissions are IBKR's published ones; spread and slippage are assumptions until "
-            "enough fills measure them. The prices are examples, not today's.",
+            "Commissions are IBKR's published ones; spread and slippage are assumptions, except "
+            "where an example names its spread. For a real idea the gate reads the spread in the "
+            "quote when it can trust it (obliskiq capital spreads). The prices are examples, not "
+            "today's.",
         ]
     for line in lines:
         print(line, file=out)
@@ -203,3 +206,4 @@ def add_viability_command(commands: argparse._SubParsersAction[argparse.Argument
         help="the size of account to look at, in the base currency (default: the managed book)",
     )
     viability.set_defaults(handler=_viability)
+    add_spreads_command(actions)

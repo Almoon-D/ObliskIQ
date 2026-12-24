@@ -16,19 +16,20 @@ from ..config.schema import ObliskConfig
 from ..domain.enums import AssetClass
 from ..domain.instrument import TradedInstrument
 from ..errors import ObliskError
-from ..execution.account import AccountReader, CashRead, rate_to_base
+from ..execution.account import AccountReader, CashRead, QuoteRead, rate_to_base
 from ..execution.instruments import InstrumentDirectory
 
 
 @dataclass(frozen=True, slots=True)
 class UnitValue:
-    """One unit of a conid in the base currency, with the rate behind it (``None`` parts when it
-    cannot be valued)."""
+    """One unit of a conid in the base currency, with the rate and the quote behind it (``None``
+    parts when it cannot be valued)."""
 
     conid: int
     instrument: TradedInstrument | None
     unit: Decimal | None
     rate: Decimal | None
+    quote: QuoteRead | None = None
 
 
 class Valuer:
@@ -66,8 +67,8 @@ class Valuer:
             quote = None
         reference = None if quote is None else quote.evidence.reference()
         if reference is None or rate is None:
-            return UnitValue(conid, instrument, None, rate)
-        return UnitValue(conid, instrument, reference * instrument.multiplier * rate, rate)
+            return UnitValue(conid, instrument, None, rate, quote)
+        return UnitValue(conid, instrument, reference * instrument.multiplier * rate, rate, quote)
 
     async def cash_value(self, amounts: dict[str, Decimal], cash: CashRead) -> Decimal | None:
         """``amounts`` by currency, in the base currency; ``None`` when a currency has no rate."""
