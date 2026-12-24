@@ -10,7 +10,6 @@ import io
 import json
 import logging
 import math
-import re
 import shutil
 import subprocess
 import zipfile
@@ -23,6 +22,7 @@ from typing import Any
 import httpx
 import pytest
 import respx
+from tests.support.replay_rig import configure_as_registered
 
 from obliskiq.cli import replay as cli
 from obliskiq.cli.app import EXIT_INVALID, EXIT_OK, run
@@ -168,19 +168,6 @@ def _sec(router: respx.MockRouter) -> None:
     )
 
 
-def _as_registered(path: Path) -> None:
-    """Gemini 3.8 Flash with the cutoff H15 registered: with the later one Google's card states, the
-    shipped one, the replay is refused (DECISIONS D221)."""
-    text, changed = re.subn(
-        r"(model_id: gemini-3\.8-flash\n(?: +\S.*\n)*? +training_cutoff: )2026-03"
-        r"(\n +cutoff_source: )stated",
-        r"\g<1>2025-01\g<2>inherited",
-        path.read_text(encoding="utf-8"),
-    )
-    assert changed == 1
-    path.write_text(text, encoding="utf-8")
-
-
 @pytest.fixture(scope="module")
 def template(tmp_path_factory: pytest.TempPathFactory, repo_root: Path) -> tuple[Path, Path, str]:
     """The replay's store loaded once (from the SEC's and Yahoo's recorded shapes), with the
@@ -205,7 +192,7 @@ def template(tmp_path_factory: pytest.TempPathFactory, repo_root: Path) -> tuple
             _sec(router)
             status, out = _run("research", "replay", "load")
     assert status == EXIT_OK, out  # it asks no model, so none is checked
-    _as_registered(config_dir / "llm.yaml")
+    configure_as_registered(config_dir)
     return config_dir, data_dir, out
 
 

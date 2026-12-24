@@ -8,6 +8,7 @@ import logging
 from pathlib import Path
 
 import pytest
+from tests.support.replay_rig import configure_as_registered
 
 from obliskiq.cli import scoreboard as cli
 from obliskiq.cli.app import EXIT_INVALID, EXIT_OK, run
@@ -62,7 +63,15 @@ def test_the_ledger_on_an_empty_store_and_without_its_rules(
     assert "Not graded" in out
 
 
-def test_the_replay_refuses_to_run_without_its_keys(data_dir: Path) -> None:
+@pytest.mark.parametrize("step", ["run", "probe"])
+def test_the_replay_refuses_a_cutoff_other_than_the_registered(data_dir: Path, step: str) -> None:
+    status, out = _run("research", "replay", step)
+    assert status == EXIT_INVALID
+    assert "refused: segment mid is refused: gemini_flash's configured cutoff 2026-03" in out
+
+
+def test_the_replay_refuses_to_run_without_its_keys(data_dir: Path, config_dir: Path) -> None:
+    configure_as_registered(config_dir)
     status, out = _run("research", "replay", "run")
     assert status == EXIT_INVALID
     assert "refused: GEMINI_API_KEY unset: no segment is replayed" in out
