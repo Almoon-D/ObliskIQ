@@ -53,9 +53,16 @@ from datetime import datetime, timedelta
 from decimal import Decimal
 
 from ..calendars.service import Calendars
-from ..capital.allocation import allocation_now
+from ..capital.allocation import (
+    LIVE_MODES,
+    allocation_now,
+    first_live_shares,
+    live_allocation,
+    recorded_shares,
+)
 from ..capital.managed import CapitalReader
 from ..capital.planner import ReservationPlanner
+from ..capital.viability import IdeaSize, Viability
 from ..config.schema import ObliskConfig
 from ..data.candidates import resolve_candidate
 from ..domain.filings import event_tags
@@ -80,9 +87,11 @@ from ..domain.thesis import (
 )
 from ..engines.thesis.book import Slot, rank_score
 from ..engines.thesis.exits import OVERRIDE, exit_due
-from ..engines.thesis.gate import Finding, GateFacts, Reason, ThesisGate, describe
+from ..engines.thesis.friction import Listing, RoundTrip, RoundTripPricer
+from ..engines.thesis.gate import Finding, GateFacts, Reason, ThesisGate, Trip, describe
 from ..engines.thesis.grading import grade
 from ..errors import CalendarError, ObliskError
+from ..execution.account import CashRead
 from ..execution.capped_book import book_fills
 from ..execution.freeze import new_risk_frozen
 from ..execution.instruments import (
@@ -106,6 +115,7 @@ from ..store import universe as universe_repo
 from ..store.db import Store
 from ..store.h13 import BookCapital, record_book_capital
 from ..store.ledger import IdeaCall
+from ..store.live_checks import LiveCheck, record_live_check
 from ..store.worker import StoreWorker
 from ..util.timeutil import utc_now
 from .book_cash import BookCash
@@ -129,15 +139,13 @@ from .thesis_plan import (
     BookRead,
     ThesisDecision,
     ThesisPlan,
+    live_words,
 )
 from .vehicle_inputs import market_inputs
 
 __all__ = ["ThesisDecision", "ThesisPlan", "ThesisRebalancer"]
 
 log = get_logger("decision.thesis")
-
-#: The modes of the live account: H13's holdbacks apply there alone.
-_LIVE = frozenset({ExecutionMode.LIVE_SMALL, ExecutionMode.LIVE})
 
 
 class ThesisRebalancer:
@@ -174,6 +182,8 @@ class ThesisRebalancer:
         self._now = now
         self._reconcile_age = timedelta(seconds=settings.execution.reconcile.max_age_seconds)
         self._gate = ThesisGate(settings.thesis)
+        self._pricer = RoundTripPricer(settings)
+        self._buffer = settings.execution.currency.buffer_base
         self._liquidity_sessions = settings.thesis.liquidity.sessions
         self._sleeve = Sleeve.SATELLITE
         self._cash = BookCash(
@@ -240,9 +250,11 @@ class ThesisRebalancer:
         plan.capital = allocation.thesis_book
         if self._funding is not None:
             plan.funding_credit = await self._funding.funding_pending(mode, view)
-        busy, _ = await self._cash.pending(mode)
+        busy, buys = await self._cash.pending(mode)
+        live = mode in LIVE_MODES
         conids = [t.instrument.conid for t in theses if t.instrument.conid is not None]
         read = BookRead(
+            real_money=live,
             view=view,
             cash=cash,
             capital=allocation.thesis_book,
@@ -258,11 +270,14 @@ class ThesisRebalancer:
             },
             today=today,
             at=at,
-            holdbacks=await self._worker.run(h13_repo.holdbacks) if mode in _LIVE else None,
+            holdbacks=await self._worker.run(h13_repo.holdbacks) if live else None,
             segments=await self._worker.run(analyst_repo.thesis_segments),
             segment_names=await self._worker.run(analyst_repo.thesis_segment_names),
             # A stopped brake blocks the entry above; the gate then sizes as it would unbraked.
             entry_size=breakers.entry_size if breakers.entry_size > ZERO else Decimal(1),
+            rates=await self._rates(theses, cash),
+            free=await self._cash.free_currency(buys, cash) if live else {},
+            live_capital=None if live else await self._live_capital(view.investable),
         )
         slots = {t.thesis_id: _slot(t) for t in theses if t.state in SLOT_STATES}
         spent = ZERO
@@ -273,8 +288,33 @@ class ThesisRebalancer:
             if decision.action in (ENTER, FUND) and decision.size_base is not None:
                 spent += decision.size_base
                 slots[thesis.thesis_id] = _slot(thesis, decision.size_base)
+                self._spend(plan, thesis.instrument.currency, decision.size_base, read)
         plan.twins = await self._options.twins(read, plan)
         return plan
+
+    async def _rates(self, theses: Sequence[Thesis], cash: CashRead) -> dict[str, Decimal]:
+        """What one unit of each currency a round trip is priced with is worth in the base; one
+        that cannot be read is left out."""
+        found: dict[str, Decimal] = {}
+        traded = {t.instrument.currency for t in theses if t.instrument.currency is not None}
+        for currency in sorted(traded | self._pricer.rates_needed):
+            rate = await self._capital.valuer.rate(currency, cash)
+            if rate is not None:
+                found[currency] = rate
+        return found
+
+    async def _live_capital(self, investable: Decimal) -> Decimal:
+        """What the book would hold of ``investable`` were this the live account."""
+        recorded = await self._worker.run(recorded_shares)
+        shares = first_live_shares(self._settings, recorded)
+        return live_allocation(self._settings, investable, shares).thesis_book
+
+    @staticmethod
+    def _spend(plan: ThesisPlan, currency: str | None, size: Decimal, read: BookRead) -> None:
+        """Count an entry's size against its currency's free cash for the ideas after it."""
+        rate = None if currency is None else read.rates.get(currency)
+        if currency is not None and rate is not None:
+            plan.spent[currency] = plan.spent.get(currency, ZERO) + size / rate
 
     async def _offer_order(self, theses: Sequence[Thesis], read: BookRead) -> list[Thesis]:
         """The order the book's free slots are offered in: arrival (D161), except that a
@@ -405,7 +445,13 @@ class ThesisRebalancer:
         # A shadow segment's idea takes no slot, so another thesis's slot on its instrument does
         # not keep it from the idea ledger, where calls are one per instrument and segment.
         own = self._facts(
-            thesis, described, reference, value.rate, read, () if shadow is not None else slots
+            thesis,
+            described,
+            reference,
+            value.rate,
+            read,
+            () if shadow is not None else slots,
+            plan,
         )
         decision = (
             ThesisDecision(thesis, WAIT, shadow)
@@ -510,7 +556,7 @@ class ThesisRebalancer:
         """A thesis without a position: the gate, then what stands between it and an order."""
         conid = described.conid
         judged = self._gate.evaluate(
-            thesis, self._facts(thesis, described, reference, rate, read, slots)
+            thesis, self._facts(thesis, described, reference, rate, read, slots, plan)
         )
         if judged.permanent:
             action = REFUSE if thesis.state is ThesisState.CANDIDATE else EXPIRE
@@ -534,6 +580,7 @@ class ThesisRebalancer:
         except CalendarError as exc:
             waits.append(Finding(Reason.VENUE_NOT_TRADABLE, f"its venue cannot be judged: {exc}"))
         size = judged.size_base
+        live = None if size is None else self._with_real_money(thesis, described, reference, read)
         if size is not None and size > read.spendable - spent:
             waits.append(
                 Finding(
@@ -550,6 +597,7 @@ class ThesisRebalancer:
                 tuple(waits),
                 quantity=judged.quantity or ZERO,
                 size_base=size,
+                live=live,
             )
         return ThesisDecision(
             thesis,
@@ -557,6 +605,82 @@ class ThesisRebalancer:
             f"the gate passed: {judged.quantity} at about {reference}",
             quantity=judged.quantity,
             size_base=size,
+            live=live,
+        )
+
+    def _listing(
+        self, thesis: Thesis, described: TradedInstrument, reference: Decimal, read: BookRead
+    ) -> Listing | None:
+        """The thesis's instrument as the cost model asks for it; ``None`` when no calendar
+        names its venue."""
+        try:
+            venue = self._calendars.venue_for_ibkr(described.listing_exchange)
+        except CalendarError:
+            return None
+        found = read.market.get(described.conid)
+        declared = self._settings.universe.pinned(described.conid)
+        return Listing(
+            venue=venue,
+            asset_class=described.asset_class,
+            currency=described.currency,
+            price=reference,
+            country=thesis.instrument.country,
+            # A fund's size is its capitalisation to the cost model; nothing states a company's.
+            market_cap_usd=None if declared is None else declared.attributes.fund_size_usd,
+            daily_value=None if found is None else found.average_daily_value,
+        )
+
+    def _trip(
+        self,
+        thesis: Thesis,
+        described: TradedInstrument,
+        reference: Decimal | None,
+        read: BookRead,
+        plan: ThesisPlan,
+    ) -> Trip | None:
+        """Prices a round trip in the thesis's instrument. It pays no conversion only when the
+        account holds enough of the currency beyond its open orders, this cycle's entries and
+        the working buffer: what the currency manager would otherwise convert."""
+        listing = None if reference is None else self._listing(thesis, described, reference, read)
+        if listing is None:
+            return None
+        currency = listing.currency
+        rate = read.rates.get(currency)
+        free = read.free.get(currency, ZERO) - plan.spent.get(currency, ZERO)
+
+        def price(quantity: Decimal) -> RoundTrip:
+            left = None if rate is None else (free - quantity * listing.price) * rate
+            return self._pricer.price(
+                listing,
+                quantity,
+                on=read.today,
+                rate_to_base=read.rates.get,
+                converts=left is None or left < self._buffer,
+            )
+
+        return price
+
+    def _with_real_money(
+        self,
+        thesis: Thesis,
+        described: TradedInstrument,
+        reference: Decimal | None,
+        read: BookRead,
+    ) -> IdeaSize | None:
+        """What the live account would do with a candidate shadow or paper is about to approve
+        (D216): sized on the live book's capital and judged by the same gate."""
+        if thesis.state is not ThesisState.CANDIDATE or read.live_capital is None:
+            return None
+        listing = None if reference is None else self._listing(thesis, described, reference, read)
+        if listing is None:
+            return None
+        return Viability(self._settings, rate_to_base=read.rates.get, on=read.today).idea(
+            read.live_capital,
+            thesis.conviction,
+            listing,
+            real_money=True,
+            name=thesis.instrument.symbol,
+            entry_size=read.entry_size,
         )
 
     def _facts(
@@ -567,11 +691,13 @@ class ThesisRebalancer:
         rate: Decimal | None,
         read: BookRead,
         slots: tuple[Slot, ...],
+        plan: ThesisPlan,
     ) -> GateFacts:
         """What the gate judges ``thesis`` on, held as its instrument, this cycle."""
         verdict = self._eligibility.assess(described, underlying=None)
         found = read.market.get(described.conid)
         return GateFacts(
+            real_money=read.real_money,
             capital=read.capital,
             base_currency=self._settings.account.base_currency,
             prohibited=tuple(prohibited_reasons(described, None, self._settings)),
@@ -585,6 +711,7 @@ class ThesisRebalancer:
             minimum=read.minimum,
             sized_as=_sized_as(thesis, read),
             entry_size=read.entry_size,
+            trip=self._trip(thesis, described, reference, read, plan),
         )
 
     async def _funded(
@@ -634,6 +761,7 @@ class ThesisRebalancer:
             quantity=decision.quantity,
             size_base=size,
             funding=funding,
+            live=decision.live,
         )
 
     def _shadow_segment(self, thesis: Thesis, read: BookRead) -> str | None:
@@ -759,6 +887,28 @@ class ThesisRebalancer:
         )
         await describe_pinned(self._directory, self._worker)
 
+    async def _approve(self, thesis: Thesis, decision: ThesisDecision, plan: ThesisPlan) -> Thesis:
+        """Fix a candidate's size and mode, and with them what real money would have done."""
+        size, live, at = decision.size_base, decision.live, self._now()
+        assert size is not None  # an approval carries the gate's size
+
+        def write(store: Store) -> Thesis:
+            with store.transaction():
+                approved = thesis_repo.approve(
+                    store,
+                    thesis.thesis_id,
+                    mode=plan.mode,
+                    size_base=size,
+                    at=at,
+                    actor=ACTOR,
+                    detail=f"approved at {size:.2f}: {decision.reason}",
+                )
+                if live is not None:
+                    record_live_check(store, _live_check(thesis, live, plan.mode, at))
+            return approved
+
+        return await self._worker.run(write)
+
     async def _fund(
         self, thesis: Thesis, decision: ThesisDecision, plan: ThesisPlan
     ) -> list[OrderIntent]:
@@ -767,17 +917,8 @@ class ThesisRebalancer:
         funding = decision.funding
         assert funding is not None  # a fund decision carries its sales
         assert self._funding is not None  # and is made only with the planner at hand
-        assert decision.size_base is not None
         if thesis.state is ThesisState.CANDIDATE:
-            await self._worker.run(
-                thesis_repo.approve,
-                thesis.thesis_id,
-                mode=plan.mode,
-                size_base=decision.size_base,
-                at=self._now(),
-                actor=ACTOR,
-                detail=f"approved at {decision.size_base:.2f}: {decision.reason}",
-            )
+            await self._approve(thesis, decision, plan)
         made, waiting = await self._funding.sell(funding, plan.mode, plan.at)
         if made:
             await self._note(
@@ -816,16 +957,7 @@ class ThesisRebalancer:
         if entering and thesis.state is ThesisState.CANDIDATE and as_option:
             thesis = await self._options.approve(decision, plan)
         elif entering and thesis.state is ThesisState.CANDIDATE:
-            assert decision.size_base is not None  # an entry carries the gate's size
-            thesis = await self._worker.run(
-                thesis_repo.approve,
-                thesis.thesis_id,
-                mode=plan.mode,
-                size_base=decision.size_base,
-                at=self._now(),
-                actor=ACTOR,
-                detail=f"approved at {decision.size_base:.2f}: {decision.reason}",
-            )
+            thesis = await self._approve(thesis, decision, plan)
         intent = await self._maker.make(
             conid=conid,
             side=OrderSide.BUY if entering else OrderSide.SELL,
@@ -875,6 +1007,22 @@ class ThesisRebalancer:
         if decision.rate is not None:
             gain = (graded.exit_price - graded.entry_price) * graded.quantity * decision.rate
             await self._options.repay(decision, gain)
+
+
+def _live_check(thesis: Thesis, live: IdeaSize, mode: ExecutionMode, at: datetime) -> LiveCheck:
+    trip = live.trip
+    return LiveCheck(
+        thesis_id=thesis.thesis_id,
+        mode=mode,
+        size_base=live.size,
+        quantity=live.quantity,
+        code=None if live.refusal is None else live.refusal.code.value,
+        code_held=None if live.refusal_held is None else live.refusal_held.code.value,
+        reason=live_words(live),
+        cost=None if trip is None else trip.share_when(converts=True),
+        cost_held=None if trip is None else trip.share_when(converts=False),
+        known_at=at,
+    )
 
 
 def _missing_isin(thesis: Thesis, mode: ExecutionMode) -> str | None:

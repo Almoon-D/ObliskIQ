@@ -69,7 +69,11 @@ async def resolve_identity(
             f"{symbol} conid {conid} is not listed on the declared {listing_exchange}"
         )
     return ContractIdentity(
-        conid=conid, symbol=symbol.upper(), listing_exchange=listing_exchange, currency=currency
+        conid=conid,
+        symbol=symbol.upper(),
+        listing_exchange=listing_exchange,
+        currency=currency,
+        description=info.company_name or None,
     )
 
 

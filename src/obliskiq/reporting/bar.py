@@ -21,7 +21,7 @@ from datetime import date, timedelta
 from decimal import Decimal
 from typing import Final
 
-from ..capital.allocation import THESIS_BOOK, recorded_shares
+from ..capital.allocation import LIVE_MODES, live_allocation, live_shares, recorded_shares
 from ..capital.budgets import thesis_share
 from ..capital.twr import Reading, time_weighted_return
 from ..config.schema import ObliskConfig
@@ -46,8 +46,6 @@ BAR_YEARS: Final = 3
 YEAR_DAYS: Final = Decimal("365.25")
 #: The words every figure beside the bar carries.
 NOT_A_FORECAST: Final = "bar, not forecast"
-
-_LIVE = frozenset({ExecutionMode.LIVE_SMALL, ExecutionMode.LIVE})
 
 
 @dataclass(frozen=True, slots=True)
@@ -103,8 +101,10 @@ def hunt_reading(
 ) -> HuntReading:
     """The hunt as of ``as_of`` in ``mode``, from the store alone (no broker session).
     ``policy`` prices the tax lots' years; without it the growth is before tax."""
-    if mode in _LIVE:
-        share = recorded_shares(store).get(THESIS_BOOK, ZERO)
+    if mode in LIVE_MODES:
+        # What the book may hold, after the satellite's ceiling and the cash floor: the recorded
+        # share alone would promise capital the live account does not give it.
+        share = live_allocation(settings, ONE, live_shares(recorded_shares(store))).thesis_book
     else:
         share = thesis_share(settings, mode)
     in_theses = sum(

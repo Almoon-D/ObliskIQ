@@ -4,18 +4,21 @@ each for Telegram (MASTER_PLAN §5.19; research/preregistrations/scoreboard.md).
 A report states every layer's record with its count of graded calls beside its effective
 observations, its verdict only once its minimum is reached, calibration, the weekly panel, the
 account's growth beside the references and the owner's aspiration (a distance, never a forecast,
-D153), each sleeve's profit, transaction costs and the promotion gate. The monthly one adds the
+D153), each sleeve's profit, transaction costs, what real money would have refused of the ideas
+shadow or paper opened (D216) and the promotion gate. The monthly one adds the
 monitoring looks, the capital each layer was given and the year's realised tax. A part that could
 not be computed says so: an empty report must never read as a healthy one.
 
 SPDX-License-Identifier: AGPL-3.0-or-later
 """
 
+from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 
+from ..capital.allocation import LIVE_MODES, THESIS_BOOK
 from ..domain.orders import ExecutionMode
 from ..domain.tax import TaxYearSummary
 from ..quant.inference import MeanEstimate
@@ -27,6 +30,7 @@ from ..scoreboard.promotion import Verdict
 from ..scoreboard.run import GradeBook, PerformanceView
 from ..scoreboard.tca import TcaReport
 from ..store.h13 import H13Look
+from ..store.live_checks import LiveCheck
 from ..store.scoreboard import AllocationEvent, Look
 from .bar import BAR_GROWTH
 from .ledger import ledger_lines
@@ -57,6 +61,10 @@ class ReportInputs:
     h13: Sequence[H13Look] = ()
     #: The idea ledger (H14), or why it was not graded.
     ledger: LedgerBook | str = "not read"
+    #: What real money would have done with each idea this mode's record opened, oldest first, and
+    #: the thesis book's live share after every ceiling.
+    live_checks: Sequence[LiveCheck] = ()
+    thesis_live_share: Decimal | None = None
 
 
 def _pct(value: float | Decimal | None, places: int = 2) -> str:
@@ -183,6 +191,32 @@ def _tca(report: TcaReport) -> list[str]:
     return lines
 
 
+def _refusals(checks: Sequence[LiveCheck]) -> str:
+    """How many of ``checks`` real money would have refused, and by which reason."""
+    refused = Counter(check.code for check in checks if check.code is not None)
+    if not refused:
+        return f"{len(checks)} opened, none refused"
+    by_reason = ", ".join(f"{count} {code}" for code, count in refused.most_common())
+    # Those a held balance of the currency would have saved: only the conversions refused them.
+    conversions = sum(1 for c in checks if c.code is not None and c.code_held is None)
+    saved = f"; {conversions} only for the currency conversions" if conversions else ""
+    return f"{len(checks)} opened, {refused.total()} refused ({by_reason}{saved})"
+
+
+def _with_real_money(inputs: ReportInputs) -> list[str]:
+    checks = inputs.live_checks
+    if inputs.mode in LIVE_MODES:
+        return ["The account is the live one: the gate refuses a trade too small or too dear."]
+    if not checks:
+        return ["No idea held as shares has been opened since this is recorded."]
+    lines = [f"- since it is recorded: {_refusals(checks)}"]
+    recent = [c for c in checks if c.known_at.date() >= inputs.performance.since]
+    if recent:
+        lines.append(f"- this period: {_refusals(recent)}")
+        lines += [f"  - T{check.thesis_id}: {check.reason}" for check in recent]
+    return lines
+
+
 def _promotion(verdict: Verdict | None) -> list[str]:
     if verdict is None:
         return ["The account is at the top of the ladder."]
@@ -194,10 +228,19 @@ def _promotion(verdict: Verdict | None) -> list[str]:
 
 
 def _capital(inputs: ReportInputs) -> list[str]:
-    lines = [
-        f"- {layer}: {share:.2%} of investable capital on the live account"
-        for layer, share in sorted(inputs.shares.items())
-    ] or ["- no layer has a share on the live account: the reserve holds it all"]
+    ceiling = inputs.thesis_live_share
+
+    def held(layer: str, share: Decimal) -> str:
+        if layer == THESIS_BOOK and ceiling is not None and ceiling < share:
+            return (
+                f"- {layer}: {ceiling:.2%} of investable capital on the live account "
+                f"(its record allows {share:.2%}; capital.satellite_ceiling holds it lower)"
+            )
+        return f"- {layer}: {share:.2%} of investable capital on the live account"
+
+    lines = [held(layer, share) for layer, share in sorted(inputs.shares.items())] or [
+        "- no layer has a share on the live account: the reserve holds it all"
+    ]
     lines += [
         f"- {e.at.date().isoformat()} {e.layer} -> {e.share:.2%}: {e.reason}"
         for e in inputs.allocation
@@ -286,6 +329,10 @@ def weekly(inputs: ReportInputs) -> str:
         "## Transaction costs",
         "",
         *_tca(inputs.tca),
+        "",
+        "## With real money",
+        "",
+        *_with_real_money(inputs),
         "",
         "## Promotion",
         "",

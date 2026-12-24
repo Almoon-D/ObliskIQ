@@ -11,6 +11,7 @@ from decimal import Decimal
 
 from ..capital.managed import CapitalView
 from ..capital.planner import FundingPlan
+from ..capital.viability import IdeaSize
 from ..domain.options import OptionPosition, ThesisOption
 from ..domain.orders import ExecutionMode, Fill, OrderIntent
 from ..domain.thesis import Thesis
@@ -72,6 +73,9 @@ class ThesisDecision:
     detected_loss: Decimal | None = None
     #: The reserve's sales that fund a thesis approved without the cash for it (``fund``).
     funding: FundingPlan | None = None
+    #: What real money would do with an idea shadow or paper enters as shares (D216): recorded
+    #: with its approval.
+    live: IdeaSize | None = None
     #: A candidate whose own checks passed this cycle (the gate's but the slot and the size): it
     #: is written into the idea ledger when the plan is applied, once (H14, D187).
     ledger: bool = False
@@ -115,6 +119,8 @@ class ThesisPlan:
     #: approved thesis this survey; and whether this survey already funds one (one a cycle).
     funding_credit: Decimal = ZERO
     funded: bool = False
+    #: What this survey's entries take of each currency, in that currency.
+    spent: dict[str, Decimal] = field(default_factory=dict)
 
     @property
     def trades(self) -> list[ThesisDecision]:
@@ -140,6 +146,8 @@ class ThesisPlan:
                 f"  {t.ref} {t.instrument.symbol}{what} ({t.source.value}, {t.conviction.value}, "
                 f"{t.state.value}) held {d.held}: {d.action}{trade} ({d.reason})"
             )
+            if d.live is not None and d.action in (ENTER, FUND):
+                lines.append(f"    with real money: {live_words(d.live)}")
         lines += [
             f"  T{twin.thesis_id}'s twin in the underlying leaves at {twin.price} ({twin.reason})"
             for twin in self.twins
@@ -147,10 +155,20 @@ class ThesisPlan:
         return "\n".join(lines)
 
 
+def live_words(found: IdeaSize) -> str:
+    """What real money would do with an idea, in words."""
+    if found.refusal is not None:
+        return f"refused, {found.refusal.code.value}: {found.refusal.reason}"
+    cost = None if found.trip is None else found.trip.share
+    assert cost is not None  # an idea real money opens has a priced round trip
+    return f"{found.quantity} for {found.size:.2f}, a round trip at {cost:.2%} of it"
+
+
 @dataclass(frozen=True, slots=True)
 class BookRead:
-    """What one survey read for every thesis."""
+    """What one survey read for every thesis. ``real_money``: the account is the live one."""
 
+    real_money: bool
     view: CapitalView
     cash: CashRead
     capital: Decimal
@@ -170,3 +188,10 @@ class BookRead:
     segment_names: Mapping[int, str | None] = field(default_factory=dict)
     #: The share of its size a new thesis is entered at (the loss brake's, D193).
     entry_size: Decimal = Decimal(1)
+    #: What one unit of a currency is worth in the base, for each a round trip is priced with
+    #: (one missing leaves the trip unpriced), and what each currency has free in the account.
+    rates: Mapping[str, Decimal] = field(default_factory=dict)
+    free: Mapping[str, Decimal] = field(default_factory=dict)
+    #: The book's capital were the account live (``None`` on the live account, where ``capital``
+    #: is it).
+    live_capital: Decimal | None = None

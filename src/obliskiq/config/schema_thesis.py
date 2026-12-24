@@ -57,6 +57,7 @@ class ThesisBookConfig(FrozenModel):
     conviction: ConvictionConfig
     caps: ThesisCapsConfig
     min_gain_to_loss: QuotedMultiple
+    max_round_trip_cost: QuotedFraction
     liquidity: ThesisLiquidityConfig
     entry_window_days: PositiveInt
     defensive_roles: list[Identifier] = Field(min_length=1)

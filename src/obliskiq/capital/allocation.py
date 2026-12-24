@@ -50,7 +50,8 @@ LAYER_SEPARATOR: Final = ":"
 #: The actor of every change the rule makes.
 ALLOCATION_ACTOR: Final = "allocation rule"
 
-_LIVE_MODES = frozenset({ExecutionMode.LIVE_SMALL, ExecutionMode.LIVE})
+#: The modes of the live account.
+LIVE_MODES: Final = frozenset({ExecutionMode.LIVE_SMALL, ExecutionMode.LIVE})
 
 
 @dataclass(frozen=True, slots=True)
@@ -213,15 +214,32 @@ def live_allocation(settings: ObliskConfig, investable: Decimal, shares: LiveSha
     )
 
 
+def first_live_shares(settings: ObliskConfig, recorded: Mapping[str, Decimal]) -> LiveShares:
+    """The shares the live account would trade on: the recorded ones, and for a thesis book the
+    rule has given none yet the one it starts at, the owner's hunting share. Every ceiling is
+    :func:`live_allocation`'s to apply. It answers what live would do; what live does reads the
+    recorded shares alone (:func:`allocation_now`)."""
+    share = settings.thesis.capital_share
+    return live_shares(recorded if THESIS_BOOK in recorded else {**recorded, THESIS_BOOK: share})
+
+
+def allocation_in(
+    settings: ObliskConfig, investable: Decimal, mode: ExecutionMode, shares: LiveShares
+) -> Allocation:
+    """The allocation in ``mode``: shadow and paper keep the configured book share (D159); the
+    live account takes ``shares``."""
+    if mode not in LIVE_MODES:
+        return book_allocation(settings, investable, mode)
+    return live_allocation(settings, investable, shares)
+
+
 async def allocation_now(
     worker: StoreWorker, settings: ObliskConfig, investable: Decimal, mode: ExecutionMode
 ) -> Allocation:
-    """The allocation in ``mode``: shadow and paper keep the configured book share (D159); the
-    live account takes the rule's recorded shares (none recorded: the reserve holds it all)."""
-    if mode not in _LIVE_MODES:
-        return book_allocation(settings, investable, mode)
-    shares = await worker.run(recorded_shares)
-    return live_allocation(settings, investable, live_shares(shares))
+    """The allocation in ``mode`` now: on the live account by the rule's recorded shares (none
+    recorded: the reserve holds it all)."""
+    recorded = await worker.run(recorded_shares) if mode in LIVE_MODES else {}
+    return allocation_in(settings, investable, mode, live_shares(recorded))
 
 
 def thesis_commitment(view: CapitalView, approved: Sequence[Thesis]) -> Decimal:

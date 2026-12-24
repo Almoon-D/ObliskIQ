@@ -21,7 +21,7 @@ the estimator returns `no_schedule` instead of a number.
 | `eurex_option` | EUR 1.50 per contract, no minimum | lite `config.yaml` @b1ebd49, documentation-derived | `VERIFY-LIVE(Eurex option commission)` |
 | `us_treasury` | 0.002 % of face, minimum USD 5 | `docs/MASTER_PLAN.md` §5.3 | `VERIFY-LIVE(US Treasury commission)` |
 | `eur_bond` | 0.1 % of face up to EUR 8,500, minimum EUR 1 | `docs/MASTER_PLAN.md` §5.3 | `VERIFY-LIVE(EUR bond tier)` |
-| `europe_eur` | 0.05 % of value, minimum EUR 3.00, on Xetra, the LSE, Euronext Amsterdam and Paris, Borsa Italiana and SIX | IBKR's published page "Stocks, ETFs and Warrants – Europe", Fixed – IB SmartRouting `[IBKR ✓ 2026-10-20]` | `VERIFY-LIVE(European commissions)` |
+| `europe_eur` | 0.05 % of value, minimum EUR 3.00, on Xetra, the LSE, Euronext Amsterdam and Paris, Borsa Italiana, SIX and Madrid | IBKR's published page "Stocks, ETFs and Warrants – Europe", Fixed – IB SmartRouting `[IBKR ✓ 2026-10-20]`; its Spain row `[IBKR ✓ 2026-12-24]`: no tiered plan and no third-party fees there, EUR 4.00 minimum if routed directly | `VERIFY-LIVE(European commissions)` |
 | `europe_usd` | 0.05 % of value, minimum USD 4.00, on the LSE, Euronext Amsterdam and SIX | the same page | `VERIFY-LIVE(European commissions)` |
 | `lse_gbp` | 0.05 % of value, minimum GBP 3.00, on the LSE | the same page (United Kingdom) | `VERIFY-LIVE(European commissions)` |
 | `six_gbp`, `six_chf` | 0.05 % of value, minimum GBP 3.00 and CHF 5.00, on SIX | the same page (Switzerland) | `VERIFY-LIVE(European commissions)` |
@@ -48,6 +48,48 @@ the estimator returns `no_schedule` instead of a number.
   profile (`VERIFY-LIVE(option-exchange → venue mapping)`).
 - Money and rates are `Decimal` end to end; YAML holds them as quoted strings because a bare
   `0.005` is a float.
+
+### Fixed against tiered (a comparison; nothing is changed)
+
+IBKR charges an account by one of two plans, set in Client Portal: **fixed**, which the rows above
+price and which includes the exchange, clearing and regulatory fees, and **tiered**, a lower
+commission with those fees added `[IBKR ✓ 2026-12-24]`. The first tier's terms and the cost of one
+leg, computed from them:
+
+| A US share at USD 100 (at USD 20) | 100 | 250 | 500 | 1,000 | 5,000 | 20,000 |
+|---|---|---|---|---|---|---|
+| Fixed: 0.005 a share, minimum 1.00, at most 1 % | 1.00 (1.00) | 1.00 (1.00) | 1.00 (1.00) | 1.00 (1.00) | 1.00 (1.25) | 1.00 (5.00) |
+| Tiered: 0.0035 a share, minimum 0.35, at most 1 %, plus about 0.0032 a share for taking liquidity and clearing | 0.35 (0.37) | 0.36 (0.39) | 0.37 (0.43) | 0.38 (0.51) | 0.51 (1.68) | 1.34 (6.70) |
+
+- **United States.** Tiered is cheaper up to about 150 shares an order (USD 3,000 at USD 20, USD
+  15,000 at USD 100) and dearer above. A sale also pays the SEC's fee (0.00206 % of it) and the
+  audit trail's; a resting order that adds liquidity earns a rebate at most exchanges instead of
+  paying 0.0030.
+- **Europe in euros** (Xetra, Paris, Amsterdam, Milan). Fixed: 0.05 %, minimum EUR 3.00. Tiered:
+  0.05 %, minimum 1.25, at most 29.00, plus the exchange's fees (about EUR 0.65 to 0.96 an order
+  on Xetra, 0.75 for an ETF on Euronext, from 1.20 in Milan). Tiered is cheaper below about EUR 4,000 an
+  order (about EUR 2 against 3), dearer between that and about EUR 57,000, cheaper above. Madrid
+  has no tiered plan.
+- **Other currencies.** The Netherlands in USD: fixed minimum 4.00, tiered 1.70. London in GBP:
+  fixed 3.00, tiered 1.00 plus about 0.17.
+- **What it does for a small account.** At the live account's 20 % for ideas and the 2 % ceiling
+  (`thesis.max_round_trip_cost`), and before rounding to whole shares, the smallest account that
+  opens a normal idea in a large US share goes from about EUR 13,800 to 10,800 when each leg converts its money, and from 4,600 to the
+  minimum trade's 2,000 when the dollars are held; in a large German one from 16,000 to about
+  10,000 or 11,000. The conversions' two minimums (USD 4.00 a round trip) weigh more than the plan.
+- **Recommendation.** Tiered, for an account under about EUR 100,000: its ideas are below every
+  crossing above, and the reserve's larger fund orders lose about EUR 1 each. The owner chooses the
+  plan in Client Portal, and the rows above must be changed with it (the cost model would otherwise
+  charge fixed).
+- API orders routed to a named exchange cannot use tiered; smart-routed ones, the only kind the
+  order path sends for a share, can. Under both plans an order that works overnight or is modified
+  pays its minimum again.
+
+**AutoFX.** In a cash account IBKR flattens the negative balance a buy leaves in another currency
+with a spot trade of its own, at about 0.03 % on the rate and no commission `[IBKR ✓ 2026-12-24]`:
+EUR 0.10 on a EUR 345 position instead of 1.82. It never acts on a sale. Whether an account under
+IBKR Ireland is eligible IBKR's pages do not settle. Not used: the mandate allows no negative
+balance, so the order path converts first. VERIFY-LIVE(AutoFX for the account).
 
 ## Transaction taxes (by the issuer's country)
 
@@ -84,7 +126,20 @@ half-spread for options by liquidity tier — are kept as **labelled assumptions
 `costs.friction`, not measurements. Session 18's transaction-cost analysis of the account's own
 fills replaces them. The market-capitalisation threshold for "liquid" and the list of
 penny-wide underlyings are inputs the legacy code held in its settings; an unknown market
-capitalisation is treated as illiquid.
+capitalisation is treated as illiquid. A fund or ETC reads its size as its market capitalisation
+(`attributes.fund_size_usd`) and then pays no square-root impact, because its exchange volume is
+not its liquidity; one whose size is not given pays the illiquid tier and the impact, which is
+what the locked records H13 and H14 have always charged (D215).
+
+An idea's round trip (`engines/thesis/friction.py`) also gives the share's average daily traded
+value. Where the capitalisation is unknown, a share trading at least
+`liquid_daily_value_usd` a day takes the liquid tier, labelled `tier_by_traded_value`: USD 100
+million, a judgement (no published table tying spread to traded value was found), well above what
+a company at the capitalisation threshold usually trades. The illiquid tier's assumed 1 % a leg
+already takes the whole ceiling real money accepts, so a share in it is refused on the live account
+at any size until its spread is measured. So are a fund of under USD 10 billion, though funds
+usually trade closer than that; an Italian share, whose tax rate is not known; and a foreign
+company listed in New York, whose issuer country nothing states.
 
 ## Behaviour that differs from the legacy module
 

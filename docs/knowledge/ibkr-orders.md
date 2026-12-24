@@ -66,6 +66,13 @@ Fields ObliskIQ sends (`ibkr/orders.py: order_body`), from the reference and ibi
 - Size: `quantity`, or `cashQty` (money; stocks, forex and crypto only; a stock order rounds
   down to whole shares and is rejected below one share; stocks accept `cashQty` since
   2026-03-27).
+- **Fractions of a share: not through this API** [DOC 2026-12-24]. IBKR's FAQ "Is fractional
+  trading available for the API?" says it is supported over FIX/CTCI "but not via API at this
+  time"; the Web API's changelog says the Gateway was updated "to correctly block LITE account and
+  Fractional order submissions" from 2026-10-30; `cashQty` rounds a share order down to whole
+  shares. So no order with a fractional quantity can be placed, and with no fractional position a
+  resting stop on one does not arise. IBKR's own apps trade fractions of over 10,500 US shares and
+  ETFs and of eligible Canadian and European ones. ObliskIQ sends whole shares only; nothing is built for fractions.
 - **Currency conversion:** `isCcyConv: true` with `fxQty` (the reference's prose says `fxQTY`;
   its JSON example, the tutorial and ibind say `fxQty`). See "Currency conversion" below.
 - `manualIndicator` and `extOperator` are required for futures and futures options only (CME

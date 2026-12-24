@@ -489,7 +489,7 @@ def test_a_conversion_nothing_prices_leaves_the_friction_untested(
         currency="USD",
         rate_to_base=usd.get,
     )
-    assert "no rate values the conversion in CHF" in chf.reason
+    assert "no rate values CHF in EUR" in chf.reason
     elsewhere = [
         s.model_copy(update={"venues": ["XNYS"]}) if AssetClass.FX in s.asset_classes else s
         for s in costs.commissions

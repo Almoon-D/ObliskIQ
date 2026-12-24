@@ -10,10 +10,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 """
 
 from decimal import Decimal
-from typing import Annotated, Literal, Self
+from typing import Annotated, Final, Literal, Self
 
 from pydantic import Field, PositiveFloat, PositiveInt, model_validator
 
+from ..domain.base import CountryCode, CurrencyCode, NonEmptyText
 from ..domain.calendar import Mic
 from .base import FrozenModel
 
@@ -146,6 +147,41 @@ class TwrConfig(FrozenModel):
     flow_timing: Literal["in_reading", "after_reading"]
 
 
+class ViabilityExample(FrozenModel):
+    """A listing an idea is priced in to say what an account's size can buy: its venue, currency,
+    one share's price, its issuer's country and its market capitalisation."""
+
+    name: NonEmptyText
+    venue: Mic
+    currency: CurrencyCode
+    price: QuotedMoney
+    country: CountryCode
+    market_cap_usd: QuotedMoney
+
+
+class ViabilityConfig(FrozenModel):
+    """What ``obliskiq capital viability`` shows and the entry into live-small asks: a ladder of
+    accounts in the base currency, and the listings an idea is priced in."""
+
+    ladder: list[QuotedMoney] = Field(min_length=1)
+    examples: list[ViabilityExample] = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def _distinct(self) -> Self:
+        if self.ladder != sorted(set(self.ladder)):
+            raise ValueError("capital.viability.ladder rises, each size once")
+        names = [example.name for example in self.examples]
+        if len(set(names)) != len(names):
+            raise ValueError("capital.viability.examples names a listing twice")
+        return self
+
+
+#: H13's locked ``step.share_ceiling`` (research/preregistrations/thesis-book.md): the most of
+#: investable capital the thesis book's record may ever earn it on the live account. A fact of a
+#: locked file, not a setting; a test holds it to the lock.
+H13_SHARE_CEILING: Final = Decimal("0.50")
+
+
 class CapitalConfig(FrozenModel):
     """``whole_account``: the account's net liquidation value is managed; ``cap``: a book that
     starts at ``cap_base`` (base currency) and follows the owner's flows and its returns."""
@@ -154,6 +190,7 @@ class CapitalConfig(FrozenModel):
     cap_base: QuotedMoney | None
     budgets: BudgetsConfig
     satellite_ceiling: QuotedShare
+    viability: ViabilityConfig
     deployment: DeploymentConfig
     reservations: ReservationsConfig
     planner: PlannerConfig
@@ -167,10 +204,16 @@ class CapitalConfig(FrozenModel):
             raise ValueError("capital.mode cap needs capital.cap_base")
         if self.satellite_ceiling < self.budgets.equity_satellite:
             raise ValueError("capital.satellite_ceiling is below the equity satellite's budget")
-        floor = self.budgets.core + self.budgets.option_premium + self.budgets.cash_floor
-        if self.satellite_ceiling + floor > 1:
+        if self.satellite_ceiling > H13_SHARE_CEILING:
             raise ValueError(
-                "capital.satellite_ceiling leaves less than the core, option and cash budgets"
+                f"capital.satellite_ceiling is above {H13_SHARE_CEILING}, the most H13's "
+                "pre-registration lets the thesis book hold on the live account"
+            )
+        # The reserve is not kept a fixed part beside it: it gives up what the book commits
+        # (capital/allocation.py, reserve_budget).
+        if self.satellite_ceiling + self.budgets.option_premium + self.budgets.cash_floor > 1:
+            raise ValueError(
+                "capital.satellite_ceiling leaves less than the option and cash budgets"
             )
         return self
 
@@ -200,6 +243,11 @@ class TelegramConfig(FrozenModel):
     timeout_seconds: PositiveFloat
 
 
+#: The languages an alert can be read in (``reporting/wording.py``).
+type AlertLanguage = Literal["en", "es"]
+
+
 class ReportingConfig(FrozenModel):
     telegram: TelegramConfig
     digest_rows: PositiveInt
+    alert_language: AlertLanguage

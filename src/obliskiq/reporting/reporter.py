@@ -13,9 +13,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 from dataclasses import dataclass
 from pathlib import Path
 
+from ..config.schema_runtime import AlertLanguage
 from ..logging_setup import get_logger
 from .alerts import Alert, AlertBook
 from .notifier import Notifier
+from .wording import message
 
 log = get_logger("reporting")
 
@@ -27,10 +29,13 @@ class _Queued:
 
 
 class Reporter:
-    """Alerts, summaries and digests to the owner."""
+    """Alerts, summaries and digests to the owner; the alerts in ``language``."""
 
-    def __init__(self, notifier: Notifier, book: AlertBook) -> None:
+    def __init__(
+        self, notifier: Notifier, book: AlertBook, *, language: AlertLanguage = "en"
+    ) -> None:
         self._notifier = notifier
+        self._language: AlertLanguage = language
         self._book = book
         self._queue: list[_Queued] = []
         self._raised: dict[str, set[str]] = {}
@@ -53,7 +58,7 @@ class Reporter:
             alert = item.alert
             if not self._book.raised(alert, item.source):
                 continue
-            if await self._notifier.send(f"ObliskIQ alert: {alert.kind}", alert.message()):
+            if await self._notifier.send(*message(alert, self._language)):
                 delivered += 1
                 if alert.condition:
                     self._book.sent(alert.key)

@@ -460,6 +460,12 @@ honest test is forward: the book exists to produce that record and to trade on i
   liquidity, the position caps and a minimum ratio of the target's gain to the invalidation's
   loss. The analyst writes a second opinion on an owner's idea, logged and graded, never a
   veto. The LLM proposes; it never sizes, orders or overrides a gate.
+- **The cost of a trade** (DECISIONS D216). On the live account the gate also prices the whole
+  round trip in the position it would open (commission, spread, slippage, transaction tax, and the
+  conversion of the money each way unless the currency is already held and free), and withholds an
+  idea above `thesis.max_round_trip_cost` or with a part nobody can price. Shadow and paper trade
+  it all the same, because the record is of the idea and not of the account's size, and store with
+  each approval what real money would have done; the weekly report counts it.
 - **Conviction.** The owner marks his idea `normal`, `high` or `max`. `normal` is sized as
   any other idea; `high` and `max` multiply the base size by configured factors within the
   position cap. Each level is graded apart, so the record says whether his stronger
@@ -826,6 +832,11 @@ idempotent intents.
 - **Managed capital.** `capital.mode: whole_account | cap`. In paper mode the cap makes a
   large paper balance behave like the real account size, so minimum trades, integer
   shares and commissions are simulated honestly.
+- **What an account can buy** (DECISIONS D216). `obliskiq capital viability` shows, for the managed
+  book and a ladder of accounts, the size of an idea per conviction, the whole shares it buys in
+  configured examples, what the round trip costs and whether real money would open it, with the
+  smallest account at which a normal idea opens. It calls the allocation, the gate and the cost
+  model, so it cannot disagree with them.
 - **The book's own cash** (DECISIONS D211). Under the cap a buy is held to what the book itself can
   pay (its start, its flows and its fills, less open reservations and other open buys), however
   much the account holds. A negative book cash buys nothing and alerts the owner until a sale or
@@ -954,7 +965,7 @@ rule consumes it (§2).
 |---|---|
 | L0 shadow | Default after deployment. |
 | L1 paper | 10 consecutive trading days of shadow with no unhandled error, clean reconciliation, no stuck intent, every daily reset re-logged in unattended. Fully autonomous from here. |
-| L2 live-small | ≥ 8 weeks of paper: no rail violation, order success above threshold, slippage within the cost model's band, breaker, kill and cash-flow drills passed. IBKR simulates paper fills, so real transaction costs are first measured at this level, with capital at the live-small cap. |
+| L2 live-small | ≥ 8 weeks of paper: no rail violation, order success above threshold, slippage within the cost model's band, breaker, kill and cash-flow drills passed, and the capital named for the live account opens a normal idea in at least one configured example within the cost ceiling (D216). IBKR simulates paper fills, so real transaction costs are first measured at this level, with capital at the live-small cap. |
 | L3 live | ≥ 3 months of live-small, an owner command and a scoreboard report. |
 
 **Capital follows evidence** (DECISIONS D65). A live record confirms a moderate edge only

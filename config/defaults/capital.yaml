@@ -21,10 +21,26 @@ capital:
     equity_satellite: "0.20"
     option_premium: "0.05"
     cash_floor: "0.05"
-  # The most the capital allocation rule (Session 18) may move the equity satellite's budget to.
-  # Until that rule is built the ceiling is the budget itself, so nothing moves; the owner's ruling
-  # for it is D149 (50 % on a sufficient test, then to 100 % by the live rule). QUOTED.
+  # The most of investable capital the satellite, and so the thesis book, may hold on the live
+  # account, whatever share its record has earned it. At most 0.50, H13's locked ceiling. The
+  # reserve gives up what the book commits (D196), so nothing else is set aside beside it.
+  # QUOTED. A judgement (DECISIONS D212, D216): real money gives ideas a fifth until the record
+  # earns the owner's ruling for more.
   satellite_ceiling: "0.20"
+
+  # What `obliskiq capital viability` shows, and what the entry into live-small asks: that the
+  # account can open one normal idea in one of the examples within thesis.max_round_trip_cost.
+  viability:
+    # The sizes of account shown beside the managed book's, in the base currency. QUOTED.
+    ladder: ["1000", "2000", "5000", "10000", "20000", "50000"]
+    # The listings an idea is priced in: round examples of each kind, not recommendations. Each
+    # price is one share's, because only whole shares are bought. QUOTED. A judgement.
+    examples:
+      - {name: "a large US share at USD 100", venue: XNYS, currency: USD, price: "100", country: US, market_cap_usd: "100000000000"}
+      - {name: "a large US share at USD 20", venue: XNYS, currency: USD, price: "20", country: US, market_cap_usd: "100000000000"}
+      - {name: "a small US company at USD 20", venue: XNAS, currency: USD, price: "20", country: US, market_cap_usd: "2000000000"}
+      - {name: "a large German share at EUR 50", venue: XETR, currency: EUR, price: "50", country: DE, market_cap_usd: "100000000000"}
+      - {name: "a large Spanish share at EUR 10", venue: XMAD, currency: EUR, price: "10", country: ES, market_cap_usd: "100000000000"}
 
   deployment:
     # A deposit is deployed toward the targets over this many days, in equal daily tranches; 1

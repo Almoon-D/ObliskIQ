@@ -13,6 +13,7 @@ from typing import Any, cast
 
 import pytest
 
+from obliskiq.capital.allocation import THESIS_BOOK
 from obliskiq.config import ObliskConfig
 from obliskiq.domain.capital import Adjustment, AdjustmentKind
 from obliskiq.domain.orders import ExecutionMode
@@ -25,6 +26,7 @@ from obliskiq.store import Store
 from obliskiq.store import breakers as breaker_repo
 from obliskiq.store import capital as capital_repo
 from obliskiq.store.breakers import Book, ManagedReading
+from obliskiq.store.scoreboard import AllocationEvent, record_allocation
 
 D = Decimal
 REPO = Path(__file__).resolve().parents[2]
@@ -106,10 +108,22 @@ def test_the_broker_s_book_is_after_tax_with_a_policy(
     assert (untaxed.after_tax, untaxed.note) == (False, "no tax policy to price the lots")
 
 
-def test_the_live_share_is_the_recorded_one(store: Store, shipped_settings: ObliskConfig) -> None:
-    found = hunt_reading(store, shipped_settings, ExecutionMode.LIVE, as_of=TODAY, policy=None)
-    assert found.share == D(0)  # no allocation recorded yet
-    assert found.lines()[0].startswith("hunting share 0%")
+def test_the_live_share_is_the_recorded_one_after_every_ceiling(
+    store: Store, shipped_settings: ObliskConfig
+) -> None:
+    def shown(settings: ObliskConfig = shipped_settings) -> str:
+        found = hunt_reading(store, settings, ExecutionMode.LIVE, as_of=TODAY, policy=None)
+        return found.lines()[0].split(":")[0]
+
+    assert shown() == "hunting share 0%"  # no allocation recorded yet
+    for hour, recorded, share in ((9, "0.10", "10%"), (10, "0.50", "20%")):
+        at = datetime(2026, 11, 2, hour, tzinfo=UTC)
+        event = AllocationEvent(at, THESIS_BOOK, D(recorded), "allocation rule", "r")
+        record_allocation(store, event)
+        assert shown() == f"hunting share {share}"
+    # What the account allocates, whatever the owner sets the ceiling to.
+    capital = shipped_settings.capital.model_copy(update={"satellite_ceiling": D("0.35")})
+    assert shown(shipped_settings.model_copy(update={"capital": capital})) == "hunting share 35%"
 
 
 class _Ledger:

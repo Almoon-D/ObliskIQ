@@ -5,6 +5,62 @@ All notable changes to ObliskIQ are recorded here. The format follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Every version below 1.0.0 is a
 pre-release; the release workflow publishes each version's section as its release notes.
 
+## [1.16.0] - 2026-12-24
+
+The analyst's exam (H17) can be run: whether a model knows something about a share that simple facts
+do not say. Nothing was asked of a model and `llm.replay.max_usd` stays 0. No IBKR call.
+
+### Added
+
+- `obliskiq research replay rank`: `--cost` prints the most the exam can cost and asks nothing; the
+  run stays inside `llm.replay.max_usd` and resumes; its report reads go on, stop or cannot tell.
+- The model `gemini_flash_lite_35`, which only the exam uses.
+- `later_prices` for a model whose provider has announced them: Gemini 3.8 Flash from 2027-01-01.
+
+### Changed
+
+- Reasoning a provider counts only in a reply's total is charged as output, in every budget.
+- An OpenAI-compatible answer cut at its token cap before writing anything is an empty answer: it is
+  charged and asked again where the caller retries, instead of a failed call.
+
+## [1.15.0] - 2026-12-24
+
+What a small account can buy with real money, and a limit on what an idea may lose to costs (D216).
+No IBKR call.
+
+### Added
+
+- `obliskiq capital viability [--capital N]`: the size of an idea, the shares it buys, what buying and
+  selling them costs, and the smallest account at which a normal idea opens.
+- `thesis.max_round_trip_cost` (2 %): the live account refuses an idea that costs more, or that nobody
+  can price. Shadow and paper trade it, store what real money would have done, and the weekly report
+  counts it.
+- `promotion status`: live-small needs the capital you name for it to open one normal idea.
+- Madrid's commission in the cost model.
+
+### Changed
+
+- The growth line, the monthly report and its alert give the ideas' live share after every ceiling.
+- `capital.satellite_ceiling` sets no core budget aside, and is refused above 0.50.
+
+## [1.14.0] - 2026-12-24
+
+The reserve costs a fund by its size, and the alerts say in Spanish what happened, whether money
+moved and what to do (D215). No IBKR call.
+
+### Added
+
+- The size of 33 funds, dated and sourced; VAGT and IUST, the accumulating Xetra lines, unpinned.
+- `reporting.alert_language` (`es` as shipped): every alert in plain words, its technical line below.
+
+### Fixed
+
+- A fund of known size is no longer costed as illiquid nor by its exchange volume.
+- `universe pin` writes the description IBKR gives, without which nothing is ordered.
+- `preflight --execution-test --finish` sells on a delayed quote where paper accepts one.
+- The heartbeat runs while jobs missed during a stop are caught up.
+- The alerts of a lost session close when the session is back.
+
 ## [1.13.2] - 2026-12-23
 
 A tripped loss brake now stops orders already planned, and the managed book cannot spend cash that
