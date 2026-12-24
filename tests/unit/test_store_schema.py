@@ -353,6 +353,17 @@ SHAPE = {
         "call_id:INTEGER*, layer:TEXT!, conid:INTEGER!, direction:TEXT!, called_at:TEXT!, "
         "probability:REAL, base_rate:REAL, expected_excess:REAL, baseline:REAL, detail:TEXT!"
     ),
+    # 030_market_alarm
+    "market_alarm_readings": (
+        "conid:INTEGER*, name:TEXT!, kind:TEXT!, read_at:TEXT!, status:TEXT!, detail:TEXT!, "
+        "session:TEXT, until:TEXT, suspected_at:TEXT, fall:TEXT, blind_since:TEXT, bid:TEXT, "
+        "ask:TEXT, last:TEXT, moved_at:TEXT"
+    ),
+    "market_alarm_falls": (
+        "conid:INTEGER!*, session:TEXT!*, name:TEXT!, kind:TEXT!, at:TEXT!, until:TEXT!, "
+        "fall:TEXT!, detail:TEXT!, told_at:TEXT, released_at:TEXT, released_by:TEXT, "
+        "release_reason:TEXT"
+    ),
     "layer_events": (
         "event_id:INTEGER*, at:TEXT!, layer:TEXT!, event:TEXT!, actor:TEXT!, detail:TEXT!"
     ),
@@ -667,6 +678,24 @@ ROWS: dict[str, dict[str, Any]] = {
         "untested": "[]",
         "activation": "shadow: evidence fails",
         "computed_at": STAMP,
+    },
+    "market_alarm_readings": {
+        "conid": 756733,
+        "name": "S&P 500",
+        "kind": "index",
+        "read_at": STAMP,
+        "status": "calm",
+        "detail": "95 to 95.1",
+    },
+    "market_alarm_falls": {
+        "conid": 756733,
+        "session": "2026-10-08",
+        "name": "S&P 500",
+        "kind": "index",
+        "at": STAMP,
+        "until": "2026-10-12T20:00:00Z",
+        "fall": "0.031",
+        "detail": "it fell 3.1%",
     },
 }
 
@@ -1244,3 +1273,50 @@ def test_the_scoreboard_s_records_refuse_what_is_not_a_record(
 ) -> None:
     with pytest.raises(sqlite3.IntegrityError):
         store.execute(sql, values)
+
+
+# ── the off-hours alarm ──
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"conid": 0},
+        {"name": " "},
+        {"kind": "stock"},
+        {"status": "unknown"},
+        {"detail": ""},
+        {"read_at": "2026-10-09"},
+        {"status": "falling"},  # a fall says when it was seen, from which close and until when
+        {"status": "blind"},  # and a blind one since when
+        {"blind_since": STAMP},  # only a blind one
+        {"suspected_at": STAMP},  # a suspicion keeps how much it fell
+        {"fall": "0.04"},
+    ],
+)
+def test_a_bad_alarm_reading_is_refused(store: Store, overrides: dict[str, Any]) -> None:
+    refuses(store, "market_alarm_readings", **overrides)
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"conid": 0},
+        {"kind": "stock"},
+        {"session": STAMP},
+        {"until": STAMP},  # a hold that ends as it starts
+        {"fall": None},
+        {"told_at": "today"},
+        {"released_at": STAMP},  # by no one
+        {"released_by": "owner"},
+        {"released_at": STAMP, "released_by": "owner", "release_reason": " "},
+    ],
+)
+def test_a_bad_alarm_fall_is_refused(store: Store, overrides: dict[str, Any]) -> None:
+    refuses(store, "market_alarm_falls", **overrides)
+
+
+def test_one_fall_a_security_and_session(store: Store) -> None:
+    put(store, "market_alarm_falls")
+    refuses(store, "market_alarm_falls")
+    put(store, "market_alarm_falls", session="2026-10-09")

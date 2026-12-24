@@ -47,6 +47,7 @@ from .schema_instruments import (
     TenorConfig,
 )
 from .schema_llm import LlmConfig
+from .schema_market_alarm import MarketAlarmConfig
 from .schema_market_data import MarketDataConfig
 from .schema_numerics import LiquidityConfig, NumericsConfig, SmileConfig
 from .schema_research import ResearchConfig
@@ -183,6 +184,7 @@ class ObliskConfig(FrozenModel):
     zombie_test: ZombieTestConfig
     equity_risk: EquityRiskConfig
     portfolio_circuit_breaker: PortfolioCircuitBreakerConfig
+    market_alarm: MarketAlarmConfig
     fx_inflation: FxInflationConfig
     commodities: CommoditiesConfig
     thesis: ThesisBookConfig
@@ -303,8 +305,8 @@ class ObliskConfig(FrozenModel):
         return self
 
     def _breaker_problems(self) -> list[str]:
-        """The breakers' close is a declared cycle and their equity reference a pinned
-        instrument of the universe."""
+        """The breakers' close is a declared cycle; their equity reference and the off-hours
+        alarm's indexes are pinned instruments of the universe."""
         breaker = self.portfolio_circuit_breaker
         problems: list[str] = []
         if breaker.close_cycle not in {cycle.name for cycle in self.runtime.cycles}:
@@ -317,6 +319,12 @@ class ObliskConfig(FrozenModel):
                 f"portfolio_circuit_breaker.equity_reference_conid: "
                 f"{breaker.equity_reference_conid} is not pinned by an instrument of the universe"
             )
+        problems += [
+            f"market_alarm.indexes: {index.name} names {index.conid}, which no instrument of the "
+            "universe pins"
+            for index in self.market_alarm.indexes
+            if self.universe.pinned(index.conid) is None
+        ]
         return problems
 
     def _thesis_problems(self) -> list[str]:

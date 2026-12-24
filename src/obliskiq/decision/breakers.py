@@ -34,6 +34,9 @@ readable now, or read halfway through an order (``CapitalView.apart``, DECISIONS
 not valuable, or a last close older than ``max_close_age_days``: ``unreadable``, and new buys are
 refused. No breaker creates a sell.
 
+**The off-hours alarm's hold** (``decision/market_alarm.py``) is carried by the same report, apart
+from the breakers' own reasons, so whatever asks what the book may not buy hears of both.
+
 SPDX-License-Identifier: AGPL-3.0-or-later
 """
 
@@ -59,6 +62,7 @@ from ..store.breakers import BOOKS, RESET, TRIPPED, Book, BreakerEvent, ManagedR
 from ..store.db import Store
 from ..store.worker import StoreWorker
 from ..util.timeutil import utc_now
+from .market_alarm import MarketHold, market_hold
 
 ZERO = Decimal(0)
 ONE = Decimal(1)
@@ -171,6 +175,8 @@ class BreakerReport:
     #: The loss brake; ``None`` where nothing was measured (it then brakes nothing, and the
     #: breakers' own state says whether a buy is refused).
     brake: LossBrake | None = None
+    #: What the off-hours alarm holds; ``None`` while it is off.
+    alarm: MarketHold | None = None
 
     @property
     def entry_size(self) -> Decimal:
@@ -186,8 +192,33 @@ class BreakerReport:
 
     @property
     def buys_refused(self) -> str | None:
-        """Why the book may not buy now; ``None`` when it may. An unmeasured breaker (``n/a``)
-        refuses nothing and is reported as untested."""
+        """Why the book may not buy now, whether a breaker or the alarm says so; ``None`` when it
+        may."""
+        if self.breaker_refusal is not None:
+            return self.breaker_refusal
+        return None if self.alarm is None else self.alarm.everything
+
+    def refused(self, conid: int) -> str | None:
+        """Why the book may not buy ``conid`` now; ``None`` when it may."""
+        if self.buys_refused is not None or self.alarm is None:
+            return self.buys_refused
+        return self.alarm.securities.get(conid)
+
+    @property
+    def measured(self) -> bool:
+        """Whether what stops every buy is a measured fall, which also cancels the ones resting at
+        the broker, and not a reading that failed or a fall not confirmed yet."""
+        return (
+            self.buys_refused is None
+            or self.hard.tripped
+            or self.rolling.tripped
+            or (self.alarm is not None and self.alarm.confirmed)
+        )
+
+    @property
+    def breaker_refusal(self) -> str | None:
+        """Why a breaker refuses the book's buys; ``None`` when none does. An unmeasured breaker
+        (``n/a``) refuses nothing and is reported as untested."""
         for state in (self.hard, self.rolling):
             if state.tripped:
                 what = "" if state.name == HARD else f"; action {self.action}"
@@ -217,7 +248,8 @@ class BreakerReport:
             if self.brake is not None
             else [f"{LOSS_BRAKE}: {self.hard.status} ({self.hard.reason})"]
         )
-        return [self.rolling.line(), self.hard.line(), *brake, *other, *measured]
+        alarm = [] if self.alarm is None else self.alarm.lines()
+        return [self.rolling.line(), self.hard.line(), *brake, *other, *measured, *alarm]
 
 
 def book_of(mode: ExecutionMode) -> Book:
@@ -521,8 +553,9 @@ def stored_report(
     live: ManagedReading | str | None = None,
 ) -> BreakerReport:
     """The book's breakers from the store: against ``live`` (a value read now, or why there is
-    none), else against its last stored reading."""
+    none), else against its last stored reading; and what the off-hours alarm holds at ``at``."""
     today = at.date()
+    alarm = market_hold(store, settings, at=at)
     every = repo.readings(store, book, as_of=today)
     latched = repo.tripped(store, book)
     elsewhere = tuple(event for event in repo.latches(store) if event.book != book)
@@ -539,7 +572,7 @@ def stored_report(
             False,
             "no managed NAV reading is recorded",
         )
-        return replace(nothing, elsewhere=elsewhere)
+        return replace(nothing, elsewhere=elsewhere, alarm=alarm)
     closes = [reading for reading in every if reading.is_close]
     current = live if live is not None else every[-1]
     if not isinstance(current, str):
@@ -560,7 +593,7 @@ def stored_report(
         reset=repo.latest_reset(store, book),
         live=live is not None,
     )
-    return replace(report, elsewhere=elsewhere)
+    return replace(report, elsewhere=elsewhere, alarm=alarm)
 
 
 def release(store: Store, *, at: datetime, actor: str, reason: str) -> list[Book]:
@@ -576,8 +609,9 @@ def release(store: Store, *, at: datetime, actor: str, reason: str) -> list[Book
 
 
 class StoredBrake:
-    """The breakers as the last decision cycle's reading left them, for the order path
-    (``execution/brake.py``): the verdict on the book that ``mode`` runs."""
+    """The breakers as the last decision cycle's reading left them, and the off-hours alarm as its
+    last look did, for the order path (``execution/brake.py``): the verdict on the book that
+    ``mode`` runs."""
 
     def __init__(
         self,
@@ -602,7 +636,8 @@ class StoredBrake:
         return BrakeVerdict(
             buys=report.buys_refused,
             entries=report.entries_stopped,
-            measured=report.buys_refused is None or report.hard.tripped or report.rolling.tripped,
+            measured=report.measured,
+            securities={} if report.alarm is None else report.alarm.securities,
         )
 
 

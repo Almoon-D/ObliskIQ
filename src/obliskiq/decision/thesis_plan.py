@@ -111,6 +111,8 @@ class ThesisPlan:
     decisions: list[ThesisDecision] = field(default_factory=list)
     blocked: str | None = None
     entries_blocked: str | None = None
+    #: The securities no thesis enters now, by conid, and why (the off-hours alarm).
+    held: Mapping[int, str] = field(default_factory=dict)
     #: Why new theses are entered below their size (the loss brake), when they are.
     entries_reduced: str | None = None
     #: The twins of option theses that reached one of their thesis's exits this cycle.
@@ -121,6 +123,10 @@ class ThesisPlan:
     funded: bool = False
     #: What this survey's entries take of each currency, in that currency.
     spent: dict[str, Decimal] = field(default_factory=dict)
+
+    def blocked_for(self, conid: int) -> str | None:
+        """Why no thesis enters ``conid`` (an option's underlying) now; ``None`` when one may."""
+        return self.entries_blocked or self.held.get(conid)
 
     @property
     def trades(self) -> list[ThesisDecision]:
@@ -134,6 +140,7 @@ class ThesisPlan:
             lines.append(f"  nothing is decided: {self.blocked}")
         if self.entries_blocked is not None:
             lines.append(f"  no entry now: {self.entries_blocked}")
+        lines += [f"  no entry in it now: {why}" for why in dict.fromkeys(self.held.values())]
         if self.entries_reduced is not None:
             lines.append(f"  smaller entries now: {self.entries_reduced}")
         if not self.decisions and self.blocked is None:

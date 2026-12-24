@@ -15,6 +15,7 @@ from typing import Any
 
 import pytest
 import respx
+from alarm_rig import SPY, alarmed, confirmed
 from capital_rig import capital_parts, make_rebalancer
 from fake_broker import FakeBroker
 from order_rig import build_rig
@@ -179,6 +180,38 @@ async def test_sales_stay_allowed_while_frozen_and_no_breaker_creates_one(rig: A
     # A survey only reads: the mode is forced by the cycle's breakers step, never by a plan.
     assert await rig.modes.current() is ExecutionMode.SHADOW
     assert await rig.store(repo.tripped, "broker") is None
+
+
+async def test_no_buy_while_the_off_hours_alarm_holds_the_market(rig: Any) -> None:
+    rig.settings = alarmed(rig.settings)
+    fall = await confirmed(rig.store, SPY, rig.clock())
+    held = await make_rebalancer(rig).survey(ExecutionMode.SHADOW)
+    assert buys(held) == []
+    assert all(d.reason.startswith("buy: the market alarm holds new buys") for d in held.decisions)
+    assert "the market alarm holds new buys" in held.render()
+    rig.clock.now = fall.until
+    await rig.reconciled()
+    assert len(buys(await make_rebalancer(rig).survey(ExecutionMode.SHADOW))) == 3
+
+
+async def test_the_alarm_makes_no_sale_and_stops_none(rig: Any) -> None:
+    await hold(rig, IBGM, "4", "EUR")
+    await hold(rig, IWDA, "1", "USD")
+    free = await make_rebalancer(rig).survey(ExecutionMode.PAPER)
+    rig.settings = alarmed(rig.settings)
+    for conid in (SPY, IBGM, IWDA):
+        await confirmed(rig.store, conid, rig.clock())
+    held = await make_rebalancer(rig).survey(ExecutionMode.PAPER)
+    assert sells(held) == sells(free) == [(IBGM, Decimal(1))]
+
+
+async def test_a_holdings_fall_stops_its_buys_and_no_other(rig: Any) -> None:
+    rig.settings = alarmed(rig.settings)
+    await confirmed(rig.store, EMIM, rig.clock(), "EMIM")
+    plan = await make_rebalancer(rig).survey(ExecutionMode.SHADOW)
+    assert set(buys(plan)) == {IWDA, IBGM}
+    (kept,) = [d for d in plan.decisions if d.conid == EMIM]
+    assert "the market alarm holds buys of EMIM" in kept.reason
 
 
 async def test_a_stale_close_refuses_new_buys(rig: Any) -> None:

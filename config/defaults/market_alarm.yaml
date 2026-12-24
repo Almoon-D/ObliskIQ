@@ -1,0 +1,47 @@
+# The off-hours alarm (decision/market_alarm.py; MASTER_PLAN §5.11, DECISIONS D225): every
+# heartbeat it reads what the book holds and the broad funds below while their venue trades,
+# before the opening and after the close too, warns of a sharp fall and stops new buys until the
+# next close. It never sells. Off until the owner turns it on in config/owner.yaml.
+market_alarm:
+  enabled: false
+  # The funds whose fall is the market's: a sharp one stops every new buy. Conids pinned in
+  # config/universe.yaml, funds and not the indexes themselves, which have no bid and ask to
+  # prove a fall with. `name` is what the owner reads. Between them they trade from 09:00 to 02:00
+  # in Madrid on a weekday: SPY from four in the morning to eight in the evening in New York,
+  # XDWD in Xetra's session.
+  indexes:
+    - {conid: 756733, name: "S&P 500"}
+    - {conid: 163606916, name: "MSCI World"}
+  # A fall of this much from the last close is sharp for an index. QUOTED. Measured on daily bars
+  # from 2007 to 2026: SPY's low reached it on 7 days a year on average (0 to 3 in calm years, 25
+  # to 40 in 2008 and 2020), XDWD's on 4 since 2014. At 2 % it would be 19 and 13.
+  index_fall: "0.03"
+  # A holding's fall is sharp at `volatility_multiple` times its own daily volatility over the
+  # last `volatility_sessions` closes, never below `floor` nor above `ceiling` (which is also the
+  # threshold where the volatility cannot be measured). It stops further buys of that holding
+  # alone. QUOTED fractions. Measured the same way on 16 large shares and funds: 3 days a year each
+  # on average, from 1 (KO, a gold fund) to 7 (PLUG).
+  holding:
+    floor: "0.05"
+    ceiling: "0.15"
+    volatility_multiple: 3.0
+    volatility_sessions: 20
+  # Calendar days of daily bars asked for the last close and the volatility.
+  history_days: 60
+  # A fall counts once a second look, this many minutes or more after the first, still proves it on
+  # a price that has moved since. Below runtime.heartbeat_seconds, so the next look can confirm.
+  confirm_after_minutes: 4
+  # A quote older than this is no price (IBKR's delayed quotes run 15 minutes behind), and
+  # neither is one whose bid, ask and last have stood still for `standstill_minutes`.
+  max_quote_age_minutes: 20
+  standstill_minutes: 30
+  # How long a look waits for its prices before the heartbeat goes on; what it could not read is
+  # "no reliable price".
+  timeout_seconds: 60
+  # How long a refused history request waits before it is asked again.
+  retry_minutes: 30
+  # The owner hears of an index's fall at once; falls of holdings share one message at most this
+  # often. They are also told when every index has had no reliable price for `blind_alert_minutes`
+  # while its venue trades.
+  message_gap_minutes: 60
+  blind_alert_minutes: 120

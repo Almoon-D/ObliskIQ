@@ -22,14 +22,13 @@ cycle:
    that would take a loss the two-month rule still holds open (the live tax lots, DECISIONS D110:
    the rebalancer never buys back inside an open window; a tax-aware variant's engine has already
    sent it to the swap partner when one would not), a buy while a breaker freezes new buys or
-   cannot be read (``decision/breakers.py``: sales stay allowed, and no breaker makes one), and
-   a trade below the minimum trade (``trading.min_trade``) or its own commission. Buys are made
-   within
-   what the book may spend now: the smaller of the account's cash and the book's own cash, less
-   the open withdrawal reservations, the part of a deposit not yet released for deployment
-   (``capital/deploy.py``), every open buy's commitment and ``execution.pretrade.cash_floor``,
-   scaled by one factor as the engine scales them. A band's buys that wait for its sales'
-   proceeds are bought from that cash at a later cycle.
+   cannot be read, or while the off-hours alarm holds it (``decision/breakers.py``: sales stay
+   allowed, and neither makes one), and a trade below the minimum trade (``trading.min_trade``) or
+   its own commission. Buys are made within what the book may spend now: the smaller of the
+   account's cash and the book's own cash, less the open withdrawal reservations, the part of a
+   deposit not yet released for deployment (``capital/deploy.py``), every open buy's commitment
+   and ``execution.pretrade.cash_floor``, scaled by one factor as the engine scales them. A
+   band's buys that wait for its sales' proceeds are bought from that cash at a later cycle.
 
 The book is not rebalanced at all when a held position cannot be valued, the capital cannot be
 read, the kill switch is on or reconciliation freezes new risk. Holdings are the broker's
@@ -572,7 +571,7 @@ class CoreRebalancer:
             sizing,
             sells_paused=view.unfunded > ZERO,
             hooks=hooks,
-            frozen=plan.breakers.buys_refused,
+            report=plan.breakers,
         )
         return plan
 
@@ -589,7 +588,7 @@ class CoreRebalancer:
         *,
         sells_paused: bool,
         hooks: TaxHooks | None,
-        frozen: str | None,
+        report: BreakerReport,
     ) -> list[RoleDecision]:
         trades = {trade.conid: trade for trade in portfolio.trades}
         rows: dict[int, RoleDecision] = {}
@@ -612,7 +611,7 @@ class CoreRebalancer:
                 at,
                 sells_paused=sells_paused,
                 hooks=hooks,
-                frozen=frozen,
+                frozen=report.refused(trade.conid),
             )
             if refusal is not None:
                 rows[vehicle.conid] = _row(portfolio, vehicle, found, SKIP, refusal)

@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from alarm_rig import SPY, alarmed, confirmed
 from eligibility_double import AllowlistEligibility
 from service_rig import CURRENCY, EMIM, ServiceRig
 from thesis_rig import draft
@@ -616,6 +617,28 @@ async def test_an_idea_expires_when_its_window_ends_or_its_levels_pass_first(
         "expire",
         "its entry window ended without a fill",
     )
+
+
+async def test_a_fall_the_off_hours_alarm_confirmed_keeps_its_ideas_waiting(
+    make: Any, shipped_settings: ObliskConfig
+) -> None:
+    s = await started(make, alarmed(shipped_settings))
+    await idea(s)
+    assert only(await surveyed(s)).action == "enter"
+    at = s.clock.now()
+    await confirmed(s.rig.store, FCX, at, "FCX")
+    other = await surveyed(s)
+    assert only(other).action == "enter"  # another security's fall is not this idea's
+    assert "no entry in it now: the market alarm holds buys of FCX" in other.render()
+    await confirmed(s.rig.store, SPPW, at, "SPPW")
+    plan = await surveyed(s)
+    assert (only(plan).action, codes(plan), plan.entries_blocked) == (
+        "wait",
+        ["entries_blocked"],
+        None,
+    )
+    await confirmed(s.rig.store, SPY, at, "S&P 500")
+    assert "holds new buys" in str((await surveyed(s)).entries_blocked)
 
 
 async def test_a_book_without_capital_or_an_unreadable_account_enters_nothing(

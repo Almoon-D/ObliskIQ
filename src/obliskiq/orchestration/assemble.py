@@ -30,6 +30,7 @@ from ..data.market.daily import MarketCollector
 from ..data.market.targets import collection_venues
 from ..data.runner import HEARTBEAT_SOURCES, SourceRunner, client_for
 from ..decision.core_vehicles import CoreVehicleChooser, CorrelationSource
+from ..decision.market_alarm import MarketAlarm
 from ..decision.rebalance_core import CoreRebalancer
 from ..decision.rebalance_thesis import ThesisRebalancer
 from ..decision.swap_partners import SwapPartners
@@ -58,6 +59,7 @@ from .clock import Clock
 from .compute import ComputeRunner
 from .correlations import ResearchCorrelationSource
 from .jobs import AUTHENTICATED, Jobs
+from .market_alarm import AlarmRound
 from .nav import NavCollector
 from .parts import CapitalParts, build_capital
 from .schedule import CollectPlan, SourceMoment, SourcePlan
@@ -99,7 +101,8 @@ def anchor_venues(settings: ObliskConfig) -> tuple[str, ...]:
 
 def calendar_extras(settings: ObliskConfig) -> tuple[str, ...]:
     """The venues the service's calendars cover beyond the order path's: the jobs' anchors and,
-    when the service collects, every venue it collects on."""
+    when the service collects, every venue it collects on; when the off-hours alarm is on, the
+    ones its indexes trade on."""
     extras = set(anchor_venues(settings))
     extras |= set(source_plan(settings).venues)
     extras |= set(settings.sources.halts.nasdaq_trader.markets.values())
@@ -107,6 +110,9 @@ def calendar_extras(settings: ObliskConfig) -> tuple[str, ...]:
     if settings.collectors.schedule.enabled:
         plan = collect_plan(settings)
         extras |= {plan.fallback_venue, *plan.venues}
+    if settings.market_alarm.enabled:
+        pinned = (settings.universe.pinned(index.conid) for index in settings.market_alarm.indexes)
+        extras |= {settings.ibkr_exchanges[i.listing_exchange].venue for i in pinned if i}
     return tuple(sorted(extras))
 
 
@@ -218,6 +224,36 @@ def build_compute(
     )
 
 
+def build_alarm(
+    settings: ObliskConfig,
+    path: OrderPath,
+    parts: CapitalParts,
+    reporter: Reporter,
+    *,
+    now: Callable[[], datetime],
+) -> AlarmRound | None:
+    """The off-hours alarm over an open order path; ``None`` while the owner has it off."""
+    if not settings.market_alarm.enabled:
+        return None
+    alarm = MarketAlarm(
+        settings,
+        client=path.client,
+        capital=parts.capital,
+        directory=path.directory,
+        calendars=path.calendars,
+        worker=path.worker,
+        now=now,
+    )
+    return AlarmRound(
+        settings,
+        alarm=alarm,
+        mode=path.modes.current,
+        worker=path.worker,
+        reporter=reporter,
+        now=now,
+    )
+
+
 def build_service(
     settings: ObliskConfig,
     *,
@@ -266,6 +302,7 @@ def build_service(
             data_dir=path.data_dir,
             now=clock.now,
         ),
+        alarm=build_alarm(settings, path, parts, reporter, now=clock.now),
     )
     collector = (
         MarketCollector(

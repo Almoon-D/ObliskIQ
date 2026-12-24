@@ -19,7 +19,7 @@ from typing import Final
 from zoneinfo import ZoneInfo
 
 from ..logging_setup import get_logger
-from .alerts import BADGE, Alert
+from .alerts import BADGE, Alert, Severity
 from .record import Told
 from .spanish import shown
 
@@ -115,6 +115,13 @@ SPANISH: Final[Mapping[str, Words]] = {
         "La página de EE. UU. no responde. El bot usa la última lista que leyó.",
         _NO,
         "No. Lo reintenta solo.",
+    ),
+    "market_alarm.blind": Words(
+        "Alarma de caídas: sin precios de la bolsa",
+        "Desde el {since} no llega un precio fiable de los índices que vigila. Si hay una caída "
+        "fuerte, la alarma no la verá.",
+        _NO,
+        f"No. Lo sigue intentando sola. Si mañana sigue igual, {_ASK}.",
     ),
     # ── orders ──
     "order.warning_declined": Words(
@@ -430,6 +437,12 @@ def headline(kind: str) -> str | None:
     return None if words is None or "{" in words.title else words.title
 
 
+def told(severity: Severity, title: str, happened: str, *, money: str, act: str) -> Told:
+    """A message in its usual shape: what happened, whether money moved, whether to act."""
+    answers = _NOTHING if money == act == _NO else f"{_MONEY} {money}\n{_ACT} {act}"
+    return Told(f"{BADGE[severity]} {title}", f"{happened}\n\n{answers}")
+
+
 def in_spanish(alert: Alert, zone: ZoneInfo, *, about: str = "") -> Told | None:
     """``alert`` in the owner's words, ``about`` naming its order or security; ``None`` when they
     are missing or name a fact the alert does not carry (it is then sent as it was raised)."""
@@ -450,5 +463,4 @@ def in_spanish(alert: Alert, zone: ZoneInfo, *, about: str = "") -> Told | None:
         return None
     if about:
         happened = f"{happened}\n{about}"
-    answers = _NOTHING if money == act == _NO else f"{_MONEY} {money}\n{_ACT} {act}"
-    return Told(f"{BADGE[alert.severity]} {title}", f"{happened}\n\n{answers}")
+    return told(alert.severity, title, happened, money=money, act=act)

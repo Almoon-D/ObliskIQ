@@ -246,6 +246,8 @@ class ThesisRebalancer:
             plan.entries_blocked = frozen
         elif breakers.brake is not None and breakers.brake.braking:
             plan.entries_reduced = breakers.brake.reason
+        if breakers.alarm is not None:
+            plan.held = breakers.alarm.securities
         allocation = await allocation_now(self._worker, self._settings, view.investable, mode)
         # H13's record: a book seen halfway through an order has no value to record (D219); the
         # breakers then block the entries, and the exits go on.
@@ -564,8 +566,9 @@ class ThesisRebalancer:
             action = REFUSE if thesis.state is ThesisState.CANDIDATE else EXPIRE
             return ThesisDecision(thesis, action, describe(judged.permanent), judged.permanent)
         waits = list(judged.findings)
-        if plan.entries_blocked is not None:
-            waits.append(Finding(Reason.ENTRIES_BLOCKED, plan.entries_blocked))
+        blocked = plan.blocked_for(conid)
+        if blocked is not None:
+            waits.append(Finding(Reason.ENTRIES_BLOCKED, blocked))
         missing = _missing_isin(thesis, plan.mode)
         if missing is not None:
             waits.append(Finding(Reason.NO_ISIN, missing))
