@@ -82,7 +82,7 @@ class LlmModelConfig(FrozenModel):
 
 class ReplayConfig(FrozenModel):
     """The analyst's replay after its models' cutoff (H15, DECISIONS D191) and the exam of what
-    its models add to simple facts (H17, D214)."""
+    its models add to simple facts (H18, D214, D217)."""
 
     #: The most the replay may spend in all, in the providers' price currency: the owner's.
     max_usd: NonNegativeFloat
@@ -105,7 +105,7 @@ class ReplayConfig(FrozenModel):
     history_days: PositiveInt
     #: A probe's answer is one probability.
     probe_max_output_tokens: PositiveInt
-    #: Calls the provider may refuse in a row before the exam's run stops (H17).
+    #: Calls the provider may refuse in a row before the exam's run stops (H18).
     max_failures_in_a_row: PositiveInt
 
 

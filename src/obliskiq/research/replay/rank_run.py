@@ -1,4 +1,4 @@
-"""The exam's run (H17): the names fixed, the probe, then every batch once, then the invalid ones
+"""The exam's run (H18): the names fixed, the probe, then every batch once, then the invalid ones
 once more.
 
 **The names** of every registered sheet are drawn and stored before any call
@@ -14,10 +14,11 @@ date order; then, when no model has one left, a second turn for each invalid bat
 provider refuses is stored nowhere and asked again later in the run; after
 ``llm.replay.max_failures_in_a_row`` of them the run stops and the next one resumes it.
 
-**The cap** (``llm.replay.max_usd``) covers all the replay's store has cost. A run is refused when
-that plus the worst case of every question and batch left, each at its full output allowance, would
-pass it; each call is checked again before it is made. A second turn is paid from what the cap
-leaves, and not asked when it leaves too little.
+**The cap** (``llm.replay.max_usd``) covers all the replay's store has cost, at the paid price: a
+provider's free plan charges nothing and is counted as if it did (DECISIONS D217). A run is
+refused when that plus the worst case of every question and batch left, each at its full output
+allowance, would pass it; each call is checked again before it is made. A second turn is paid from
+what the cap leaves, and not asked when it leaves too little.
 
 Nothing here reads an outcome except to know, for the probe, which way a price went.
 
@@ -50,7 +51,7 @@ from ...util.http import RetryPolicy
 from ..prereg_ranking import AnalystRankingSpec
 from .plan import cutoff_status
 from .prices import History, Sessions
-from .probe import Probe, ProbeRules, Question, draw_of
+from .probe import Probe, ProbeRules, Question, draw_of, listed_questions
 from .rank_sheet import RankAnswer, batch_messages, parse_answers, pool_at
 
 FIRST: Final[Setting] = "first"
@@ -97,6 +98,11 @@ def names_a_sheet(spec: AnalystRankingSpec, setting: Setting) -> int:
     return question.names_a_sheet if setting == FIRST else question.fallback.names_a_sheet
 
 
+def names_a_batch(spec: AnalystRankingSpec, setting: Setting) -> int:
+    question = spec.question
+    return question.names_a_batch if setting == FIRST else question.fallback_names_a_batch
+
+
 def allowance(spec: AnalystRankingSpec, setting: Setting, model: str) -> int:
     question = spec.question
     held = question.output_tokens if setting == FIRST else question.fallback.output_tokens
@@ -104,7 +110,7 @@ def allowance(spec: AnalystRankingSpec, setting: Setting, model: str) -> int:
 
 
 def batches_of(spec: AnalystRankingSpec, setting: Setting) -> tuple[Batch, ...]:
-    count = names_a_sheet(spec, setting) // spec.question.names_a_batch
+    count = names_a_sheet(spec, setting) // names_a_batch(spec, setting)
     return tuple(Batch(day, n) for day in exam_sheets(spec) for n in range(1, count + 1))
 
 
@@ -225,11 +231,13 @@ def probe_questions(
 
 def probe_rules(spec: AnalystRankingSpec) -> ProbeRules:
     return ProbeRules(
-        sessions=spec.outcome.horizon_sessions,
+        words=listed_questions(spec.outcome.horizon_sessions),
+        questions_a_call=spec.probe.questions_a_call,
+        min_answers=float(spec.probe.min_call_answers),
         output_tokens=spec.probe.output_tokens,
         attempts=spec.probe.attempts,
         read=lambda store: ranking_repo.probes(store, spec.id),
-        record=lambda store, answer: ranking_repo.record_probe(store, spec.id, answer),
+        record=lambda store, answers: ranking_repo.record_probes(store, spec.id, answers),
     )
 
 
@@ -245,6 +253,8 @@ class Quote:
     setting: Setting
     questions: int
     batches: int
+    #: Requests to the provider: the memory questions' calls and the batches, each once.
+    calls: int
     worst_usd: float
     #: The same were the first check still to come to send the model to the fallback.
     fallback_usd: float
@@ -297,7 +307,9 @@ class Ranker:
 
     # ── what is left, and its worst case ──
 
-    async def _question(self, batch: Batch) -> tuple[list[RankedName], list[dict[str, str]]]:
+    async def _question(
+        self, setting: Setting, batch: Batch
+    ) -> tuple[list[RankedName], list[dict[str, str]]]:
         question = self._spec.question
         if batch.sheet_date not in self._sheets:
             self._sheets[batch.sheet_date] = await self._worker.run(
@@ -306,7 +318,7 @@ class Ranker:
                 batch.sheet_date,
                 first=question.names_a_sheet,
             )
-        size = question.names_a_batch
+        size = names_a_batch(self._spec, setting)
         names = self._sheets[batch.sheet_date][(batch.number - 1) * size : batch.number * size]
         return names, batch_messages(names, as_of=batch.sheet_date, shown=question.shown)
 
@@ -323,7 +335,7 @@ class Ranker:
         cap = allowance(self._spec, setting, model)
         total = 0.0
         for batch in batches:
-            _, messages = await self._question(batch)
+            _, messages = await self._question(setting, batch)
             total += cost_usd(config, self._sent(messages), cap, on=on)
         return total
 
@@ -357,8 +369,9 @@ class Ranker:
                     model=model,
                     on=on,
                     setting=state.setting,
-                    questions=len(owed),
+                    questions=sum(len(call) for call in owed),
                     batches=len(state.pending),
+                    calls=len(owed) + len(state.pending),
                     worst_usd=probe + left,
                     fallback_usd=probe + fallback,
                 )
@@ -373,7 +386,7 @@ class Ranker:
         owed = []
         for model in self._models:
             state = await self._state(model)
-            left = len(await self._probe.pending(model, questions))
+            left = sum(len(call) for call in await self._probe.pending(model, questions))
             again = 0
             for batch in state.invalid:
                 worst = await self._worst(model, state.setting, [batch], on=today)
@@ -433,18 +446,19 @@ class Ranker:
 
     async def _probe_of(self, model: str, questions: Sequence[Question]) -> None:
         while owed := await self._probe.pending(model, questions):
-            for question in owed:
-                worst = self._probe.worst_cost(model, [question], on=self._now().date())
-                await self._refuse_past_cap(worst, f"a probe question of {model}")
+            for call in owed:
+                worst = self._probe.worst_cost(model, [call], on=self._now().date())
+                await self._refuse_past_cap(worst, f"a memory call of {model}")
                 try:
-                    answer = await self._probe.ask(model, question)
-                except ReplayRefusedError as exc:  # the call failed: the question stays pending
+                    answers = await self._probe.ask(model, call)
+                except ReplayRefusedError as exc:  # it failed: its questions stay pending
                     self._refused(str(exc), exc)
                     continue
                 self._in_a_row = 0
                 self._report.asked += 1
-                self._report.cost_usd += answer.cost_usd
-            self._tell(f"{model}: {len(owed)} memory questions tried, {len(questions)} in all")
+                self._report.cost_usd += sum(answer.cost_usd for answer in answers)
+            tried = sum(len(call) for call in owed)
+            self._tell(f"{model}: {tried} memory questions tried, {len(questions)} in all")
 
     async def _first_turns(self, model: str) -> None:
         setting: Setting | None = None
@@ -491,7 +505,7 @@ class Ranker:
         await self._refuse_past_cap(
             await self._worst(model, setting, [batch], on=self._now().date()), what
         )
-        names, messages = await self._question(batch)
+        names, messages = await self._question(setting, batch)
         cap = allowance(self._spec, setting, model)
         try:
             reply = await TRANSPORTS[provider.protocol](

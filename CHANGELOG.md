@@ -23,6 +23,21 @@ Telegram says it briefly in Spanish; the record keeps every detail in English (D
 - Alerts are shorter and carry no technical line: the record has it.
 - The cockpit's intents carry the security's symbol.
 
+## [1.17.0] - 2026-12-24
+
+The analyst's exam asks a whole sheet a call (H18, D217), so that a provider's free plan can answer it:
+159 calls a model instead of 987. `llm.replay.max_usd` stays 0. No IBKR call.
+
+### Added
+
+- `research replay rank --cost` prints the calls left; the report, the days each model was asked.
+
+### Changed
+
+- `research replay rank` reads H18: 120 names a call, twenty memory questions a call. H17, which H18
+  replaced before it ran, stays readable and is refused.
+- A memory call that answers too few of its questions is asked for again once.
+
 ## [1.16.0] - 2026-12-24
 
 The analyst's exam (H17) can be run: whether a model knows something about a share that simple facts
