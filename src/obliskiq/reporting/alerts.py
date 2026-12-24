@@ -29,6 +29,7 @@ from datetime import datetime
 from enum import StrEnum
 from pathlib import Path
 from typing import Any
+from uuid import UUID
 
 from ..calendars.status import Disagreement
 from ..execution.boundary import OrderAlert, OrderAlertKind
@@ -57,9 +58,10 @@ BADGE = {Severity.INFO: "🔵", Severity.WARNING: "⚠️", Severity.CRITICAL: "
 class Alert:
     """Something the owner must hear. ``key`` names the condition: the same key is the same
     condition. ``condition``: held until it clears; otherwise an event, sent every time.
-    ``clears``: key prefixes of conditions this alert resolves. ``case`` and ``facts`` serve the
-    owner's wording alone (``reporting/wording.py``): the situation within the kind, and the
-    names and figures its words take."""
+    ``clears``: key prefixes of conditions this alert resolves. The rest serves the owner's
+    wording alone (``reporting/wording.py``): ``case``, the situation within the kind; ``facts``,
+    the names and figures its words take; and what the alert is about, an order (``intent_id``)
+    or a security (``conid``), which the service names when it is sent."""
 
     kind: str
     key: str
@@ -69,7 +71,9 @@ class Alert:
     condition: bool = True
     clears: tuple[str, ...] = ()
     case: str = ""
-    facts: Mapping[str, str] = field(default_factory=dict)
+    facts: Mapping[str, object] = field(default_factory=dict)
+    intent_id: UUID | None = None
+    conid: int | None = None
 
     def message(self) -> str:
         return f"{BADGE[self.severity]} {self.kind}: {self.text}"
@@ -103,7 +107,16 @@ def from_order(alert: OrderAlert) -> Alert:
         else condition_key(kind, alert.detail)
     )
     severity = Severity.CRITICAL if alert.kind in _CRITICAL_ORDERS else Severity.WARNING
-    return Alert(kind, key, alert.detail, severity, alert.at, case=alert.case)
+    return Alert(
+        kind,
+        key,
+        alert.detail,
+        severity,
+        alert.at,
+        case=alert.case,
+        intent_id=alert.intent_id,
+        conid=alert.conid,
+    )
 
 
 def from_session(alert: SessionAlert) -> Alert:
@@ -140,7 +153,7 @@ def from_disagreement(found: Disagreement, at: datetime, *, venue: str) -> Alert
         Severity.WARNING,
         at,
         condition=False,
-        facts={"venue": venue, "day": found.day.isoformat()},
+        facts={"venue": venue, "day": found.day},
     )
 
 

@@ -23,6 +23,7 @@ from obliskiq.execution.full_preflight import FULL_STEPS, FullPreflight
 from obliskiq.execution.runtime import OrderPath
 from obliskiq.ibkr.preflight import PreflightReport
 from obliskiq.jurisdiction import load_profile
+from obliskiq.reporting.record import Told
 
 REPO = Path(__file__).resolve().parents[2]
 
@@ -32,11 +33,11 @@ class Telegram:
         self.ok = ok
         self.sent: list[str] = []
 
-    async def send(self, subject: str, body: str) -> bool:
+    async def send(self, subject: str, body: str, *, told: Told | None = None) -> bool:
         self.sent.append(subject)
         return self.ok
 
-    async def send_document(self, caption: str, path: Path) -> bool:
+    async def send_document(self, caption: str, path: Path, *, told: str | None = None) -> bool:
         return self.ok
 
 

@@ -914,6 +914,8 @@ engine and tax ledger that call them.
   manage budgets and cash flows within bounds; loosening a risk limit requires the CLI on
   the machine.
 - Viewing: Telegram `/status`, the MCP cockpit, and a daily self-contained HTML dashboard.
+- Telegram speaks to the owner briefly and in `reporting.language`; the record
+  (`paths.owner_messages`) keeps every message in English with every detail (D218).
 
 ### 5.18 Data sources and credentials
 

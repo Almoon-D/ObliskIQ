@@ -96,7 +96,9 @@ def _serve(loaded: Loaded, out: TextIO) -> int:
         watch = SettingsWatch(
             current.config.owner_file, reload=lambda: load_all(config_dir, current.env).config
         )
-        reporter = build_reporter(settings, build_notifier(settings, current.env), data_dir)
+        reporter = build_reporter(
+            settings, build_notifier(settings, current.env, data_dir), data_dir
+        )
         async with open_service(
             current.env,
             settings,
@@ -154,7 +156,9 @@ def _run_cycle(loaded: Loaded, out: TextIO) -> int:
     dry_run = bool(loaded.args.dry_run)
 
     async def cycle() -> int:
-        reporter = build_reporter(settings, build_notifier(settings, loaded.env), data_dir)
+        reporter = build_reporter(
+            settings, build_notifier(settings, loaded.env, data_dir), data_dir
+        )
         clock = SystemClock()
         async with open_service(
             loaded.env,

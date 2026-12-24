@@ -24,10 +24,12 @@ from ..errors import ObliskError
 from ..execution.instruments import UniverseDirectory, describe_pinned
 from ..execution.modes import Modes, PromotionCheck
 from ..jurisdiction import TAX_POLICIES
-from ..orchestration.assemble import build_notifier
+from ..orchestration.assemble import build_notifier, build_reporter
 from ..orchestration.scoreboard_jobs import write_report
+from ..reporting import brief
 from ..reporting import scoreboard as report
 from ..reporting.ledger import ledger_lines
+from ..reporting.scoreboard import ReportInputs
 from ..research.patterns import REGISTRY_PATH
 from ..scoreboard.layers import layer_state, registry_layers
 from ..scoreboard.service import Scoreboard, previous_month
@@ -150,7 +152,7 @@ def _report(loaded: Loaded, out: TextIO) -> int:
     monthly = kind == "monthly"
     data_dir = loaded.env.require_data_dir()
 
-    async def work(board: Scoreboard, modes: Modes, _: StoreWorker) -> tuple[str, str, str]:
+    async def work(board: Scoreboard, modes: Modes, _: StoreWorker) -> tuple[str, ReportInputs]:
         as_of = utc_now().date()
         since = (
             (as_of.replace(day=1) - timedelta(days=1)).replace(day=1)
@@ -160,17 +162,23 @@ def _report(loaded: Loaded, out: TextIO) -> int:
         inputs = await board.inputs(
             mode=await modes.current(), since=since, as_of=as_of, monthly=monthly
         )
-        text = report.monthly(inputs) if monthly else report.weekly(inputs)
-        subject, body = report.summary(inputs, kind=kind)
-        return text, subject, body
+        return report.monthly(inputs) if monthly else report.weekly(inputs), inputs
 
-    text, subject, body = _run(loaded, work)
+    text, inputs = _run(loaded, work)
     path = write_report(data_dir, kind, utc_now().date(), text)
     print(text, file=out)
     print(f"written to {path}", file=out)
     if loaded.args.send:
-        notifier = build_notifier(loaded.config.settings, loaded.env)
-        sent = asyncio.run(notifier.send(subject, body))
+        settings = loaded.config.settings
+        reporter = build_reporter(
+            settings, build_notifier(settings, loaded.env, data_dir), data_dir
+        )
+        sent = asyncio.run(
+            reporter.report(
+                *report.summary(inputs, kind=kind),
+                spanish=lambda: brief.scoreboard(inputs, kind=kind),
+            )
+        )
         print("summary sent" if sent else "the summary could not be sent", file=out)
     return EXIT_OK
 

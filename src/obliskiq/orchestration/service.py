@@ -51,7 +51,7 @@ from ..config.schema import ObliskConfig
 from ..decision.rebalance_core import CoreRebalancer, confirm_vehicles
 from ..domain.orders import ExecutionMode
 from ..errors import CalendarError
-from ..execution.boundary import OrderAlert
+from ..execution.boundary import OrderAlert, OrderAlertKind
 from ..execution.killswitch import SweepReport
 from ..execution.runtime import OrderPath, schedule_references
 from ..ibkr.session import SessionAlert, SessionAlertKind
@@ -64,8 +64,12 @@ from ..reporting.alerts import (
     from_session,
     from_sweep,
 )
+from ..reporting.names import Names
 from ..reporting.reporter import Reporter
+from ..reporting.spanish import listed, money
 from ..store import runs as run_repo
+from ..store.capital import cash_events
+from ..store.orders import get_intent
 from ..store.session_events import SessionEvent, SessionEventKind, record_session_event
 from ..store.worker import StoreWorker
 from .analyst import PANEL, AnalystJob, judge_analyst, judge_panel
@@ -164,9 +168,26 @@ class AlertHooks:
         self._tasks: set[asyncio.Task[object]] = set()
         self._worker: StoreWorker | None = None
 
-    def attach(self, worker: StoreWorker) -> None:
-        """Record the session's alerts in ``worker``'s store from now on."""
+    def attach(self, worker: StoreWorker, names: Names) -> None:
+        """From now on, record the session's alerts in ``worker``'s store and tell the owner the
+        order, the security or the money each alert is about."""
         self._worker = worker
+
+        async def about(alert: Alert) -> str:
+            if alert.kind == f"order.{OrderAlertKind.RECONCILIATION_DRIFT}":
+                if alert.case != "cash":
+                    return ""
+                events = await worker.run(lambda store: cash_events(store, pending_only=True))
+                amounts = [money(e.amount, e.currency, signed=True) for e in events]
+                return f"Cantidad: {listed(amounts)}."
+            if alert.conid is not None:
+                return f"Valor: {names.security(alert.conid)}."
+            if alert.intent_id is None:
+                return ""
+            stored = await worker.run(get_intent, alert.intent_id)
+            return "" if stored is None else f"Orden: {names.order(stored.intent)}."
+
+        self._reporter.name_with(about)
 
     def _soon(self, work: Coroutine[object, object, object]) -> None:
         try:

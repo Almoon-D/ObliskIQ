@@ -21,7 +21,9 @@ from ..domain.orders import ExecutionMode
 from ..domain.tax import TaxYearSummary
 from ..errors import CalendarError, ObliskError
 from ..reporting.alerts import Alert, Severity
+from ..reporting.names import layer
 from ..reporting.scoreboard import ReportInputs
+from ..reporting.spanish import portion
 from ..research.patterns import REGISTRY_PATH
 from ..research.prereg import ForwardBookPrereg, ScoreboardPrereg
 from ..store import scoreboard as repo
@@ -208,7 +210,7 @@ class Scoreboard:
                     severity,
                     at,
                     condition=False,
-                    facts={"layer": event.layer},
+                    facts={"layer": layer(event.layer)},
                 )
             )
         for look in changes.h13:
@@ -239,7 +241,7 @@ class Scoreboard:
                     Severity.INFO,
                     at,
                     condition=False,
-                    facts={"layer": share.layer, "share": f"{given:.2%}"},
+                    facts={"layer": layer(share.layer), "share": portion(given)},
                 )
             )
         return found

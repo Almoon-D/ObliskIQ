@@ -5,6 +5,24 @@ All notable changes to ObliskIQ are recorded here. The format follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Every version below 1.0.0 is a
 pre-release; the release workflow publishes each version's section as its release notes.
 
+## [1.18.0] - 2026-12-24
+
+Telegram says it briefly in Spanish; the record keeps every detail in English (D218). No IBKR call.
+
+### Added
+
+- `owner-messages.jsonl` in the data directory: every message in full, what Telegram got and whether
+  it arrived. Backups carry it.
+- The cycle summary, the daily digest, the weekly and monthly reports, the bot's questions and answers
+  and the deployment's alerts in short Spanish. An alert names its order, security or amount.
+- `reporting.timezone`: the clock of the times in those messages.
+
+### Changed
+
+- `reporting.alert_language` is now `reporting.language`, for every message.
+- Alerts are shorter and carry no technical line: the record has it.
+- The cockpit's intents carry the security's symbol.
+
 ## [1.16.0] - 2026-12-24
 
 The analyst's exam (H17) can be run: whether a model knows something about a share that simple facts

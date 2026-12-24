@@ -23,6 +23,7 @@ from ..logging_setup import get_logger
 from ..orchestration.health import read_heartbeat
 from ..reporting.board import read_board, write_text_atomically
 from ..reporting.dashboard import render_dashboard
+from ..reporting.record import MessageRecord
 from ..server.app import HEALTH_PATH, MCP_PATH, build_http_app, build_server
 from ..server.cockpit import Cockpit
 from ..server.telegram import TelegramBot
@@ -76,6 +77,7 @@ async def _serve_http(
             token=env.telegram_bot_token,
             chat_id=env.telegram_chat_id,
             state_path=env.require_data_dir() / settings.paths.telegram_state,
+            record=MessageRecord(env.require_data_dir() / settings.paths.owner_messages),
             now=_now,
         )
         bot_task = asyncio.create_task(bot.run(stop))

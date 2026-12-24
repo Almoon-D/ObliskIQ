@@ -191,7 +191,8 @@ def test_a_bad_value_in_a_defaults_file_is_located_there(config_dir):
         config_dir / "defaults" / "paths.yaml",
         "paths:\n  settings_audit_log: ../escape\n  database: d.db\n  manual_incidents: m.yaml\n"
         "  ibkr_gateway: gw\n  research_database: r.db\n  heartbeat_file: h.json\n"
-        "  alert_state: a.json\n  service_lock: s.lock\n  settings_applied: sa.json\n"
+        "  alert_state: a.json\n  owner_messages: o.jsonl\n  service_lock: s.lock\n"
+        "  settings_applied: sa.json\n"
         "  board: b.json\n  dashboard: d.html\n"
         "  pause_flag: P\n  telegram_state: t.json\n",
     )
@@ -205,7 +206,8 @@ def test_the_audit_log_must_stay_inside_the_data_dir(config_dir, value):
         config_dir / "defaults" / "paths.yaml",
         f'paths:\n  settings_audit_log: "{value}"\n  database: d.db\n  manual_incidents: m.yaml\n'
         "  ibkr_gateway: gw\n  research_database: r.db\n  heartbeat_file: h.json\n"
-        "  alert_state: a.json\n  service_lock: s.lock\n  settings_applied: sa.json\n"
+        "  alert_state: a.json\n  owner_messages: o.jsonl\n  service_lock: s.lock\n"
+        "  settings_applied: sa.json\n"
         "  board: b.json\n  dashboard: d.html\n"
         "  pause_flag: P\n  telegram_state: t.json\n",
     )

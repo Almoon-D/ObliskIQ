@@ -115,6 +115,7 @@ class PathsConfig(FrozenModel):
     ibkr_gateway: DataFileName
     heartbeat_file: DataFileName
     alert_state: DataFileName
+    owner_messages: DataFileName
     service_lock: DataFileName
     settings_applied: DataFileName
     board: DataFileName

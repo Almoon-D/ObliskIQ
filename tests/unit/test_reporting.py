@@ -49,6 +49,7 @@ from obliskiq.execution.executor import CycleReport
 from obliskiq.execution.killswitch import SweepReport
 from obliskiq.ibkr.session import SessionAlert, SessionAlertKind
 from obliskiq.reporting.alerts import (
+    Alert,
     AlertBook,
     Severity,
     condition_key,
@@ -58,7 +59,13 @@ from obliskiq.reporting.alerts import (
     from_sweep,
 )
 from obliskiq.reporting.digest import Digest, VenueLine, render_digest
-from obliskiq.reporting.notifier import LogNotifier, TelegramNotifier, to_telegram_html
+from obliskiq.reporting.notifier import (
+    LogNotifier,
+    Notifier,
+    TelegramNotifier,
+    to_telegram_html,
+)
+from obliskiq.reporting.record import MessageRecord, Told
 from obliskiq.reporting.reporter import Reporter
 from obliskiq.reporting.summary import CycleSummary, format_cycle
 from obliskiq.store.nav import NavReading
@@ -111,7 +118,7 @@ def test_alerts_are_made_from_every_source() -> None:
     calendar = from_disagreement(found, AT, venue="Euronext Amsterdam")
     assert not calendar.condition
     assert "XAMS 2026-10-26 close" in calendar.text
-    assert calendar.facts == {"venue": "Euronext Amsterdam", "day": "2026-10-26"}
+    assert calendar.facts == {"venue": "Euronext Amsterdam", "day": date(2026, 10, 26)}
     assert from_sweep(SweepReport(listed=2, kept=("1",)), AT) is None
     sweep = from_sweep(SweepReport(listed=2, cancelled=("1",), failed=("2 (Error)",)), AT)
     assert sweep is not None
@@ -210,7 +217,29 @@ async def test_the_reporter_sends_due_alerts_and_clears_finished_conditions(tmp_
     notifier.fail = True
     reporter.push(stop, "heartbeat")
     assert await reporter.flush() == 0
-    assert await reporter.report("s", "b") is False
+    assert await reporter.report("s", "b", spanish=lambda: Told("t", "c")) is False
+
+
+async def test_words_that_cannot_be_made_never_stop_a_message(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    async def about(alert: Alert) -> str:
+        raise RuntimeError("the store is locked")
+
+    def broken() -> Told:
+        raise ValueError("no words")
+
+    notifier = RecordingNotifier()
+    reporter = Reporter(notifier, AlertBook(tmp_path / "alerts.json"), language="es")
+    reporter.name_with(about)
+    reporter.push(from_order(order_alert()), "heartbeat")
+    assert await reporter.flush() == 1
+    assert isinstance(notifier.told[0], Told)
+    assert "could not be named" in caplog.text
+    assert await reporter.report("s", "b", spanish=broken)
+    assert notifier.sent[1] == ("s", "b")
+    assert notifier.told[1] is None
+    assert "could not be put in the owner's words" in caplog.text
 
 
 # ── the notifier ──
@@ -263,6 +292,49 @@ async def test_telegram_over_a_given_client(shipped_settings: ObliskConfig) -> N
                 client=client,
             )
             assert await notifier.send("s", "b")
+
+
+async def test_telegram_gets_the_owners_words_and_the_record_the_full_english(
+    shipped_settings: ObliskConfig, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    path = tmp_path / "data" / "messages.jsonl"
+    record = MessageRecord(path)
+    notifier = TelegramNotifier(
+        shipped_settings.reporting, token=SecretStr("1:t"), chat_id=SecretStr("2"), record=record
+    )
+    with respx.mock() as router:
+        route = router.post("https://api.telegram.org/bot1:t/sendMessage").mock(
+            return_value=httpx.Response(200, json={"ok": True})
+        )
+        assert await notifier.send("Alert: x", "every détail", told=Told("Aviso", "qué pasa"))
+        assert json.loads(route.calls.last.request.content)["text"] == "<b>Aviso</b>\n\nqué pasa\n"
+        route.mock(return_value=httpx.Response(500))
+        assert not await notifier.send("Alert: y", "more")
+    assert await LogNotifier(record).send("s", "b")
+    assert await LogNotifier(record).send_document("c", tmp_path / "d.html", told="Panel")
+    text = path.read_text(encoding="utf-8")
+    assert "every détail" in text
+    lines = [json.loads(line) for line in text.splitlines()]
+    assert all(datetime.fromisoformat(line.pop("at")).tzinfo is not None for line in lines)
+    assert lines == [
+        {"subject": "Alert: x", "body": "every détail",
+         "told": {"subject": "Aviso", "body": "qué pasa"}, "delivered": True},
+        {"subject": "Alert: y", "body": "more", "told": None, "delivered": False},
+        {"subject": "s", "body": "b", "told": None, "delivered": None},
+        {"subject": "c", "body": "file: d.html",
+         "told": {"subject": "Panel", "body": ""}, "delivered": None},
+    ]  # fmt: skip
+    logged = [r for r in caplog.records if r.message == "owner message"]
+    assert vars(logged[0])["body"] == "every détail"
+
+
+async def test_a_record_that_cannot_be_written_never_stops_a_message(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    blocked = tmp_path / "file"
+    blocked.write_text("", encoding="utf-8")
+    assert await LogNotifier(MessageRecord(blocked / "messages.jsonl")).send("s", "b")
+    assert "could not be added to the record" in caplog.text
 
 
 # ── the run summary ──
@@ -452,20 +524,26 @@ def test_the_digest_renders_every_part_and_flags_what_needs_attention() -> None:
     assert "… and 1 more" in render_digest(many, rows=1, base_currency="EUR")[1]
 
 
-def test_the_notifier_is_telegram_only_with_its_token_and_chat(
-    shipped_settings: ObliskConfig, monkeypatch: pytest.MonkeyPatch
+async def test_the_notifier_is_telegram_only_with_its_token_and_chat(
+    shipped_settings: ObliskConfig, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     from obliskiq.env import Environment
     from obliskiq.orchestration.assemble import build_notifier
 
     monkeypatch.delenv("TELEGRAM_BOT_TOKEN", raising=False)
     monkeypatch.delenv("TELEGRAM_CHAT_ID", raising=False)
-    assert isinstance(build_notifier(shipped_settings, Environment(_env_file=None)), LogNotifier)
+
+    def built() -> Notifier:
+        return build_notifier(shipped_settings, Environment(_env_file=None), tmp_path)
+
+    plain = built()
+    assert isinstance(plain, LogNotifier)
+    assert await plain.send("s", "b")
+    assert (tmp_path / shipped_settings.paths.owner_messages).exists()
     monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "1:t")
-    assert isinstance(build_notifier(shipped_settings, Environment(_env_file=None)), LogNotifier)
+    assert isinstance(built(), LogNotifier)
     monkeypatch.setenv("TELEGRAM_CHAT_ID", "2")
-    notifier = build_notifier(shipped_settings, Environment(_env_file=None))
-    assert isinstance(notifier, TelegramNotifier)
+    assert isinstance(built(), TelegramNotifier)
 
 
 def test_the_digest_shows_the_return_the_withdrawals_the_questions_and_unexplained_cash() -> None:
