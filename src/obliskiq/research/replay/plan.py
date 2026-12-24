@@ -29,7 +29,7 @@ from typing import Final, Literal
 
 from ...config.schema import ObliskConfig
 from ...errors import ReplayRefusedError
-from ..prereg_replay import AnalystReplaySpec, ReplaySegmentSpec
+from ..prereg_replay import AnalystReplaySpec, ReplayModelSpec, ReplaySegmentSpec
 from ..prereg_replay import WindowSpec as Window
 
 #: Ids a provider may point at another model without notice.
@@ -113,7 +113,12 @@ def sheet_dates(spec: AnalystReplaySpec, segment: ReplaySegmentSpec) -> Dates:
 
 def model_status(spec: AnalystReplaySpec, settings: ObliskConfig, name: str) -> str | None:
     """``None`` when the model may be replayed; else why not (``no_cutoff``, or a mismatch)."""
-    registered = spec.model(name)
+    return cutoff_status(spec.model(name), settings)
+
+
+def cutoff_status(registered: ReplayModelSpec, settings: ObliskConfig) -> str | None:
+    """``None`` when a registered model is configured as registered; else why not."""
+    name = registered.name
     configured = settings.llm.models.get(name)
     if configured is None:
         return f"{name} is not a configured model"

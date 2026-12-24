@@ -1,11 +1,17 @@
 """One exchange with a model (MASTER_PLAN §5.10), asked for a JSON object that matches a schema,
 over the protocol its provider speaks: the OpenAI-compatible chat completions, or Anthropic's
-Messages API. Both take the same arguments and give the same :class:`Reply`.
+Messages API. Both take the same arguments and give the same :class:`Reply`. What a call costs is
+its tokens at the model's prices of the day (:func:`cost_usd`).
 
 The provider's base URL and the key come from the caller (the key from the environment variable
 config names); the key travels in a header and is never logged or put in an error. A reply that is
 not one is an :class:`LlmCallError`; a reply without token counts is charged the worst case the
 caller states, never nothing.
+
+Reasoning is output. An OpenAI-compatible provider may leave it out of its completion count and
+only in its total (VERIFY-LIVE(the exam's first batches)), so the output charged is whichever of
+the two is larger. A reply cut at its token cap before it wrote anything was paid for: it is an
+empty answer, not a failed call.
 
 Anthropic's Messages API (``docs/knowledge/llm-providers.md``): the system text is its own field,
 the answer's schema goes in ``output_config.format`` without the keywords its structured outputs
@@ -19,10 +25,12 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from typing import Any
+from datetime import date
+from typing import Any, Final
 
 import httpx
 
+from ..config.schema_llm import LlmModelConfig
 from ..errors import UpstreamError
 from ..util.http import RetryPolicy, request_with_retry
 
@@ -46,6 +54,10 @@ UNSUPPORTED_KEYWORDS = frozenset(
         "pattern",
     }
 )
+#: Prices are per this many tokens.
+TOKENS_PER_PRICE_UNIT: Final = 1_000_000
+#: The finish reason of an OpenAI-compatible reply cut at its token cap.
+CUT: Final = "length"
 #: Why an Anthropic reply holds no answer.
 NOT_AN_ANSWER = {"refusal": "the model refused", "max_tokens": "the answer hit its token cap"}
 
@@ -59,6 +71,15 @@ class Reply:
     content: str
     input_tokens: int
     output_tokens: int
+
+
+def cost_usd(model: LlmModelConfig, input_tokens: int, output_tokens: int, *, on: date) -> float:
+    """What a call costs at the model's prices on ``on``: the later ones from their day."""
+    later = model.later_prices
+    prices = model if later is None or on < later.from_day else later
+    return (
+        input_tokens * prices.input_usd_per_million + output_tokens * prices.output_usd_per_million
+    ) / TOKENS_PER_PRICE_UNIT
 
 
 def _count(usage: Mapping[str, Any], key: str, worst: int) -> int:
@@ -110,16 +131,21 @@ async def chat(
         raise _failed(response, key)
     try:
         body = response.json()
-        content = body["choices"][0]["message"]["content"]
-    except (ValueError, KeyError, IndexError, TypeError) as exc:
+        choice = body["choices"][0]
+        content = choice["message"].get("content")
+    except (ValueError, KeyError, IndexError, TypeError, AttributeError) as exc:
         raise LlmCallError("the provider's reply holds no message") from exc
+    if content is None and choice.get("finish_reason") == CUT:
+        content = ""
     if not isinstance(content, str):
         raise LlmCallError("the provider's message is not text")
     usage = body.get("usage") if isinstance(body.get("usage"), dict) else {}
+    sent = _count(usage, "prompt_tokens", worst_input_tokens)
+    written = _count(usage, "completion_tokens", max_tokens)
     return Reply(
         content=content,
-        input_tokens=_count(usage, "prompt_tokens", worst_input_tokens),
-        output_tokens=_count(usage, "completion_tokens", max_tokens),
+        input_tokens=sent,
+        output_tokens=max(written, _count(usage, "total_tokens", 0) - sent),
     )
 
 

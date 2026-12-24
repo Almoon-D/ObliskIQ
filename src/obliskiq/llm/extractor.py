@@ -38,12 +38,10 @@ from ..store.worker import StoreWorker
 from ..util.http import RetryPolicy
 from .events import ExtractedEvent
 from .prompts import SYSTEM, item_prompt, output_schema, prompt_hash, source_id
-from .transport import TRANSPORTS, Reply
+from .transport import TRANSPORTS, Reply, cost_usd
 
 log = get_logger("llm.extractor")
 
-#: Prices are per million tokens.
-TOKENS_PER_PRICE_UNIT = 1_000_000
 #: How many validation problems a retry message and a stored error name.
 SHOWN_PROBLEMS = 5
 
@@ -170,11 +168,7 @@ class EventExtractor:
         return self._tokens(len(SYSTEM) + len(item_prompt(item, self._config)))
 
     def _cost(self, input_tokens: int, output_tokens: int) -> float:
-        model = self._model
-        return (
-            input_tokens * model.input_usd_per_million
-            + output_tokens * model.output_usd_per_million
-        ) / TOKENS_PER_PRICE_UNIT
+        return cost_usd(self._model, input_tokens, output_tokens, on=self._now().date())
 
     def _worst_cost(self, item: NewsItem) -> float:
         """Every attempt at its estimated input and its full output allowance; a retry also

@@ -130,62 +130,67 @@ def names(store: Store) -> dict[int, Name]:
 # ── the probe ──
 
 
-_PROBE_COLUMNS = (
+PROBE_COLUMNS = (
     "provider, model_id, quarter, seq, sheet_date, ticker, rose, status, probability, error, "
     "input_tokens, output_tokens, cost_usd, produced_at"
 )
 
 
+def probe_values(answer: ProbeAnswer) -> tuple[object, ...]:
+    """An answer's values in the order of ``PROBE_COLUMNS``."""
+    return (
+        answer.provider,
+        answer.model_id,
+        answer.quarter,
+        answer.seq,
+        date_text(answer.sheet_date),
+        answer.ticker,
+        int(answer.rose),
+        answer.status.value,
+        answer.probability,
+        answer.error,
+        answer.input_tokens,
+        answer.output_tokens,
+        answer.cost_usd,
+        stamp_text(answer.produced_at),
+    )
+
+
+def probe_of(row: sqlite3.Row, table: str) -> ProbeAnswer:
+    return ProbeAnswer(
+        provider=row["provider"],
+        model_id=row["model_id"],
+        quarter=row["quarter"],
+        seq=int(row["seq"]),
+        sheet_date=read_date(row["sheet_date"], table, "sheet_date"),
+        ticker=row["ticker"],
+        rose=bool(row["rose"]),
+        status=ExtractionStatus(row["status"]),
+        probability=row["probability"],
+        error=row["error"],
+        input_tokens=int(row["input_tokens"]),
+        output_tokens=int(row["output_tokens"]),
+        cost_usd=float(row["cost_usd"]),
+        produced_at=read_stamp(row["produced_at"], table, "produced_at"),
+    )
+
+
 def record_probe(store: Store, answer: ProbeAnswer) -> None:
     with store.transaction():
         store.execute(
-            f"INSERT INTO replay_probes ({_PROBE_COLUMNS}, record) "
+            f"INSERT INTO replay_probes ({PROBE_COLUMNS}, record) "
             "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (
-                answer.provider,
-                answer.model_id,
-                answer.quarter,
-                answer.seq,
-                date_text(answer.sheet_date),
-                answer.ticker,
-                int(answer.rose),
-                answer.status.value,
-                answer.probability,
-                answer.error,
-                answer.input_tokens,
-                answer.output_tokens,
-                answer.cost_usd,
-                stamp_text(answer.produced_at),
-                REPLAY,
-            ),
+            (*probe_values(answer), REPLAY),
         )
 
 
 def probes(store: Store, *, model_id: str | None = None) -> list[ProbeAnswer]:
     rows = store.execute(
-        f"SELECT {_PROBE_COLUMNS} FROM replay_probes WHERE (? IS NULL OR model_id = ?) "
+        f"SELECT {PROBE_COLUMNS} FROM replay_probes WHERE (? IS NULL OR model_id = ?) "
         "ORDER BY model_id, quarter, seq",
         (model_id, model_id),
     ).fetchall()
-    return [
-        ProbeAnswer(
-            provider=row["provider"],
-            model_id=row["model_id"],
-            quarter=row["quarter"],
-            seq=int(row["seq"]),
-            sheet_date=read_date(row["sheet_date"], "replay_probes", "sheet_date"),
-            ticker=row["ticker"],
-            rose=bool(row["rose"]),
-            status=ExtractionStatus(row["status"]),
-            probability=row["probability"],
-            error=row["error"],
-            input_tokens=int(row["input_tokens"]),
-            output_tokens=int(row["output_tokens"]),
-            cost_usd=float(row["cost_usd"]),
-            produced_at=read_stamp(row["produced_at"], "replay_probes", "produced_at"),
-        )
-        for row in rows
-    ]
+    return [probe_of(row, "replay_probes") for row in rows]
 
 
 # ── the units and the calls ──
@@ -259,10 +264,13 @@ def replay_drafts(store: Store) -> list[tuple[DraftRecord, AnalystCall]]:
 
 
 def replay_spend(store: Store) -> float:
-    """What the replay has spent in all: its analyst calls and its probe's."""
+    """What the replay has spent in all: its analyst calls, its probe's, and the exam's of what
+    the models add to the facts they are shown (H17)."""
     row = store.execute(
         "SELECT (SELECT COALESCE(SUM(cost_usd), 0) FROM analyst_calls WHERE record = ?) + "
-        "(SELECT COALESCE(SUM(cost_usd), 0) FROM replay_probes) AS spent",
+        "(SELECT COALESCE(SUM(cost_usd), 0) FROM replay_probes) + "
+        "(SELECT COALESCE(SUM(cost_usd), 0) FROM ranking_calls) + "
+        "(SELECT COALESCE(SUM(cost_usd), 0) FROM ranking_probes) AS spent",
         (REPLAY,),
     ).fetchone()
     return float(row["spent"])

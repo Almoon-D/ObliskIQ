@@ -93,8 +93,8 @@ from .analyst_prompts import (
     scan_prompt,
     schema_of,
 )
-from .extractor import SHOWN_PROBLEMS, TOKENS_PER_PRICE_UNIT, month_start
-from .transport import TRANSPORTS, Reply
+from .extractor import SHOWN_PROBLEMS, month_start
+from .transport import TRANSPORTS, Reply, cost_usd
 
 log = get_logger("llm.analyst")
 
@@ -717,12 +717,8 @@ class Analyst:
     def _tokens(self, characters: int) -> int:
         return int(characters / self._budget.chars_per_token_estimate) + 1
 
-    @staticmethod
-    def _cost(model: LlmModelConfig, input_tokens: int, output_tokens: int) -> float:
-        return (
-            input_tokens * model.input_usd_per_million
-            + output_tokens * model.output_usd_per_million
-        ) / TOKENS_PER_PRICE_UNIT
+    def _cost(self, model: LlmModelConfig, input_tokens: int, output_tokens: int) -> float:
+        return cost_usd(model, input_tokens, output_tokens, on=self._now().date())
 
     def _input_tokens(self, messages: Sequence[dict[str, str]]) -> int:
         return self._tokens(sum(len(m["content"]) for m in messages))

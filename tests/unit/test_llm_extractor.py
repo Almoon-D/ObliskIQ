@@ -177,6 +177,37 @@ async def test_a_call_sends_the_key_the_schema_and_counts_the_tokens(policy: Ret
             assert (await call(client, policy)).output_tokens == 50
 
 
+async def test_reasoning_left_out_of_the_completion_count_is_charged_from_the_total(
+    policy: RetryPolicy,
+) -> None:
+    async with httpx.AsyncClient() as client:
+        with respx.mock as router:
+            route = router.post(COMPLETIONS)
+            usage = {"prompt_tokens": 7, "completion_tokens": 3, "total_tokens": 30}
+            route.mock(return_value=completion("{}", usage=usage))
+            assert (await call(client, policy)).output_tokens == 23
+            route.mock(return_value=completion("{}", usage=usage | {"total_tokens": 10}))
+            assert (await call(client, policy)).output_tokens == 3
+
+
+async def test_an_answer_cut_before_it_wrote_anything_is_empty_and_charged(
+    policy: RetryPolicy,
+) -> None:
+    cut = {
+        "choices": [{"message": {"role": "assistant"}, "finish_reason": "length"}],
+        "usage": {"prompt_tokens": 7, "total_tokens": 57},
+    }
+    async with httpx.AsyncClient() as client:
+        with respx.mock as router:
+            route = router.post(COMPLETIONS).mock(return_value=httpx.Response(200, json=cut))
+            reply = await call(client, policy)
+            assert (reply.content, reply.input_tokens, reply.output_tokens) == ("", 7, 50)
+            cut["choices"][0]["finish_reason"] = "stop"  # type: ignore[index]
+            route.mock(return_value=httpx.Response(200, json=cut))
+            with pytest.raises(LlmCallError, match="not text"):
+                await call(client, policy)
+
+
 @pytest.mark.parametrize(
     ("response", "message"),
     [

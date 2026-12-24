@@ -83,6 +83,7 @@ from ..domain.tax import Isin, SecurityKind
 from ..domain.thesis import Conviction, ThesisSource
 from ..errors import PreregistrationError
 from ..quant.covariance import EstimatorRule
+from .prereg_ranking import AnalystRankingSpec
 from .prereg_replay import AnalystReplaySpec
 from .registry import file_sha256
 
@@ -1509,6 +1510,14 @@ class AnalystReplayPrereg:
     body: str
 
 
+@dataclass(frozen=True, slots=True)
+class AnalystRankingPrereg:
+    path: Path
+    sha256: str
+    spec: AnalystRankingSpec
+    body: str
+
+
 type AnyPrereg = (
     Prereg
     | CrossSectionPrereg
@@ -1517,15 +1526,17 @@ type AnyPrereg = (
     | ScoreboardPrereg
     | IdeaLedgerPrereg
     | AnalystReplayPrereg
+    | AnalystRankingPrereg
 )
 #: The kinds the harness commands that read history refuse: evidence produced live, and the
-#: analyst's replay (``obliskiq research replay``).
+#: analyst's replay and its models' exam (``obliskiq research replay``).
 FORWARD_KINDS = (
     ForwardTestPrereg,
     ForwardBookPrereg,
     ScoreboardPrereg,
     IdeaLedgerPrereg,
     AnalystReplayPrereg,
+    AnalystRankingPrereg,
 )
 
 
@@ -1593,6 +1604,9 @@ def load_any(path: Path) -> AnyPrereg:
     if isinstance(data, dict) and data.get("kind") == "analyst_replay":
         replay = _validate(AnalystReplaySpec, data, path)
         return AnalystReplayPrereg(path=path, sha256=file_sha256(path), spec=replay, body=body)
+    if isinstance(data, dict) and data.get("kind") == "analyst_ranking":
+        ranking = _validate(AnalystRankingSpec, data, path)
+        return AnalystRankingPrereg(path=path, sha256=file_sha256(path), spec=ranking, body=body)
     return Prereg(
         path=path, sha256=file_sha256(path), spec=_validate(PreregSpec, data, path), body=body
     )

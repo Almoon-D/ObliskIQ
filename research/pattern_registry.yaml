@@ -249,6 +249,7 @@ patterns:
     title: What the analyst's models know about a share beyond the simple facts they are shown
     status: pre-registered
     preregistration: research/preregistrations/analyst-adds.md
+    lock: research/preregistrations/analyst-adds.lock
   - id: options-for-theses
     hypothesis: H8
     title: A long option against the same thesis held in its underlying

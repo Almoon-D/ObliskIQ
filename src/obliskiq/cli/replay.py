@@ -5,9 +5,13 @@ row stamped with the day its source published it, then computes every sheet date
 ``probe`` asks each replayed model the memory probe's questions; ``run`` replays every
 registered segment on every registered sheet, after the probe, resumably and inside
 ``llm.replay.max_usd``; ``report`` grades the calls and writes
-``research/reports/analyst-replay.md``. Every command reads the locked pre-registration and
-refuses what it does not allow. None reads the forward store or opens a broker session; ``load``
-needs ``SEC_USER_AGENT`` and the network, ``probe`` and ``run`` the providers' keys.
+``research/reports/analyst-replay.md``. ``rank`` is another registration's exam on the same store
+(H17, D214): what the models' answers hold beyond the facts they are shown. ``rank --cost`` draws
+its names and prints the most it can cost, asking nothing; ``rank`` asks and, once nothing is
+left, writes ``research/reports/analyst-adds.md``; ``rank --report`` writes it again. Every command
+reads its locked pre-registration and refuses what it does not allow. None reads the forward store
+or opens a broker session; ``load`` needs ``SEC_USER_AGENT`` and the network, ``probe``, ``run``
+and ``rank`` the providers' keys.
 
 SPDX-License-Identifier: AGPL-3.0-or-later
 """
@@ -23,17 +27,27 @@ import httpx
 
 from ..config.schema import ObliskConfig
 from ..env import repository_root, secret_reader
-from ..errors import ObliskError
+from ..errors import ObliskError, ReplayRefusedError
 from ..research.data import Sources, http_fetch, yfinance_history
 from ..research.prereg_replay import AnalystReplaySpec
 from ..research.registry import Git
 from ..research.replay.grade import Grader, ReplayBook, grade_replay
 from ..research.replay.prices import Sessions, every_cohort, stock_histories, stored
 from ..research.replay.probe import Question, draw
+from ..research.replay.rank_grade import RankGrader
+from ..research.replay.rank_report import cost_lines
+from ..research.replay.rank_report import report_text as rank_report_text
+from ..research.replay.rank_run import Ranker, check_models, prepare, probe_questions
+from ..research.replay.rank_sheet import check_words
 from ..research.replay.report import ledger_lines, report_text
 from ..research.replay.run import Plan, Replayer, RunReport, plan_of
 from ..research.replay.sources import ReplaySources, Span, http_download, span_of, universe_at
-from ..scoreboard.rules import REPLAY_PATH, load_locked_replay
+from ..scoreboard.rules import (
+    RANKING_PATH,
+    REPLAY_PATH,
+    load_locked_ranking,
+    load_locked_replay,
+)
 from ..store import open_replay_store
 from ..store import replay as replay_repo
 from ..store.db import Store
@@ -48,13 +62,18 @@ if TYPE_CHECKING:
 EXIT_OK = 0
 EXIT_REFUSED = 1
 REPORT_NAME = "analyst-replay.md"
+RANK_REPORT_NAME = "analyst-adds.md"
+
+
+def _in_checkout(path: Path) -> Path:
+    """A locked pre-registration in the checkout this runs from (relative in an installed
+    wheel, read from the working directory)."""
+    root = repository_root()
+    return path if root is None else root / path
 
 
 def _prereg_path() -> Path:
-    """The locked pre-registration in the checkout this runs from (relative in an installed
-    wheel, read from the working directory)."""
-    root = repository_root()
-    return REPLAY_PATH if root is None else root / REPLAY_PATH
+    return _in_checkout(REPLAY_PATH)
 
 
 def _context(loaded: Loaded) -> tuple[ObliskConfig, AnalystReplaySpec, Plan, Path]:
@@ -237,11 +256,95 @@ def _report(loaded: Loaded, out: TextIO) -> int:
     with open_replay_store(settings, data_dir) as store:
         book = graded_book(settings, plan, store)
     text = report_text(book, spec, as_of=utc_now().date())
-    path = Git(loaded.args.prereg).root / settings.research.reports_dir / REPORT_NAME
+    _write_report(loaded, REPORT_NAME, text, out)
+    return EXIT_OK
+
+
+def _write_report(loaded: Loaded, name: str, text: str, out: TextIO) -> None:
+    path = Git(loaded.args.prereg).root / loaded.config.settings.research.reports_dir / name
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8")
     print(text, file=out)
     print(f"written to {path}", file=out)
+
+
+def _rank(loaded: Loaded, out: TextIO) -> int:
+    try:
+        return _exam(loaded, out)
+    except ObliskError as exc:
+        print(f"refused: {exc}", file=out)
+        return EXIT_REFUSED
+
+
+def _exam(loaded: Loaded, out: TextIO) -> int:
+    """The exam (H17): its names drawn, then its cost, its run or its report."""
+    settings = loaded.config.settings
+    prereg = load_locked_ranking(loaded.args.prereg)
+    spec = prereg.spec
+    check_words(prereg.body)
+    check_models(spec, settings)
+    data_dir = loaded.env.require_data_dir()
+    today = utc_now().date()
+    sessions = Sessions(settings.llm.replay.session_venue, spec.dates.before.first, today)
+
+    def tell(line: str) -> None:
+        print(line, file=out, flush=True)
+
+    def opened() -> Store:
+        return open_replay_store(settings, data_dir)
+
+    with opened() as store:
+        prepare(store, settings, spec, tell=tell)
+        histories = stock_histories(store)
+        questions = probe_questions(store, spec, histories=histories, sessions=sessions)
+    keys = _keys(loaded, settings)
+
+    async def ask() -> str | None:
+        """The cost, or the run unless only the report is asked for; what is left to ask."""
+        worker = StoreWorker(opened)
+        try:
+            async with httpx.AsyncClient() as client:
+                ranker = Ranker(
+                    settings, spec, client=client, worker=worker, keys=keys, now=utc_now, tell=tell
+                )
+                if loaded.args.cost:
+                    later = {
+                        prices.from_day
+                        for model in spec.models
+                        if (prices := settings.llm.models[model.name].later_prices) is not None
+                        and prices.from_day > today
+                    }
+                    quotes = [
+                        quote
+                        for day in sorted({today, *later})
+                        for quote in await ranker.quotes(questions, on=day)
+                    ]
+                    spent = await worker.run(replay_repo.replay_spend)
+                    for line in cost_lines(quotes, spent=spent, cap=settings.llm.replay.max_usd):
+                        tell(line)
+                    tell("nothing was asked")
+                elif not loaded.args.report:
+                    done = await ranker.run(questions)
+                    tell(
+                        f"asked {done.asked}, invalid {done.invalid}, refused by the provider "
+                        f"{done.refused}; cost {done.cost_usd:.4f} USD"
+                    )
+                return await ranker.unfinished(questions)
+        finally:
+            await worker.aclose()
+
+    left = _go(ask)
+    if loaded.args.cost:
+        return EXIT_OK
+    if left is not None:
+        raise ReplayRefusedError(
+            f"the exam is not finished ({left}): no result is shown before the last question is "
+            "asked; run `obliskiq research replay rank` again"
+        )
+    with opened() as store:
+        grader = RankGrader(store, settings, spec, histories=histories, sessions=sessions)
+        text = rank_report_text(grader.grade(questions), spec, as_of=today)
+    _write_report(loaded, RANK_REPORT_NAME, text, out)
     return EXIT_OK
 
 
@@ -278,3 +381,16 @@ def add_replay_commands(actions: argparse._SubParsersAction[argparse.ArgumentPar
             "--prereg", type=Path, default=_prereg_path(), help="the locked pre-registration"
         )
         parser.set_defaults(handler=handler)
+    rank = steps.add_parser(
+        "rank", help="ask the models what they add to simple facts (H17; paid calls)"
+    )
+    rank.add_argument(
+        "--prereg",
+        type=Path,
+        default=_in_checkout(RANKING_PATH),
+        help="the locked pre-registration",
+    )
+    only = rank.add_mutually_exclusive_group()
+    only.add_argument("--cost", action="store_true", help="print the most it can cost; ask nothing")
+    only.add_argument("--report", action="store_true", help="write the report again; ask nothing")
+    rank.set_defaults(handler=_rank)

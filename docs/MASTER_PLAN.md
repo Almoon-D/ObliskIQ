@@ -435,6 +435,10 @@ honest test is forward: the book exists to produce that record and to trade on i
   pre-registration, with the same segments before the cutoff as a leak control. A record of
   its own, never pooled with the forward one: it says which segments are worth running and
   which to propose as the trading segment, and moves no capital.
+- **The exam** (DECISIONS D214). On the replay's names and dates each model says how likely each
+  company is to beat the median one, and H17 reads what those answers hold beyond the facts the
+  question shows: go on, stop or cannot tell, each fixed in its pre-registration. It proposes the
+  trading segment or none, and moves no capital.
 - **A thesis** names the instrument, what is expected and why, a target, a horizon and what
   would prove it wrong, all fixed before the first order (the lifecycle of item 5 below). An
   idea that lacks one of them is not traded.

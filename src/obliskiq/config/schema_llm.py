@@ -47,6 +47,14 @@ class LlmProviderConfig(FrozenModel):
         return self
 
 
+class LaterPrices(FrozenModel):
+    """Prices a provider has announced for a model from a day on."""
+
+    from_day: date
+    input_usd_per_million: NonNegativeFloat
+    output_usd_per_million: NonNegativeFloat
+
+
 class LlmModelConfig(FrozenModel):
     provider: Identifier
     model_id: NonEmptyText
@@ -55,6 +63,8 @@ class LlmModelConfig(FrozenModel):
     output_usd_per_million: NonNegativeFloat
     #: The day the prices were read in the provider's own documentation.
     prices_read: date
+    #: What its provider has announced it will cost later, if anything.
+    later_prices: LaterPrices | None = None
     #: The effort the model is asked to think at, where its protocol takes one.
     effort: Effort | None = None
     #: The training cutoff its provider documents (``YYYY-MM``), where it documents one; a model
@@ -71,7 +81,8 @@ class LlmModelConfig(FrozenModel):
 
 
 class ReplayConfig(FrozenModel):
-    """The analyst's replay after its models' cutoff (H15, DECISIONS D191)."""
+    """The analyst's replay after its models' cutoff (H15, DECISIONS D191) and the exam of what
+    its models add to simple facts (H17, D214)."""
 
     #: The most the replay may spend in all, in the providers' price currency: the owner's.
     max_usd: NonNegativeFloat
@@ -94,6 +105,8 @@ class ReplayConfig(FrozenModel):
     history_days: PositiveInt
     #: A probe's answer is one probability.
     probe_max_output_tokens: PositiveInt
+    #: Calls the provider may refuse in a row before the exam's run stops (H17).
+    max_failures_in_a_row: PositiveInt
 
 
 class LlmBudgetConfig(FrozenModel):
