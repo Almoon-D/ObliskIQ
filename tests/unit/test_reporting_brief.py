@@ -18,6 +18,7 @@ from obliskiq.capital.planner import ReservationLine, ReservationPlan
 from obliskiq.config import ObliskConfig
 from obliskiq.config.schema_execution import CurrencyPair
 from obliskiq.decision.breakers import BreakerReport, BreakerState, LossBrake
+from obliskiq.decision.market_alarm import MarketHold
 from obliskiq.decision.thesis_plan import ThesisPlan
 from obliskiq.domain.capital import (
     CashEvent,
@@ -45,7 +46,16 @@ from obliskiq.reporting.bar import HuntReading
 from obliskiq.reporting.digest import Digest, VenueLine
 from obliskiq.reporting.names import Names
 from obliskiq.reporting.record import Told
+from obliskiq.reporting.spanish import moment
 from obliskiq.reporting.summary import QUIET_ACTIONS, CycleSummary
+from obliskiq.store.market_alarm import (
+    FALLING,
+    HOLDING,
+    INDEX,
+    AlarmReading,
+    MarketFall,
+    Watched,
+)
 from obliskiq.store.runs import RunRow
 
 D = Decimal
@@ -369,6 +379,45 @@ def test_the_brakes_are_said_once(
     else:
         assert told.subject.endswith("1 cosa que mirar")
         assert said in told.body
+
+
+def _fall(name: str, kind: Watched, hours: int = 3) -> MarketFall:
+    until = AT + timedelta(hours=hours)
+    return MarketFall(len(name), name, kind, AT.date(), AT, until, D("0.05"), "it fell")
+
+
+@pytest.mark.parametrize(
+    ("falls", "waiting", "said"),
+    [
+        (
+            (_fall("S&P 500", INDEX), _fall("MSCI World", INDEX, 1), _fall("NVDA", HOLDING)),
+            True,
+            [
+                "Caída fuerte de S&P 500 y MSCI World: no compra nada nuevo hasta el {last}.",
+                "Caída fuerte de NVDA: no compra más hasta el {last}.",
+            ],
+        ),
+        ((), True, ["Posible caída fuerte de S&P 500, sin confirmar: las compras esperan."]),
+        ((), False, []),
+    ],
+)
+def test_what_the_off_hours_alarm_holds_is_in_the_day(
+    shipped_settings: ObliskConfig, falls: tuple[MarketFall, ...], waiting: bool, said: list[str]
+) -> None:
+    seen = AlarmReading(
+        7, "S&P 500", INDEX, AT, FALLING, "it fell", AT.date(), AT + timedelta(hours=3), AT,
+        D("0.04"),
+    )  # fmt: skip
+    report = BreakerReport(
+        book="shadow", at=AT, rolling=_state("ok"), hard=_state("ok"), latched=None, action="a",
+        alarm=MarketHold(falls, (seen,) if waiting else (), {}),
+    )  # fmt: skip
+    told = day(digest(shipped_settings, breakers=report, venues=[], alerts={}, problems=[]))
+    last = moment(AT + timedelta(hours=3), MADRID)
+    for line in said:
+        assert line.format(last=last) in told.body
+    assert ("todo en orden" in told.subject) == (not said)
+    assert "falta un valor reciente" not in told.body  # the breakers themselves are clear
 
 
 def test_the_dashboards_caption() -> None:
