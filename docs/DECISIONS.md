@@ -4515,3 +4515,35 @@ writing that it does not);
 a study of past winners with hindsight (it measures luck, on survivors); the audit's ten AI
 roles, new markets and five-part certification before an edge; a new set of dated predictions
 beside the panel and the replay; a lower minimum trade to make EUR 1,000 fit.
+
+## Session 37 — The analyst against simple rankings, step 1 (2026-12-23)
+
+### D213 · H16 is not registered as Session 37 words it: the test could not tell (§5.9; D154, D162, D212)
+
+- **Measured** before any call, on the names' real returns and a simulated ranker: at the 120 names
+  a sheet the cap allows, the weekly rank correlation less the screen's and less momentum's finds
+  0.0149 a pick at even odds, 2.1 times finer than H15; Session 37 asks for three, else stop. Every
+  name gives 2.4: the floor is the two rankings' own good and bad weeks.
+- **So** nothing is built or spent. H16 stays an `idea` with its report as `audit` and no file in
+  `preregistrations/`: a locked test that will not run would block a better one (as H12, D162).
+- **Put to the owner:** ask instead whether the model knows something the two rankings do not. It
+  finds about 0.005 a pick for the same money. It changes D212's statistic and readings, so it
+  needs a new prompt and registration, with a leak control that can be read (H15's cannot).
+
+Rejected: relaxing the factor of three; calling the other statistic H16 without his word.
+
+### D214 · H17 asks what the analyst adds to the simple facts, and fixes what each result means (§5.9, §5.10; amends D212; D62, D191, D213)
+
+- **Who decided.** The owner left how to go on to us (2026-12-23); the project's coordinator chose this
+  question on that delegation. It is not the owner's own pick, and the owner confirms the cost
+  before the run.
+- **The measure.** Each week, the rank correlation of the answers with the returns once both are
+  cleared of the seven facts the question shows. Volatility and last month are among them: without
+  them a model that only leans on volatile shares passes by chance 11 % of the time.
+- **θ is 1.1 % a pick over 20 sessions before costs:** H15's 0.5 % after them, plus D212's 2 % round
+  trip over thirteen weeks. At θ it reads "go on" 96 % of the time; of the edges of 0.5 % it misses
+  half, and those do not pay for their trading. "Cannot tell" is never read against the model.
+- **Changed from D212 and H15:** Gemini 3.5 Flash-Lite in place of 3.1, which shuts down in May; a
+  control on every second week that can be read, and "remembering" needs the drop itself to show.
+
+Rejected: a θ of 0.5 % before costs (no idea pays for itself there); editing H15's control (locked).

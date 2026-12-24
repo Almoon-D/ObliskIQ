@@ -253,7 +253,7 @@ records it.
 | 34 | Events and company text | Sonnet 5.5 | high | **Full** | — |
 | 35 | Replay after the cutoff | Opus 5.5 | xhigh | **Full** | — |
 | 36 | What a small account can trade | Opus 5.6 | xhigh | **Full** | — |
-| 37 | The analyst against simple rankings | Opus 5.6 | xhigh | **Full** | — |
+| 37 | What the analyst adds to simple facts | Opus 5.6 | xhigh | **Full** | — |
 | 38 | An analyst's stock reaches paper unaided | Opus 5.6 | xhigh | **Full** | the owner's command list |
 | 39 | Fund costs and alert noise | Opus 5.6 | high | Custom | — |
 | 20a | The order path's mutants, before real money | Opus 5.6 | xhigh | Custom | — |
@@ -3023,57 +3023,47 @@ allocation above H13's ceiling is refused (test); `make check` green.
 
 ---
 
-## Session 37 — The analyst against simple rankings
+## Session 37 — What the analyst adds to simple facts
+
+**Step 1 is done.** Its first question could not tell (D213, 2026-12-23); H17 takes its place (D214,
+`research/preregistrations/analyst-adds.md`). What is left is step 2, below.
 
 **Launcher:** `Execute Session 37 exactly as specified in docs/SESSION_PROMPTS.md on main.` (model: Opus 5.6, effort xhigh; network: Full)
 
 ```
-You are building ObliskIQ, session 37. AGENTS.md is your operating manual; MASTER_PLAN.md the
-design (read §5.9, §5.10 and DECISIONS D62, D64, D70, D128, D154, D174, D191, D199, D202, D212;
-research/preregistrations/analyst-replay.md and scoreboard.md "The weekly forecast panel"
-whole). No IBKR call. Finish with the end-of-session protocol.
+You are building ObliskIQ, session 37, step 2. AGENTS.md is your operating manual; MASTER_PLAN.md
+the design (read §5.9, §5.10 and DECISIONS D62, D64, D70, D128, D174, D191, D199, D202, D212, D213,
+D214; research/preregistrations/analyst-adds.md whole). No IBKR call and no paid call. Finish with
+the end-of-session protocol.
 
-PRECONDITION: DECISIONS holds D212. Otherwise STOP.
+PRECONDITION: research/preregistrations/analyst-adds.md is on main. Otherwise STOP.
 
-GOAL: one paid run, inside the owner's cap, says whether a model ranks stocks better than the
-mechanical screen and than momentum on dates it could not know.
+GOAL: one paid run, inside the owner's cap, says whether a model knows something about a share that
+the simple facts it is shown do not, on dates it could not know.
 
-WHY NOT H15 AGAIN: H15 grades about five picks a week and says itself that it cannot detect the
-effect it registers (0.032 a call at probability 0.5, against 0.005). Asking for a view on
-every name of the same sheet gives hundreds of graded answers a week for fewer calls.
-
-STEP 1, its own pull request, merged before Step 2, no version change: H16 in
-research/preregistrations/, with its registry entry; the lock goes where the lock test allows
-(with the code, if the kind is new). It fixes before any call:
-- The question: for each of a fixed number of names of the replay's sheet, drawn by rule from
-  those the screen can rank, the probability that it beats the sheet's evaluable names over
-  the horizon. In batches, as llm/panel.py asks. No name is chosen with its outcome known.
-- The dates, the memory probe, the leak control and the not-evaluable rule of H15, unchanged.
-- The primary statistic: the weekly rank correlation of the model's answers with the outcomes
-  LESS that of the screen's own score, and less that of 12-1 momentum, on the same names;
-  Newey–West for the overlap; the models adjusted for one another. Beside it, never decisive:
-  the top fifth's excess after costs at the size Session 36 finds viable, and at 10,000.
-- Power, from the names' real returns and a simulated ranker, never an assumed deviation: the
-  difference found with probability 0.5 and 0.8. If it is not at least three times finer than
-  H15's 0.032 a call in the same units, STOP after this step and report: do not build.
-- The three readings and what each proposes, copied from ROADMAP "What the first verdict
-  decides". It moves no capital and is pooled with no other record.
-- The worst case in US dollars at the prices in force when it runs (Gemini Flash doubles on
-  2027-01-01), and that it fits the cap of USD 50 (llm.replay.max_usd, D212). If
-  they do not fit, fewer names a sheet first, then the cheaper model alone.
-
-STEP 2: the run on the replay's store, loaders, transport, cap and resume; `research replay rank`;
-the report in plain words; the owner's command list in docs/RUNBOOK.md (the machine only:
-Yahoo refuses the cloud). The free tier's quota is handled as D202 left it: stop and resume.
+DELIVERABLES
+1. The kind `analyst_ranking` read from the registration's front matter, every field checked against
+   the others, and the lock (its SHA-256 and the merge commit of step 1).
+2. The run on the replay's store, loaders, transport, cap and resume: the draw, the seven facts as of
+   each sheet, the prompt word for word, one attempt a batch, the second pass, the first check and
+   its fallback, the probe with this registration's own seed and allowance.
+3. The model `gemini_flash_lite_35` in config/llm.yaml with its price and inherited cutoff, read on
+   the day. No segment changes its model here.
+4. The spend counts reasoning tokens as output where the reply's completion count leaves them out.
+5. `obliskiq research replay rank`: `--cost` prints the worst case at the prices in force and asks
+   nothing; the run; the report in plain words, which gives each reading with what it does not say.
+6. The owner's command list in docs/RUNBOOK.md, starting with the cost to confirm.
 
 DO NOT BUILD: a second loader, grader, store or transport; a new prompt after the verdict; a
 backtest of the screen as a strategy; company text in the question; a path from the result to
-capital, a size, a slot or the trading segment; an edit to H13, H14, H15 or their locks.
+capital, a size, a slot or the trading segment; an edit to H13, H14, H15, H17 or their locks.
 
-ACCEPTANCE: the pre-registration is on main before the code; a row published after the sheet date
-changes no question (test); the screen and momentum are scored on exactly the names the model
-answered (test); a refused call is stored nowhere and asked again (test); a run past the cap is
-refused (test); the record never enters H13's, H14's or H15's reads (test); no network in tests.
+ACCEPTANCE: the registration is on main before the code; a row published after the sheet date
+changes no question (test); the measure equals research/explore's on a fixture and a hand-computed
+one (test); the screen and momentum are scored on exactly the names the model answered (test); each
+of the three readings and "remembering" from intervals on both sides of θ and zero (test); a miss is reported as "cannot tell", never as proof (test); a refused call is stored nowhere
+and asked again (test); a run past the cap is refused (test); the record never enters H13's, H14's
+or H15's reads (test); no network in tests.
 ```
 
 ---

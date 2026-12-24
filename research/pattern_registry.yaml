@@ -234,6 +234,21 @@ patterns:
     status: pre-registered
     preregistration: research/preregistrations/analyst-replay.md
     lock: research/preregistrations/analyst-replay.lock
+  - id: analyst-ranking
+    hypothesis: H16
+    title: The analyst's models rank the screen's names better than the screen and than momentum
+    status: idea
+    audit: research/reports/analyst-ranking-power.md
+    data_needed: >-
+      No new data: the replay's store holds it. A statistic that can tell. The weekly rank
+      correlation less the screen's and less momentum's finds 0.0149 a pick at 120 names a sheet,
+      2.1 times finer than H15 where Session 37 asks for three, and more names do not help
+      (DECISIONS D213). The question that can be answered is H17's (D214).
+  - id: analyst-adds
+    hypothesis: H17
+    title: What the analyst's models know about a share beyond the simple facts they are shown
+    status: pre-registered
+    preregistration: research/preregistrations/analyst-adds.md
   - id: options-for-theses
     hypothesis: H8
     title: A long option against the same thesis held in its underlying
