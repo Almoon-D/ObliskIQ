@@ -198,10 +198,10 @@ class Replayer:
         worst = sum(probe.worst_cost(name, pending, on=today) for name, pending in owed.items())
         self._refuse_past_cap(await self._spent(), worst, "the probe")
         for name, pending in owed.items():
-            for question in pending:
-                answer = await probe.ask(name, question)
-                report.done += 1
-                report.cost_usd += answer.cost_usd
+            for call in pending:
+                answers = await probe.ask(name, call)
+                report.done += len(answers)
+                report.cost_usd += sum(answer.cost_usd for answer in answers)
             report.skipped += len(questions) - len(pending)
             report.lines.append(f"probe {name}: {len(pending)} asked, {len(questions)} in all")
         return report

@@ -9,7 +9,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 import json
 import sqlite3
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
@@ -175,12 +175,13 @@ def probe_of(row: sqlite3.Row, table: str) -> ProbeAnswer:
     )
 
 
-def record_probe(store: Store, answer: ProbeAnswer) -> None:
+def record_probes(store: Store, answers: Sequence[ProbeAnswer]) -> None:
+    """A call's answers, together or none."""
     with store.transaction():
-        store.execute(
+        store.executemany(
             f"INSERT INTO replay_probes ({PROBE_COLUMNS}, record) "
             "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (*probe_values(answer), REPLAY),
+            [(*probe_values(answer), REPLAY) for answer in answers],
         )
 
 
@@ -265,7 +266,7 @@ def replay_drafts(store: Store) -> list[tuple[DraftRecord, AnalystCall]]:
 
 def replay_spend(store: Store) -> float:
     """What the replay has spent in all: its analyst calls, its probe's, and the exam's of what
-    the models add to the facts they are shown (H17)."""
+    the models add to the facts they are shown (H18)."""
     row = store.execute(
         "SELECT (SELECT COALESCE(SUM(cost_usd), 0) FROM analyst_calls WHERE record = ?) + "
         "(SELECT COALESCE(SUM(cost_usd), 0) FROM replay_probes) + "

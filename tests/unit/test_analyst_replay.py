@@ -912,17 +912,17 @@ async def test_a_probe_answer_is_asked_once_more_then_stored_as_it_came(
             probe = Probe(
                 settings, rules, client=client, worker=replay_worker, keys=KEYS, now=lambda: NOW
             )
-            second = await probe.ask("gemini_flash_lite", question())
-            invalid = await probe.ask(
-                "gemini_flash_lite", Question("2025Q1", 2, SHEET, "A", "A", False)
+            (second,) = await probe.ask("gemini_flash_lite", [question()])
+            (invalid,) = await probe.ask(
+                "gemini_flash_lite", [Question("2025Q1", 2, SHEET, "A", "A", False)]
             )
             with pytest.raises(ReplayRefusedError, match=r"ConnectError.*resumes on the next"):
-                await probe.ask("gemini_flash_lite", Question("2025Q1", 3, SHEET, "B", "B", True))
+                await probe.ask("gemini_flash_lite", [Question("2025Q1", 3, SHEET, "B", "B", True)])
             keyless = Probe(
                 settings, rules, client=client, worker=replay_worker, keys={}, now=lambda: NOW
             )
             with pytest.raises(ValueError, match="GEMINI_API_KEY unset"):
-                await keyless.ask("gemini_flash_lite", question())
+                await keyless.ask("gemini_flash_lite", [question()])
     assert route.call_count == 5
     assert (second.status, second.probability, second.input_tokens) == (
         ExtractionStatus.OK,
