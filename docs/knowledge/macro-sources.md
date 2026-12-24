@@ -247,7 +247,9 @@ US$0.75 and US$3.75 through 2026-12-31 and US$1.50 and US$7.50 from 2027-01-01, 
 counted as output and half of that by batch; it thinks at `medium` unless told otherwise and
 cannot be told not to (`low`, `medium`, `high`). `gemini-3.1-flash-lite` costs the same as in
 November, thinks at `minimal` by default and **shuts down on 2027-05-07**; Google names
-`gemini-3.5-flash-lite` its replacement.
+`gemini-3.5-flash-lite` its replacement: US$0.30 and US$2.50, stable, updated in July 2026, `minimal`
+by default. Its model card names 3.1 Flash-Lite's for its training data, which names Gemini 3 Pro's:
+a cutoff of January 2025, inherited.
 
 Anthropic [DOC 2026-11-27]: the Messages API (`POST https://api.anthropic.com/v1/messages`,
 headers `x-api-key` and `anthropic-version`, current version `2026-10-21`). That version rejects
