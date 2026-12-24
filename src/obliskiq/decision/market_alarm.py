@@ -416,7 +416,8 @@ class MarketAlarm:
         self, trading: Sequence[tuple[_Item, _Trading]], reads: _Reads, at: datetime
     ) -> None:
         """The close each security is measured from (read once a session), then every quote in
-        one request."""
+        one request. That IBKR serves a bid, an ask and a moving time before the opening and after
+        the close is VERIFY-LIVE(quotes outside the regular session); without them it is blind."""
         for item, venue in trading:
             reads.references[item.conid] = await self._reference(item, venue, at)
         measured = [

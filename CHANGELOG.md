@@ -5,6 +5,21 @@ All notable changes to ObliskIQ are recorded here. The format follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Every version below 1.0.0 is a
 pre-release; the release workflow publishes each version's section as its release notes.
 
+## [1.21.0] - 2026-12-24
+
+An alarm for sharp falls outside the regular session, switched off until the owner turns it on (D225). No
+IBKR call.
+
+### Added
+
+- `market_alarm.enabled` (off): while the service runs, the bot watches two broad funds and what it holds
+  before the opening and after the close too. A sharp fall, seen twice, stops new buys and cancels those
+  waiting at IBKR; a holding's fall stops the buys of that holding alone. It never sells.
+- The stop ends by itself at the next close of the market that fell; `obliskiq alarm resume` ends it before.
+- `obliskiq alarm status`: what the last look read of each security, and what is stopped.
+- One Telegram message for everything that fell, and one when no index has had a reliable price for two hours.
+- A missing, old, still or one-sided price counts as neither a fall nor calm.
+
 ## [1.20.0] - 2026-12-24
 
 With real money, what an idea costs is read from the gap between bid and ask in its own quote, not from an

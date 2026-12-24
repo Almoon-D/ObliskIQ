@@ -124,6 +124,22 @@ open one normal idea: `capital viability` says how much that takes. An upgrade t
 passes for that level and the profile is `live` (OAuth, never from a cloud session); it is still
 your command (`obliskiq mode set live-small --reason ...`).
 
+## The off-hours alarm (owner, on the machine; off until you turn it on)
+
+It watches SPY, XDWD and what the bot holds while their markets trade, about 09:00 to 02:00 in Madrid on
+weekdays. A sharp fall seen twice stops new buys until that market's next close. It never sells, and it sees
+nothing while the service is off (DECISIONS D225).
+
+```
+uv run obliskiq settings set market_alarm.enabled true --reason "watch outside hours" --confirm
+uv run obliskiq alarm status                                        # the last look and what is stopped
+uv run obliskiq alarm resume --reason "I looked at it" --confirm    # end the stop before the close
+uv run obliskiq settings set market_alarm.enabled false --reason "..." --confirm
+```
+
+The service takes the setting at its next cycle. After turning it on, read `alarm status` before 15:30 and
+after 22:00 in Madrid on two days: `calm` means it has prices to watch; `blind` says why it has none.
+
 ## Stop
 
 - **Stop the service**: `sudo systemctl stop obliskiq.service` (SIGTERM). The job in hand
@@ -164,6 +180,8 @@ To read about a message from Telegram, search the record for its title:
 | `breaker.frozen` | The managed book fell more than 15 % beyond global equity within a month: new buys are frozen and those waiting at IBKR are cancelled while that holds; sales and stops go on, and nothing is sold for it. `status` shows the fall and the limit. Look at what fell (a holding, a price, a fill) before anything else. |
 | `breaker.hard_tripped` | The book fell more than 25 % beyond global equity from a daily close: the mode is shadow and stays there. Nothing was sold. Find the cause, then `uv run obliskiq breakers reset --reason "…" --confirm` and `mode set paper`; the hard breaker measures again from the closes after the reset. If the alert says the `FORCED_SHADOW` file holds the mode, the store could not record the change: repair the store first; the next `mode set` removes the file. |
 | `breaker.unreadable` | The book's value could not be read, IBKR showed an order's shares without its trade or the reverse (it clears once both agree; a `reconciliation drift` beside it says what to do), or its last daily close is more than five days old (the service was down, or was in another mode): new buys wait until the next close is recorded at the day's last cycle. |
+| `ObliskIQ market alarm` (no alert kind) | An index or a holding fell sharply from its last close. New buys (or the buys of that holding) are stopped until the time the message gives, and end by themselves. Nothing was sold. `alarm status` shows what it read; `alarm resume` ends it before. |
+| `market_alarm.blind` | No index has had a reliable price for two hours while its market trades: a fall would not be seen. Nothing is stopped for it. `alarm status` says why for each one. |
 | `order.cancel_failed` | A brake tripped and a buy already at IBKR could not be cancelled: it may still fill. The next cycle tries again. If it repeats, cancel it in IBKR yourself. |
 | `order.book_cash_negative` | The managed book spent more than its own cash (interest counted as its own and later moved out, say). It buys nothing until a sale or a deposit brings it back; sales and stops go on. Check `uv run obliskiq cash list`: a flow counted in the book that is not its own is corrected with `cash reclassify`. |
 | `service.stuck_intent` | An order with no answer, or open past its expiry. `uv run obliskiq intents list`; compare with IBKR's open orders; `reconcile run`. |

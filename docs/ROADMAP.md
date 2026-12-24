@@ -123,6 +123,19 @@ Session 4c (D61). Entries before Session 13 are in `docs/archive/ROADMAP_LOG.md`
 
 ## Session log
 
+### The off-hours alarm (2026-12-24, v1.21.0)
+
+- **Landed (D225), switched off:** `market_alarm.enabled` turns it on. It watches SPY, XDWD and the holdings
+  while their venue trades, about 09:00 to 02:00 in Madrid; a sharp fall seen twice stops new buys until that
+  venue's next close. It never sells. `alarm status` and `alarm resume` on the machine.
+- **Landed:** the stop reaches the core, the theses, their options, the gate and the orders already resting,
+  through the breakers' own report; one Telegram message for all that fell.
+- **Not covered:** the hours when the service is off, the Asian night, a venue's weekend, and news as such.
+- **Calibrated** on daily bars from 2007 (Yahoo, read by a throwaway script; not evidence of any return): a
+  stop on 7 days a year on average, 0 to 3 in calm years.
+- **Live findings:** none; no IBKR call.
+- **VERIFY-LIVE:** the extended-hours quotes on the machine (the queue), before anyone relies on it.
+
 ### What a trade really costs (2026-12-24, v1.20.0)
 
 - **Landed (D224):** the live cost gate prices an idea with the spread of its own quote. Without one it can
@@ -997,6 +1010,7 @@ settles it.
 
 | Item | Added | Settled by |
 |---|---|---|
+| The off-hours alarm's prices: that SPY (ARCA) before 15:30 and after 22:00 in Madrid, and XDWD in Xetra's session, come with a bid, an ask and an `_updated` that moves, so `alarm status` reads calm and not blind; the paper login's delay against `max_quote_age_minutes`; and that the day's close is served soon after it (`VERIFY-LIVE(quotes outside the regular session)`, D225) | 2026-12-24 | two days of `alarm status` on the machine, once the owner turns it on |
 | The spreads the universe shows in its session, and how many quotes the gate trusts: a thin fund whose quote changes less than once a minute may read as stale and keep the assumed cost (D224) | 2026-12-24 | `capital spreads` on the machine with v1.20.0, the service stopped, on Monday 28 December: once from 10:00 to 17:00 in Madrid for Xetra, once from 16:30 to 21:30 for New York |
 | Which plan (fixed or tiered) and which account type (cash or margin) IBKR has the live account on, and whether AutoFX applies to it (D216) | 36 | the owner, in Client Portal, before live-small |
 | `tax rebuild` on the machine's store gives the figures of the session log (gains of 2026 about -5.98, the FCX lot of 1 December back, no `CCY:USD` lot), and trades placed by hand afterwards send no message (D222) | 2026-12-24 | the owner's word after the paper market test ends on 29 December |
@@ -1118,6 +1132,9 @@ settles it.
 
 ## Follow-ups
 
+- **The off-hours alarm (D225):** it does not see the Asian night: no broad fund on Tokyo or Hong Kong is
+  pinned to stand for the market there. A split or a large dividend of a holding reads as a fall: it stops the
+  buys of that holding until the close and says so; the events' calendar could excuse it.
 - **Tax on a real account (D222):** under a cap, the monthly report's "Realised tax" is the account's, the
   owner's own trades included, not the book's. What the taxpayer holds at other brokers counts for FIFO and
   the two-month rule and is not read (`holdings external` has no lots). A live start on a store that holds
