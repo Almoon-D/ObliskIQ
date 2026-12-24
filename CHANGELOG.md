@@ -5,6 +5,21 @@ All notable changes to ObliskIQ are recorded here. The format follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Every version below 1.0.0 is a
 pre-release; the release workflow publishes each version's section as its release notes.
 
+## [1.19.2] - 2026-12-24
+
+Faults found by reviewing versions 1.13.1 to 1.19.1 together: a stop's sale read as a loss, and protective
+stops that were lost or refused (D223). No IBKR call and no change of the store.
+
+### Fixed
+
+- What a protective stop sold counts in the paper or live book even when the stop was placed while the bot
+  stood in shadow. The book had lost the shares and never got the money: a false loss the brakes would act on.
+- A protective stop the broker never acknowledged (a 503, a refused connection) no longer counts as
+  protection for ever: after the grace period it is looked up and sent again, and never twice.
+- A simulated sale no longer lowers what the bot believes the broker holds, which refused the real stops and
+  exits of the same instrument.
+- The alert of a stop that could not be put back after an exit ends once a stop covers the position again.
+
 ## [1.19.1] - 2026-12-24
 
 Trades in the paper account that the bot did not order stay out of its tax record, and no longer flood

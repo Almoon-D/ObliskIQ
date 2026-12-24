@@ -15,7 +15,8 @@ this order:
    :meth:`ExitCoordinator.settle` — the stop is brought back to cover what the exit did not
    sell: modified back up, or, when it was cancelled, placed again as a new protective intent.
    Either write passes the gate again. A restore that fails stays ``restore_failed``, alerts the
-   owner and is tried again at the next settle.
+   owner and is tried again at the next settle, until it works or a stop placed since covers it
+   (``execution/protective.py`` repairs the position's cover in the same cycle).
 
 A downgrade can come between a cut and its restore (downgrades are automatic and never wait),
 and the write boundary then refuses the restore: the owner is alerted at once and the restore
@@ -304,6 +305,13 @@ class ExitCoordinator:
         wanted = original - sold
         if wanted <= 0:
             return await self._mark(resize_id, StopResizeState.CLOSED, "nothing left to protect")
+        if (
+            resize.state is StopResizeState.RESTORE_FAILED
+            and await self._placed_since(resize) >= wanted - resize.resized_quantity
+        ):
+            return await self._mark(
+                resize_id, StopResizeState.RESTORED, f"a stop placed since covers the {wanted}"
+            )
         failure = await self._restore(resize, wanted)
         if failure is None:
             return await self._mark(
@@ -320,6 +328,25 @@ class ExitCoordinator:
         orders = await self._worker.run(repo.broker_orders_for_intent, exit_intent_id)
         reported = sum((order.filled_quantity or ZERO for order in orders), ZERO)
         return max(recorded, reported)
+
+    async def _placed_since(self, resize: StopResize) -> Decimal:
+        """What the instrument's stops made since the cut and working at the broker may sell: a
+        replacement whose answer was lost, or the protective-exit manager's own."""
+        made = await self._worker.run(repo.intents_for_conid, resize.original_terms.conid)
+        covered = ZERO
+        for stored in made:
+            intent = stored.intent
+            if (
+                intent.role is not IntentRole.PROTECTIVE
+                or intent.state not in BROKER_STATES
+                or intent.created_at < resize.created_at
+                or intent.intent_id == resize.stop_intent_id
+            ):
+                continue
+            orders = await self._worker.run(repo.broker_orders_for_intent, intent.intent_id)
+            live = [_Stop(stored, order) for order in orders if is_live(order)]
+            covered += sum((stop.remaining for stop in live), ZERO)
+        return covered
 
     async def _restore(self, resize: StopResize, wanted: Decimal) -> str | None:
         """Bring the stop back to ``wanted`` units in total; ``None`` on success."""

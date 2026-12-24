@@ -8,11 +8,14 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 from decimal import Decimal
 from typing import Any
 
+import httpx
 import pytest
 from order_rig import STOCK, spec
+from order_rig import terms as order_terms
 
 from obliskiq.config import ObliskConfig
 from obliskiq.domain.orders import (
+    ExecutionMode,
     IntentRole,
     IntentState,
     OrderSide,
@@ -263,6 +266,82 @@ async def test_an_unlisted_stop_counts_while_new_and_is_looked_up_after_the_grac
     (outcome,) = await rig.protective.verify()
     assert outcome.action == "refused"  # the gate refuses a second stop while one may work
     assert working_sells(rig) == Decimal(10)
+
+
+@pytest.mark.parametrize("downgraded", ["never", "before it", "after it"])
+@pytest.mark.parametrize("status", [503, 429])
+async def test_a_stop_that_never_reached_the_broker_covers_nothing_and_is_sent_again(
+    rig: Any, downgraded: str, status: int
+) -> None:
+    """IBKR often answers a placement with a 503: the order may exist, or not. A stop nobody
+    acknowledged is no protection once its grace period is over (DECISIONS D223)."""
+    await entry(rig)
+    await fill(rig, rig.entry_order)
+    if downgraded == "before it":
+        await rig.modes.downgrade(ExecutionMode.SHADOW, actor="test", reason="a breaker fired")
+    rig.broker.respond_next = httpx.Response(status, json={"error": "Service Unavailable"})
+    assert (await rig.protective.protect(STOCK)).action == "refused"
+    if downgraded == "after it":
+        await rig.modes.downgrade(ExecutionMode.SHADOW, actor="test", reason="a breaker fired")
+    (outcome,) = await rig.protective.verify()
+    assert outcome.action == "none"  # the answer may still come: nothing is sent twice
+    assert stops(rig) == []
+    rig.clock.advance(rig.settings.execution.reconcile.grace_seconds + 1)
+    (outcome,) = await rig.protective.verify()
+    assert (outcome.action, outcome.covered) == ("placed", Decimal(0)), outcome.detail
+    (stop,) = stops(rig)
+    assert stop.quantity == Decimal(10)
+    assert rig.alerts[-1].kind is OrderAlertKind.STOP_MISSING
+    (outcome,) = await rig.protective.verify()
+    assert outcome.action == "none"
+    made = await rig.store(repo.intents_for_conid, STOCK)
+    assert [s.intent.role for s in made].count(IntentRole.PROTECTIVE) == 1  # the same intent
+
+
+async def test_a_stop_whose_answer_was_lost_is_found_and_never_sent_twice(rig: Any) -> None:
+    await entry(rig)
+    await fill(rig, rig.entry_order)
+    rig.broker.lose_next_answer = True  # the broker took it
+    rig.broker.listing_delay = 100
+    assert (await rig.protective.protect(STOCK)).action == "refused"
+    rig.clock.advance(rig.settings.execution.reconcile.grace_seconds + 1)
+    (outcome,) = await rig.protective.verify()
+    assert outcome.action == "refused"  # IBKR has its cOID and does not list it: the owner hears
+    assert outcome.detail.startswith("duplicate")
+    assert working_sells(rig) == Decimal(10)
+    (stop,) = stops(rig)
+    stop.hidden_reads = 0
+    (outcome,) = await rig.protective.verify()
+    assert outcome.action == "none"
+    assert working_sells(rig) == Decimal(10)
+
+
+async def test_a_stop_sent_again_covers_what_is_held_by_then(rig: Any) -> None:
+    rig.broker.trade_clock = rig.clock
+    await entry(rig)
+    await fill(rig, rig.entry_order, "4")
+    rig.broker.respond_next = httpx.Response(503, json={"error": "Service Unavailable"})
+    await rig.protective.protect(STOCK)
+    rig.clock.advance(1)
+    await fill(rig, rig.entry_order, "6")
+    rig.clock.advance(rig.settings.execution.reconcile.grace_seconds + 1)
+    (outcome,) = await rig.protective.verify()
+    assert outcome.action == "placed", outcome.detail
+    assert [s.quantity for s in stops(rig)] == [Decimal(10)]
+
+
+async def test_a_stop_the_gate_will_not_clear_again_is_reported(rig: Any) -> None:
+    await entry(rig)
+    await fill(rig, rig.entry_order)
+    rig.broker.respond_next = httpx.Response(503, json={"error": "Service Unavailable"})
+    await rig.protective.protect(STOCK)
+    rig.clock.advance(rig.settings.execution.reconcile.grace_seconds + 1)
+    rig.broker.unavailable.add("snapshot")  # no quote: the gate clears nothing
+    for _ in range(2):  # never counted as covered while it waits
+        (outcome,) = await rig.protective.verify()
+        assert (outcome.action, outcome.covered) == ("refused", Decimal(0))
+    assert stops(rig) == []
+    assert rig.alerts[-1].kind is OrderAlertKind.STOP_MISSING
 
 
 # ── roll-ups ──
@@ -681,3 +760,44 @@ async def test_a_simulated_entry_puts_no_stop_on_shares_the_broker_holds(rig: An
     await rig.store(repo.upsert_fills, [shadow_fill])
     assert await rig.protective.verify() == []
     assert stops(rig) == []
+
+
+async def test_a_simulated_sale_leaves_the_brokers_shares_protectable(rig: Any) -> None:
+    """The shadow book may sell an instrument the broker holds too: its simulated fills say
+    nothing of the broker's position (DECISIONS D223)."""
+    from obliskiq.domain.orders import Fill
+
+    rig.broker.trade_clock = rig.clock
+    rig.make_execution()
+    await entry(rig)
+    rig.clock.advance(1)
+    await fill(rig, rig.entry_order)
+    await rig.modes.downgrade(ExecutionMode.SHADOW, actor="test", reason="a breaker fired")
+    for number, side in enumerate((OrderSide.BUY, OrderSide.SELL)):
+        rig.clock.advance(1)
+        role = IntentRole.ENTRY if side is OrderSide.BUY else IntentRole.EXIT
+        stored = await rig.intent(
+            order_terms(side=side, quantity="4"),
+            role=role,
+            reason="entry" if role is IntentRole.ENTRY else "target",
+            mode=ExecutionMode.SHADOW,
+            state=IntentState.SUBMITTED,
+        )
+        simulated = Fill(
+            execution_id=f"shadow-{number}",
+            coid=stored.coid,
+            conid=STOCK,
+            side=side,
+            quantity=Decimal(4),
+            price=Decimal(100),
+            commission=None,
+            executed_at=rig.clock(),
+            simulated=True,
+        )
+        await rig.store(repo.upsert_fills, [simulated])
+        rig.clock.advance(1)
+        await rig.reconciler.run()  # it reads the broker's ten shares
+    rig.clock.advance(1)
+    (outcome,) = await rig.protective.verify()
+    assert outcome.action == "placed", outcome.detail
+    assert [s.quantity for s in stops(rig)] == [Decimal(10)]
