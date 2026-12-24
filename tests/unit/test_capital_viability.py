@@ -1,4 +1,4 @@
-"""What an account of a size can buy with real money and what it costs (DECISIONS D212, D215):
+"""What an account of a size can buy with real money and what it costs (DECISIONS D212, D216):
 the figures measured for the replan, through the real allocation, gate and cost book; the entry
 criterion of live-small; and the ceilings on the thesis book's live share.
 

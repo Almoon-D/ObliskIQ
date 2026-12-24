@@ -1,6 +1,6 @@
 """``obliskiq capital viability [--capital N]``: what real money could buy for an idea, and what the
 trade would cost, at the managed book's size and at a ladder of others (MASTER_PLAN §5.15;
-DECISIONS D215).
+DECISIONS D216).
 
 It reads the store and the configuration and records nothing. Every figure is
 ``capital/viability.py``'s, so what it says opens is what the live gate would let through at those

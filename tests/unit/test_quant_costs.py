@@ -405,6 +405,32 @@ def test_an_unknown_market_capitalisation_is_costed_as_illiquid_and_says_so(book
     assert "market_cap_unknown" in cost.unverified
 
 
+def test_an_unknown_market_capitalisation_is_costed_on_the_traded_value_where_given(book):
+    """The tier an idea's round trip is read at (DECISIONS D216): only where the caller asks."""
+    busy = leg(book, shares("100", "100"), issuer_country="US", daily_value_usd=D(100_000_000))
+    assert busy.liquidity_tier == "liquid_by_traded_value"
+    assert busy.spread_cost == D("10.000")
+    assert "tier_by_traded_value" in busy.unverified
+    quiet = leg(book, shares("100", "100"), issuer_country="US", daily_value_usd=D(99_999_999))
+    assert quiet.liquidity_tier == "illiquid_assumed"
+    # A stated capitalisation answers first, whatever is traded.
+    small = leg(
+        book,
+        shares("100", "100"),
+        issuer_country="US",
+        market_cap_usd=D("500000000"),
+        daily_value_usd=D(100_000_000),
+    )
+    assert small.liquidity_tier == "illiquid"
+
+
+def test_madrid_has_its_own_minimum(book):
+    madrid = OrderTerms("XMAD", AssetClass.STOCK, "EUR", D(10), D(100))
+    assert leg(book, madrid, issuer_country="ES").commission.amount == D("3.00")
+    large = OrderTerms("XMAD", AssetClass.STOCK, "EUR", D(1000), D(100))
+    assert leg(book, large, issuer_country="ES").commission.amount == D("50.00")  # 0.05 %
+
+
 def test_impact_enters_the_slippage_of_a_share_leg(book):
     cost = leg(
         book,

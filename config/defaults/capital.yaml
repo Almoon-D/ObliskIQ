@@ -24,7 +24,7 @@ capital:
   # The most of investable capital the satellite, and so the thesis book, may hold on the live
   # account, whatever share its record has earned it. At most 0.50, H13's locked ceiling. The
   # reserve gives up what the book commits (D196), so nothing else is set aside beside it.
-  # QUOTED. A judgement (DECISIONS D212, D215): real money gives ideas a fifth until the record
+  # QUOTED. A judgement (DECISIONS D212, D216): real money gives ideas a fifth until the record
   # earns the owner's ruling for more.
   satellite_ceiling: "0.20"
 

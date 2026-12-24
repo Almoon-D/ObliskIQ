@@ -1,4 +1,4 @@
-"""What an idea's round trip costs, as a share of its position (MASTER_PLAN §5.5; DECISIONS D215).
+"""What an idea's round trip costs, as a share of its position (MASTER_PLAN §5.5; DECISIONS D216).
 
 One pure reading of the cost model (:class:`~obliskiq.quant.costs.CostBook`, the schedules shadow
 and paper are charged with) for a listing and a number of whole shares: the commission, the spread

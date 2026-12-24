@@ -5,7 +5,7 @@ A report states every layer's record with its count of graded calls beside its e
 observations, its verdict only once its minimum is reached, calibration, the weekly panel, the
 account's growth beside the references and the owner's aspiration (a distance, never a forecast,
 D153), each sleeve's profit, transaction costs, what real money would have refused of the ideas
-shadow or paper opened (D215) and the promotion gate. The monthly one adds the
+shadow or paper opened (D216) and the promotion gate. The monthly one adds the
 monitoring looks, the capital each layer was given and the year's realised tax. A part that could
 not be computed says so: an empty report must never read as a healthy one.
 

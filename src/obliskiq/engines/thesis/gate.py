@@ -14,7 +14,7 @@ Every idea, whoever wrote it, passes the same two stages:
    the price, the liquidity floor, the position, sector, country and currency caps, the minimum
    gain-to-loss ratio, a free slot, and a size worth trading (:meth:`ThesisGate.worth`): a whole
    unit, the minimum trade and, with real money, a round trip whose cost is at most
-   ``thesis.max_round_trip_cost`` of the position (DECISIONS D215). One nothing can price is
+   ``thesis.max_round_trip_cost`` of the position (DECISIONS D216). One nothing can price is
    refused with it: an unknown cost never passes.
 
 A finding is **permanent** (the idea is refused, or expires if it was already approved) or it

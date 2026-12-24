@@ -35,7 +35,7 @@ thesis:
   # transaction tax and the currency conversions it needs), for an idea to be bought with real
   # money; an unpriced one is refused there too. It applies beside trading.min_trade, never
   # instead of it. In shadow and paper the idea trades and its record says what real money would
-  # have done. A judgement (DECISIONS D215): with a 10 % loss at the invalidation and a gain of
+  # have done. A judgement (DECISIONS D216): with a 10 % loss at the invalidation and a gain of
   # twice it, 2 % moves the ideas that must be right from 33 to 40 in 100; 5.9 %, a first
   # EUR 100 US position's, to 53.
   max_round_trip_cost: "0.02"

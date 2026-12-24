@@ -56,18 +56,22 @@ from obliskiq.store import universe as universe_repo
 from obliskiq.store.breakers import ManagedReading
 from obliskiq.store.h13 import H13Look, book_capital, record_h13_look
 from obliskiq.store.ledger import SegmentState
+from obliskiq.store.live_checks import live_checks
 from obliskiq.store.scoreboard import AllocationEvent, record_allocation
 from obliskiq.tax.book import identity_of
 
 D = Decimal
-#: SPPW on Xetra's ETF segment and FCX on the NYSE (config/universe.yaml).
+#: SPPW on Xetra's ETF segment, and FCX, ALB and CCJ on the NYSE (config/universe.yaml).
 SPPW, FCX = 355720826, 7089
-CURRENCY.update({SPPW: "EUR", FCX: "USD"})
+ALB, CCJ = 4347, 1447060
+CURRENCY.update({SPPW: "EUR", FCX: "USD", ALB: "USD", CCJ: "USD"})
 #: Monday 26 October 2026: 09:00 UTC is 10:00 on Xetra; the NYSE opens at 13:30 UTC.
 EUROPE = datetime(2026, 10, 26, 9, 0, tzinfo=UTC)
 NEW_YORK = datetime(2026, 10, 26, 14, 30, tzinfo=UTC)
 MONDAY = EUROPE.date()
 HORIZON = "2027-04-30"
+#: Units a day that make an instrument near 45 trade as a large company's share does.
+LIQUID = 10_000_000
 
 
 def sized(settings: ObliskConfig, cap_base: int = 100000, **thesis: Any) -> ObliskConfig:
@@ -266,6 +270,10 @@ async def test_an_owner_idea_goes_from_idea_add_to_a_shadow_fill_an_exit_and_its
     assert s.broker.placements == []  # shadow: nothing reached the broker
     status, said = await asyncio.to_thread(command, "withdraw", "T1")
     assert (status, "entry has filled" in said) == (EXIT_INVALID, True)
+    # What real money would have done is written once, with the approval.
+    (check,) = await s.rig.store(live_checks, ExecutionMode.SHADOW, as_of=MONDAY)
+    assert (check.thesis_id, check.size_base, check.code) == (1, D(1875), "round_trip_cost")
+    assert f"    with real money: {check.reason}" in plan.render()
 
     # Cycle two: the fill makes it active; inside its levels it is held.
     plan = await cycle(s)
@@ -920,6 +928,132 @@ async def test_cash_that_cannot_be_valued_blocks_the_book(
     assert plan.decisions == []
 
 
+# ── what real money would do (DECISIONS D216) ──
+
+
+async def small_account(make: Any, settings: ObliskConfig, **kw: Any) -> ServiceRig:
+    """A book of 1,000 (125 a normal idea) on paper, in New York, with the live share recorded."""
+    s = await started(make, settings, cap_base=10000, paper=True, **kw)
+    s.clock.wall.now = NEW_YORK
+    share = AllocationEvent(EUROPE, THESIS_BOOK, D("0.10"), "allocation rule", "exploration")
+    await s.rig.store(record_allocation, share)
+    await seed_bars(s, FCX, 45.0, volume=LIQUID)
+    await s.rig.heartbeat_reconciled()
+    return s
+
+
+async def test_paper_trades_an_idea_that_live_refuses_each_with_its_reason(
+    make: Any, shipped_settings: ObliskConfig
+) -> None:
+    s = await small_account(make, shipped_settings)
+    s.broker.cash["USD"] = (D(0), D("0.86"))
+    await idea(s, symbol="FCX")
+    thesis_book = book(s)
+    live = await thesis_book.survey(ExecutionMode.LIVE)
+    assert (only(live).action, codes(live)) == ("wait", ["round_trip_cost"])
+    # Three shares at 45 dollars, 116 euros: 4.9 % of them, against a ceiling of 2 %.
+    refusal = (
+        "buying and selling 116.10 of FCX costs 4.86% of it, converting the money each way, "
+        "above the ceiling of 2.00%"
+    )
+    assert refusal in only(live).reason
+    assert only(live).live is None  # the live account needs no note of itself
+    paper = await thesis_book.survey(ExecutionMode.PAPER)
+    assert only(paper).action == "enter"
+    assert "the gate passed" in only(paper).reason
+    assert f"with real money: refused, round_trip_cost: {refusal}" in paper.render()
+    assert await s.rig.store(live_checks, ExecutionMode.PAPER, as_of=MONDAY) == []
+    (made,) = await thesis_book.apply(paper)
+    assert made.thesis_id == "T1"
+    (check,) = await s.rig.store(live_checks, ExecutionMode.PAPER, as_of=MONDAY)
+    assert (check.thesis_id, check.size_base, check.quantity) == (1, D(125), D(3))
+    # With the dollars already held it would have opened: the conversions alone refuse it.
+    assert (check.code, check.code_held) == ("round_trip_cost", None)
+    assert check.cost is not None
+    assert check.cost_held is not None
+    assert check.cost > D("0.02") >= check.cost_held
+    assert refusal in check.reason
+
+
+async def test_a_currency_already_held_pays_no_conversion_until_it_is_spoken_for(
+    make: Any, shipped_settings: ObliskConfig
+) -> None:
+    s = await small_account(make, shipped_settings)
+    # 400 dollars less three shares at 45 leaves 228 euros, above the working balance of 100;
+    # three more would leave 112 and a third idea's 0, so its leg would convert.
+    s.broker.cash["USD"] = (D(400), D("0.86"))
+    for conid in (ALB, CCJ):
+        quote(s, conid, "45")
+        await seed_bars(s, conid, 45.0, volume=LIQUID)
+    for symbol in ("FCX", "ALB", "CCJ"):
+        await idea(s, symbol=symbol)
+    plan = await book(s).survey(ExecutionMode.LIVE)
+    found = {d.thesis.instrument.symbol: d for d in plan.decisions}
+    assert {name: d.action for name, d in found.items()} == {
+        "FCX": "enter",
+        "ALB": "enter",
+        "CCJ": "wait",
+    }, plan.render()
+    assert [f.code.value for f in found["CCJ"].findings] == ["round_trip_cost"]
+
+
+async def test_dollars_an_open_buy_takes_are_not_free(
+    make: Any, shipped_settings: ObliskConfig
+) -> None:
+    s = await small_account(make, shipped_settings)
+    thesis_book = book(s)
+    await idea(s, symbol="FCX")
+    (made,) = await thesis_book.apply(await thesis_book.survey(ExecutionMode.PAPER))
+    assert (made.terms.quantity, made.terms.price.limit > D(0)) == (D(3), True)
+    cash = await thesis_book._capital.cash()
+    _, buys = await thesis_book._cash.pending(ExecutionMode.PAPER)
+    free = await thesis_book._cash.free_currency(buys, cash)
+    assert free["USD"] == D(20000) - 3 * made.terms.price.limit
+    assert free["EUR"] == D(200000)
+    # A buy the order path cannot describe takes nobody knows what: nothing is known to be free.
+    terms = made.terms.model_copy(update={"conid": 999999991})
+    unknown = made.model_copy(update={"terms": terms})
+    assert await thesis_book._cash.free_currency([unknown], cash) == {}
+
+
+async def test_the_live_account_refuses_an_idea_no_schedule_prices(
+    make: Any, shipped_settings: ObliskConfig
+) -> None:
+    priced = shipped_settings.costs.commissions
+    costs = shipped_settings.costs.model_copy(
+        update={"commissions": [c for c in priced if "XNYS" not in (c.venues or [])]}
+    )
+    s = await small_account(make, shipped_settings.model_copy(update={"costs": costs}))
+    await idea(s, symbol="FCX")
+    live = await book(s).survey(ExecutionMode.LIVE)
+    assert (only(live).action, codes(live)) == ("wait", ["cost_unpriced"])
+    assert "real money is not spent on an unknown cost" in only(live).reason
+    paper = await book(s).survey(ExecutionMode.PAPER)
+    assert only(paper).action == "enter"
+    note = only(paper).live
+    assert note.refusal.code.value == "cost_unpriced"
+    await book(s).apply(paper)
+    (check,) = await s.rig.store(live_checks, ExecutionMode.PAPER, as_of=MONDAY)
+    assert (check.code, check.cost, check.cost_held) == ("cost_unpriced", None, None)
+
+
+async def test_an_idea_too_small_for_real_money_says_so_and_not_its_cost(
+    make: Any, shipped_settings: ObliskConfig
+) -> None:
+    s = await small_account(make, shipped_settings)
+    # The record sent the book back: the live account gives it nothing.
+    back = AllocationEvent(NEW_YORK, THESIS_BOOK, D("0.02"), "allocation rule", "stepped back")
+    await s.rig.store(record_allocation, back)
+    await idea(s, symbol="FCX")
+    live = await book(s).survey(ExecutionMode.LIVE)
+    assert codes(live) == ["too_small"]  # 25 of a book of 200: under one share, and the minimum
+    paper = await book(s).survey(ExecutionMode.PAPER)
+    assert (only(paper).action, only(paper).live.refusal.code.value) == ("enter", "too_small")
+    await book(s).apply(paper)
+    (check,) = await s.rig.store(live_checks, ExecutionMode.PAPER, as_of=MONDAY)
+    assert (check.size_base, check.quantity, check.cost) == (D(25), D(0), None)
+
+
 # ── H13's holdbacks on the live account ──
 
 
@@ -954,6 +1088,7 @@ async def test_a_held_back_source_is_refused_and_a_held_back_conviction_sized_as
     s = await started(make, shipped_settings)
     share = AllocationEvent(EUROPE, THESIS_BOOK, D("0.10"), "allocation rule", "exploration")
     await s.rig.store(record_allocation, share)
+    await seed_bars(s, SPPW, 45.0, volume=LIQUID)  # real money refuses what is dear to trade
     await idea(s, conviction="max")
     thesis_book = book(s)
     before = only(await thesis_book.survey(ExecutionMode.LIVE))
@@ -1140,6 +1275,8 @@ async def test_an_approved_thesis_without_free_cash_is_funded_by_the_reserve_the
     assert funded.funding is not None
     assert funded.funding.raised >= funded.funding.need
     assert (await state(s)).state is ThesisState.APPROVED
+    (check,) = await s.rig.store(live_checks, ExecutionMode.SHADOW, as_of=MONDAY)
+    assert check.thesis_id == 1  # an idea the reserve funds is checked as one entered is
     sales = [
         i
         for i in await s.rig.store(repo.intents_in_states, list(IntentState))

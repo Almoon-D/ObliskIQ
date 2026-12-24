@@ -1,5 +1,5 @@
 """What real money would have done with each idea shadow or paper approved (``026_live_checks``;
-MASTER_PLAN §5.5, DECISIONS D215).
+MASTER_PLAN §5.5, DECISIONS D216).
 
 SPDX-License-Identifier: AGPL-3.0-or-later
 """

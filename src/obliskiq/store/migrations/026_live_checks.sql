@@ -1,5 +1,5 @@
 -- 026_live_checks — what real money would have done with an idea shadow or paper approved
--- (thesis.max_round_trip_cost; MASTER_PLAN §5.5, DECISIONS D215): the size the live account would
+-- (thesis.max_round_trip_cost; MASTER_PLAN §5.5, DECISIONS D216): the size the live account would
 -- have given it, what its round trip would have cost, and the gate's reason when it would have
 -- refused it. The idea trades and is graded either way.
 --

@@ -665,7 +665,7 @@ class ThesisRebalancer:
         read: BookRead,
     ) -> IdeaSize | None:
         """What the live account would do with a candidate shadow or paper is about to approve
-        (D215): sized on the live book's capital and judged by the same gate."""
+        (D216): sized on the live book's capital and judged by the same gate."""
         if thesis.state is not ThesisState.CANDIDATE or read.live_capital is None:
             return None
         listing = None if reference is None else self._listing(thesis, described, reference, read)

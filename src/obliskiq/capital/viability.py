@@ -1,5 +1,5 @@
 """What an account of a given size could buy for an idea, and what the trade would cost it
-(MASTER_PLAN §5.5, §5.15, §5.19; DECISIONS D215).
+(MASTER_PLAN §5.5, §5.15, §5.19; DECISIONS D216).
 
 :func:`viability` answers for a capital, a mode and an allocation: per conviction, the idea's size,
 the whole shares it buys at a price, what their round trip costs, and what the thesis book's own

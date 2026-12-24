@@ -73,7 +73,7 @@ class ThesisDecision:
     detected_loss: Decimal | None = None
     #: The reserve's sales that fund a thesis approved without the cash for it (``fund``).
     funding: FundingPlan | None = None
-    #: What real money would do with an idea shadow or paper enters as shares (D215): recorded
+    #: What real money would do with an idea shadow or paper enters as shares (D216): recorded
     #: with its approval.
     live: IdeaSize | None = None
     #: A candidate whose own checks passed this cycle (the gate's but the slot and the size): it

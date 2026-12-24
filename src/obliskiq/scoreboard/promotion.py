@@ -6,7 +6,7 @@
   no stuck intent and every daily reset re-logged unattended.
 * **L2 live-small**: weeks of paper with no rail violation, order success and slippage inside
   their bounds, the breaker, kill and cash-flow drills passed, on a capped book whose stated
-  size opens one normal idea within the thesis book's cost ceiling (DECISIONS D215).
+  size opens one normal idea within the thesis book's cost ceiling (DECISIONS D216).
 * **L3 live**: months of live-small, a monthly scoreboard report, the owner's command.
 
 The criteria are operational, not alpha: a pass says the machine ran cleanly, never that it

@@ -252,7 +252,7 @@ costs:
       liquid_market_cap_usd: "10000000000"
       # A share whose capitalisation nothing states is liquid when its average daily traded value
       # (in USD) reaches this, where the caller measured it: the thesis book's round trips
-      # (thesis.max_round_trip_cost). A judgement (DECISIONS D215): a company at the line above
+      # (thesis.max_round_trip_cost). A judgement (DECISIONS D216): a company at the line above
       # turns over about 0.5 to 1 % of its value a day, so it trades 50 to 100 million.
       liquid_daily_value_usd: "100000000"
       # The cost of crossing the spread on one leg, and flat slippage, by liquidity tier.
