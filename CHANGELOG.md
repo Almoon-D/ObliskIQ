@@ -5,6 +5,23 @@ All notable changes to ObliskIQ are recorded here. The format follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Every version below 1.0.0 is a
 pre-release; the release workflow publishes each version's section as its release notes.
 
+## [1.18.1] - 2026-12-24
+
+The book is valued on every fill, never halfway through an order (D219). No IBKR call.
+
+### Fixed
+
+- A start after orders filled while the bot was stopped no longer records a false loss: a book worth
+  about EUR 1,000 was stored as EUR 217, which both loss brakes judge.
+- The same for a sale that fills between a heartbeat and a cycle.
+- While IBKR shows one side of an order without the other, the book has no value: no close is stored,
+  nothing is bought or rebalanced, and ideas already held still leave by their own exits.
+- Shares IBKR shows before their trade wait for it, instead of being left as the owner's for good.
+
+### Changed
+
+- Every decision cycle reconciles with the broker before it values the book.
+
 ## [1.18.0] - 2026-12-24
 
 Telegram says it briefly in Spanish; the record keeps every detail in English (D218). No IBKR call.

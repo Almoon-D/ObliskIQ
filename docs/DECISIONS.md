@@ -4614,3 +4614,19 @@ to double the limit (against its terms); OpenRouter (both models are paid there)
 - **Not worded:** the attached HTML dashboard, and what the command line prints.
 
 Rejected: a model's translation (cost, and a wrong figure in a money message); a key per kind of message.
+
+## A false loss at a start (2026-12-24)
+
+### D219 · The book is valued on every fill, or not at all (§5.11, §5.12, §5.15; D163, D179, D210, D211)
+
+- **Found (reproduced in the simulated service):** the book's cash comes from the fills the store holds
+  and its holdings from the broker's positions. After orders filled while the bot was stopped, the first
+  cycle read the cash paid and the shares not yet assigned: EUR 1,000 stored as 217, as the day's close.
+  A sale filled since the last heartbeat did the same, the other way round.
+- **Decision:** a cycle reconciles before it values the book. A holding whose units are not the last
+  green reconciliation's plus the fills since sets the view `apart`: the breakers cannot read it, so
+  nothing is bought and no close is stored, and the reserve and withdrawals wait. An idea's own exits
+  need no value of the book and go on (D179).
+- **Also:** shares shown before their trade wait for it; `unmanaged` is for good and leaves no stop.
+- **Rejected:** counting an unassigned holding by its fills. It mends the start alone, not a sale or a
+  position IBKR shows late.
