@@ -500,7 +500,8 @@ window opens 30 minutes after its open and Xetra's closes 15 minutes before its 
 
 The same day or a later one, inside the NYSE's order window (16:00 to 21:45 Madrid time). It
 converts 100 euros into dollars, buys FCX's size increment at the touch and protects it with a
-stop-limit (`ibkr.preflight.execution_test`).
+stop-limit (`ibkr.preflight.execution_test`). The dollars a test buys are yours, not the managed
+book's: what is left of them stays in the account until you convert it in IBKR (DECISIONS D220).
 
 5. `uv run obliskiq mode set paper --reason "execution test"`.
 6. `uv run obliskiq preflight --execution-test`. Expect `mode`, `reconciliation: green` (the

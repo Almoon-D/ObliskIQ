@@ -17,6 +17,7 @@ from ..capital.managed import CapitalReader, CapitalView
 from ..config.schema import ObliskConfig
 from ..domain.orders import TERMINAL_STATES, ExecutionMode, IntentState, OrderIntent, OrderSide
 from ..execution.account import CashRead
+from ..execution.capped_book import CappedBook
 from ..execution.instruments import InstrumentDirectory
 from ..store import capital as capital_repo
 from ..store import orders as repo
@@ -44,6 +45,7 @@ class BookCash:
         self._now = now
         self._base = settings.account.base_currency
         self._floor = settings.execution.pretrade.cash_floor
+        self._book = CappedBook(settings, directory=directory)
 
     async def pending(self, mode: ExecutionMode) -> tuple[list[OrderIntent], list[OrderIntent]]:
         """The intents of this mode that still work on an instrument (a cancelled one waiting to
@@ -92,15 +94,17 @@ class BookCash:
         return None if open_buys is None else total
 
     async def free_currency(
-        self, buys: Sequence[OrderIntent], cash: CashRead
+        self, mode: ExecutionMode, buys: Sequence[OrderIntent], cash: CashRead
     ) -> dict[str, Decimal]:
         """Each currency's cash less what the open buys in it commit: what a trade may use
-        without a conversion, as the currency manager counts it (``execution/currency.py``).
-        Empty while an open buy cannot be valued: then nothing is known to be free."""
+        without a conversion, as the currency manager counts it (``execution/currency.py``),
+        so a capped book's own cash and not the account's. Empty while an open buy or the
+        book's cash cannot be valued: then nothing is known to be free."""
         open_buys = await self._open_buys(buys)
-        if open_buys is None:
+        held = await self._book.usable(self._worker, mode, cash, as_of=self._now().date())
+        if open_buys is None or isinstance(held, str):
             return {}
-        free = {line.currency: line.cash for line in cash.lines}
+        free = dict(held)
         for currency, amount in open_buys:
             free[currency] = free.get(currency, ZERO) - amount
         return free

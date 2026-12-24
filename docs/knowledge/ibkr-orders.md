@@ -113,8 +113,8 @@ couldn't be submitted`, while a 300 EUR conversion from the portal's Convert tic
 an odd lot and the Currency/Forex permission is on [OBS 2026-12-01 CP paper]. With `quantity`,
 a SELL of EUR.USD (`fxQty` 100, `quantity` 100, limit 1.08352) filled at once: one trade of 100
 at 1.08560 (size in the base, price the rate), commission 2.00 USD, EUR -101.80 and USD +108.56,
-no reply message [OBS 2026-12-01 CP paper]. VERIFY-LIVE(a BUY conversion; the 399 warning as a
-reply or a notice).
+no reply message [OBS 2026-12-01 CP paper]. A BUY filled the same way on 2026-12-07 (below).
+VERIFY-LIVE(the 399 warning as a reply or a notice).
 
 ## Attached orders
 
@@ -273,6 +273,9 @@ cloud container (docs/knowledge/ibkr.md), so the paper order test (`obliskiq pre
 - A SELL EUR.USD conversion (`fxQty` 2500, limit 1.08451) filled at 1.08655: EUR -2501.80, USD
   +2716.37, commission 2.01. The service's later BUY of EUR.USD drew `o2137` "The closing order
   quantity is greater than your current position". [CP ✓ 2026-12-07]
+- That BUY EUR.USD, sent again with `o2137` confirmed (`fxQty` 3316, `quantity` 3044), filled at once:
+  one trade of 3044 at 1.08705, so its size is in the base and 3,309.98 dollars left; commission
+  2.01. [CP ✓ 2026-12-07, read from the machine's store on 2026-12-24]
 
 ## A conversion on the live paper account (T1, 2026-10-20)
 

@@ -97,6 +97,7 @@ async def rig(
         )
         await built.to_paper()
         built.ready()
+        await built.book_owns("20000")
         built.broker.settle_cash = True
         built.make_execution()
         yield built

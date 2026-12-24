@@ -233,6 +233,7 @@ async def test_an_unreadable_account_or_nav_manages_nothing(rig: Any) -> None:
 
 
 async def test_a_conversion_in_the_book_moves_its_cash_but_is_no_holding(rig: Any) -> None:
+    await rig.book_owns("116.51")
     conversion = await rig.intent(
         terms(side=OrderSide.BUY, cash="116.51", conversion=True, conid=EURUSD),
         role=IntentRole.CONVERSION,
@@ -253,5 +254,5 @@ async def test_a_conversion_in_the_book_moves_its_cash_but_is_no_holding(rig: An
     view = await read(rig, SHADOW)
     assert isinstance(view, CapitalView)
     assert view.holdings == ()
-    # Buying EUR.USD: 100 euros in, 116.51 dollars out, worth 100.1986 euros at 0.86.
-    assert view.book_cash == D("999.8014")
+    # Buying EUR.USD: 100 euros in, the book's 116.51 dollars out.
+    assert view.book_cash == D("1100")

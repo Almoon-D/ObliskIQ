@@ -2,18 +2,25 @@
 
 The book starts at ``capital.cap_base``; the owner's flows that count toward it and its own fills
 move its cash. The account usually holds far more, so the account's cash says nothing of what the
-book can pay: the pre-trade gate and reconciliation read the book's own here, and the capital
-reader (``capital/managed.py``) the same (DECISIONS D211).
+book can pay: the pre-trade gate, the currency manager and reconciliation read the book's own
+here, and the capital reader (``capital/managed.py``) the same (DECISIONS D211, D220).
+
+**A conversion is the book's only as far as its money is** (DECISIONS D220). One out of the base
+currency funds the book's buys and counts whole. One back into it counts up to what the book held
+in the currency sold; the rest converted the account's other money. One a connectivity test made
+(:data:`TEST_CONVERSION`) is the owner's and counts for nothing. So a recorded conversion never
+leaves the book owing a currency it did not spend, whatever was sold with it.
 
 SPDX-License-Identifier: AGPL-3.0-or-later
 """
 
+from collections import deque
 from collections.abc import Collection, Mapping, Sequence
 from datetime import date
 from decimal import Decimal
 
 from ..config.schema import ObliskConfig
-from ..domain.capital import ReservationState
+from ..domain.capital import CashFlow, ReservationState
 from ..domain.orders import ExecutionMode
 from ..store import capital as capital_repo
 from ..store import orders as repo
@@ -21,10 +28,14 @@ from ..store.db import Store
 from ..store.orders import IntentFill
 from ..store.worker import StoreWorker
 from .account import AccountReader, CashRead, rate_to_base
-from .fill_cash import fill_cash
+from .fill_cash import fill_cash, pair_of
 from .instruments import InstrumentDirectory
 
 ZERO = Decimal(0)
+
+#: The reason a conversion of the owner's connectivity tests carries (``live_test.py``): how the
+#: book tells it from its own.
+TEST_CONVERSION = "execution test"
 
 
 def is_shadow_family(mode: ExecutionMode) -> bool:
@@ -49,6 +60,10 @@ def _valued(amounts: Mapping[str, Decimal], rates: Mapping[str, Decimal]) -> Dec
     return total
 
 
+def _receive(cash: dict[str, Decimal], flow: CashFlow) -> None:
+    cash[flow.currency] = cash.get(flow.currency, ZERO) + flow.signed
+
+
 class CappedBook:
     """Reads the capped book's cash. ``cash`` and ``spendable`` run on the store's thread, so the
     gate reads them inside the transaction that records its clearance."""
@@ -67,17 +82,60 @@ class CappedBook:
         cap = self._cap
         assert cap is not None  # the schema requires a cap_base in mode cap
         cash: dict[str, Decimal] = {self._base: cap}
-        for flow in capital_repo.cash_flows(store, as_of=as_of):
-            if flow.live and flow.in_book:
-                cash[flow.currency] = cash.get(flow.currency, ZERO) + flow.signed
-        for entry in book_fills(repo.intent_fills(store), mode):
-            moved = fill_cash(entry.fill, directory=self._directory, pairs=self._pairs)
+        flows = deque(
+            sorted(
+                (f for f in capital_repo.cash_flows(store, as_of=as_of) if f.live and f.in_book),
+                key=lambda flow: flow.on,
+            )
+        )
+        for entry in book_fills(repo.intent_fills(store), mode):  # oldest first
+            fill = entry.fill
+            while flows and flows[0].on <= fill.executed_at.date():
+                _receive(cash, flows.popleft())
+            moved = fill_cash(fill, directory=self._directory, pairs=self._pairs)
             if moved is None:
-                fill = entry.fill
                 return f"fill {fill.execution_id} on conid {fill.conid} cannot be priced in cash"
+            if pair_of(fill.conid, self._pairs) is not None:
+                moved = self._own_part(entry, moved, cash)
             for currency, amount in moved.items():
                 cash[currency] = cash.get(currency, ZERO) + amount
+        for flow in flows:
+            _receive(cash, flow)
         return cash
+
+    def _own_part(
+        self, entry: IntentFill, moved: dict[str, Decimal], cash: Mapping[str, Decimal]
+    ) -> dict[str, Decimal]:
+        """What of a conversion's fill moved the book's money, given the ``cash`` it held then."""
+        if entry.reason == TEST_CONVERSION:
+            return {}
+        sold, amount = min(moved.items(), key=lambda move: move[1])
+        if sold == self._base:
+            return moved
+        spent, held = -amount, max(ZERO, cash.get(sold, ZERO))
+        if held >= spent:
+            return moved
+        return {
+            currency: -held if currency == sold else change * held / spent
+            for currency, change in moved.items()
+        }
+
+    async def usable(
+        self, worker: StoreWorker, mode: ExecutionMode, cash: CashRead, *, as_of: date
+    ) -> dict[str, Decimal] | str:
+        """What the trades of ``mode`` may use of each currency the account holds without a
+        conversion: under the cap no more than the book holds itself, and nothing where it owes.
+        The shadow book converts nothing (DECISIONS D52), so it goes by the account's cash."""
+        held = {line.currency: line.cash for line in cash.lines}
+        if not self.applies or is_shadow_family(mode):
+            return held
+        own = await worker.run(self.cash, mode, as_of=as_of)
+        if isinstance(own, str):
+            return own
+        return {
+            currency: min(amount, max(ZERO, own.get(currency, ZERO)))
+            for currency, amount in held.items()
+        }
 
     def _reserved(self, store: Store) -> dict[str, Decimal]:
         """The withdrawals the owner has asked for, by currency."""

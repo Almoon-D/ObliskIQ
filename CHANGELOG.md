@@ -5,6 +5,24 @@ All notable changes to ObliskIQ are recorded here. The format follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Every version below 1.0.0 is a
 pre-release; the release workflow publishes each version's section as its release notes.
 
+## [1.18.2] - 2026-12-24
+
+A small managed book no longer converts, spends or books the rest of the account's foreign cash (D220).
+No IBKR call.
+
+### Fixed
+
+- Under `capital.mode: cap` the bot brought home every idle dollar of the account and booked the sale to
+  its own book, whose value then moved with a currency it did not hold.
+- Its buys in dollars used the account's idle ones; they are now paid with dollars the book buys itself.
+- Conversions already recorded are read again: each counts only as far as its money was the book's, and
+  the ones the owner's connectivity tests made do not count.
+
+### Changed
+
+- The pre-trade gate refuses a conversion home of more than the book's own cash in that currency.
+- The cost of a live idea counts a conversion unless the book itself, not the account, holds the currency.
+
 ## [1.16.0] - 2026-12-24
 
 The analyst's exam (H17) can be run: whether a model knows something about a share that simple facts

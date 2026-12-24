@@ -144,6 +144,34 @@ async def test_cycle_one_places_converts_and_fills_on_paper_and_cycle_two_does_n
     assert step_of(us, "rebalance")["trades"] == 0
 
 
+async def test_dollars_idle_in_the_account_are_neither_spent_nor_converted_by_a_small_book(
+    make: Any,
+) -> None:
+    """DECISIONS D220: a book of 1,000 euros beside 20,000 dollars that are not its own sold them
+    all, booked the sale, and then moved by a third with a 2 % move of the dollar."""
+    s = await make(paper=True)
+    s.broker.cash["USD"] = (Decimal(20000), Decimal("0.86"))
+    s.broker.positions |= {EMIM: (Decimal(0), "EUR"), IBGM: (Decimal(0), "EUR")}
+    s.broker.settle_cash = True
+    await run_until(s, BEFORE_EUROPE, EUROPE_CYCLE + timedelta(seconds=1))
+    s.fill_working()
+    await run_until(s, s.clock.now(), US_CYCLE + timedelta(minutes=10))
+    (conversion,) = s.conversions()  # it bought the dollars of its own dollar fund, and no more
+    assert conversion["side"] == "SELL"
+    dollars, _ = s.broker.cash["USD"]
+    capital = s.service.jobs._capital.capital
+    own = await capital.virtual_cash(ExecutionMode.PAPER)
+    assert own["USD"] > 0
+    assert dollars - own["USD"] == pytest.approx(Decimal(20000))  # the rest is as it was
+
+    before = await capital.read(ExecutionMode.PAPER)
+    assert Decimal(950) < before.managed < Decimal(1000)
+    s.broker.cash["USD"] = (dollars, Decimal("0.86") * Decimal("1.02"))
+    after = await capital.read(ExecutionMode.PAPER)
+    # Its working dollars and its one dollar fund, of about 250 euros, move; nothing else does.
+    assert Decimal(0) < after.managed - before.managed < Decimal(10)
+
+
 async def test_a_crash_between_place_and_fill_does_not_order_twice(make: Any) -> None:
     s = await make(paper=True)
     await run_until(s, BEFORE_EUROPE, EUROPE_CYCLE + timedelta(seconds=1))

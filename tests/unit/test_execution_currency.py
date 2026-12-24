@@ -11,10 +11,10 @@ from typing import Any
 
 import pytest
 from fake_broker import EURUSD
-from order_rig import EUR_ETF, STOCK, whatif_answer, whole_account
+from order_rig import EUR_ETF, STOCK, US_ETF, whatif_answer, whole_account
 
 from obliskiq.config import ObliskConfig
-from obliskiq.domain.orders import ExecutionMode, IntentRole, IntentState, OrderSide
+from obliskiq.domain.orders import ExecutionMode, Fill, IntentRole, IntentState, OrderSide
 from obliskiq.execution.boundary import OrderAlertKind
 from obliskiq.execution.currency import CurrencyManager
 from obliskiq.execution.pretrade import PretradeClearance, PretradeRefusal, Reason
@@ -43,10 +43,12 @@ def idle(rig: Any) -> Sleep:
 
 
 def manager(rig: Any, *, sleep: Sleep | None = None, settings: ObliskConfig | None = None) -> Any:
-    """The currency manager over ``rig``, managing the whole account unless ``settings`` say."""
+    """The currency manager over ``rig`` and its gate, managing the whole account unless
+    ``settings`` say."""
+    chosen = settings if settings is not None else whole_account(rig.settings)
     return CurrencyManager(
-        settings if settings is not None else whole_account(rig.settings),
-        gate=rig.gate,
+        chosen,
+        gate=rig.make_gate(settings=chosen),
         boundary=rig.boundary,
         book=rig.book,
         worker=rig.worker,
@@ -114,7 +116,9 @@ async def test_a_capped_book_converts_its_shortfall_alone(rig: Any) -> None:
     report = await manager(rig, settings=rig.settings).fund([buy.intent])  # capital.mode: cap
     assert report.ready == {buy.intent.intent_id}
     (body,) = conversions(rig)
-    assert body["fxQty"] == 187  # the shortfall at the limit, not the 1,000-euro minimum
+    # The shortfall at the limit, not the 1,000-euro minimum: 200 dollars and the buffer's 116.28.
+    # The account's 100 dollars are not the book's (D220).
+    assert body["fxQty"] == 273
 
 
 async def test_the_minimum_gives_way_to_the_cash_the_base_currency_has(rig: Any) -> None:
@@ -238,6 +242,73 @@ async def test_nothing_comes_home_below_the_threshold_or_while_a_buy_needs_it(ri
     rig.broker.cash["USD"] = (Decimal(5000), Decimal("0.86"))
     await rig.staged(quantity="1")  # a dollar buy still pending
     assert await manager(rig).repatriate() == []
+    assert conversions(rig) == []
+
+
+async def test_a_capped_book_leaves_the_accounts_dollars_alone(rig: Any) -> None:
+    """DECISIONS D220: 20,000 idle dollars were sold and booked to a small book."""
+    rig.broker.cash["USD"] = (Decimal(20000), Decimal("0.86"))
+    funds = manager(rig, settings=rig.settings)  # capital.mode: cap
+    assert await funds.repatriate() == []
+    await rig.book_owns("1000")  # 760 euros beyond the buffer: below the threshold
+    assert await funds.repatriate() == []
+    await rig.book_owns("1000")
+    (outcome,) = await funds.repatriate()
+    assert outcome.status == "working"
+    (body,) = conversions(rig)
+    assert (body["side"], body["fxQty"]) == ("BUY", 1883)  # its 2,000 less the 116.28 it keeps
+    assert rig.alerts == []
+
+
+async def test_a_capped_book_pays_for_its_dollars_though_the_account_has_idle_ones(
+    rig: Any,
+) -> None:
+    rig.broker.cash["USD"] = (Decimal(20000), Decimal("0.86"))
+    buy = await rig.staged(quantity="2")  # 200 dollars
+    funds = manager(rig, settings=rig.settings)
+    assert (await funds.fund([buy.intent])).ready == {buy.intent.intent_id}
+    (body,) = conversions(rig)
+    assert (body["side"], body["fxQty"]) == ("SELL", 273)  # the 200 and the buffer's 116.28
+    # What it bought is now the book's: the same buy asks for no second conversion.
+    assert (await funds.fund([buy.intent])).conversions == []
+
+
+async def test_a_debt_in_dollars_is_no_cash_and_is_not_paid_by_the_next_buy(rig: Any) -> None:
+    rig.broker.cash["USD"] = (Decimal(20000), Decimal("0.86"))
+    await rig.book_owns("-500")
+    buy = await rig.staged(quantity="2")
+    await manager(rig, settings=rig.settings).fund([buy.intent])
+    (body,) = conversions(rig)
+    assert body["fxQty"] == 273
+
+
+async def test_a_books_cash_that_cannot_be_known_converts_nothing(rig: Any) -> None:
+    rig.broker.cash["USD"] = (Decimal(20000), Decimal("0.86"))
+    await rig.book_owns("5000")
+    held = await rig.staged(state=IntentState.SUBMITTED)
+    await rig.store(
+        repo.upsert_fills,
+        [
+            Fill(
+                execution_id="x",
+                coid=held.coid,
+                conid=STOCK,
+                side=OrderSide.BUY,
+                quantity=Decimal(1),
+                price=Decimal(100),
+                commission=None,
+                executed_at=rig.clock(),
+            )
+        ],
+    )
+    await rig.book.advance(held.intent.intent_id, IntentState.FILLED, "test")
+    buy = await rig.staged(US_ETF)
+    del rig.directory.instruments[STOCK]
+    funds = manager(rig, settings=rig.settings)
+    report = await funds.fund([buy.intent])
+    assert "the book's cash is unknown" in report.waiting[buy.intent.intent_id]
+    await rig.book.advance(buy.intent.intent_id, IntentState.CANCELLED, "test")
+    assert await funds.repatriate() == []
     assert conversions(rig) == []
 
 

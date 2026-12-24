@@ -1,9 +1,11 @@
 """The capped book pays from its own cash: the gate holds a buy to it whatever the account holds,
-and reconciliation says so when it is negative.
+and reconciliation says so when it is negative. A conversion is the book's only as far as its money
+is.
 
 SPDX-License-Identifier: AGPL-3.0-or-later
 """
 
+from datetime import timedelta
 from decimal import Decimal as D
 from typing import Any
 
@@ -23,6 +25,7 @@ from obliskiq.domain.orders import (
     ReconcileStatus,
 )
 from obliskiq.execution.boundary import OrderAlertKind
+from obliskiq.execution.capped_book import CappedBook
 from obliskiq.execution.pretrade import PretradeRefusal
 from obliskiq.ibkr.orders import PlacementStatus
 from obliskiq.store import capital as capital_repo
@@ -192,6 +195,141 @@ async def test_a_conversion_beyond_the_books_cash_is_refused(rig: Any) -> None:
     assert isinstance(await rig.gate.clear((await conversion("1100")).intent), PretradeClearance)
     refused = await refusal(rig, await conversion("1200"))
     assert "book_cash" in refused.codes
+
+
+def home(rig: Any, amount: str) -> Any:
+    """A conversion of ``amount`` dollars into euros."""
+    return rig.intent(
+        terms(side=OrderSide.BUY, cash=amount, limit="1.10", conid=EURUSD, conversion=True),
+        role=IntentRole.CONVERSION,
+        reason="brings USD home above its buffer",
+    )
+
+
+def pair_quoted(rig: Any) -> None:
+    rig.broker.quote(EURUSD, bid="1.0999", ask="1.1001", last="1.1")
+    rig.broker.whatif_for = None
+    rig.broker.whatif_answer = whatif_answer("1000", "EUR")
+
+
+async def test_the_accounts_dollars_are_not_the_books_to_convert(rig: Any) -> None:
+    """The gate holds a conversion home to the book's own dollars, whoever planned it (D220)."""
+    pair_quoted(rig)
+    refused = await refusal(rig, await home(rig, "500"))
+    assert refused.codes == ("book_cash",)
+    assert "holds 0.00 USD of its own" in refused.reason
+    await rig.book_owns("500")
+    assert isinstance(await rig.gate.clear((await home(rig, "500")).intent), PretradeClearance)
+    rig.make_gate(settings=whole_account(rig.settings))
+    assert isinstance(await rig.gate.clear((await home(rig, "5000")).intent), PretradeClearance)
+
+
+async def test_dollars_another_order_takes_are_not_brought_home_twice(rig: Any) -> None:
+    pair_quoted(rig)
+    await rig.book_owns("1000")
+    first = await home(rig, "600")
+    order = await place(rig, first)
+    assert "600.00 committed" in (await refusal(rig, await home(rig, "500"))).reason
+    # Filled at the broker, its trade not reported yet: the book still counts those dollars.
+    rig.broker.fill(order, price="1.1")
+    late, rig.broker.trades = rig.broker.trades, []
+    await rig.boundary.sync_order(order)
+    assert (await rig.book.get(first.intent.intent_id)).intent.state is IntentState.FILLED
+    assert "600.00 committed" in (await refusal(rig, await home(rig, "500"))).reason
+    rig.broker.trades = late
+    refused = await refusal(rig, await home(rig, "500"))
+    assert "holds 400.50 USD of its own, 0.00 committed" in refused.reason
+    assert isinstance(await rig.gate.clear((await home(rig, "400")).intent), PretradeClearance)
+
+
+async def test_a_conversion_home_of_an_unknown_book_is_refused(rig: Any) -> None:
+    pair_quoted(rig)
+    await rig.book_owns("1000")
+    rig.broker.fill(await place(rig, await buy(rig, "1")), price="100")
+    del rig.directory.instruments[EUR_ETF]
+    refused = await refusal(rig, await home(rig, "500"))
+    assert "the book's cash is unknown" in refused.reason
+
+
+async def recorded(rig: Any, *rows: tuple[str, str, int, str, str, str | None]) -> None:
+    """Fills as the store holds them, a minute apart: reason, side, conid, quantity, price and
+    commission."""
+    for number, (reason, side, conid, quantity, price, commission) in enumerate(rows):
+        converts = conid == EURUSD
+        stored = await rig.intent(
+            terms(
+                side=OrderSide(side),
+                quantity=None if converts else quantity,
+                cash=quantity if converts else None,
+                conid=conid,
+                limit=price,
+                conversion=converts,
+            ),
+            role=(
+                IntentRole.CONVERSION
+                if converts
+                else IntentRole.ENTRY
+                if side == "BUY"
+                else IntentRole.EXIT
+            ),
+            reason=reason,
+            state=IntentState.SUBMITTED,
+        )
+        fill = Fill(
+            execution_id=f"exec-{number}",
+            coid=stored.coid,
+            conid=conid,
+            side=OrderSide(side),
+            quantity=D(quantity),
+            price=D(price),
+            commission=None if commission is None else D(commission),
+            executed_at=rig.clock() + timedelta(minutes=number),
+        )
+        await rig.store(repo.upsert_fills, [fill])
+        await rig.book.advance(stored.intent.intent_id, IntentState.FILLED, "test")
+
+
+async def own_cash(rig: Any) -> dict[str, D]:
+    book = CappedBook(rig.settings, directory=rig.directory)
+    found = await rig.store(book.cash, ExecutionMode.PAPER, as_of=rig.clock().date())
+    assert isinstance(found, dict)
+    return found
+
+
+HOME = "brings USD home above its buffer"
+
+
+async def test_the_conversions_of_december_are_read_as_what_the_book_did(rig: Any) -> None:
+    """The paper store's own rows, 1 to 7 December 2026: two test conversions of 100 and 2,500
+    euros, a test share, and 3,310 dollars brought home by a book that had 2,772. Counted whole
+    they left it owing 538 dollars; it owes the share it bought and nothing else."""
+    await recorded(
+        rig,
+        ("execution test", "BUY", STOCK, "1", "52.31", "0.53"),
+        ("execution test", "SELL", EURUSD, "100", "1.08560", "2.0"),
+        ("execution test", "SELL", EURUSD, "2500", "1.08655", "2.01"),
+        (HOME, "BUY", EURUSD, "3044", "1.08705", "2.01"),
+    )
+    assert await own_cash(rig) == {"EUR": D(1000), "USD": D("-52.84")}
+
+
+async def test_a_conversion_home_counts_up_to_the_dollars_the_book_held(rig: Any) -> None:
+    await rig.book_owns("250")  # a flow of that day
+    await recorded(
+        rig,
+        ("rebalance", "SELL", STOCK, "10", "100", None),
+        (HOME, "BUY", EURUSD, "2000", "1.25", None),  # 2,500 dollars, 1,250 of them the book's
+        (HOME, "BUY", EURUSD, "2000", "1.25", None),  # and none of these
+        ("funds 1 buy(s) in USD", "SELL", EURUSD, "100", "1.25", None),
+    )
+    assert await own_cash(rig) == {"EUR": D(1900), "USD": D(125)}
+
+
+async def test_a_flow_dated_after_a_conversion_does_not_make_it_the_books(rig: Any) -> None:
+    await recorded(rig, (HOME, "BUY", EURUSD, "1000", "1.25", None))
+    rig.clock.advance(86400)
+    await rig.book_owns("300")
+    assert await own_cash(rig) == {"EUR": D(1000), "USD": D(300)}
 
 
 async def test_a_negative_book_buys_nothing_sells_and_warns(rig: Any) -> None:

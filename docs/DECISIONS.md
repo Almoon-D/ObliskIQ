@@ -4599,3 +4599,20 @@ cost answers per share, price and currency); moving to the tiered plan here (the
 
 Rejected: fifty days; Flash-Lite alone (H17 reads nothing until both are done); a second Google project
 to double the limit (against its terms); OpenRouter (both models are paid there).
+
+## The account's other money (2026-12-24)
+
+### D220 · The book converts, spends and books its own foreign cash alone (§5.12, §5.15; amends D98, D104, D106)
+
+- **Found (code, reproduced; on paper 2026-12-07):** under `capital.mode: cap` the bot sold every idle
+  dollar of the account and booked the sale to its book. Beside 20,000 dollars a book of EUR 1,000 ended
+  with EUR 14,865 and USD -17,033: a 2 % rise of the dollar read as a loss of 30 %.
+- **Decision:** the book brings home, and pays its buys with, its own cash in the currency. The gate
+  refuses a conversion home beyond it. Dollars the owner wants it to use are recorded as a deposit in USD.
+- **What is recorded:** a conversion home counts up to what the book held in the currency sold; one of the
+  owner's tests counts for nothing. Read so at each reading: nothing stored is rewritten.
+- **Stored closes stay as read** (unlike D210): the one store with such conversions moves by about EUR 2 of 979.
+- **Shadow** still goes by the account's cash: it converts nothing (D52), and would buy nothing in dollars.
+
+Rejected: keeping the use of idle dollars for buys, which hides the cost of converting (D216) and leaves
+the book owing dollars; booking the account's part to a second book, which nobody reads.

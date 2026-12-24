@@ -765,7 +765,8 @@ decision only when its activation condition holds (§2).
   currencies are allowed within lite's single-foreign-currency cap. A trade is funded in
   its own currency by a limit-capped spot conversion shortly before the trade, batched to
   amortise the minimum commission; no balance may go negative; foreign cash above a buffer
-  is repatriated.
+  is repatriated. Under `capital.mode: cap` it uses and repatriates the book's own foreign cash
+  alone, never the rest of the account's (DECISIONS D220).
 - **Pricing.** An IBKR algo or peg with a limit cap where the venue and asset class support
   it through the Web API (listed per contract by `/iserver/contract/{conid}/algos`;
   verified live per venue); otherwise a patient limit at the reference mid ± ticks,
@@ -841,7 +842,8 @@ idempotent intents.
   pay (its start, its flows and its fills, less open reservations and other open buys), however
   much the account holds. A negative book cash buys nothing and alerts the owner until a sale or
   a deposit brings it back; sells go on. The owner says of each unexplained cash change whether it
-  is the book's. The connectivity tests he runs by hand on paper are not the book's decisions, so
+  is the book's. A conversion counts in the book only as far as its money was the book's: what
+  else it converted, and the conversions of the owner's tests, are the account's (D220). The connectivity tests he runs by hand on paper are not the book's decisions, so
   neither this limit nor the loss brake holds them.
 - **Owner commands** (CLI, Telegram, MCP; natural language through CommandParser, always
   confirmed): *deposit* ("I added 1,237.57 € to your cash") raises managed capital and

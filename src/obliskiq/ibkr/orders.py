@@ -141,8 +141,7 @@ def _conversion_units(terms: OrderTerms, amount: Decimal) -> Decimal:
     IBKR's tutorial sends ``quantity`` beside ``fxQty`` and a body without it was refused on
     paper (docs/knowledge/ibkr-orders.md). The tutorial shows only a buy, where the amount
     transferred to is the base; a sell sends the base too, so either reading of ``quantity``
-    converts no more than ``fxQty``. A sell filled on paper (2026-12-01).
-    VERIFY-LIVE(a buy conversion).
+    converts no more than ``fxQty``. A sell (2026-12-01) and a buy (2026-12-07) filled on paper.
     """
     units = amount / terms.price.limit if terms.side is OrderSide.BUY else amount
     return max(units.to_integral_value(rounding=ROUND_DOWN), Decimal(1))

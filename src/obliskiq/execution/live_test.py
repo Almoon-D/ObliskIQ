@@ -48,6 +48,7 @@ from ..store import orders as repo
 from ..store.orders import StoredIntent
 from ..util.timeutil import utc_now
 from .account import QuoteRead
+from .capped_book import TEST_CONVERSION
 from .fx import conversion_leg, preview_terms
 from .intents import new_intent
 from .paper_test import TEST_SLEEVE, PaperOrderReport, _probe_id, reconciled
@@ -202,7 +203,7 @@ class ExecutionTest:
             target,
             self._conversion,
             mode=ExecutionMode.PAPER,
-            reason="execution test",
+            reason=TEST_CONVERSION,
             owner_test=True,
         )
         if not report.add(
