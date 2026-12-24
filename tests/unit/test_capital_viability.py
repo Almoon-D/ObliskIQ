@@ -8,6 +8,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 import io
 import logging
 from collections.abc import Iterator
+from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
@@ -37,7 +38,7 @@ from obliskiq.config.schema_runtime import H13_SHARE_CEILING, CapitalConfig
 from obliskiq.domain.enums import AssetClass
 from obliskiq.domain.orders import ExecutionMode
 from obliskiq.domain.thesis import Conviction
-from obliskiq.engines.thesis.friction import Listing, RoundTripPricer
+from obliskiq.engines.thesis.friction import UNQUOTED, Listing, RoundTripPricer, Spread
 from obliskiq.engines.thesis.gate import Reason
 from obliskiq.scoreboard.rules import H13_PATH, load_locked_book
 from obliskiq.store import breakers as breaker_repo
@@ -137,6 +138,64 @@ def test_the_smallest_account_for_a_normal_idea(shipped_settings: ObliskConfig) 
     assert below.refusal.code is Reason.ROUND_TRIP_COST
     assert "converting the money each way, above the ceiling of 2.00%" in below.refusal.reason
     assert normal(shipped_settings, each_way, us_share()).refusal is None
+
+
+def quoted(width: str) -> Spread:
+    return Spread(D(width), "real-time quote")
+
+
+def test_a_small_company_opens_on_the_spread_of_its_quote_and_never_on_the_assumed_one(
+    shipped_settings: ObliskConfig,
+) -> None:
+    """D224: 0.2 % wide, it costs what a large company does; the wider, the larger the account."""
+    shares = first_live_shares(shipped_settings, {})
+    reader = viability(shipped_settings)
+    small = us_share(market_cap_usd=D("2000000000"))
+
+    def smallest(width: str) -> int | None:
+        return reader.smallest_capital(shares, replace(small, spread=quoted(width)))
+
+    assert reader.smallest_capital(shares, small) is None
+    assert smallest("0.002") == reader.smallest_capital(shares, us_share()) == 13800
+    narrow, wide = smallest("0.0005"), smallest("0.004")
+    assert narrow is not None
+    assert wide is not None
+    assert narrow < 13800 < wide
+    assert smallest("0.01") is None  # the spread and as much again, each way, are the ceiling
+
+
+def test_a_large_company_with_a_wide_quote_is_refused(shipped_settings: ObliskConfig) -> None:
+    """The quote's spread is taken when it is worse than the assumption as well."""
+    assert normal(shipped_settings, 50000, us_share()).refusal is None
+    wide = normal(shipped_settings, 50000, us_share(spread=quoted("0.02")))
+    assert wide.refusal is not None
+    assert wide.refusal.code is Reason.ROUND_TRIP_COST
+    assert wide.refusal.reason.endswith("(its spread is 2.00%: real-time quote)")
+
+
+@pytest.mark.parametrize("size", ["500000000", None])
+def test_without_a_quote_to_trust_a_fund_is_priced_as_before(
+    shipped_settings: ObliskConfig, size: str | None
+) -> None:
+    fund = us_share(
+        "50",
+        venue="XETR",
+        currency="EUR",
+        country="IE",
+        asset_class=AssetClass.ETF,
+        market_cap_usd=None if size is None else D(size),
+    )
+    pricer = RoundTripPricer(shipped_settings)
+    unread = replace(fund, spread=Spread(None, "the quote is frozen"))
+    bare, blind = (
+        pricer.price(one, D(100), on=TODAY, rate_to_base=RATES.get) for one in (fund, unread)
+    )
+    assert bare.friction == blind.friction == D(100)  # 1 % a leg of 5,000
+    assert (bare.spread, blind.spread) == (UNQUOTED, unread.spread)
+    read = pricer.price(
+        replace(fund, spread=quoted("0.001")), D(100), on=TODAY, rate_to_base=RATES.get
+    )
+    assert read.friction == D(15)  # 0.05 % to cross and 0.1 % of slippage a leg
 
 
 def test_no_account_opens_an_idea_whose_spread_alone_is_above_the_ceiling(
@@ -388,6 +447,10 @@ def test_the_command_shows_the_managed_book_the_ladder_and_the_smallest_account(
         "a large US share at USD 20 13819 EUR, or 5091 EUR with its currency already held" in lines
     )
     assert "a small US company at USD 20 none, at any size" in lines
+    assert (
+        "a small US company at USD 20, quoted 0.4 % wide 18182 EUR, or 6546 EUR with its currency "
+        "already held" in lines
+    )
     assert "a large Spanish share at EUR 10 17200 EUR" in lines
 
 

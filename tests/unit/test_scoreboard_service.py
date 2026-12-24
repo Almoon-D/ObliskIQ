@@ -313,6 +313,15 @@ def live_check(
     )
 
 
+def test_the_weekly_report_says_how_many_were_priced_on_their_quote() -> None:
+    old = live_check(1, NOW)  # older than the record of it: it says neither
+    assert "their spreads" not in report.weekly(inputs(live_checks=[old]))
+    quoted = replace(live_check(2, NOW), spread=D("0.001"), spread_basis="real-time quote")
+    assumed = replace(live_check(3, NOW), spread_basis="it has no quote")
+    text = report.weekly(inputs(live_checks=[old, quoted, assumed]))
+    assert "- their spreads: 1 of 2 priced with the spread of their quote, the rest assumed" in text
+
+
 def test_the_weekly_report_counts_what_real_money_would_have_refused() -> None:
     before = datetime(2026, 9, 20, tzinfo=UTC)  # before the period, which starts on 1 October
     checks = [
