@@ -108,17 +108,20 @@ def test_alerts_are_made_from_every_source() -> None:
         calendar="16:30",
         observed="17:30",
     )
-    calendar = from_disagreement(found, AT)
+    calendar = from_disagreement(found, AT, venue="Euronext Amsterdam")
     assert not calendar.condition
     assert "XAMS 2026-10-26 close" in calendar.text
+    assert calendar.facts == {"venue": "Euronext Amsterdam", "day": "2026-10-26"}
     assert from_sweep(SweepReport(listed=2, kept=("1",)), AT) is None
     sweep = from_sweep(SweepReport(listed=2, cancelled=("1",), failed=("2 (Error)",)), AT)
     assert sweep is not None
     assert sweep.severity is Severity.CRITICAL
     assert "failed 2" in sweep.text
+    assert sweep.case == "failed"
     quiet = from_sweep(SweepReport(listed=1, cancelled=("1",)), AT)
     assert quiet is not None
     assert quiet.severity is Severity.WARNING
+    assert (quiet.case, quiet.facts) == ("", {"cancelled": "1"})
     unread = from_sweep(SweepReport(error="the live orders could not be read"), AT)
     assert unread is not None
     assert "could not be read" in unread.text

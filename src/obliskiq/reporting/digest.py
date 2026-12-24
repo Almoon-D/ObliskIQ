@@ -100,6 +100,8 @@ class VenueLine:
     badge: str
     text: str
     blocked: bool
+    #: Why it is blocked.
+    reason: BlockReason | None = None
 
 
 def venue_line(calendars: Calendars, mic: str, at: datetime) -> VenueLine:
@@ -107,12 +109,14 @@ def venue_line(calendars: Calendars, mic: str, at: datetime) -> VenueLine:
         day = calendars.session_day(mic, at)
         status = calendars.venue_status(mic, day)
     except CalendarError as exc:
-        return VenueLine(mic, BLOCK_BADGE[BlockReason.CALENDAR_NOT_COVERED], str(exc), True)
+        reason = BlockReason.CALENDAR_NOT_COVERED
+        return VenueLine(mic, BLOCK_BADGE[reason], str(exc), True, reason)
     if status.reason is BlockReason.NOT_A_SESSION:
         return VenueLine(mic, NO_SESSION_BADGE, f"no session on {day.isoformat()}", False)
     if status.reason is not None:
         badge = BLOCK_BADGE.get(status.reason, "❔")
-        return VenueLine(mic, badge, f"blocked: {status.reason.value} {status.detail}", True)
+        text = f"blocked: {status.reason.value} {status.detail}"
+        return VenueLine(mic, badge, text, True, status.reason)
     phase = calendars.phase_at(mic, at).phase
     return VenueLine(mic, PHASE_BADGE.get(phase, "❔"), phase.value, False)
 

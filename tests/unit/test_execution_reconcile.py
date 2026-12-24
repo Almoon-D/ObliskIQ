@@ -70,6 +70,7 @@ async def test_an_order_inside_the_grace_period_is_not_drift_and_one_past_it_is(
     assert past.status is ReconcileStatus.DRIFT
     assert "order_missing" in kinds(past)
     assert rig.alerts[-1].kind is OrderAlertKind.RECONCILIATION_DRIFT
+    assert rig.alerts[-1].case == ""
 
 
 async def test_drift_freezes_new_risk_until_a_green_run(rig: Any) -> None:
@@ -98,6 +99,7 @@ async def test_partial_or_missing_broker_data_is_never_green(rig: Any, what: str
     assert kinds(run) == ["broker_unreadable"]
     assert rig.alerts[-1].kind is OrderAlertKind.RECONCILIATION_DRIFT
     assert "incomplete" in rig.alerts[-1].detail
+    assert rig.alerts[-1].case == "incomplete"
 
 
 async def test_a_position_that_moved_without_a_fill_is_drift_and_a_recent_fill_settles(
@@ -138,6 +140,7 @@ async def test_cash_follows_the_bots_fills_and_a_gap_beyond_tolerance_is_drift(r
     # More cash than expected is unexplained too: new buys wait until it is classified.
     assert income.status is ReconcileStatus.DRIFT
     assert "cash_unexplained" in kinds(income)
+    assert rig.alerts[-1].case == "cash"
     (event,) = await rig.store(capital_repo.cash_events, pending_only=True)
     assert (event.currency, event.amount) == ("USD", Decimal(50))
     assert f"E{event.event_id}" in income.findings[0].detail

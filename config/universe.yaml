@@ -1016,6 +1016,7 @@ universe:
       hedged: null
       hedge_currency: null
       fee: null
+      fund_size_usd: null
       lot_size: null
       inception: null
       isin: null
@@ -1060,6 +1061,7 @@ universe:
       hedged: null
       hedge_currency: null
       fee: null
+      fund_size_usd: null
       lot_size: null
       inception: null
       isin: null
@@ -1102,6 +1104,7 @@ universe:
       hedged: null
       hedge_currency: null
       fee: null
+      fund_size_usd: null
       lot_size: null
       inception: null
       isin: null
@@ -1144,6 +1147,7 @@ universe:
       hedged: null
       hedge_currency: null
       fee: null
+      fund_size_usd: null
       lot_size: null
       inception: null
       isin: null
@@ -1187,6 +1191,7 @@ universe:
       hedged: null
       hedge_currency: null
       fee: null
+      fund_size_usd: null
       lot_size: null
       inception: null
       isin: null
@@ -1233,6 +1238,7 @@ universe:
       hedged: null
       hedge_currency: null
       fee: null
+      fund_size_usd: null
       lot_size: null
       inception: null
       isin: null
@@ -1273,6 +1279,7 @@ universe:
       hedged: null
       hedge_currency: null
       fee: null
+      fund_size_usd: null
       lot_size: null
       inception: null
       isin: null
@@ -1315,6 +1322,7 @@ universe:
       hedged: null
       hedge_currency: null
       fee: null
+      fund_size_usd: null
       lot_size: null
       inception: null
       isin: null
@@ -1358,6 +1366,7 @@ universe:
       hedged: false
       hedge_currency: null
       fee: "0.0007"
+      fund_size_usd: null
       lot_size: null
       inception: 2000-04-27
       isin: IE0005042456
@@ -1415,6 +1424,7 @@ universe:
       hedged: false
       hedge_currency: null
       fee: null
+      fund_size_usd: null
       lot_size: null
       inception: null
       isin: null
@@ -1466,6 +1476,7 @@ universe:
       hedged: false
       hedge_currency: null
       fee: null
+      fund_size_usd: null
       lot_size: null
       inception: null
       isin: null
@@ -1514,6 +1525,7 @@ universe:
       hedged: false
       hedge_currency: null
       fee: null
+      fund_size_usd: null
       lot_size: null
       inception: null
       isin: null
@@ -1562,6 +1574,7 @@ universe:
       hedged: false
       hedge_currency: null
       fee: null
+      fund_size_usd: null
       lot_size: null
       inception: null
       isin: null
@@ -1613,6 +1626,7 @@ universe:
       hedged: false
       hedge_currency: null
       fee: null
+      fund_size_usd: null
       lot_size: null
       inception: null
       isin: null
@@ -1667,6 +1681,7 @@ universe:
       hedged: false
       hedge_currency: null
       fee: null
+      fund_size_usd: null
       lot_size: null
       inception: null
       isin: null
@@ -1725,6 +1740,7 @@ universe:
       hedged: false
       hedge_currency: null
       fee: null
+      fund_size_usd: null
       lot_size: null
       inception: null
       isin: null
@@ -1779,6 +1795,7 @@ universe:
       hedged: false
       hedge_currency: null
       fee: null
+      fund_size_usd: null
       lot_size: null
       inception: null
       isin: null
@@ -1831,6 +1848,7 @@ universe:
       hedged: false
       hedge_currency: null
       fee: null
+      fund_size_usd: null
       lot_size: null
       inception: null
       isin: null
@@ -1878,6 +1896,7 @@ universe:
       hedged: false
       hedge_currency: null
       fee: null
+      fund_size_usd: null
       lot_size: null
       inception: null
       isin: null
@@ -1925,6 +1944,7 @@ universe:
       hedged: false
       hedge_currency: null
       fee: null
+      fund_size_usd: null
       lot_size: null
       inception: null
       isin: null
@@ -1973,6 +1993,7 @@ universe:
       hedged: false
       hedge_currency: null
       fee: null
+      fund_size_usd: null
       lot_size: null
       inception: null
       isin: null
@@ -2020,6 +2041,7 @@ universe:
       hedged: false
       hedge_currency: null
       fee: null
+      fund_size_usd: null
       lot_size: null
       inception: null
       isin: null
@@ -2065,6 +2087,7 @@ universe:
       hedged: false
       hedge_currency: null
       fee: null
+      fund_size_usd: null
       lot_size: null
       inception: null
       isin: null
@@ -2112,6 +2135,7 @@ universe:
       hedged: false
       hedge_currency: null
       fee: null
+      fund_size_usd: null
       lot_size: null
       inception: null
       isin: null
@@ -2159,6 +2183,7 @@ universe:
       hedged: false
       hedge_currency: null
       fee: null
+      fund_size_usd: null
       lot_size: null
       inception: null
       isin: null
@@ -2206,6 +2231,7 @@ universe:
       hedged: false
       hedge_currency: null
       fee: null
+      fund_size_usd: null
       lot_size: null
       inception: null
       isin: null
@@ -2253,6 +2279,7 @@ universe:
       hedged: false
       hedge_currency: null
       fee: null
+      fund_size_usd: null
       lot_size: null
       inception: null
       isin: null
@@ -2298,6 +2325,7 @@ universe:
       hedged: false
       hedge_currency: null
       fee: null
+      fund_size_usd: null
       lot_size: null
       inception: null
       isin: null
@@ -2342,6 +2370,7 @@ universe:
       hedged: false
       hedge_currency: null
       fee: "0.0047"
+      fund_size_usd: null
       lot_size: null
       inception: 2002-07-08
       isin: DE000A0H08M3
@@ -2394,6 +2423,7 @@ universe:
       hedged: false
       hedge_currency: null
       fee: "0.0046"
+      fund_size_usd: null
       lot_size: null
       inception: 2002-07-08
       isin: DE000A0H08E0
@@ -2448,6 +2478,7 @@ universe:
       hedged: false
       hedge_currency: null
       fee: "0.0046"
+      fund_size_usd: null
       lot_size: null
       inception: 2002-07-08
       isin: DE000A0H08J9
@@ -2500,6 +2531,7 @@ universe:
       hedged: false
       hedge_currency: null
       fee: "0.0046"
+      fund_size_usd: null
       lot_size: null
       inception: 2002-07-08
       isin: DE000A0Q4R28
@@ -2553,6 +2585,7 @@ universe:
       hedged: false
       hedge_currency: null
       fee: "0.0046"
+      fund_size_usd: null
       lot_size: null
       inception: 2002-07-08
       isin: DE000A0H08H3
@@ -2606,6 +2639,7 @@ universe:
       hedged: false
       hedge_currency: null
       fee: "0.0046"
+      fund_size_usd: null
       lot_size: null
       inception: 2001-04-25
       isin: DE000A0Q4R36
@@ -2658,6 +2692,7 @@ universe:
       hedged: false
       hedge_currency: null
       fee: "0.0046"
+      fund_size_usd: null
       lot_size: null
       inception: 2001-04-25
       isin: DE000A0F5UJ7
@@ -2711,6 +2746,7 @@ universe:
       hedged: false
       hedge_currency: null
       fee: "0.0046"
+      fund_size_usd: null
       lot_size: null
       inception: 2001-04-25
       isin: DE000A0H08Q4
@@ -2763,6 +2799,7 @@ universe:
       hedged: false
       hedge_currency: null
       fee: "0.0046"
+      fund_size_usd: null
       lot_size: null
       inception: 2001-04-25
       isin: DE000A0H08R2
@@ -2816,6 +2853,7 @@ universe:
       hedged: false
       hedge_currency: null
       fee: "0.0046"
+      fund_size_usd: null
       lot_size: null
       inception: 2002-07-08
       isin: DE000A0Q4R02
@@ -2868,6 +2906,7 @@ universe:
       hedged: false
       hedge_currency: null
       fee: "0.0046"
+      fund_size_usd: null
       lot_size: null
       inception: 2006-09-19
       isin: DE000A0Q4R44
@@ -2921,6 +2960,7 @@ universe:
       hedged: false
       hedge_currency: null
       fee: null
+      fund_size_usd: null
       lot_size: null
       inception: null
       isin: null
@@ -2968,6 +3008,7 @@ universe:
       hedged: false
       hedge_currency: null
       fee: null
+      fund_size_usd: null
       lot_size: null
       inception: null
       isin: null
@@ -3015,6 +3056,7 @@ universe:
       hedged: false
       hedge_currency: null
       fee: null
+      fund_size_usd: null
       lot_size: null
       inception: null
       isin: null
@@ -3063,6 +3105,7 @@ universe:
       hedged: false
       hedge_currency: null
       fee: null
+      fund_size_usd: null
       lot_size: null
       inception: null
       isin: null
@@ -3111,6 +3154,7 @@ universe:
       hedged: false
       hedge_currency: null
       fee: null
+      fund_size_usd: null
       lot_size: null
       inception: null
       isin: null
@@ -3159,6 +3203,7 @@ universe:
       hedged: false
       hedge_currency: null
       fee: null
+      fund_size_usd: null
       lot_size: null
       inception: null
       isin: null
@@ -3209,6 +3254,7 @@ universe:
       hedged: false
       hedge_currency: null
       fee: null
+      fund_size_usd: null
       lot_size: null
       inception: null
       isin: null
@@ -3257,6 +3303,7 @@ universe:
       hedged: false
       hedge_currency: null
       fee: null
+      fund_size_usd: null
       lot_size: null
       inception: null
       isin: null
@@ -3305,6 +3352,7 @@ universe:
       hedged: false
       hedge_currency: null
       fee: null
+      fund_size_usd: null
       lot_size: null
       inception: null
       isin: null
@@ -3355,6 +3403,7 @@ universe:
       hedged: false
       hedge_currency: null
       fee: null
+      fund_size_usd: null
       lot_size: null
       inception: null
       isin: null
@@ -3403,6 +3452,7 @@ universe:
       hedged: false
       hedge_currency: null
       fee: null
+      fund_size_usd: null
       lot_size: null
       inception: null
       isin: null
@@ -3452,6 +3502,7 @@ universe:
       hedged: false
       hedge_currency: null
       fee: null
+      fund_size_usd: null
       lot_size: null
       inception: null
       isin: null
@@ -3501,6 +3552,7 @@ universe:
       hedged: false
       hedge_currency: null
       fee: null
+      fund_size_usd: null
       lot_size: null
       inception: null
       isin: null
@@ -3546,6 +3598,7 @@ universe:
       hedged: false
       hedge_currency: null
       fee: null
+      fund_size_usd: null
       lot_size: null
       inception: null
       isin: null
@@ -3591,6 +3644,7 @@ universe:
       hedged: false
       hedge_currency: null
       fee: "0.0019"
+      fund_size_usd: null
       lot_size: null
       inception: 2000-05-22
       isin: US4642876555
@@ -3634,6 +3688,7 @@ universe:
       hedged: false
       hedge_currency: null
       fee: null
+      fund_size_usd: null
       lot_size: null
       inception: null
       isin: null
@@ -3678,6 +3733,7 @@ universe:
       hedged: false
       hedge_currency: null
       fee: null
+      fund_size_usd: null
       lot_size: null
       inception: null
       isin: null
@@ -3722,6 +3778,7 @@ universe:
       hedged: false
       hedge_currency: null
       fee: null
+      fund_size_usd: null
       lot_size: null
       inception: null
       isin: null
@@ -3766,6 +3823,7 @@ universe:
       hedged: false
       hedge_currency: null
       fee: null
+      fund_size_usd: null
       lot_size: null
       inception: null
       isin: null
@@ -3810,6 +3868,7 @@ universe:
       hedged: false
       hedge_currency: null
       fee: null
+      fund_size_usd: null
       lot_size: null
       inception: null
       isin: null
@@ -3854,6 +3913,7 @@ universe:
       hedged: false
       hedge_currency: null
       fee: null
+      fund_size_usd: null
       lot_size: null
       inception: null
       isin: null
@@ -3898,6 +3958,7 @@ universe:
       hedged: false
       hedge_currency: null
       fee: null
+      fund_size_usd: null
       lot_size: null
       inception: null
       isin: null
@@ -3942,6 +4003,7 @@ universe:
       hedged: false
       hedge_currency: null
       fee: null
+      fund_size_usd: null
       lot_size: null
       inception: null
       isin: null
@@ -3985,6 +4047,7 @@ universe:
       hedged: false
       hedge_currency: null
       fee: null
+      fund_size_usd: null
       lot_size: null
       inception: null
       isin: null
@@ -4037,6 +4100,7 @@ universe:
       hedged: false
       hedge_currency: null
       fee: "0.0072"
+      fund_size_usd: null
       lot_size: null
       inception: 2003-04-07
       isin: US4642872349
@@ -4080,6 +4144,7 @@ universe:
       hedged: false
       hedge_currency: null
       fee: null
+      fund_size_usd: null
       lot_size: null
       inception: null
       isin: null
@@ -4125,6 +4190,7 @@ universe:
       hedged: false
       hedge_currency: null
       fee: null
+      fund_size_usd: null
       lot_size: null
       inception: null
       isin: null
@@ -4168,6 +4234,7 @@ universe:
       hedged: null
       hedge_currency: null
       fee: null
+      fund_size_usd: null
       lot_size: null
       inception: null
       isin: US35671D8570
@@ -4209,6 +4276,7 @@ universe:
       hedged: null
       hedge_currency: null
       fee: null
+      fund_size_usd: null
       lot_size: null
       inception: null
       isin: null
@@ -4249,6 +4317,7 @@ universe:
       hedged: null
       hedge_currency: null
       fee: null
+      fund_size_usd: null
       lot_size: null
       inception: null
       isin: null
@@ -4289,6 +4358,7 @@ universe:
       hedged: null
       hedge_currency: null
       fee: null
+      fund_size_usd: null
       lot_size: null
       inception: null
       isin: null
@@ -4329,6 +4399,7 @@ universe:
       hedged: null
       hedge_currency: null
       fee: null
+      fund_size_usd: null
       lot_size: null
       inception: null
       isin: null
@@ -4373,6 +4444,7 @@ universe:
       hedged: null
       hedge_currency: null
       fee: null
+      fund_size_usd: null
       lot_size: null
       inception: null
       isin: null
@@ -4415,6 +4487,7 @@ universe:
       hedged: null
       hedge_currency: null
       fee: null
+      fund_size_usd: null
       lot_size: null
       inception: null
       isin: null
@@ -4479,6 +4552,7 @@ universe:
       hedged: null
       hedge_currency: null
       fee: null
+      fund_size_usd: null
       lot_size: null
       inception: null
       isin: null
@@ -4521,6 +4595,7 @@ universe:
       hedged: null
       hedge_currency: null
       fee: null
+      fund_size_usd: null
       lot_size: null
       inception: null
       isin: null
@@ -4573,6 +4648,7 @@ universe:
       hedged: null
       hedge_currency: null
       fee: null
+      fund_size_usd: null
       lot_size: null
       inception: null
       isin: NL0010273215
@@ -4621,6 +4697,7 @@ universe:
       hedged: null
       hedge_currency: null
       fee: null
+      fund_size_usd: null
       lot_size: null
       inception: null
       isin: ES0113900J37
@@ -4691,6 +4768,7 @@ universe:
       hedged: null
       hedge_currency: null
       fee: null
+      fund_size_usd: null
       lot_size: null
       inception: null
       isin: FR0000120271
@@ -4740,6 +4818,7 @@ universe:
       hedged: false
       hedge_currency: null
       fee: "0.002"
+      fund_size_usd: "140930000000"
       lot_size: null
       inception: 2009-09-25
       isin: IE00B4L5Y983
@@ -4751,7 +4830,8 @@ universe:
       source: >-
         iShares product page 251882 (iShares Core MSCI World UCITS ETF), key fund facts: domicile,
         UCITS flag, ISIN, use of income, management fee, launch date and methodology, read
-        2026-10-22; the page lists the share class's PRIIPs KID among its key documents
+        2026-10-22; the page lists the share class's PRIIPs KID among its key documents;
+        fund size: justETF's profile (EUR 131,982 m) read 2026-12-23, in USD at the ECB reference rate of 2026-12-23 (1.0678)
     exposures:
       grid: null
       macro_board: [world.equity_index]
@@ -4785,6 +4865,7 @@ universe:
       hedged: false
       hedge_currency: null
       fee: "0.0018"
+      fund_size_usd: "39820000000"
       lot_size: null
       inception: 2014-05-30
       isin: IE00BKM4GZ66
@@ -4796,7 +4877,8 @@ universe:
       source: >-
         iShares product page 264659 (iShares Core MSCI EM IMI UCITS ETF), key fund facts: domicile,
         UCITS flag, ISIN, use of income, management fee, launch date and methodology, read
-        2026-10-22; the page lists the share class's PRIIPs KID among its key documents
+        2026-10-22; the page lists the share class's PRIIPs KID among its key documents;
+        fund size: justETF's profile (EUR 37,292 m) read 2026-12-23, in USD at the ECB reference rate of 2026-12-23 (1.0678)
     exposures:
       grid: null
       macro_board: []
@@ -4830,6 +4912,7 @@ universe:
       hedged: false
       hedge_currency: null
       fee: "0.0015"
+      fund_size_usd: "990000000"
       lot_size: null
       inception: 2006-12-08
       isin: IE00B1FZS806
@@ -4841,7 +4924,8 @@ universe:
       source: >-
         iShares product page 251738 (iShares € Govt Bond 7-10yr UCITS ETF), key fund facts:
         domicile, UCITS flag, ISIN, use of income, management fee, launch date and methodology,
-        read 2026-10-22; the page lists the share class's PRIIPs KID among its key documents
+        read 2026-10-22; the page lists the share class's PRIIPs KID among its key documents;
+        fund size: justETF's profile (EUR 931 m) read 2026-12-23, in USD at the ECB reference rate of 2026-12-23 (1.0678)
     exposures:
       grid: null
       macro_board: []
@@ -4877,6 +4961,7 @@ universe:
       hedged: false
       hedge_currency: null
       fee: "0.0003"
+      fund_size_usd: null
       lot_size: null
       inception: 2000-05-15
       isin: US4642872000
@@ -4923,6 +5008,7 @@ universe:
       hedged: false
       hedge_currency: null
       fee: "0.0049"
+      fund_size_usd: null
       lot_size: null
       inception: 1996-03-12
       isin: US46434G8226
@@ -4969,6 +5055,7 @@ universe:
       hedged: false
       hedge_currency: null
       fee: "0.0049"
+      fund_size_usd: null
       lot_size: null
       inception: 1996-03-12
       isin: US4642868065
@@ -5015,6 +5102,7 @@ universe:
       hedged: false
       hedge_currency: null
       fee: "0.005"
+      fund_size_usd: null
       lot_size: null
       inception: 1996-03-12
       isin: US4642867075
@@ -5061,6 +5149,7 @@ universe:
       hedged: false
       hedge_currency: null
       fee: "0.005"
+      fund_size_usd: null
       lot_size: null
       inception: 1996-03-12
       isin: US46435G3341
@@ -5107,6 +5196,7 @@ universe:
       hedged: false
       hedge_currency: null
       fee: "0.005"
+      fund_size_usd: null
       lot_size: null
       inception: 2000-07-25
       isin: US4642866085
@@ -5153,6 +5243,7 @@ universe:
       hedged: false
       hedge_currency: null
       fee: "0.0059"
+      fund_size_usd: null
       lot_size: null
       inception: 2000-05-09
       isin: US4642867729
@@ -5199,6 +5290,7 @@ universe:
       hedged: false
       hedge_currency: null
       fee: "0.005"
+      fund_size_usd: null
       lot_size: null
       inception: 1996-03-12
       isin: US4642868719
@@ -5245,6 +5337,7 @@ universe:
       hedged: false
       hedge_currency: null
       fee: "0.0059"
+      fund_size_usd: null
       lot_size: null
       inception: 2011-03-29
       isin: US46429B6719
@@ -5291,6 +5384,7 @@ universe:
       hedged: false
       hedge_currency: null
       fee: "0.0061"
+      fund_size_usd: null
       lot_size: null
       inception: 2012-02-02
       isin: US46429B5984
@@ -5337,6 +5431,7 @@ universe:
       hedged: false
       hedge_currency: null
       fee: "0.0059"
+      fund_size_usd: null
       lot_size: null
       inception: 2008-03-26
       isin: US4642866325
@@ -5383,6 +5478,7 @@ universe:
       hedged: false
       hedge_currency: null
       fee: "0.0059"
+      fund_size_usd: null
       lot_size: null
       inception: 2000-07-10
       isin: US4642864007
@@ -5429,6 +5525,7 @@ universe:
       hedged: false
       hedge_currency: null
       fee: "0.005"
+      fund_size_usd: null
       lot_size: null
       inception: 1996-03-12
       isin: US4642861037
@@ -5475,6 +5572,7 @@ universe:
       hedged: false
       hedge_currency: null
       fee: "0.005"
+      fund_size_usd: null
       lot_size: null
       inception: 1996-03-12
       isin: US4642865095
@@ -5521,6 +5619,7 @@ universe:
       hedged: false
       hedge_currency: null
       fee: "0.005"
+      fund_size_usd: null
       lot_size: null
       inception: 1996-03-12
       isin: US4642867646
@@ -5567,6 +5666,7 @@ universe:
       hedged: false
       hedge_currency: null
       fee: "0.005"
+      fund_size_usd: null
       lot_size: null
       inception: 1996-03-12
       isin: US46434G8309
@@ -5622,6 +5722,7 @@ universe:
       hedged: false
       hedge_currency: null
       fee: "0.0012"
+      fund_size_usd: "24580000000"
       lot_size: null
       inception: 2014-07-22
       isin: IE00BJ0KDQ92
@@ -5631,7 +5732,8 @@ universe:
       futures_root: null
       bond_issuer: null
       source: >-
-        Xtrackers product page (etf.dws.com/en-gb/IE00BJ0KDQ92/), fund key facts (ISIN, income treatment, all-in fee, share class currency and launch date, replication, portfolio structure, index) and its Key Information Document among its documents, read 2026-10-22; confirmed against the justETF profile (justetf.com/en/etf-profile.html?isin=IE00BJ0KDQ92), read 2026-10-22
+        Xtrackers product page (etf.dws.com/en-gb/IE00BJ0KDQ92/), fund key facts (ISIN, income treatment, all-in fee, share class currency and launch date, replication, portfolio structure, index) and its Key Information Document among its documents, read 2026-10-22; confirmed against the justETF profile (justetf.com/en/etf-profile.html?isin=IE00BJ0KDQ92), read 2026-10-22;
+        fund size: justETF's profile (EUR 23,020 m) read 2026-12-23, in USD at the ECB reference rate of 2026-12-23 (1.0678)
     exposures:
       grid: null
       macro_board: []
@@ -5662,6 +5764,7 @@ universe:
       hedged: false
       hedge_currency: null
       fee: "0.0012"
+      fund_size_usd: "20510000000"
       lot_size: null
       inception: 2019-02-28
       isin: IE00BFY0GT14
@@ -5671,7 +5774,8 @@ universe:
       futures_root: null
       bond_issuer: null
       source: >-
-        State Street SPDR product page (ssga.com/ie, SPPW GY): ISIN, TER 0.12 %, inception 28 Feb 2019, benchmark MSCI World Index, UCITS, domicile Ireland, optimised replication, no distribution, and its Key Information Document among its documents, read 2026-10-22; confirmed against the justETF profile (justetf.com/en/etf-profile.html?isin=IE00BFY0GT14), read 2026-10-22
+        State Street SPDR product page (ssga.com/ie, SPPW GY): ISIN, TER 0.12 %, inception 28 Feb 2019, benchmark MSCI World Index, UCITS, domicile Ireland, optimised replication, no distribution, and its Key Information Document among its documents, read 2026-10-22; confirmed against the justETF profile (justetf.com/en/etf-profile.html?isin=IE00BFY0GT14), read 2026-10-22;
+        fund size: justETF's profile (EUR 19,210 m) read 2026-12-23, in USD at the ECB reference rate of 2026-12-23 (1.0678)
     exposures:
       grid: null
       macro_board: []
@@ -5702,6 +5806,7 @@ universe:
       hedged: false
       hedge_currency: null
       fee: "0.0012"
+      fund_size_usd: "6720000000"
       lot_size: null
       inception: 2019-09-24
       isin: IE00BK5BQV03
@@ -5711,7 +5816,8 @@ universe:
       futures_root: null
       bond_issuer: null
       source: >-
-        Vanguard UK product page 9675 (FTSE Developed World UCITS ETF (USD) Accumulating): ISIN and a KID among its documents, read 2026-10-22; FTSE Developed Index, 0.12 %, inception 24 Sep 2019 per Vanguard's page as found by search the same day; confirmed against the justETF profile (justetf.com/en/etf-profile.html?isin=IE00BK5BQV03), read 2026-10-22
+        Vanguard UK product page 9675 (FTSE Developed World UCITS ETF (USD) Accumulating): ISIN and a KID among its documents, read 2026-10-22; FTSE Developed Index, 0.12 %, inception 24 Sep 2019 per Vanguard's page as found by search the same day; confirmed against the justETF profile (justetf.com/en/etf-profile.html?isin=IE00BK5BQV03), read 2026-10-22;
+        fund size: justETF's profile (EUR 6,296 m) read 2026-12-23, in USD at the ECB reference rate of 2026-12-23 (1.0678)
     exposures:
       grid: null
       macro_board: []
@@ -5742,6 +5848,7 @@ universe:
       hedged: true
       hedge_currency: EUR
       fee: "0.003"
+      fund_size_usd: "1830000000"
       lot_size: null
       inception: 2019-06-05
       isin: IE00BKBF6H24
@@ -5751,7 +5858,8 @@ universe:
       futures_root: null
       bond_issuer: null
       source: >-
-        iShares product page 309035 (ishares.com/de), key facts (ISIN, ticker, use of profits, TER, domicile, UCITS, benchmark, launch date, methodology) and its PRIIPs KID (Basisinformationsblatt) among its documents, read 2026-10-22; the EUR-hedged distributing share class of the iShares Core MSCI World UCITS ETF (the fund IWDA belongs to); confirmed against the justETF profile (justetf.com/en/etf-profile.html?isin=IE00BKBF6H24), read 2026-10-22
+        iShares product page 309035 (ishares.com/de), key facts (ISIN, ticker, use of profits, TER, domicile, UCITS, benchmark, launch date, methodology) and its PRIIPs KID (Basisinformationsblatt) among its documents, read 2026-10-22; the EUR-hedged distributing share class of the iShares Core MSCI World UCITS ETF (the fund IWDA belongs to); confirmed against the justETF profile (justetf.com/en/etf-profile.html?isin=IE00BKBF6H24), read 2026-10-22;
+        fund size: justETF's profile (EUR 1,710 m) read 2026-12-23, in USD at the ECB reference rate of 2026-12-23 (1.0678)
     exposures:
       grid: null
       macro_board: []
@@ -5782,6 +5890,7 @@ universe:
       hedged: false
       hedge_currency: null
       fee: "0.0018"
+      fund_size_usd: "12530000000"
       lot_size: null
       inception: 2017-06-21
       isin: IE00BTJRMP35
@@ -5791,7 +5900,8 @@ universe:
       futures_root: null
       bond_issuer: null
       source: >-
-        Xtrackers product page (etf.dws.com/en-gb/IE00BTJRMP35/), fund key facts (ISIN, income treatment, all-in fee, share class currency and launch date, replication, portfolio structure, index) and its Key Information Document among its documents, read 2026-10-22; confirmed against the justETF profile (justetf.com/en/etf-profile.html?isin=IE00BTJRMP35), read 2026-10-22
+        Xtrackers product page (etf.dws.com/en-gb/IE00BTJRMP35/), fund key facts (ISIN, income treatment, all-in fee, share class currency and launch date, replication, portfolio structure, index) and its Key Information Document among its documents, read 2026-10-22; confirmed against the justETF profile (justetf.com/en/etf-profile.html?isin=IE00BTJRMP35), read 2026-10-22;
+        fund size: justETF's profile (EUR 11,737 m) read 2026-12-23, in USD at the ECB reference rate of 2026-12-23 (1.0678)
     exposures:
       grid: null
       macro_board: []
@@ -5822,6 +5932,7 @@ universe:
       hedged: false
       hedge_currency: null
       fee: "0.0018"
+      fund_size_usd: "10190000000"
       lot_size: null
       inception: 2009-09-25
       isin: IE00B4L5YC18
@@ -5831,7 +5942,8 @@ universe:
       futures_root: null
       bond_issuer: null
       source: >-
-        iShares product page 251858 (ishares.com/de), key facts (ISIN, ticker, use of profits, TER, domicile, UCITS, benchmark, launch date, methodology) and its PRIIPs KID (Basisinformationsblatt) among its documents, read 2026-10-22; confirmed against the justETF profile (justetf.com/en/etf-profile.html?isin=IE00B4L5YC18), read 2026-10-22
+        iShares product page 251858 (ishares.com/de), key facts (ISIN, ticker, use of profits, TER, domicile, UCITS, benchmark, launch date, methodology) and its PRIIPs KID (Basisinformationsblatt) among its documents, read 2026-10-22; confirmed against the justETF profile (justetf.com/en/etf-profile.html?isin=IE00B4L5YC18), read 2026-10-22;
+        fund size: justETF's profile (EUR 9,539 m) read 2026-12-23, in USD at the ECB reference rate of 2026-12-23 (1.0678)
     exposures:
       grid: null
       macro_board: []
@@ -5862,6 +5974,7 @@ universe:
       hedged: false
       hedge_currency: null
       fee: "0.0017"
+      fund_size_usd: "2210000000"
       lot_size: null
       inception: 2019-09-24
       isin: IE00BK5BR733
@@ -5871,7 +5984,8 @@ universe:
       futures_root: null
       bond_issuer: null
       source: >-
-        Vanguard UK product page 9678 (FTSE Emerging Markets UCITS ETF (USD) Accumulating): ISIN and a KID among its documents, read 2026-10-22; FTSE Emerging Index, 0.17 %, inception 24 Sep 2019 per Vanguard's page as found by search the same day; confirmed against the justETF profile (justetf.com/en/etf-profile.html?isin=IE00BK5BR733), read 2026-10-22
+        Vanguard UK product page 9678 (FTSE Emerging Markets UCITS ETF (USD) Accumulating): ISIN and a KID among its documents, read 2026-10-22; FTSE Emerging Index, 0.17 %, inception 24 Sep 2019 per Vanguard's page as found by search the same day; confirmed against the justETF profile (justetf.com/en/etf-profile.html?isin=IE00BK5BR733), read 2026-10-22;
+        fund size: justETF's profile (EUR 2,069 m) read 2026-12-23, in USD at the ECB reference rate of 2026-12-23 (1.0678)
     exposures:
       grid: null
       macro_board: []
@@ -5902,6 +6016,7 @@ universe:
       hedged: false
       hedge_currency: null
       fee: "0.0015"
+      fund_size_usd: "1420000000"
       lot_size: null
       inception: 2009-06-02
       isin: IE00B3VTML14
@@ -5911,7 +6026,8 @@ universe:
       futures_root: null
       bond_issuer: government
       source: >-
-        iShares product page 253458 (ishares.com/de), key facts (ISIN, ticker, use of profits, TER, domicile, UCITS, benchmark, launch date, methodology) and its PRIIPs KID (Basisinformationsblatt) among its documents, read 2026-10-22; confirmed against the justETF profile (justetf.com/en/etf-profile.html?isin=IE00B3VTML14), read 2026-10-22
+        iShares product page 253458 (ishares.com/de), key facts (ISIN, ticker, use of profits, TER, domicile, UCITS, benchmark, launch date, methodology) and its PRIIPs KID (Basisinformationsblatt) among its documents, read 2026-10-22; confirmed against the justETF profile (justetf.com/en/etf-profile.html?isin=IE00B3VTML14), read 2026-10-22;
+        fund size: justETF's profile (EUR 1,331 m) read 2026-12-23, in USD at the ECB reference rate of 2026-12-23 (1.0678)
     exposures:
       grid: null
       macro_board: []
@@ -5942,6 +6058,7 @@ universe:
       hedged: false
       hedge_currency: null
       fee: "0.0015"
+      fund_size_usd: "620000000"
       lot_size: null
       inception: 2007-05-25
       isin: LU0290356954
@@ -5951,7 +6068,8 @@ universe:
       futures_root: null
       bond_issuer: government
       source: >-
-        Xtrackers product page (etf.dws.com/en-gb/LU0290356954/), fund key facts (ISIN, income treatment, all-in fee, share class currency and launch date, replication, portfolio structure, index) and its Key Information Document among its documents, read 2026-10-22; confirmed against the justETF profile (justetf.com/en/etf-profile.html?isin=LU0290356954), read 2026-10-22
+        Xtrackers product page (etf.dws.com/en-gb/LU0290356954/), fund key facts (ISIN, income treatment, all-in fee, share class currency and launch date, replication, portfolio structure, index) and its Key Information Document among its documents, read 2026-10-22; confirmed against the justETF profile (justetf.com/en/etf-profile.html?isin=LU0290356954), read 2026-10-22;
+        fund size: justETF's profile (EUR 578 m) read 2026-12-23, in USD at the ECB reference rate of 2026-12-23 (1.0678)
     exposures:
       grid: null
       macro_board: []
@@ -5982,6 +6100,7 @@ universe:
       hedged: false
       hedge_currency: null
       fee: "0.0015"
+      fund_size_usd: "980000000"
       lot_size: null
       inception: 2007-05-30
       isin: LU0290357176
@@ -5991,7 +6110,8 @@ universe:
       futures_root: null
       bond_issuer: government
       source: >-
-        Xtrackers product page (etf.dws.com/en-gb/LU0290357176/), fund key facts (ISIN, income treatment, all-in fee, share class currency and launch date, replication, portfolio structure, index) and its Key Information Document among its documents, read 2026-10-22; confirmed against the justETF profile (justetf.com/en/etf-profile.html?isin=LU0290357176), read 2026-10-22
+        Xtrackers product page (etf.dws.com/en-gb/LU0290357176/), fund key facts (ISIN, income treatment, all-in fee, share class currency and launch date, replication, portfolio structure, index) and its Key Information Document among its documents, read 2026-10-22; confirmed against the justETF profile (justetf.com/en/etf-profile.html?isin=LU0290357176), read 2026-10-22;
+        fund size: justETF's profile (EUR 922 m) read 2026-12-23, in USD at the ECB reference rate of 2026-12-23 (1.0678)
     exposures:
       grid: null
       macro_board: []
@@ -6022,6 +6142,7 @@ universe:
       hedged: false
       hedge_currency: null
       fee: "0.0015"
+      fund_size_usd: "2180000000"
       lot_size: null
       inception: 2004-01-28
       isin: LU1650488494
@@ -6031,7 +6152,8 @@ universe:
       futures_root: null
       bond_issuer: government
       source: >-
-        Amundi product page and factsheet (amundietf.fr, LU1650488494, 30/09/2026): Luxembourg UCITS, accumulating, EUR, physical, Bloomberg Euro Treasury 50bn 3-5 Year Bond Index, fee 0.15 %; its PRIIPs KID (amundietf.de/pdfDocuments/kid-priips/LU1650488494) downloaded 2026-10-22; confirmed against the justETF profile (justetf.com/en/etf-profile.html?isin=LU1650488494), read 2026-10-22
+        Amundi product page and factsheet (amundietf.fr, LU1650488494, 30/09/2026): Luxembourg UCITS, accumulating, EUR, physical, Bloomberg Euro Treasury 50bn 3-5 Year Bond Index, fee 0.15 %; its PRIIPs KID (amundietf.de/pdfDocuments/kid-priips/LU1650488494) downloaded 2026-10-22; confirmed against the justETF profile (justetf.com/en/etf-profile.html?isin=LU1650488494), read 2026-10-22;
+        fund size: justETF's profile (EUR 2,042 m) read 2026-12-23, in USD at the ECB reference rate of 2026-12-23 (1.0678)
     exposures:
       grid: null
       macro_board: []
@@ -6062,6 +6184,7 @@ universe:
       hedged: false
       hedge_currency: null
       fee: "0.0015"
+      fund_size_usd: "900000000"
       lot_size: null
       inception: 2006-12-08
       isin: IE00B1FZS913
@@ -6071,7 +6194,8 @@ universe:
       futures_root: null
       bond_issuer: government
       source: >-
-        iShares product page 251735 (ishares.com/de), key facts (ISIN, ticker, use of profits, TER, domicile, UCITS, benchmark, launch date, methodology) and its PRIIPs KID (Basisinformationsblatt) among its documents, read 2026-10-22; confirmed against the justETF profile (justetf.com/en/etf-profile.html?isin=IE00B1FZS913), read 2026-10-22
+        iShares product page 251735 (ishares.com/de), key facts (ISIN, ticker, use of profits, TER, domicile, UCITS, benchmark, launch date, methodology) and its PRIIPs KID (Basisinformationsblatt) among its documents, read 2026-10-22; confirmed against the justETF profile (justetf.com/en/etf-profile.html?isin=IE00B1FZS913), read 2026-10-22;
+        fund size: justETF's profile (EUR 845 m) read 2026-12-23, in USD at the ECB reference rate of 2026-12-23 (1.0678)
     exposures:
       grid: null
       macro_board: []
@@ -6102,6 +6226,7 @@ universe:
       hedged: false
       hedge_currency: null
       fee: "0.0015"
+      fund_size_usd: "110000000"
       lot_size: null
       inception: 2007-06-05
       isin: LU0290357846
@@ -6111,7 +6236,8 @@ universe:
       futures_root: null
       bond_issuer: government
       source: >-
-        Xtrackers product page (etf.dws.com/en-gb/LU0290357846/), fund key facts (ISIN, income treatment, all-in fee, share class currency and launch date, replication, portfolio structure, index) and its Key Information Document among its documents, read 2026-10-22; confirmed against the justETF profile (justetf.com/en/etf-profile.html?isin=LU0290357846), read 2026-10-22
+        Xtrackers product page (etf.dws.com/en-gb/LU0290357846/), fund key facts (ISIN, income treatment, all-in fee, share class currency and launch date, replication, portfolio structure, index) and its Key Information Document among its documents, read 2026-10-22; confirmed against the justETF profile (justetf.com/en/etf-profile.html?isin=LU0290357846), read 2026-10-22;
+        fund size: justETF's profile (EUR 100 m) read 2026-12-23, in USD at the ECB reference rate of 2026-12-23 (1.0678)
     exposures:
       grid: null
       macro_board: []
@@ -6142,6 +6268,7 @@ universe:
       hedged: false
       hedge_currency: null
       fee: "0.001"
+      fund_size_usd: "3580000000"
       lot_size: null
       inception: 2006-12-08
       isin: IE00B1FZSC47
@@ -6151,7 +6278,51 @@ universe:
       futures_root: null
       bond_issuer: government
       source: >-
-        iShares product page 251714 (ishares.com/de), key facts (ISIN, ticker, use of profits, TER, domicile, UCITS, benchmark, launch date, methodology) and its PRIIPs KID (Basisinformationsblatt) among its documents, read 2026-10-22; confirmed against the justETF profile (justetf.com/en/etf-profile.html?isin=IE00B1FZSC47), read 2026-10-22
+        iShares product page 251714 (ishares.com/de), key facts (ISIN, ticker, use of profits, TER, domicile, UCITS, benchmark, launch date, methodology) and its PRIIPs KID (Basisinformationsblatt) among its documents, read 2026-10-22; confirmed against the justETF profile (justetf.com/en/etf-profile.html?isin=IE00B1FZSC47), read 2026-10-22;
+        fund size: justETF's profile (EUR 3,356 m) read 2026-12-23, in USD at the ECB reference rate of 2026-12-23 (1.0678)
+    exposures:
+      grid: null
+      macro_board: []
+      core_roles: [inflation_linked]
+      country: null
+      commodity_bucket: null
+    holdings: null
+    coverage_note: null
+    collect_bars: true
+    bars_off_reason: null
+    options_unavailable_reason: null
+
+  - symbol: IUST
+    conid: null
+    listing_exchange: IBIS2
+    history_exchange: IBIS2
+    option_exchange: null
+    currency: EUR
+    asset_class: etf
+    description: null
+    roles: [tradable_candidate, data]
+    data_only_reason: null
+    attributes:
+      domicile: IE
+      ucits: true
+      kid: available
+      share_class: accumulating
+      hedged: false
+      hedge_currency: null
+      fee: "0.001"
+      fund_size_usd: "3580000000"
+      lot_size: null
+      inception: 2006-12-08
+      isin: IE00B1FZSC47
+      issuer: iShares
+      tracked_index: Bloomberg US Government Inflation-Linked Bond
+      replication: sampled
+      futures_root: null
+      bond_issuer: government
+      source: >-
+        iShares product page 251714 (ishares.com/de), key facts (ISIN, ticker, use of profits, TER, domicile, UCITS, benchmark, launch date, methodology) and its PRIIPs KID (Basisinformationsblatt) among its documents, read 2026-10-22; confirmed against the justETF profile (justetf.com/en/etf-profile.html?isin=IE00B1FZSC47), read 2026-10-22;
+        fund size: justETF's profile (EUR 3,356 m) read 2026-12-23, in USD at the ECB reference rate of 2026-12-23 (1.0678);
+        its Xetra line (justETF's listings: XETRA, EUR, IUST) read 2026-12-23, the same share class as TPSA; unpinned because IBKR's connector search did not return it on 2026-12-01: `obliskiq universe pin IUST` resolves it (VERIFY-LIVE(Xetra line on CP))
     exposures:
       grid: null
       macro_board: []
@@ -6182,6 +6353,7 @@ universe:
       hedged: true
       hedge_currency: EUR
       fee: "0.0012"
+      fund_size_usd: "600000000"
       lot_size: null
       inception: 2018-03-05
       isin: IE00BDZVH966
@@ -6191,7 +6363,8 @@ universe:
       futures_root: null
       bond_issuer: government
       source: >-
-        iShares product page 295696 (ishares.com/de), key facts (ISIN, ticker, use of profits, TER, domicile, UCITS, benchmark, launch date, methodology) and its PRIIPs KID (Basisinformationsblatt) among its documents, read 2026-10-22; the EUR-hedged accumulating share class of the iShares $ TIPS UCITS ETF (the fund TPSA belongs to); confirmed against the justETF profile (justetf.com/en/etf-profile.html?isin=IE00BDZVH966), read 2026-10-22
+        iShares product page 295696 (ishares.com/de), key facts (ISIN, ticker, use of profits, TER, domicile, UCITS, benchmark, launch date, methodology) and its PRIIPs KID (Basisinformationsblatt) among its documents, read 2026-10-22; the EUR-hedged accumulating share class of the iShares $ TIPS UCITS ETF (the fund TPSA belongs to); confirmed against the justETF profile (justetf.com/en/etf-profile.html?isin=IE00BDZVH966), read 2026-10-22;
+        fund size: justETF's profile (EUR 565 m) read 2026-12-23, in USD at the ECB reference rate of 2026-12-23 (1.0678)
     exposures:
       grid: null
       macro_board: []
@@ -6222,6 +6395,7 @@ universe:
       hedged: false
       hedge_currency: null
       fee: "0.0009"
+      fund_size_usd: "560000000"
       lot_size: null
       inception: 2016-07-29
       isin: LU1452600270
@@ -6231,7 +6405,8 @@ universe:
       futures_root: null
       bond_issuer: government
       source: >-
-        Amundi product page and factsheet (amundietf.fr, LU1452600270, 31/08/2026): Luxembourg UCITS, distributing, physical, Bloomberg US Govt Inflation-Linked All Maturities, ongoing charge 0.09 %, share class created 29/07/2016; its PRIIPs KID (amundietf.de/pdfDocuments/kid-priips/LU1452600270) downloaded 2026-10-22; confirmed against the justETF profile (justetf.com/en/etf-profile.html?isin=LU1452600270), read 2026-10-22
+        Amundi product page and factsheet (amundietf.fr, LU1452600270, 31/08/2026): Luxembourg UCITS, distributing, physical, Bloomberg US Govt Inflation-Linked All Maturities, ongoing charge 0.09 %, share class created 29/07/2016; its PRIIPs KID (amundietf.de/pdfDocuments/kid-priips/LU1452600270) downloaded 2026-10-22; confirmed against the justETF profile (justetf.com/en/etf-profile.html?isin=LU1452600270), read 2026-10-22;
+        fund size: justETF's profile (EUR 522 m) read 2026-12-23, in USD at the ECB reference rate of 2026-12-23 (1.0678)
     exposures:
       grid: null
       macro_board: []
@@ -6262,6 +6437,7 @@ universe:
       hedged: false
       hedge_currency: null
       fee: "0.0008"
+      fund_size_usd: "60000000"
       lot_size: null
       inception: 2016-09-30
       isin: LU1459801434
@@ -6271,7 +6447,8 @@ universe:
       futures_root: null
       bond_issuer: government
       source: >-
-        UBS product page (ubs.com/fr, LU1459801434) and factsheet: UBS Core BBG TIPS 1-10 UCITS ETF USD dis, Luxembourg, Bloomberg US Government 1-10 Year Inflation-Linked Bond Index, TER 0.08 %, launched 30.09.2016, read through search 2026-10-22; the issuer's PRIIPs KID was not read (ubs.com refuses this container), so its KID is unknown; confirmed against the justETF profile (justetf.com/en/etf-profile.html?isin=LU1459801434), read 2026-10-22
+        UBS product page (ubs.com/fr, LU1459801434) and factsheet: UBS Core BBG TIPS 1-10 UCITS ETF USD dis, Luxembourg, Bloomberg US Government 1-10 Year Inflation-Linked Bond Index, TER 0.08 %, launched 30.09.2016, read through search 2026-10-22; the issuer's PRIIPs KID was not read (ubs.com refuses this container), so its KID is unknown; confirmed against the justETF profile (justetf.com/en/etf-profile.html?isin=LU1459801434), read 2026-10-22;
+        fund size: justETF's profile (EUR 57 m) read 2026-12-23, in USD at the ECB reference rate of 2026-12-23 (1.0678)
     exposures:
       grid: null
       macro_board: []
@@ -6302,6 +6479,7 @@ universe:
       hedged: false
       hedge_currency: null
       fee: "0.0007"
+      fund_size_usd: "5460000000"
       lot_size: null
       inception: 2009-06-03
       isin: IE00B3VWN518
@@ -6311,7 +6489,8 @@ universe:
       futures_root: null
       bond_issuer: government
       source: >-
-        iShares product page 253745 (ishares.com/de), key facts (ISIN, ticker, use of profits, TER, domicile, UCITS, benchmark, launch date, methodology) and its PRIIPs KID (Basisinformationsblatt) among its documents, read 2026-10-22; confirmed against the justETF profile (justetf.com/en/etf-profile.html?isin=IE00B3VWN518), read 2026-10-22
+        iShares product page 253745 (ishares.com/de), key facts (ISIN, ticker, use of profits, TER, domicile, UCITS, benchmark, launch date, methodology) and its PRIIPs KID (Basisinformationsblatt) among its documents, read 2026-10-22; confirmed against the justETF profile (justetf.com/en/etf-profile.html?isin=IE00B3VWN518), read 2026-10-22;
+        fund size: justETF's profile (EUR 5,112 m) read 2026-12-23, in USD at the ECB reference rate of 2026-12-23 (1.0678)
     exposures:
       grid: null
       macro_board: []
@@ -6342,6 +6521,7 @@ universe:
       hedged: true
       hedge_currency: EUR
       fee: "0.001"
+      fund_size_usd: "1810000000"
       lot_size: null
       inception: 2019-02-25
       isin: IE00BGPP6697
@@ -6351,7 +6531,8 @@ universe:
       futures_root: null
       bond_issuer: government
       source: >-
-        iShares product page 307495 (ishares.com/de), key facts (ISIN, ticker, use of profits, TER, domicile, UCITS, benchmark, launch date, methodology) and its PRIIPs KID (Basisinformationsblatt) among its documents, read 2026-10-22; the EUR-hedged distributing share class of the iShares $ Treasury Bond 7-10yr UCITS ETF (the fund CSBGU0 belongs to); confirmed against the justETF profile (justetf.com/en/etf-profile.html?isin=IE00BGPP6697), read 2026-10-22
+        iShares product page 307495 (ishares.com/de), key facts (ISIN, ticker, use of profits, TER, domicile, UCITS, benchmark, launch date, methodology) and its PRIIPs KID (Basisinformationsblatt) among its documents, read 2026-10-22; the EUR-hedged distributing share class of the iShares $ Treasury Bond 7-10yr UCITS ETF (the fund CSBGU0 belongs to); confirmed against the justETF profile (justetf.com/en/etf-profile.html?isin=IE00BGPP6697), read 2026-10-22;
+        fund size: justETF's profile (EUR 1,695 m) read 2026-12-23, in USD at the ECB reference rate of 2026-12-23 (1.0678)
     exposures:
       grid: null
       macro_board: []
@@ -6382,6 +6563,7 @@ universe:
       hedged: false
       hedge_currency: null
       fee: "0.0005"
+      fund_size_usd: "1640000000"
       lot_size: null
       inception: 2019-02-19
       isin: IE00BGYWFS63
@@ -6391,7 +6573,51 @@ universe:
       futures_root: null
       bond_issuer: government
       source: >-
-        Vanguard UK product page 9598 (USD Treasury Bond UCITS ETF (USD) Accumulating): ISIN and a KID among its documents, read 2026-10-22; confirmed against the justETF profile (justetf.com/en/etf-profile.html?isin=IE00BGYWFS63), read 2026-10-22
+        Vanguard UK product page 9598 (USD Treasury Bond UCITS ETF (USD) Accumulating): ISIN and a KID among its documents, read 2026-10-22; confirmed against the justETF profile (justetf.com/en/etf-profile.html?isin=IE00BGYWFS63), read 2026-10-22;
+        fund size: justETF's profile (EUR 1,534 m) read 2026-12-23, in USD at the ECB reference rate of 2026-12-23 (1.0678)
+    exposures:
+      grid: null
+      macro_board: []
+      core_roles: [us_treasuries]
+      country: null
+      commodity_bucket: null
+    holdings: null
+    coverage_note: null
+    collect_bars: true
+    bars_off_reason: null
+    options_unavailable_reason: null
+
+  - symbol: VAGT
+    conid: null
+    listing_exchange: IBIS2
+    history_exchange: IBIS2
+    option_exchange: null
+    currency: EUR
+    asset_class: etf
+    description: null
+    roles: [tradable_candidate, data]
+    data_only_reason: null
+    attributes:
+      domicile: IE
+      ucits: true
+      kid: available
+      share_class: accumulating
+      hedged: false
+      hedge_currency: null
+      fee: "0.0005"
+      fund_size_usd: "1640000000"
+      lot_size: null
+      inception: 2019-02-19
+      isin: IE00BGYWFS63
+      issuer: Vanguard
+      tracked_index: Bloomberg Global Aggregate US Treasury Float Adjusted
+      replication: physical
+      futures_root: null
+      bond_issuer: government
+      source: >-
+        Vanguard UK product page 9598 (USD Treasury Bond UCITS ETF (USD) Accumulating): ISIN and a KID among its documents, read 2026-10-22; confirmed against the justETF profile (justetf.com/en/etf-profile.html?isin=IE00BGYWFS63), read 2026-10-22;
+        fund size: justETF's profile (EUR 1,534 m) read 2026-12-23, in USD at the ECB reference rate of 2026-12-23 (1.0678);
+        its Xetra line (justETF's listings: XETRA, EUR, VAGT) read 2026-12-23, the same share class as VDTA; unpinned because IBKR's connector search did not return it on 2026-12-01: `obliskiq universe pin VAGT` resolves it (VERIFY-LIVE(Xetra line on CP))
     exposures:
       grid: null
       macro_board: []
@@ -6422,6 +6648,7 @@ universe:
       hedged: false
       hedge_currency: null
       fee: "0.0006"
+      fund_size_usd: "950000000"
       lot_size: null
       inception: 2009-07-07
       isin: LU0429459356
@@ -6431,7 +6658,8 @@ universe:
       futures_root: null
       bond_issuer: government
       source: >-
-        Xtrackers product page (etf.dws.com/en-gb/LU0429459356/), fund key facts (ISIN, income treatment, all-in fee, share class currency and launch date, replication, portfolio structure, index) and its Key Information Document among its documents, read 2026-10-22; confirmed against the justETF profile (justetf.com/en/etf-profile.html?isin=LU0429459356), read 2026-10-22
+        Xtrackers product page (etf.dws.com/en-gb/LU0429459356/), fund key facts (ISIN, income treatment, all-in fee, share class currency and launch date, replication, portfolio structure, index) and its Key Information Document among its documents, read 2026-10-22; confirmed against the justETF profile (justetf.com/en/etf-profile.html?isin=LU0429459356), read 2026-10-22;
+        fund size: justETF's profile (EUR 890 m) read 2026-12-23, in USD at the ECB reference rate of 2026-12-23 (1.0678)
     exposures:
       grid: null
       macro_board: []
@@ -6462,6 +6690,7 @@ universe:
       hedged: false
       hedge_currency: null
       fee: "0.0012"
+      fund_size_usd: "33660000000"
       lot_size: null
       inception: 2011-04-08
       isin: IE00B4ND3602
@@ -6471,7 +6700,8 @@ universe:
       futures_root: null
       bond_issuer: null
       source: >-
-        iShares product page 258441 (ishares.com/de), key facts (ISIN, ticker, use of profits, TER, domicile, UCITS, benchmark, launch date, methodology) and its PRIIPs KID (Basisinformationsblatt) among its documents, read 2026-10-22; an ETC (secured debt securities of iShares Physical Metals plc), no income; confirmed against the justETF profile (justetf.com/en/etf-profile.html?isin=IE00B4ND3602), read 2026-10-22
+        iShares product page 258441 (ishares.com/de), key facts (ISIN, ticker, use of profits, TER, domicile, UCITS, benchmark, launch date, methodology) and its PRIIPs KID (Basisinformationsblatt) among its documents, read 2026-10-22; an ETC (secured debt securities of iShares Physical Metals plc), no income; confirmed against the justETF profile (justetf.com/en/etf-profile.html?isin=IE00B4ND3602), read 2026-10-22;
+        fund size: justETF's profile (EUR 31,522 m) read 2026-12-23, in USD at the ECB reference rate of 2026-12-23 (1.0678)
     exposures:
       grid: null
       macro_board: []
@@ -6502,6 +6732,7 @@ universe:
       hedged: false
       hedge_currency: null
       fee: "0.0012"
+      fund_size_usd: "25520000000"
       lot_size: null
       inception: 2009-06-25
       isin: IE00B579F325
@@ -6511,7 +6742,8 @@ universe:
       futures_root: null
       bond_issuer: null
       source: >-
-        Invesco factsheet and KID (invesco.com, IE00B579F325): an ETC of Invesco Physical Markets PLC (Ireland) secured by gold bullion, benchmark the LBMA Gold Price in USD, fixed fee 0.12 %, listed in EUR on Borsa Italiana and Xetra, read through search 2026-10-22; no income; confirmed against the justETF profile (justetf.com/en/etf-profile.html?isin=IE00B579F325), read 2026-10-22
+        Invesco factsheet and KID (invesco.com, IE00B579F325): an ETC of Invesco Physical Markets PLC (Ireland) secured by gold bullion, benchmark the LBMA Gold Price in USD, fixed fee 0.12 %, listed in EUR on Borsa Italiana and Xetra, read through search 2026-10-22; no income; confirmed against the justETF profile (justetf.com/en/etf-profile.html?isin=IE00B579F325), read 2026-10-22;
+        fund size: justETF's profile (EUR 23,898 m) read 2026-12-23, in USD at the ECB reference rate of 2026-12-23 (1.0678)
     exposures:
       grid: null
       macro_board: []
@@ -6542,6 +6774,7 @@ universe:
       hedged: false
       hedge_currency: null
       fee: null
+      fund_size_usd: "20760000000"
       lot_size: null
       inception: 2007-11-27
       isin: DE000A0S9GB0
@@ -6551,7 +6784,8 @@ universe:
       futures_root: null
       bond_issuer: null
       source: >-
-        Deutsche Börse Commodities (xetra-gold.com, fact sheet and prospectus 2025): a bearer bond with a right to delivery of gold, no management fee, custody charged by the investor's depositary bank (Clearstream's 0.025 % a month, 0.30 % a year plus VAT, passed on at the bank's discretion), read 2026-10-22; the fee at IBKR was not read, so it is unknown; the issuer's downloads page lists its PRIIPs KID (xetra-gold.com/en/downloads, "Key Information Document (KID) under the PRIIPs Regulation", read 2026-12-07); confirmed against the justETF profile (justetf.com/en/etf-profile.html?isin=DE000A0S9GB0), read 2026-10-22
+        Deutsche Börse Commodities (xetra-gold.com, fact sheet and prospectus 2025): a bearer bond with a right to delivery of gold, no management fee, custody charged by the investor's depositary bank (Clearstream's 0.025 % a month, 0.30 % a year plus VAT, passed on at the bank's discretion), read 2026-10-22; the fee at IBKR was not read, so it is unknown; the issuer's downloads page lists its PRIIPs KID (xetra-gold.com/en/downloads, "Key Information Document (KID) under the PRIIPs Regulation", read 2026-12-07); confirmed against the justETF profile (justetf.com/en/etf-profile.html?isin=DE000A0S9GB0), read 2026-10-22;
+        fund size: justETF's profile (EUR 19,445 m) read 2026-12-23, in USD at the ECB reference rate of 2026-12-23 (1.0678)
     exposures:
       grid: null
       macro_board: []
@@ -6582,6 +6816,7 @@ universe:
       hedged: false
       hedge_currency: null
       fee: "0.0019"
+      fund_size_usd: "3570000000"
       lot_size: null
       inception: 2017-01-09
       isin: IE00BD6FTQ80
@@ -6591,7 +6826,8 @@ universe:
       futures_root: null
       bond_issuer: null
       source: >-
-        Invesco factsheet and KID (invesco.com, IE00BD6FTQ80, 30/09/2026): Irish UCITS, synthetic (swaps) on the Bloomberg Commodity Index, ongoing charge 0.19 % plus a 0.15 % swap fee, launched 9 Jan 2017, CMOD LN, read through search 2026-10-22; confirmed against the justETF profile (justetf.com/en/etf-profile.html?isin=IE00BD6FTQ80), read 2026-10-22
+        Invesco factsheet and KID (invesco.com, IE00BD6FTQ80, 30/09/2026): Irish UCITS, synthetic (swaps) on the Bloomberg Commodity Index, ongoing charge 0.19 % plus a 0.15 % swap fee, launched 9 Jan 2017, CMOD LN, read through search 2026-10-22; confirmed against the justETF profile (justetf.com/en/etf-profile.html?isin=IE00BD6FTQ80), read 2026-10-22;
+        fund size: justETF's profile (EUR 3,344 m) read 2026-12-23, in USD at the ECB reference rate of 2026-12-23 (1.0678)
     exposures:
       grid: null
       macro_board: []
@@ -6622,6 +6858,7 @@ universe:
       hedged: false
       hedge_currency: null
       fee: "0.0019"
+      fund_size_usd: "2250000000"
       lot_size: null
       inception: 2017-07-18
       isin: IE00BDFL4P12
@@ -6631,7 +6868,8 @@ universe:
       futures_root: null
       bond_issuer: null
       source: >-
-        iShares product page 287254 (ishares.com/de), key facts (ISIN, ticker, use of profits, TER, domicile, UCITS, benchmark, launch date, methodology) and its PRIIPs KID (Basisinformationsblatt) among its documents, read 2026-10-22; confirmed against the justETF profile (justetf.com/en/etf-profile.html?isin=IE00BDFL4P12), read 2026-10-22
+        iShares product page 287254 (ishares.com/de), key facts (ISIN, ticker, use of profits, TER, domicile, UCITS, benchmark, launch date, methodology) and its PRIIPs KID (Basisinformationsblatt) among its documents, read 2026-10-22; confirmed against the justETF profile (justetf.com/en/etf-profile.html?isin=IE00BDFL4P12), read 2026-10-22;
+        fund size: justETF's profile (EUR 2,109 m) read 2026-12-23, in USD at the ECB reference rate of 2026-12-23 (1.0678)
     exposures:
       grid: null
       macro_board: []
@@ -6662,6 +6900,7 @@ universe:
       hedged: false
       hedge_currency: null
       fee: "0.0034"
+      fund_size_usd: "1240000000"
       lot_size: null
       inception: 2010-12-20
       isin: IE00B53H0131
@@ -6671,7 +6910,8 @@ universe:
       futures_root: null
       bond_issuer: null
       source: >-
-        UBS product pages (ubs.com, IE00B53H0131): UBS CMCI Composite SF UCITS ETF (USD) A-acc, Irish, synthetic (total return swap) on the UBS Bloomberg CMCI Total Return index, flat fee 0.34 %, launched 20.12.2010, read through search 2026-10-22; the issuer's PRIIPs KID was not read (ubs.com refuses this container), so its KID is unknown; confirmed against the justETF profile (justetf.com/en/etf-profile.html?isin=IE00B53H0131), read 2026-10-22
+        UBS product pages (ubs.com, IE00B53H0131): UBS CMCI Composite SF UCITS ETF (USD) A-acc, Irish, synthetic (total return swap) on the UBS Bloomberg CMCI Total Return index, flat fee 0.34 %, launched 20.12.2010, read through search 2026-10-22; the issuer's PRIIPs KID was not read (ubs.com refuses this container), so its KID is unknown; confirmed against the justETF profile (justetf.com/en/etf-profile.html?isin=IE00B53H0131), read 2026-10-22;
+        fund size: justETF's profile (EUR 1,157 m) read 2026-12-23, in USD at the ECB reference rate of 2026-12-23 (1.0678)
     exposures:
       grid: null
       macro_board: []
@@ -6702,6 +6942,7 @@ universe:
       hedged: false
       hedge_currency: null
       fee: "0.001"
+      fund_size_usd: "27020000000"
       lot_size: null
       inception: 2007-05-25
       isin: LU0290358497
@@ -6711,7 +6952,8 @@ universe:
       futures_root: null
       bond_issuer: null
       source: >-
-        Xtrackers product page (etf.dws.com/en-gb/LU0290358497/), fund key facts (ISIN, income treatment, all-in fee, share class currency and launch date, replication, portfolio structure, index) and its Key Information Document among its documents, read 2026-10-22; confirmed against the justETF profile (justetf.com/en/etf-profile.html?isin=LU0290358497), read 2026-10-22
+        Xtrackers product page (etf.dws.com/en-gb/LU0290358497/), fund key facts (ISIN, income treatment, all-in fee, share class currency and launch date, replication, portfolio structure, index) and its Key Information Document among its documents, read 2026-10-22; confirmed against the justETF profile (justetf.com/en/etf-profile.html?isin=LU0290358497), read 2026-10-22;
+        fund size: justETF's profile (EUR 25,306 m) read 2026-12-23, in USD at the ECB reference rate of 2026-12-23 (1.0678)
     exposures:
       grid: null
       macro_board: []
@@ -6742,6 +6984,7 @@ universe:
       hedged: false
       hedge_currency: null
       fee: "0.001"
+      fund_size_usd: "8040000000"
       lot_size: null
       inception: 2015-03-02
       isin: LU1190417599
@@ -6751,7 +6994,8 @@ universe:
       futures_root: null
       bond_issuer: null
       source: >-
-        Amundi product page (amundietf.de, LU1190417599, 15/10/2026): Luxembourg UCITS (Multi Units Luxembourg), tracks the €STR, ongoing charge 0.10 %, accumulating; its PRIIPs KID (amundietf.de/pdfDocuments/kid-priips/LU1190417599) downloaded 2026-10-22; confirmed against the justETF profile (justetf.com/en/etf-profile.html?isin=LU1190417599), read 2026-10-22
+        Amundi product page (amundietf.de, LU1190417599, 15/10/2026): Luxembourg UCITS (Multi Units Luxembourg), tracks the €STR, ongoing charge 0.10 %, accumulating; its PRIIPs KID (amundietf.de/pdfDocuments/kid-priips/LU1190417599) downloaded 2026-10-22; confirmed against the justETF profile (justetf.com/en/etf-profile.html?isin=LU1190417599), read 2026-10-22;
+        fund size: justETF's profile (EUR 7,531 m) read 2026-12-23, in USD at the ECB reference rate of 2026-12-23 (1.0678)
     exposures:
       grid: null
       macro_board: []
@@ -6782,6 +7026,7 @@ universe:
       hedged: false
       hedge_currency: null
       fee: "0.001"
+      fund_size_usd: "3480000000"
       lot_size: null
       inception: 2007-09-13
       isin: FR0010510800
@@ -6791,7 +7036,8 @@ universe:
       futures_root: null
       bond_issuer: null
       source: >-
-        Amundi product page and factsheet (amundietf.fr, FR0010510800, 31/08/2026): French UCITS (Multi Units France), synthetic, Solactive Euro Overnight Return Index (€STR plus 0.085 %), management fee 0.10 %, accumulating, CSH FP on Euronext Paris (IBKR's symbol CSH1); its PRIIPs KID (amundietf.de/pdfDocuments/kid-priips/FR0010510800) downloaded 2026-10-22; confirmed against the justETF profile (justetf.com/en/etf-profile.html?isin=FR0010510800), read 2026-10-22
+        Amundi product page and factsheet (amundietf.fr, FR0010510800, 31/08/2026): French UCITS (Multi Units France), synthetic, Solactive Euro Overnight Return Index (€STR plus 0.085 %), management fee 0.10 %, accumulating, CSH FP on Euronext Paris (IBKR's symbol CSH1); its PRIIPs KID (amundietf.de/pdfDocuments/kid-priips/FR0010510800) downloaded 2026-10-22; confirmed against the justETF profile (justetf.com/en/etf-profile.html?isin=FR0010510800), read 2026-10-22;
+        fund size: justETF's profile (EUR 3,256 m) read 2026-12-23, in USD at the ECB reference rate of 2026-12-23 (1.0678)
     exposures:
       grid: null
       macro_board: []

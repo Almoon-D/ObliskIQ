@@ -10,3 +10,6 @@ reporting:
     timeout_seconds: 10
   # Rows of each list (intents, fills, errors) the digest prints before "and N more". A judgement.
   digest_rows: 10
+  # The language of the alerts' text. es: what happened, whether money moved and whether you must
+  # do something, in Spanish, with the technical line at the end. en: the technical line alone.
+  alert_language: es

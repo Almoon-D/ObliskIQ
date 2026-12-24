@@ -140,6 +140,9 @@ The service recovers by itself when it starts: runs a killed process left open a
 `interrupted`, every order that may be at IBKR is looked up by its id (a crash never orders twice),
 and a cycle missed in the last two hours runs at once; an older one is recorded as missed.
 
+An alert says what happened, whether money moved and what to do, in `reporting.alert_language`
+(`es` or `en`). Its last line, `Detalle técnico`, begins with the kind this table lists.
+
 | You see | Do |
 |---|---|
 | `status` shows the heartbeat STALE | The service is down or hung: `sudo systemctl status obliskiq.service`, its journal (`sudo journalctl -u obliskiq.service`), then restart it. |
@@ -575,9 +578,10 @@ the idea ledger. Service stopped, mode `paper`, inside the product's market hour
   long option on a conid of `round_trip.option_underlyings`: the first expiry 20 to 75 days out,
   at the strike nearest spot.
 
-Expect `Every step passed.` It needs a real-time quote before it buys, and refuses on a delayed
-one. Its intents carry the reason `round-trip test`. A sale that does not fill is cancelled and
-the unit stays held; sell it with the next run or in the portal.
+Expect `Every step passed.` It needs a quote `execution.paper_quote_policy` accepts before it buys;
+on a fresh delayed one the sale's limit is the lowest the collar allows. Its intents carry the
+reason `round-trip test`. A sale that does not fill is cancelled and the unit stays held; sell it
+with the next run or in the portal.
 
 ## Session 9's capability probe (owner, on the machine)
 

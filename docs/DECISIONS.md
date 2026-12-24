@@ -4547,3 +4547,18 @@ Rejected: relaxing the factor of three; calling the other statistic H16 without 
   control on every second week that can be read, and "remembering" needs the drop itself to show.
 
 Rejected: a θ of 0.5 % before costs (no idea pays for itself there); editing H15's control (locked).
+
+## Session 39 — Fund costs and alert noise (2026-12-24)
+
+### D215 · A fund is costed by its size; an alert speaks the owner's language (§5.8, §5.13, §5.14; D119, D120, D208)
+
+- **Found (paper, 2026-12-01):** no fund had a size, so each cost 2.12 % a round trip plus impact on
+  its thin exchange volume, scored 0 on cost, and the reserve chose by the other criteria.
+- **Decision:** `attributes.fund_size_usd`, dated and sourced, is a fund's market capitalisation in
+  the friction tiers. A fund of known size pays no impact: its market makers create and redeem
+  shares, so its exchange volume is not its depth. A fund of unknown size is costed as before,
+  labelled, so H13's twin, H14's ledger and the closed studies reproduce (`test_locked_costs.py`).
+- **Rejected:** PR 104's list of classes that pay impact. It changed the hash of the cost
+  assumptions and the costs under the locked forward records.
+- **Alerts:** `reporting.alert_language` chooses the words; kind, severity and timing stay where the
+  alert is raised, and an alert with no words is sent as raised.

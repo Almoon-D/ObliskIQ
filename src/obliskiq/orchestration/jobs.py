@@ -85,6 +85,12 @@ DIGEST_STEPS = ("digest", "dashboard")
 #: Alert sources: the job whose rounds raise and clear a condition.
 HEARTBEAT = "heartbeat"
 CYCLE = "cycle"
+#: The broker session's own alerts (a lost session, a failed re-login): raised by the session as
+#: they happen, cleared by a heartbeat that finds the session authenticated, unless they were
+#: raised since the last one that did.
+SESSION_ALERTS = "session"
+#: The session state that clears them.
+AUTHENTICATED = "authenticated"
 
 
 @dataclass
@@ -327,6 +333,7 @@ class Jobs:
                 Severity.WARNING,
                 self._now(),
                 condition=False,
+                facts={"number": str(question.question_id), "default": question.default},
             ),
             CYCLE,
         )
@@ -348,6 +355,12 @@ class Jobs:
                     Severity.CRITICAL,
                     at,
                     condition=False,
+                    facts={
+                        "number": str(question.question_id),
+                        "deadline": f"{question.deadline:%d/%m/%Y %H:%M} UTC",
+                        "options": ", ".join(o.key for o in question.options),
+                        "default": question.default,
+                    },
                 ),
                 CYCLE,
             )
@@ -379,6 +392,10 @@ class Jobs:
                     f"cycle {name} ended {result.status}: {'; '.join(errors) or 'see the run log'}",
                     Severity.CRITICAL,
                     self._now(),
+                    facts={
+                        "cycle": name,
+                        "limit": str(self._settings.runtime.downgrade_after_failed_cycles),
+                    },
                 ),
                 CYCLE,
             )
@@ -438,6 +455,8 @@ class Jobs:
                 HEARTBEAT,
             )
         await self._reporter.end_round(HEARTBEAT)
+        if session == AUTHENTICATED:
+            await self._reporter.end_round(SESSION_ALERTS)
         await self._health(at, session, problems)
         self.last_heartbeat = at
 
@@ -497,6 +516,7 @@ class Jobs:
                         f"is {why} since {since.isoformat()}",
                         Severity.WARNING,
                         at,
+                        case="unanswered" if unanswered else "",
                     ),
                     HEARTBEAT,
                 )
@@ -512,6 +532,8 @@ class Jobs:
                         f"{line.badge} {mic} {line.text}",
                         Severity.WARNING,
                         at,
+                        case="" if line.reason is None else line.reason.value,
+                        facts={"venue": self._settings.venues[mic].name},
                     ),
                     HEARTBEAT,
                 )

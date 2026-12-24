@@ -96,12 +96,14 @@ class OrderAlertKind(StrEnum):
 
 @dataclass(frozen=True, slots=True)
 class OrderAlert:
-    """Something the owner must hear about an order (``intent_id`` ``None``: about the account)."""
+    """Something the owner must hear about an order (``intent_id`` ``None``: about the account).
+    ``case``: the situation within the kind, for the owner's wording alone."""
 
     kind: OrderAlertKind
     intent_id: UUID | None
     detail: str
     at: datetime
+    case: str = ""
 
 
 type OrderAlertHook = Callable[[OrderAlert], None]
@@ -393,7 +395,15 @@ class WriteBoundary:
         kind = kinds.get(result.status)
         if kind is None:
             return
-        alert = OrderAlert(kind=kind, intent_id=intent_id, detail=result.detail, at=self._now())
+        case = ""
+        if result.status is PlacementStatus.DECLINED:
+            if not result.cleanup_verified:
+                case = "unverified"
+            elif self._replies.wants_market_data(result.replies[-1].message_ids):
+                case = "late_quote"
+        alert = OrderAlert(
+            kind=kind, intent_id=intent_id, detail=result.detail, at=self._now(), case=case
+        )
         raise_alert(self._alert, alert)
 
     async def _settle_placement(self, stored: StoredIntent, result: PlacementResult) -> None:

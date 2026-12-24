@@ -247,8 +247,8 @@ costs:
       origin: Inversor-Inteligente's modules/config/settings.py RiskManagement and transaction_costs.py @68280e1; assumptions, not measurements
       verify_live: true
     equity:
-      # A share whose market capitalisation (in USD) reaches this is liquid. Unknown is treated as
-      # illiquid.
+      # A share whose market capitalisation (in USD) reaches this is liquid, and a fund or ETC whose
+      # size does (attributes.fund_size_usd in universe.yaml). Unknown is treated as illiquid.
       liquid_market_cap_usd: "10000000000"
       # The cost of crossing the spread on one leg, and flat slippage, by liquidity tier.
       liquid_spread_fraction: "0.001"
@@ -256,6 +256,7 @@ costs:
       liquid_slippage_fraction: "0.001"
       illiquid_slippage_fraction: "0.005"
       # Square-root market impact: coefficient * sqrt(order value / average daily value), capped.
+      # A fund or ETC of known size pays none: its exchange volume is not its liquidity (D215).
       impact_coefficient: "0.10"
       impact_cap_fraction: "0.05"
     option:

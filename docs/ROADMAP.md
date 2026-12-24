@@ -22,8 +22,7 @@ session in a thread of its own:
    the owner has confirmed the cost: at most USD 23 until 31 December, 41 from 1 January.
 5. **The first verdict decides** (below).
 6. **Session 38, an analyst's stock reaches paper unaided.**
-7. **Session 39, fund costs and alert noise.** It waits for nothing but PR 122 and may go sooner.
-8. **Session 20a, the order path's mutants**, when real money is near.
+7. **Session 20a, the order path's mutants**, when real money is near.
 
 H15's second run waits: by its own power table it cannot see the effect it looks for. It is
 offered again only if 37 reads "go on", and its leak control cannot be read as registered (D213).
@@ -91,7 +90,7 @@ have to earn about 240 % a year.
 | 36 | What a small account can trade | the smallest capital at which an idea is viable, costs on the live gate, the live share shown after its ceilings, Madrid's commission | next | |
 | 37 | What the analyst adds to simple facts | H17 pre-registered first (H16 could not tell, D213); what the models' answers hold beyond the facts they are shown | step 1 done (D214); the code next, then one paid run | |
 | 38 | An analyst's stock reaches paper unaided | the ISIN from a free official source, cross-checked by the broker; the whole chain tested once | after 37, unless it reads stop | |
-| 39 | Fund costs and alert noise | what is still right in PRs 104 and 113 | after 38; earlier if a slot is free | |
+| 39 | Fund costs and alert noise | what is still right in PRs 104 and 113 | done (no IBKR call; two Xetra pins are the owner's) | v1.14.0 |
 | 15 | Event sleeve (the Asymmetry Hunter) | components, measured independence, lifecycle, triggers | retired (D212): Session 34's events reach the thesis book and H14 grades them | |
 | 16 | LLM layer | provider and model registry, evaluation set, budget, structured outputs, six roles | retired (D212): 28, 33 and 35 built what it was for | |
 | 17 | Decision layer, the rest | expression selection, calibrated sizing, expected shortfall, stress | when a segment's calibration passes, or real money is in four theses at once | |
@@ -117,6 +116,20 @@ Session 4c (D61). Entries before Session 13 are in `docs/archive/ROADMAP_LOG.md`
 | Would paid or free data let the Hunter run? | No. The constraint is the effect the literature supports, not the data; no free source keeps delisted names in the US, Japan, the UK or Germany, and a survivor-only test is never run. Free data is used forward only, as an untested screen for the thesis book | D180, `docs/knowledge/research-sources.md` |
 
 ## Session log
+
+### Session 39 — Fund costs and alert noise (2026-12-24, v1.14.0)
+
+- Landed (D215), from PR 104: funds are costed by their size (33 sizes re-read on 2026-12-23), VAGT and
+  IUST are declared unpinned, and a pin writes IBKR's description. The locked studies' costs reproduce.
+- Landed, from PR 113: the heartbeat runs beside the jobs caught up after a restart; a lost session's
+  alerts close when it is back.
+- Checked against v1.11.0: the round trip took delayed quotes, `preflight --execution-test --finish`
+  still refused them. Both now sell on one, at the collar's lower edge.
+- Landed: the owner's alerts in Spanish (`reporting/wording.py`): what happened, whether money moved,
+  what to do. Which alerts exist and when they are sent is unchanged.
+- The owner's, once the paper test is over: update, then `universe pin VAGT` and `universe pin IUST`.
+- VERIFY-LIVE(the Xetra lines of VAGT and IUST on CP), VERIFY-LIVE(a sale on a delayed quote).
+- **Next:** Session 36.
 
 ### Session 37, step 1 again — H17 registered (2026-12-24)
 
@@ -849,6 +862,8 @@ settles it.
 
 | Item | Added | Settled by |
 |---|---|---|
+| VAGT and IUST resolve on IBIS2 in EUR through `/iserver/secdef/search`; IBKR's connector does not list these lines (D215) | 39 | `universe pin VAGT` and `universe pin IUST` on the machine |
+| The paper test's sale fills at the collar's lower edge when IBKR only gives a delayed quote (`execution/live_test.py`) | 39 | the next round trip or `preflight --execution-test --finish` on a delayed quote |
 | The simulated book's negative cash is alerted (`order.book_cash_negative`), its buys are refused and its sells planned, on the machine's store (D211) | 2026-12-23 | the first cycles after v1.13.2 is installed |
 | The growth and the fall `status` shows on the machine's store once closes are corrected for the interest moved outside the book (D210) | 2026-12-23 | the first `status` after v1.13.1 is installed |
 | The heartbeat's reconciliation keeps a green run in force on the machine: `execution.reconcile.max_age_seconds` (900) against a heartbeat of 300 s and IBKR's partial answers, so that new risk is not frozen by age in ordinary running (`VERIFY-LIVE(the reconciliation's age in service)`, D179) | 20 | the first week of `serve` |
@@ -1217,9 +1232,9 @@ settles it.
   by a reviewed entry; Session 11's views decide which ones to propose.
 - Session 15: the old repository's ADR map (`modules/config/global_vehicles.py`, `ADR_MAP`, in the snapshot at v0.28.0): a company's US depositary
   line as another listing of a stock candidate, chosen when a thesis first orders it (D121).
-- Session 18: the cost book prices an ETF of unknown market capitalisation at the illiquid friction
-  tier (2.12 % a round trip, an assumption), so the selector separates European ETFs mostly by fee;
-  a friction tier for ETFs by average daily traded value, from TCA (D120).
+- **Fund costs (Session 39, D215):** the friction tiers are assumptions until TCA has fills. The TCA
+  legs and the shadow fills still cost a fund with no size, so at the illiquid tier. The sizes age:
+  re-read them with the universe's facts. The text of the bot's own questions is English.
 - The selector does not score the withholding a fund suffers by its domicile (MASTER_PLAN §5.8):
   every equity candidate is Irish and a fund's closes are net of it (D120). It joins when a
   candidate of another domicile competes for an equity role.

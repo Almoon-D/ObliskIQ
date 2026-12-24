@@ -15,7 +15,7 @@ other request is sent, so nothing may be read while one is open.
 SPDX-License-Identifier: AGPL-3.0-or-later
 """
 
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from datetime import datetime
 
 from ..config.schema import ObliskConfig
@@ -44,6 +44,10 @@ class ReplyPolicy:
         self._confirm = {entry.message_id: entry.when for entry in policy.confirm}
         self._no_market_data = policy.no_market_data_message_id
         self._quotes = quotes if quotes is not None else QuotePolicy(settings)
+
+    def wants_market_data(self, message_ids: Collection[str]) -> bool:
+        """Whether a warning is IBKR's no-market-data one."""
+        return self._no_market_data in message_ids
 
     def decide(
         self, question: Question, clearance: PretradeClearance, *, now: datetime
