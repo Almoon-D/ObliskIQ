@@ -17,11 +17,16 @@ off at once, so targets are recomputed on the reduced capital the moment a reser
 Anything that cannot be read or valued — the NAV, a holding, a currency, an open reservation —
 manages nothing (honest degradation): the reader returns why instead of a number.
 
+A holding whose units and recorded fills are of different moments (``execution/book_holdings.py``)
+leaves the book's cash with one side of an order and its holdings without the other. The view then
+says so (``apart``) and its value is not trusted: no close is taken on it and nothing is sized by
+it, while a thesis's own exits, which need no value of the book, go on (DECISIONS D219).
+
 SPDX-License-Identifier: AGPL-3.0-or-later
 """
 
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from decimal import Decimal
 
@@ -30,6 +35,7 @@ from ..domain.capital import ReservationState, WithdrawalReservation
 from ..domain.orders import UNMANAGED, ExecutionMode, OrderSide, Sleeve
 from ..errors import ObliskError
 from ..execution.account import AccountReader, CashRead, PositionsRead
+from ..execution.book_holdings import out_of_step
 from ..execution.capped_book import CappedBook, book_fills, is_shadow_family
 from ..execution.instruments import InstrumentDirectory
 from ..store import capital as capital_repo
@@ -63,6 +69,8 @@ class CapitalView:
     ``whole_account`` the account's NAV less the book's holdings and the unmanaged ones.
     ``account_bound``: the capped book's own value is above what the account holds outside
     unmanaged holdings, so ``managed`` is the account's and not the book's.
+    ``apart``: why the book's cash and holdings are not of the same moment (``None``: they are);
+    its value is then not the book's.
     """
 
     mode: str
@@ -76,6 +84,7 @@ class CapitalView:
     holdings: tuple[BookHolding, ...]
     detail: str
     account_bound: bool = False
+    apart: str | None = None
 
     @property
     def unfunded(self) -> Decimal:
@@ -260,7 +269,7 @@ class CapitalReader:
             book_cash = await self._valuer.cash_value(amounts, cash)
             if book_cash is None:
                 return "the book's cash in a foreign currency cannot be valued"
-        return compose(
+        view = compose(
             self._settings,
             nav=nav,
             book_value=book_value,
@@ -268,4 +277,11 @@ class CapitalReader:
             unmanaged=unmanaged,
             reserved=reserved,
             holdings=holdings,
+        )
+        pairs = frozenset(pair.conid for pair in self._pairs)
+        apart = await self._worker.run(out_of_step, mode, positions, pairs=pairs)
+        if apart is None:
+            return view
+        return replace(
+            view, apart=f"the book's cash and holdings are not of the same moment: {apart}"
         )

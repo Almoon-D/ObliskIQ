@@ -55,7 +55,6 @@ from ..domain.orders import (
     HoldingAssignment,
     HoldingOwner,
     IntentRole,
-    OrderSide,
     Position,
     ReconcileFinding,
     ReconcileRun,
@@ -68,10 +67,11 @@ from ..ibkr.orders import is_live
 from ..logging_setup import get_logger
 from ..store import capital as capital_repo
 from ..store import orders as repo
-from ..store.orders import AccountRead
+from ..store.orders import AccountRead, StoredIntent
 from ..store.worker import StoreWorker
 from ..util.timeutil import utc_now
 from .account import AccountReader, CashRead, PositionsRead
+from .book_holdings import came_after, expected_units
 from .boundary import OrderAlert, OrderAlertHook, OrderAlertKind, WriteBoundary, raise_alert
 from .capped_book import CappedBook
 from .fill_cash import fill_cash
@@ -87,8 +87,10 @@ ZERO = Decimal(0)
 #: Who registers a holding reconciliation finds.
 RECONCILE_ACTOR = "reconciliation"
 
+#: A holding whose fill the broker does not list yet: it has no owner until it does.
+HOLDING_WAITS = "holding_waits"
 #: Findings that keep a green run from becoming the anchor: the broker may not show it all yet.
-SETTLING = frozenset({"position_settling", "cash_settling"})
+SETTLING = frozenset({"position_settling", "cash_settling", HOLDING_WAITS})
 #: A cash change nothing explains, waiting for the owner's classification (``cash_events``).
 CASH_UNEXPLAINED = "cash_unexplained"
 #: A fill since the anchor whose cash cannot be computed (an instrument nobody describes).
@@ -122,21 +124,6 @@ def _recorded(
         if stamp > since or (same_second and stamp == since):
             moved[flow.currency] = moved.get(flow.currency, ZERO) + flow.signed
     return moved
-
-
-def _after(fill: Fill, since: datetime, *, same_second: bool) -> bool:
-    """Whether a fill came after a read at ``since``; ``same_second``: a fill stamped in the
-    read's own second counts as after it (second-resolution stamps cannot order them)."""
-    if fill.simulated:
-        return False
-    return fill.executed_at >= since if same_second else fill.executed_at > since
-
-
-def _signed(fill: Fill, since: datetime, *, same_second: bool) -> Decimal:
-    """A fill's effect on a position read at ``since``."""
-    if not _after(fill, since, same_second=same_second):
-        return ZERO
-    return fill.quantity if fill.side is OrderSide.BUY else -fill.quantity
 
 
 class Reconciler:
@@ -370,7 +357,7 @@ class Reconciler:
     async def _foreign(self, fills: Sequence[Fill], since: datetime) -> list[ReconcileFinding]:
         findings = []
         for fill in fills:
-            if not _after(fill, since, same_second=True):
+            if not came_after(fill, since, same_second=True):
                 continue
             known = (
                 None
@@ -398,13 +385,11 @@ class Reconciler:
         findings: list[ReconcileFinding] = []
         since = anchor.observed_at
         conids = {p.conid for p in positions.positions} | {row.conid for row in anchor.rows}
+        # A fill whose position the broker does not show yet: neither read lists its conid.
+        conids |= {fill.conid for fill in fills} - {pair.conid for pair in self._pairs}
         for conid in sorted(conids):
-            before = sum((row.quantity for row in anchor.rows if row.conid == conid), ZERO)
             own = [fill for fill in fills if fill.conid == conid]
-            expected = {
-                before + sum((_signed(f, since, same_second=same) for f in own), ZERO)
-                for same in (False, True)
-            }
+            expected = expected_units(anchor.rows, own, conid, since=since)
             held = positions.quantity(conid)
             if held in expected:
                 continue
@@ -435,19 +420,24 @@ class Reconciler:
 
     async def register(self, conid: int) -> list[ReconcileFinding]:
         """A held conid no sleeve owns: assigned to the sleeve whose entry filled it (a new
-        holding, on its first fill), else ``unmanaged`` (the bot did not open it)."""
+        holding, on its first fill), else ``unmanaged`` (the bot did not open it). It waits while
+        an entry of the bot's may have opened it and its fill is not listed yet: an assignment is
+        for good, and ``unmanaged`` would leave the bot's own shares without a stop."""
         if await self._worker.run(repo.holding_assignment, conid) is not None:
             return []
         intents = await self._worker.run(repo.intents_for_conid, conid)
         owner: HoldingOwner = UNMANAGED
+        waiting = False
         for stored in reversed(intents):
             intent = stored.intent
-            if intent.mode is ExecutionMode.SHADOW:
+            if intent.mode is ExecutionMode.SHADOW or intent.role is not IntentRole.ENTRY:
                 continue  # a simulated fill opened nothing the broker holds (D204)
-            fills = await self._worker.run(repo.fills_for_intent, intent.intent_id)
-            if intent.role is IntentRole.ENTRY and fills:
+            if await self._worker.run(repo.fills_for_intent, intent.intent_id):
                 owner = intent.sleeve
                 break
+            waiting = waiting or await self._may_have_filled(stored)
+        if owner == UNMANAGED and waiting:
+            return [_note(HOLDING_WAITS, f"conid {conid} is held and its fill is not listed yet")]
         await self._worker.run(
             repo.assign_holding,
             HoldingAssignment(
@@ -459,6 +449,12 @@ class Reconciler:
             ),
         )
         return [_note("holding_registered", f"conid {conid} assigned to {owner}")]
+
+    async def _may_have_filled(self, stored: StoredIntent) -> bool:
+        """Whether an entry with no recorded fill may have filled all the same: its order can
+        still be at the broker, or it moved within the grace period."""
+        intent = stored.intent
+        return intent.state in BROKER_STATES or await self._recent(intent.intent_id, self._now())
 
     # ── cash ──
 
@@ -577,7 +573,7 @@ class Reconciler:
         priced (an instrument nobody describes)."""
         flows: dict[str, Decimal] = {}
         for fill in fills:
-            if not _after(fill, since, same_second=same_second):
+            if not came_after(fill, since, same_second=same_second):
                 continue
             moved = fill_cash(fill, directory=self._directory, pairs=self._pairs)
             if moved is None:

@@ -153,6 +153,7 @@ PROTOCOL_CONSTANTS: dict[str, dict[str, str]] = {
     },
     "execution/exposure.py": {"ZERO": "the zero amount"},
     "execution/capped_book.py": {"ZERO": "the zero amount"},
+    "execution/book_holdings.py": {"ZERO": "the zero amount"},
     "execution/exits.py": {"ZERO": "the zero amount"},
     "execution/currency.py": {"ZERO": "the zero amount"},
     "execution/protective.py": {"ZERO": "the zero amount"},

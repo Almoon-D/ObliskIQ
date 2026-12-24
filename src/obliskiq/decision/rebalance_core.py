@@ -494,8 +494,8 @@ class CoreRebalancer:
             return plan
         view = await self._capital.read(mode, cash=cash)
         plan.breakers = await self._breakers.read(mode, view, cash)
-        if isinstance(view, str):
-            plan.blocked = view
+        if isinstance(view, str) or view.apart is not None:
+            plan.blocked = view if isinstance(view, str) else view.apart
             return plan
         plan.capital = view
         budget = await reserve_budget(self._worker, self._settings, view, mode, today=today)
