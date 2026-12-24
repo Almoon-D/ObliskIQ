@@ -1,4 +1,4 @@
-"""The exam graded (H17): what each model's answers hold beyond the facts it was shown.
+"""The exam graded (H18): what each model's answers hold beyond the facts it was shown.
 
 **A week's figure.** Over the names answered and with an outcome, the ranks of the answers and
 the ranks of the outcomes are both cleared, by least squares, of the batch each name was asked in
@@ -207,6 +207,8 @@ class ModelResult:
     outcome: Outcome
     trimmed: tuple[str, ...]
     probe: tuple[QuarterRecall, ...]
+    #: The first and the last day it was asked: an exam on a free plan takes many.
+    asked_on: tuple[date, date]
     #: Names asked about without a valid answer, names answered without an outcome, and weeks
     #: with too few graded names, under the model's setting.
     unanswered: int
@@ -418,6 +420,17 @@ class RankGrader:
         answers = ranking_repo.probes(self._store, self._spec.id)
         return tuple(score([a for a in answers if a.model_id == model_id]))
 
+    def _asked_on(self, name: str) -> tuple[date, date]:
+        model_id = self._settings.llm.models[name].model_id
+        exam = self._spec.id
+        calls, probes = (
+            ranking_repo.calls(self._store, exam),
+            ranking_repo.probes(self._store, exam),
+        )
+        days = [c.produced_at.date() for c in calls if c.model_id == model_id]
+        days += [p.produced_at.date() for p in probes if p.model_id == model_id]
+        return min(days), max(days)
+
     def _trimmed(self, recalls: Sequence[QuarterRecall]) -> tuple[str, ...]:
         """The quarters after the cutoff a model recalls, at the registered level (H15's too)."""
         first = quarter_of(self._spec.dates.after.first)
@@ -485,6 +498,7 @@ class RankGrader:
             outcome=outcome_of(after, theta),
             trimmed=self._trimmed(recalls),
             probe=recalls,
+            asked_on=self._asked_on(name),
             unanswered=sum(w.asked - len(w.answered) - w.no_outcome for w in every),
             no_outcome=sum(w.no_outcome for w in every),
             small_weeks=len(every) - len(weeks),

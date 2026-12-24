@@ -1,12 +1,13 @@
-"""What the analyst's models add to the facts they are shown (``kind: analyst_ranking``, H17;
-DECISIONS D214): its pre-registration's front matter.
+"""What the analyst's models add to the facts they are shown (``kind: analyst_ranking``, H18;
+DECISIONS D214, D217): its pre-registration's front matter.
 
 On past sheet dates after its training cutoff a model is asked how likely each of many shares is
 to beat the median one, given a few simple facts. The front matter fixes the models and their
 cutoffs, the dates, the question (its facts, names, batches, allowance and fallback), the outcome,
 the statistic, the leak rule, the memory probe, power and what a result may never touch. Every
 field is checked here against the others, so a file that contradicts itself is refused before
-anything reads it. ``research/replay/rank_*.py`` runs and grades it.
+anything reads it. ``research/replay/rank_*.py`` runs and grades it. H17's file, which H18 replaced
+before it ran, states fewer fields and is not read.
 
 SPDX-License-Identifier: AGPL-3.0-or-later
 """
@@ -101,6 +102,7 @@ class FirstCheckSpec(FrozenModel):
 
 class FallbackSpec(FrozenModel):
     names_a_sheet: PositiveInt
+    names_a_batch: PositiveInt
     output_tokens: dict[_Name, PositiveInt] = Field(min_length=1)
 
 
@@ -125,9 +127,9 @@ class QuestionSpec(FrozenModel):
     def _coherent(self) -> Self:
         if tuple(self.facts) != FACTS:
             raise ValueError(f"the question shows {', '.join(FACTS)}, in that order")
-        for names in (self.names_a_sheet, self.fallback.names_a_sheet):
-            if names % self.names_a_batch:
-                raise ValueError(f"{names} names a sheet are not whole batches")
+        for setting in (self, self.fallback):
+            if setting.names_a_sheet % setting.names_a_batch:
+                raise ValueError(f"{setting.names_a_sheet} names a sheet are not whole batches")
         if self.fallback.names_a_sheet > self.names_a_sheet:
             raise ValueError("the fallback asks for no more names than the first setting")
         return self
@@ -172,10 +174,21 @@ class RankingProbeSpec(FrozenModel):
     rule: Literal["analyst-replay"]
     pool: Literal["names_the_draw_could_take_with_an_outcome"]
     questions_per_quarter: PositiveInt
+    questions_a_call: PositiveInt
+    #: The share of a call's questions its reply must answer, or it is asked for again.
+    min_call_answers: _Share
     seed: int
-    attempts: Literal[1]
+    attempts: PositiveInt
     asked: Literal["before_any_batch"]
     output_tokens: dict[_Name, PositiveInt] = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def _whole_calls(self) -> Self:
+        if self.questions_per_quarter % self.questions_a_call:
+            raise ValueError(
+                f"{self.questions_per_quarter} questions a quarter are not whole calls"
+            )
+        return self
 
 
 class RankingPowerSpec(FrozenModel):

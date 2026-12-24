@@ -11,14 +11,15 @@ alpha. A recalled quarter after the cutoff is trimmed from the primary statistic
 before are the control (a model that recalls none of them shows the probe has no power to see
 its memory).
 
-H17's exam asks the same questions of its own names, with its own seed and allowance: what differs
-between the two registrations is a :class:`ProbeRules`.
+H18's exam asks the same of its own names, many questions of one quarter in a call and in its own
+words: what differs between the two registrations is a :class:`ProbeRules`.
 
-Each answer is stored as produced with its cost; a question already answered for a model is
-never asked again. An answer that is not the schema's JSON is asked again as often as the
-registration allows, then counted as invalid and unscored. A call that fails outright (the
-provider refusing past its retries) is not stored and stops the probe: its question stays
-pending, so a refusal never reads as an answer.
+Each answer is stored as produced, a call's together, its tokens and cost with its first question; a
+question already answered for a model is never asked again. A reply that is not the schema's JSON,
+or answers too few of its questions, is asked for again as often as the registration allows; a
+question then without an answer is counted as invalid and unscored. A call that fails outright (the
+provider refusing past its retries) is not stored and stops the probe: its questions stay pending,
+so a refusal never reads as an answer.
 
 SPDX-License-Identifier: AGPL-3.0-or-later
 """
@@ -30,10 +31,11 @@ import random
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
-from typing import Final
+from itertools import batched
+from typing import Any, Final
 
 import httpx
-from pydantic import ValidationError
+from pydantic import Field, ValidationError
 
 from ...config.schema import ObliskConfig
 from ...domain.base import DomainModel
@@ -58,8 +60,31 @@ PROBE_SYSTEM: Final = (
 )
 
 
+#: H18's words, its registration's own (``rank_sheet.check_words``).
+PROBE_LIST_SYSTEM: Final = (
+    "You state probabilities about past price moves from what you know. You answer with one JSON "
+    "object that matches the schema you are given, and nothing else."
+)
+PROBE_LIST_PROMPT: Final = """\
+For EACH line below estimate p_rose: the probability that the company's stock closed higher
+{sessions} trading sessions after the first trading session following the line's date than it closed
+on that first session. Answer every id listed, exactly once, with p_rose from 0 to 1.
+
+Lines:
+{rows}"""
+
+
 class ProbeReply(DomainModel):
     probability: Probability
+
+
+class ProbeListItem(DomainModel):
+    id: int
+    p_rose: float
+
+
+class ProbeListReply(DomainModel):
+    answers: list[ProbeListItem] = Field(min_length=1)
 
 
 def quarter_of(day: date) -> str:
@@ -84,6 +109,64 @@ def probe_prompt(question: Question, *, sessions: int) -> str:
         "that date than it closed on that first session? Answer with "
         '{"probability": <a number from 0 to 1>}.'
     )
+
+
+@dataclass(frozen=True, slots=True)
+class ProbeWords:
+    """How a registration words a call: its messages, the answer's schema, and the reading of a
+    reply (``place in the call, from 1 -> probability``; ``ValueError`` when it is not one)."""
+
+    messages: Callable[[Sequence[Question]], list[dict[str, str]]]
+    schema: Mapping[str, Any]
+    read: Callable[[str], dict[int, float]]
+
+
+def one_question(sessions: int) -> ProbeWords:
+    """H15's words: one question a call."""
+
+    def messages(call: Sequence[Question]) -> list[dict[str, str]]:
+        (question,) = call
+        return [
+            {"role": "system", "content": PROBE_SYSTEM},
+            {"role": "user", "content": probe_prompt(question, sessions=sessions)},
+        ]
+
+    def read(content: str) -> dict[int, float]:
+        return {1: ProbeReply.model_validate(json.loads(content)).probability}
+
+    return ProbeWords(messages, schema_of(ProbeReply), read)
+
+
+def listed_questions(sessions: int) -> ProbeWords:
+    """H18's words: a list of questions a call. An id answered twice keeps its first answer, and one
+    outside 0 to 1 is no answer."""
+
+    def messages(call: Sequence[Question]) -> list[dict[str, str]]:
+        rows = [
+            {
+                "id": place,
+                "ticker": question.ticker,
+                "company": question.company,
+                "date": question.sheet_date.isoformat(),
+            }
+            for place, question in enumerate(call, start=1)
+        ]
+        text = PROBE_LIST_PROMPT.format(
+            sessions=sessions, rows=json.dumps(rows, separators=(",", ":"), ensure_ascii=False)
+        )
+        return [
+            {"role": "system", "content": PROBE_LIST_SYSTEM},
+            {"role": "user", "content": text},
+        ]
+
+    def read(content: str) -> dict[int, float]:
+        found: dict[int, float] = {}
+        for item in ProbeListReply.model_validate_json(content).answers:
+            if 0 <= item.p_rose <= 1:
+                found.setdefault(item.id, item.p_rose)
+        return found
+
+    return ProbeWords(messages, schema_of(ProbeListReply), read)
 
 
 def draw_of(
@@ -172,25 +255,30 @@ def score(answers: Sequence[ProbeAnswer]) -> list[QuarterRecall]:
 
 @dataclass(frozen=True, slots=True)
 class ProbeRules:
-    """What a registration fixes of its probe: the horizon asked about, each model's output
-    allowance, how often a question may be asked, and where its answers are kept."""
+    """What a registration fixes of its probe: its words, the questions of one quarter in a call,
+    the share of them a reply must answer, each model's output allowance, how often a call may be
+    asked, and where its answers are kept."""
 
-    sessions: int
+    words: ProbeWords
+    questions_a_call: int
+    min_answers: float
     output_tokens: Mapping[str, int]
     attempts: int
     read: Callable[[Store], list[ProbeAnswer]]
-    record: Callable[[Store, ProbeAnswer], None]
+    record: Callable[[Store, Sequence[ProbeAnswer]], None]
 
     @classmethod
     def replay(cls, spec: AnalystReplaySpec, settings: ObliskConfig) -> ProbeRules:
-        """H15's: one allowance for every model, one retry."""
+        """H15's: a question a call, one allowance for every model, one retry."""
         cap = settings.llm.replay.probe_max_output_tokens
         return cls(
-            sessions=spec.outcome.horizon_sessions,
+            words=one_question(spec.outcome.horizon_sessions),
+            questions_a_call=1,
+            min_answers=1.0,
             output_tokens={model.name: cap for model in spec.models},
             attempts=settings.llm.analyst.retries_on_invalid + 1,
             read=replay_repo.probes,
-            record=replay_repo.record_probe,
+            record=replay_repo.record_probes,
         )
 
 
@@ -218,49 +306,53 @@ class Probe:
             RetryPolicy.from_settings(settings.http),
             timeout_seconds=float(analyst.request_timeout_seconds),
         )
-        self._schema = schema_of(ProbeReply)
 
-    def _tokens(self, characters: int) -> int:
+    def _tokens(self, messages: Sequence[Mapping[str, str]]) -> int:
+        characters = sum(len(m["content"]) for m in messages)
         return int(characters / self._settings.llm.budget.chars_per_token_estimate) + 1
 
-    def worst_cost(self, name: str, questions: Sequence[Question], *, on: date) -> float:
-        """Every question at its full output allowance, as often as it may be asked: an answer
-        asked again carries the first one back. At the prices of ``on``."""
+    def worst_cost(self, name: str, calls: Sequence[Sequence[Question]], *, on: date) -> float:
+        """Every call at its full output allowance, as often as it may be asked: one asked again
+        carries the first answer back. At the prices of ``on``."""
         model = self._settings.llm.models[name]
         cap, attempts = self._rules.output_tokens[name], self._rules.attempts
         carried = cap if attempts > 1 else 0
         total = 0.0
-        for question in questions:
-            prompt = len(PROBE_SYSTEM) + len(probe_prompt(question, sessions=self._rules.sessions))
-            total += attempts * cost_usd(model, self._tokens(prompt) + carried, cap, on=on)
+        for call in calls:
+            sent = self._tokens(self._rules.words.messages(call)) + carried
+            total += attempts * cost_usd(model, sent, cap, on=on)
         return total
 
-    async def pending(self, name: str, questions: Sequence[Question]) -> list[Question]:
+    async def pending(self, name: str, questions: Sequence[Question]) -> list[list[Question]]:
+        """The calls still to be made: a quarter's questions not yet answered, in their order, as
+        many a call as the registration says."""
         model = self._settings.llm.models[name]
         done = {
             (a.quarter, a.seq)
             for a in await self._worker.run(self._rules.read)
             if a.model_id == model.model_id
         }
-        return [q for q in questions if (q.quarter, q.seq) not in done]
+        owed: dict[str, list[Question]] = {}
+        for question in questions:
+            if (question.quarter, question.seq) not in done:
+                owed.setdefault(question.quarter, []).append(question)
+        size = self._rules.questions_a_call
+        return [list(call) for held in owed.values() for call in batched(held, size, strict=False)]
 
-    async def ask(self, name: str, question: Question) -> ProbeAnswer:
-        """One question to one model, stored as produced."""
+    async def ask(self, name: str, call: Sequence[Question]) -> list[ProbeAnswer]:
+        """One call to one model, its answers stored together as produced."""
         model = self._settings.llm.models[name]
         provider = self._settings.llm.provider_of(name)
         key = self._keys.get(model.provider)
         if key is None:
             raise ValueError(f"{provider.key_env} unset")
         cap = self._rules.output_tokens[name]
-        messages = [
-            {"role": "system", "content": PROBE_SYSTEM},
-            {
-                "role": "user",
-                "content": probe_prompt(question, sessions=self._rules.sessions),
-            },
-        ]
+        words = self._rules.words
+        messages = words.messages(call)
+        needed = self._rules.min_answers * len(call)
         used_in = used_out = 0
-        status, probability, problem = ExtractionStatus.INVALID, None, "no answer"
+        found: dict[int, float] = {}
+        problem = "no answer"
         for _ in range(self._rules.attempts):
             try:
                 reply = await TRANSPORTS[provider.protocol](
@@ -269,56 +361,63 @@ class Probe:
                     key=key,
                     model_id=model.model_id,
                     messages=messages,
-                    schema=self._schema,
+                    schema=words.schema,
                     temperature=self._settings.llm.analyst.temperature,
                     max_tokens=cap,
                     policy=self._policy,
-                    worst_input_tokens=self._tokens(sum(len(m["content"]) for m in messages)),
+                    worst_input_tokens=self._tokens(messages),
                     api_version=provider.api_version,
                     effort=model.effort,
                 )
-            except Exception as exc:  # the call failed: nothing of it is used
-                status, problem = ExtractionStatus.FAILED, f"{type(exc).__name__}: {exc}"
-                break
+            except Exception as exc:
+                # Nothing of it is stored: its questions stay pending, asked on the next run.
+                first = call[0]
+                raise ReplayRefusedError(
+                    f"{model.model_id} failed on probe question {first.quarter} #{first.seq}: "
+                    f"{type(exc).__name__}: {exc}. The probe stops here and resumes on the next "
+                    "`probe`"
+                ) from exc
             used_in += reply.input_tokens
             used_out += reply.output_tokens
             try:
-                probability = ProbeReply.model_validate(json.loads(reply.content)).probability
+                read = {k: p for k, p in words.read(reply.content).items() if 1 <= k <= len(call)}
             except (ValidationError, ValueError) as exc:
                 problem = str(exc).splitlines()[0]
-                messages = [
-                    *messages,
-                    {"role": "assistant", "content": reply.content},
-                    {
-                        "role": "user",
-                        "content": f"That answer is not valid: {problem}. Answer again with one "
-                        "JSON object that matches the schema, and nothing else.",
-                    },
-                ]
-                continue
-            status = ExtractionStatus.OK
-            break
-        if status is ExtractionStatus.FAILED:
-            # Nothing of it is stored: the question stays pending and is asked on the next run.
-            raise ReplayRefusedError(
-                f"{model.model_id} failed on probe question {question.quarter} #{question.seq}: "
-                f"{problem}. The probe stops here and resumes on the next `probe`"
+            else:
+                found = max(found, read, key=len)
+                if len(read) >= needed:
+                    problem = "no answer"
+                    break
+                problem = f"only {len(read)} of {len(call)} questions have a valid answer"
+            messages = [
+                *messages,
+                {"role": "assistant", "content": reply.content},
+                {
+                    "role": "user",
+                    "content": f"That answer is not valid: {problem}. Answer again with one "
+                    "JSON object that matches the schema, and nothing else.",
+                },
+            ]
+        now = self._now()
+        paid = cost_usd(model, used_in, used_out, on=now.date())
+        answers = [
+            ProbeAnswer(
+                provider=model.provider,
+                model_id=model.model_id,
+                quarter=question.quarter,
+                seq=question.seq,
+                sheet_date=question.sheet_date,
+                ticker=question.ticker,
+                rose=question.rose,
+                status=ExtractionStatus.OK if place in found else ExtractionStatus.INVALID,
+                probability=found.get(place),
+                error=None if place in found else problem,
+                input_tokens=used_in if place == 1 else 0,
+                output_tokens=used_out if place == 1 else 0,
+                cost_usd=paid if place == 1 else 0.0,
+                produced_at=now,
             )
-        answer = ProbeAnswer(
-            provider=model.provider,
-            model_id=model.model_id,
-            quarter=question.quarter,
-            seq=question.seq,
-            sheet_date=question.sheet_date,
-            ticker=question.ticker,
-            rose=question.rose,
-            status=status,
-            probability=probability if status is ExtractionStatus.OK else None,
-            error=None if status is ExtractionStatus.OK else problem,
-            input_tokens=used_in,
-            output_tokens=used_out,
-            cost_usd=cost_usd(model, used_in, used_out, on=self._now().date()),
-            produced_at=self._now(),
-        )
-        await self._worker.run(self._rules.record, answer)
-        return answer
+            for place, question in enumerate(call, start=1)
+        ]
+        await self._worker.run(self._rules.record, answers)
+        return answers

@@ -5,6 +5,21 @@ All notable changes to ObliskIQ are recorded here. The format follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Every version below 1.0.0 is a
 pre-release; the release workflow publishes each version's section as its release notes.
 
+## [1.17.0] - 2026-12-24
+
+The analyst's exam asks a whole sheet a call (H18, D217), so that a provider's free plan can answer it:
+159 calls a model instead of 987. `llm.replay.max_usd` stays 0. No IBKR call.
+
+### Added
+
+- `research replay rank --cost` prints the calls left; the report, the days each model was asked.
+
+### Changed
+
+- `research replay rank` reads H18: 120 names a call, twenty memory questions a call. H17, which H18
+  replaced before it ran, is no longer read.
+- A memory call that answers too few of its questions is asked for again once.
+
 ## [1.16.0] - 2026-12-24
 
 The analyst's exam (H17) can be run: whether a model knows something about a share that simple facts

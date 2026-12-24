@@ -1,4 +1,4 @@
-"""The exam's question on one sheet date (H17): the names it draws, the facts it shows, the words.
+"""The exam's question on one sheet date (H18): the names it draws, the facts it shows, the words.
 
 **The pool** is every name the stock screen ranks as of the sheet date that also has a whole 12-1
 return of its own and at least ``MIN_CHANGES`` known daily changes among its last
@@ -32,6 +32,7 @@ from ...store.db import Store
 from ...store.ranking import RankedName
 from ...store.stocks import HeldBar
 from ..prereg_ranking import FACTS, ShownSpec
+from .probe import PROBE_LIST_PROMPT, PROBE_LIST_SYSTEM
 
 #: What the registration's prose fixes of the two facts the screen does not hold.
 VOLATILITY_SESSIONS: Final = 63
@@ -88,7 +89,12 @@ def _flat(text: str) -> str:
 
 def check_words(body: str) -> None:
     """Refuse a question that is not the registration's, word for word."""
-    for what, words in (("system text", RANK_SYSTEM), ("question", RANK_PROMPT)):
+    for what, words in (
+        ("system text", RANK_SYSTEM),
+        ("question", RANK_PROMPT),
+        ("memory system text", PROBE_LIST_SYSTEM),
+        ("memory question", PROBE_LIST_PROMPT),
+    ):
         if _flat(words) not in _flat(body):
             raise ReplayRefusedError(f"the exam's {what} is not the registered one: nothing asked")
 
