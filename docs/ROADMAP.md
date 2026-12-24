@@ -126,7 +126,9 @@ Session 4c (D61). Entries before Session 13 are in `docs/archive/ROADMAP_LOG.md`
   the second turn, the probe, the grading, the three readings and the report.
 - **Money:** the budget, the replay and the exam price a call on its day (Gemini 3.8 Flash doubles on
   2027-01-01) and charge the reasoning a provider counts only in its total.
-- **Rehearsed** on the real store with a simulated model, no network: @R@
+- **Rehearsed** on the real names and prices of the 129 dates with two simulated models, no network:
+  the one that knows a little reads "go on", the one that knows nothing "stop". Worst cost USD 22.72,
+  or 40.28 from 1 January; 27.98 and 49.51 if both need the fallback.
 - **Live findings:** none; no IBKR call and no paid call. `llm.replay.max_usd` stays 0.
 - **VERIFY-LIVE:** the exam's first batches and its cost (the queue).
 - **Next:** the owner confirms the cost, then docs/RUNBOOK.md, "The analyst's exam".

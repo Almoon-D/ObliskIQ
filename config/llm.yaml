@@ -31,6 +31,7 @@ llm:
       input_usd_per_million: 0.25
       output_usd_per_million: 1.50
       prices_read: 2026-11-27
+      later_prices: null
       effort: null
       # Google's card names Gemini 3 Pro's for its training data, which states January 2025
       # (read 2026-11-27): inherited, not stated for this model (H15, the owner's ruling).
@@ -45,6 +46,7 @@ llm:
       input_usd_per_million: 0.30
       output_usd_per_million: 2.50
       prices_read: 2026-12-23
+      later_prices: null
       effort: null
       # Its card names 3.1 Flash-Lite's for its training data, whose chain ends at Gemini 3 Pro's
       # January 2025.
@@ -75,6 +77,7 @@ llm:
       input_usd_per_million: 8.00
       output_usd_per_million: 40.00
       prices_read: 2026-11-27
+      later_prices: null
       effort: high
       # Stated on Anthropic's model overview (read 2026-11-27); its id is a pinned snapshot.
       training_cutoff: 2026-06

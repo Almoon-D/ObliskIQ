@@ -396,7 +396,7 @@ touches neither the forward record, the broker nor a gate. It needs `SEC_USER_AG
    it draws the names of the 129 dates, about half an hour; it asks the models nothing. It prints
    the most the exam can cost at today's prices and at those already announced. **Go on only if you
    accept that figure.** The worst case is USD 23 until 31 December 2026 and 41 from 1 January 2027;
-   if both models needed their fallback setting, 28 and 49.
+   if both models needed their fallback setting, 28 and 50.
 3. **The cap**, also when an older one is set:
    `uv run obliskiq settings set llm.replay.max_usd <the figure you accept> --reason "the analyst's
    exam (H17)"`, read the preview, then the same line with `--confirm`. It covers everything the
