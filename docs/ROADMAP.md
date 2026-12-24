@@ -123,6 +123,18 @@ Session 4c (D61). Entries before Session 13 are in `docs/archive/ROADMAP_LOG.md`
 
 ## Session log
 
+### The account's other trades (2026-12-24, v1.19.1)
+
+- **Landed (D222):** on paper the tax record takes the managed book's own trades alone; on a real account it
+  still takes every trade, as the law asks. Trades the lots cannot place make one message a pass, not one each.
+- **Landed:** `tax rebuild` works a paper record out again; the digest no longer shows other trades as the bot's.
+- **Reproduced** with the machine's own rows (92 trades of a paper market test): the FCX share of 1 December
+  had left the record for one of the test's; rebuilt, it is back at EUR 48.66, no dollar lot is left and the
+  2026 result goes from -60.41 to -5.98.
+- **Checked, no fault:** the simulated book's EUR 618.76. Its simulated sales of 21 December brought in
+  1,134.56; the -279 noted before was right until them.
+- **VERIFY-LIVE:** the rebuild on the machine, and the first pass over other trades (the queue).
+
 ### Session 37 — H19 built (2026-12-24, v1.19.0)
 
 - **Landed:** H19 locked, and `research replay rank` reads it: Gemini Helium in the config, 480 names on a
@@ -973,6 +985,7 @@ settles it.
 | Item | Added | Settled by |
 |---|---|---|
 | Which plan (fixed or tiered) and which account type (cash or margin) IBKR has the live account on, and whether AutoFX applies to it (D216) | 36 | the owner, in Client Portal, before live-small |
+| `tax rebuild` on the machine's store gives the figures of the session log (gains of 2026 about -5.98, the FCX lot of 1 December back, no `CCY:USD` lot), and trades placed by hand afterwards send no message (D222) | 2026-12-24 | the owner's word after the paper market test ends on 29 December |
 | VAGT and IUST resolve on IBIS2 in EUR through `/iserver/secdef/search`; IBKR's connector does not list these lines (D215) | 39 | `universe pin VAGT` and `universe pin IUST` on the machine |
 | The paper test's sale fills at the collar's lower edge when IBKR only gives a delayed quote (`execution/live_test.py`) | 39 | the next round trip or `preflight --execution-test --finish` on a delayed quote |
 | The paper book reads USD -52.84 (the FCX share it holds) and brings home none of the account's other dollars, once in paper mode with v1.18.2 (D220) | 2026-12-24 | the first paper cycle after v1.18.2 is installed |
@@ -1091,6 +1104,10 @@ settles it.
 
 ## Follow-ups
 
+- **Tax on a real account (D222):** under a cap, the monthly report's "Realised tax" is the account's, the
+  owner's own trades included, not the book's. What the taxpayer holds at other brokers counts for FIFO and
+  the two-month rule and is not read (`holdings external` has no lots). A live start on a store that holds
+  a paper account's rows would carry them into the real record: start it on a new store, or refuse it.
 - **An anchor taken in IBKR's lag (D219):** a fill that neither the trades nor the positions list yet when
   a run is green is older than that run's anchor once it appears: `position_mismatch` until the owner
   accepts the broker's state. Reproduced in a test rig, on earlier versions too; the fix needs the

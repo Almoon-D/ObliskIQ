@@ -5,6 +5,23 @@ All notable changes to ObliskIQ are recorded here. The format follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Every version below 1.0.0 is a
 pre-release; the release workflow publishes each version's section as its release notes.
 
+## [1.19.1] - 2026-12-24
+
+Trades in the paper account that the bot did not order stay out of its tax record, and no longer flood
+Telegram (D222). No IBKR call.
+
+### Added
+
+- `obliskiq tax rebuild --reason "..."`: works a paper account's tax record out again and shows what would
+  change; `--confirm` records it, with the service stopped. A real account's record is never rewritten.
+
+### Fixed
+
+- On a paper account the tax record takes the managed book's own trades alone. On a real account it takes
+  every trade in it, as before: the law matches purchases and sales by person, not by who sent the order.
+- Trades the tax record cannot place make one message, with how many they are, instead of one each.
+- The daily digest no longer shows other trades of the account as the bot's: it says how many there were.
+
 ## [1.19.0] - 2026-12-24
 
 The exam of what the analyst's models know asks Gemini Helium and Gemini 3.5 Flash-Lite, on dates neither
