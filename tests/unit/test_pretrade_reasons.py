@@ -25,6 +25,7 @@ from order_rig import (
     spec,
     terms,
     whatif_answer,
+    with_book,
     with_caps,
 )
 
@@ -51,7 +52,9 @@ from obliskiq.execution.modes import Modes
 from obliskiq.execution.pretrade import PretradeRefusal, Reason
 from obliskiq.ibkr.guard import AccountGuard
 from obliskiq.ibkr.orders import PlacementStatus
+from obliskiq.store import breakers as breaker_repo
 from obliskiq.store import orders as repo
+from obliskiq.store.breakers import ManagedReading
 
 
 @pytest.fixture
@@ -954,6 +957,29 @@ async def test_reason_daily_order_cap(rig: Any) -> None:
 
 
 # ── the module's own completeness ──
+
+
+async def test_reason_loss_brake(rig: Any) -> None:
+    stored = await rig.staged()
+    await cleared(rig, stored)
+    for lag, value in ((1, "1250"), (0, "1000")):
+        at = rig.clock() - timedelta(days=lag)
+        await rig.store(
+            breaker_repo.record_reading,
+            ManagedReading("broker", at.date(), Decimal(value), 1, Decimal(100), True, at),
+        )
+    answer = await refused(rig, stored, Reason.LOSS_BRAKE)
+    assert "rolling-month breaker is tripped" in answer.reason
+
+
+async def test_reason_book_cash(rig: Any) -> None:
+    stored = await rig.staged()  # 1,001 USD at 0.86
+    await cleared(rig, stored)
+    rig.make_gate(settings=with_book(rig.settings, "860"))
+    answer = await refused(rig, stored, Reason.BOOK_CASH)
+    assert "may spend 860.00 EUR of its own" in answer.reason
+    rig.make_gate(settings=with_book(rig.settings, "861"))
+    await cleared(rig, stored)
 
 
 def test_every_reason_code_has_its_test() -> None:

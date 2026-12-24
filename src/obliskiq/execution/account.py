@@ -16,14 +16,16 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 """
 
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
 from typing import Protocol
 
 from ..config.schema import ObliskConfig
+from ..config.schema_execution import CurrencyPair
 from ..domain.orders import Fill, OrderTerms, Position, QuoteEvidence
+from ..errors import ObliskError
 from ..ibkr.client import IbkrClient
 from ..ibkr.errors import DecodeError
 from ..ibkr.models import LastKind, Quote
@@ -90,6 +92,34 @@ class AccountReader(Protocol):
     async def quote(self, conid: int, *, option: bool) -> QuoteRead | None: ...
 
     async def whatif(self, terms: OrderTerms) -> WhatIf: ...
+
+
+async def rate_to_base(
+    currency: str,
+    cash: CashRead,
+    *,
+    base: str,
+    pairs: Iterable[CurrencyPair],
+    reader: AccountReader,
+) -> Decimal | None:
+    """One unit of ``currency`` in ``base``: the ledger's rate, else a configured pair's quote."""
+    if currency == base:
+        return Decimal(1)
+    line = cash.line(currency)
+    if line is not None and line.rate_to_base is not None:
+        return line.rate_to_base
+    for pair in pairs:
+        if {pair.base, pair.quote} != {currency, base}:
+            continue
+        try:
+            quote = await reader.quote(pair.conid, option=False)
+        except ObliskError:
+            return None
+        reference = None if quote is None else quote.evidence.reference()
+        if reference is None:
+            return None
+        return reference if currency == pair.base else 1 / reference
+    return None
 
 
 def _price(value: float | None) -> Decimal | None:

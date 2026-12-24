@@ -208,21 +208,47 @@ def test_an_unexplained_change_is_classified_with_confirm(data_dir: Path, store:
     status, out = _run("cash", "classify", "E1", "dividend", "--outside-book", "--confirm")
     assert (status, out.splitlines()[-1]) == (EXIT_OK, "recorded F1; E1 is classified")
     assert capital_repo.get_cash_event(store, 1).state is CashEventState.CLASSIFIED
-    status, out = _run("cash", "classify", "E1", "dividend", "--confirm")
+    status, out = _run("cash", "classify", "E1", "dividend", "--in-book", "--confirm")
     assert (status, "already classified" in out) == (EXIT_INVALID, True)
+
+
+def test_a_capped_books_cash_event_needs_to_say_whose_money_it_is(
+    data_dir: Path, store: Any
+) -> None:
+    capital_repo.note_unexplained(store, "EUR", D("1305.80"), at=datetime.now(UTC))
+    status, out = _run("cash", "classify", "E1", "interest", "--confirm")
+    assert status == EXIT_INVALID
+    assert "say whose money E1 (1305.80 EUR) is" in out
+    assert "--outside-book: interest on the account's own cash" in out
+    assert capital_repo.get_cash_event(store, 1).state is CashEventState.PENDING
+    status, out = _run("cash", "classify", "E1", "interest", "--in-book")
+    assert "the managed book's cash changes by +1305.80 EUR" in out
+    status, out = _run("cash", "classify", "E1", "interest", "--outside-book", "--confirm")
+    assert status == EXIT_OK
+    assert "the managed book's cash changes" not in out
+    assert not capital_repo.get_flow(store, 1).in_book
+
+
+def test_the_whole_accounts_cash_event_needs_no_book(
+    data_dir: Path, store: Any, config_dir: Path
+) -> None:
+    with (config_dir / "owner.yaml").open("a", encoding="utf-8") as owner:
+        owner.write("\ncapital:\n  mode: whole_account\n")
+    capital_repo.note_unexplained(store, "EUR", D("12"), at=datetime.now(UTC))
+    assert _run("cash", "classify", "E1", "interest", "--confirm")[0] == EXIT_OK
 
 
 def test_a_classification_that_contradicts_the_change_is_refused(
     data_dir: Path, store: Any
 ) -> None:
     capital_repo.note_unexplained(store, "EUR", D("-30"), at=datetime.now(UTC))
-    status, out = _run("cash", "classify", "E1", "deposit", "--confirm")
+    status, out = _run("cash", "classify", "E1", "deposit", "--in-book", "--confirm")
     assert (status, "is money out; it is not a deposit" in out) == (EXIT_INVALID, True)
     status, out = _run("cash", "classify", "R1", "fee", "--confirm")
     assert (status, "give its E<number>" in out) == (EXIT_INVALID, True)
     status, out = _run("cash", "classify", "E4", "fee", "--confirm")
     assert (status, "there is no cash event E4" in out) == (EXIT_INVALID, True)
-    status, out = _run("cash", "classify", "E1", "withdrawal", "--confirm")
+    status, out = _run("cash", "classify", "E1", "withdrawal", "--in-book", "--confirm")
     assert status == EXIT_OK
     assert "a withdrawal; recorded as a new flow withdrawal 30 EUR" in out
     assert "(shown by the broker's cash)" in out
@@ -230,7 +256,7 @@ def test_a_classification_that_contradicts_the_change_is_refused(
 
 def test_a_shown_flow_is_reclassified_with_confirm(data_dir: Path, store: Any) -> None:
     capital_repo.note_unexplained(store, "EUR", D("1649.55"), at=datetime.now(UTC))
-    assert _run("cash", "classify", "E1", "interest", "--confirm")[0] == EXIT_OK
+    assert _run("cash", "classify", "E1", "interest", "--in-book", "--confirm")[0] == EXIT_OK
     status, out = _run("cash", "reclassify", "F1", "deposit", "--note", "the owner's")
     assert status == EXIT_INVALID
     assert "reclassify F1 interest 1649.55 EUR" in out

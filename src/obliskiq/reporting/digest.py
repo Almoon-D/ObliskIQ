@@ -549,7 +549,8 @@ def capital_lines(digest: Digest, rows: int) -> list[str]:
         lines.append(f"Unexplained cash, new buys frozen ({len(digest.cash_events)}):")
         lines += [
             f"  E{e.event_id}: {e.amount} {e.currency} since {e.detected_at.isoformat()}; "
-            f"classify with `obliskiq cash classify E{e.event_id} <kind> --confirm`"
+            f"classify with `obliskiq cash classify E{e.event_id} <kind> "
+            "--in-book|--outside-book --confirm`"
             for e in digest.cash_events
         ]
     return lines

@@ -418,7 +418,7 @@ account's activity was **not observed**. What the code assumes instead, and fail
 - Reconciliation compares each currency's cash with the last reading plus the bot's fills
   (`execution/fill_cash.py`) and the owner's recorded flows; any other change beyond the
   tolerance is an unexplained cash event that freezes new buys until the owner classifies it
-  (`obliskiq cash classify E<n> <kind> --confirm`). Nothing is classified from IBKR's own
+  (`obliskiq cash classify E<n> <kind> --in-book|--outside-book --confirm`). Nothing is classified from IBKR's own
   activity text yet.
 - The ledger's per-currency `exchangerate` (the base row's is exactly 1, see *Portfolio* above)
   is the rate the tax lots value a fill of that day at; a day with no currency row has no rate,

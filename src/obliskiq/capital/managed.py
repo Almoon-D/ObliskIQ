@@ -26,15 +26,14 @@ from datetime import datetime
 from decimal import Decimal
 
 from ..config.schema import ObliskConfig
-from ..domain.capital import CashFlow, ReservationState, WithdrawalReservation
+from ..domain.capital import ReservationState, WithdrawalReservation
 from ..domain.orders import UNMANAGED, ExecutionMode, OrderSide, Sleeve
 from ..errors import ObliskError
 from ..execution.account import AccountReader, CashRead, PositionsRead
-from ..execution.fill_cash import fill_cash
+from ..execution.capped_book import CappedBook, book_fills, is_shadow_family
 from ..execution.instruments import InstrumentDirectory
 from ..store import capital as capital_repo
 from ..store import orders as repo
-from ..store.orders import IntentFill
 from ..store.worker import StoreWorker
 from ..util.timeutil import utc_now
 from .valuation import UnitValue, Valuer
@@ -132,16 +131,6 @@ def compose(
     )
 
 
-def is_shadow_family(mode: ExecutionMode) -> bool:
-    return mode is ExecutionMode.SHADOW
-
-
-def book_fills(fills: Sequence[IntentFill], mode: ExecutionMode) -> list[IntentFill]:
-    """The fills of the book in ``mode``: shadow's simulated fills, or the broker's real ones."""
-    shadow = is_shadow_family(mode)
-    return [f for f in fills if is_shadow_family(f.mode) == shadow and f.fill.simulated == shadow]
-
-
 class CapitalReader:
     """The one reader of managed and investable capital: the rebalancer, the reservation planner
     and, later, the decision layer (Session 17), which hands the options sleeve its investable
@@ -164,6 +153,7 @@ class CapitalReader:
         self._valuer = valuer
         self._now = now
         self._pairs = tuple(settings.execution.currency.pairs)
+        self._book = CappedBook(settings, directory=directory)
 
     @property
     def valuer(self) -> Valuer:
@@ -235,27 +225,7 @@ class CapitalReader:
     async def virtual_cash(self, mode: ExecutionMode) -> dict[str, Decimal] | str:
         """The book's own cash by currency in mode ``cap``: the start, the in-book flows and the
         cash the book's fills moved."""
-        cap = self._settings.capital.cap_base
-        assert cap is not None  # the schema requires a cap_base in mode cap
-        cash: dict[str, Decimal] = {self._valuer.base: cap}
-
-        def add(currency: str, amount: Decimal) -> None:
-            cash[currency] = cash.get(currency, ZERO) + amount
-
-        flows: list[CashFlow] = await self._worker.run(
-            capital_repo.cash_flows, as_of=self._now().date()
-        )
-        for flow in flows:
-            if flow.live and flow.in_book:
-                add(flow.currency, flow.signed)
-        for entry in book_fills(await self._worker.run(repo.intent_fills), mode):
-            moved = fill_cash(entry.fill, directory=self._directory, pairs=self._pairs)
-            if moved is None:
-                fill = entry.fill
-                return f"fill {fill.execution_id} on conid {fill.conid} cannot be priced in cash"
-            for currency, amount in moved.items():
-                add(currency, amount)
-        return cash
+        return await self._worker.run(self._book.cash, mode, as_of=self._now().date())
 
     async def read(self, mode: ExecutionMode, *, cash: CashRead | None = None) -> CapitalView | str:
         """Managed and investable capital now; why, when it cannot be read."""

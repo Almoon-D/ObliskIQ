@@ -401,15 +401,30 @@ class CurrencyManager:
         return self._terms(leg, amount, limit)
 
     async def convert(
-        self, source: str, target: str, amount: Decimal, *, mode: ExecutionMode, reason: str
+        self,
+        source: str,
+        target: str,
+        amount: Decimal,
+        *,
+        mode: ExecutionMode,
+        reason: str,
+        owner_test: bool = False,
     ) -> ConversionOutcome:
-        """Convert ``amount`` of ``source`` into ``target`` now, and wait for the fill."""
+        """Convert ``amount`` of ``source`` into ``target`` now, and wait for the fill.
+        ``owner_test``: as the gate's (``PretradeGate.clear``)."""
         found = await self._leg_and_limit(source, target)
         if isinstance(found, str):
             return self._failed(target, None, amount, found)
         leg, limit = found
         return await self._convert(
-            leg, amount=amount, limit=limit, sleeve=Sleeve.CORE, mode=mode, reason=reason, wait=True
+            leg,
+            amount=amount,
+            limit=limit,
+            sleeve=Sleeve.CORE,
+            mode=mode,
+            reason=reason,
+            wait=True,
+            owner_test=owner_test,
         )
 
     @staticmethod
@@ -457,6 +472,7 @@ class CurrencyManager:
         mode: ExecutionMode,
         reason: str,
         wait: bool,
+        owner_test: bool = False,
     ) -> ConversionOutcome:
         """Convert ``amount`` of the leg's source at ``limit``: an intent the gate clears and the
         boundary places; with ``wait``, read until it fills or the timeout passes."""
@@ -476,7 +492,7 @@ class CurrencyManager:
         await self._book.add(intent)
         for step in (IntentState.APPROVED, IntentState.STAGED):
             await self._book.advance(intent.intent_id, step, reason)
-        clearance = await self._gate.clear(intent)
+        clearance = await self._gate.clear(intent, owner_test=owner_test)
         if isinstance(clearance, PretradeRefusal):
             await self._book.advance(intent.intent_id, IntentState.REJECTED, clearance.reason)
             return self._failed(target_currency, intent.intent_id, amount, clearance.reason)

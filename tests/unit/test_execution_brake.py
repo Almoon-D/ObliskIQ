@@ -1,0 +1,277 @@
+"""The loss brake at execution: a buy planned before a breaker tripped is not sent, funded or
+simulated afterwards, one resting at the broker is cancelled, and every exit goes on.
+
+SPDX-License-Identifier: AGPL-3.0-or-later
+"""
+
+from datetime import timedelta
+from decimal import Decimal as D
+from typing import Any
+
+import pytest
+from fake_broker import EURUSD
+from order_rig import EUR_ETF, STOCK, spec, terms, whatif_answer
+
+from obliskiq.decision.breakers import StoredBrake
+from obliskiq.domain.orders import (
+    ExecutionMode,
+    IntentRole,
+    IntentState,
+    OrderSide,
+    PretradeClearance,
+    Sleeve,
+)
+from obliskiq.execution.boundary import OrderAlertKind
+from obliskiq.execution.brake import BrakeVerdict, held_by
+from obliskiq.execution.executor import RETRY_NEXT_WINDOW
+from obliskiq.execution.pretrade import PretradeRefusal
+from obliskiq.store import breakers as breaker_repo
+from obliskiq.store import orders as repo
+from obliskiq.store.breakers import BreakerEvent, ManagedReading
+
+
+@pytest.fixture
+def rig(order_rig: Any) -> Any:
+    order_rig.ready(book="1000")
+    order_rig.broker.settle_cash = True
+    order_rig.broker.whatif_answer = whatif_answer("101.00", "EUR")
+    order_rig.make_execution()
+    return order_rig
+
+
+async def fell(rig: Any, *values: str, book: str = "broker") -> None:
+    """The book's daily closes, the last one today; the equity reference stood still."""
+    for lag, value in zip(range(len(values) - 1, -1, -1), values, strict=True):
+        at = rig.clock() - timedelta(days=lag)
+        await rig.store(
+            breaker_repo.record_reading,
+            ManagedReading(book, at.date(), D(value), 1, D(100), True, at),  # type: ignore[arg-type]
+        )
+
+
+async def buy(rig: Any, **kw: Any) -> Any:
+    kw.setdefault("state", IntentState.STAGED)
+    return await rig.intent(terms(quantity="1", conid=EUR_ETF, limit="100"), **kw)
+
+
+async def state_of(rig: Any, stored: Any) -> IntentState:
+    return (await rig.book.get(stored.intent.intent_id)).intent.state
+
+
+def orders_for(rig: Any, stored: Any) -> list[Any]:
+    return [o for o in rig.broker.orders.values() if o.coid == stored.coid]
+
+
+def live(rig: Any, stored: Any) -> list[bool]:
+    return [order in rig.broker.live() for order in orders_for(rig, stored)]
+
+
+async def test_a_staged_buy_is_not_sent_once_the_rolling_breaker_trips(rig: Any) -> None:
+    stored = await buy(rig)
+    await fell(rig, "1250", "1000")  # 20 % in a day: past the 15 % month, short of the 25 % peak
+    await rig.executor.cycle()
+    assert orders_for(rig, stored) == []
+
+
+async def test_a_resting_buy_is_cancelled_once_the_breaker_trips(rig: Any) -> None:
+    stored = await buy(rig)
+    await rig.executor.cycle()
+    assert live(rig, stored) == [True]
+    await fell(rig, "1250", "1000")
+    await rig.executor.cycle()
+    assert live(rig, stored) == [False]
+    assert await state_of(rig, stored) is IntentState.CANCELLED
+
+
+async def test_a_control_buy_goes_out_while_the_book_is_whole(rig: Any) -> None:
+    stored = await buy(rig)
+    await fell(rig, "1010", "1000")
+    await rig.executor.cycle()
+    assert live(rig, stored) == [True]
+
+
+async def test_nothing_is_converted_for_a_braked_buy_and_it_goes_out_once_the_brake_lifts(
+    rig: Any,
+) -> None:
+    rig.broker.cash["USD"] = (D(0), D("0.86"))
+    stored = await rig.intent(
+        terms(quantity="1", conid=STOCK, limit="100"), state=IntentState.PROPOSED
+    )
+    await fell(rig, "1250", "1000")
+    report = await rig.executor.cycle()
+    assert rig.broker.placements == []
+    assert await state_of(rig, stored) is IntentState.APPROVED
+    [step] = [s for s in report.steps if s.intent_id == stored.intent.intent_id]
+    assert (step.action, "rolling-month breaker is tripped" in step.detail) == ("frozen", True)
+    assert rig.alerts == []
+    rig.broker.cash["USD"] = (D(5000), D("0.86"))
+    rig.broker.whatif_answer = whatif_answer("101.00", "USD")
+    await rig.store(
+        breaker_repo.record_reading,
+        ManagedReading("broker", rig.clock().date(), D(1240), 1, D(100), True, rig.clock()),
+    )
+    await rig.executor.cycle()
+    assert live(rig, stored) == [True]
+
+
+async def test_the_gate_refuses_a_braked_buy_and_clears_every_sale(rig: Any) -> None:
+    stored = await buy(rig)
+    await rig.hold(STOCK, "10")
+    exit_ = await rig.staged(STOCK, side=OrderSide.SELL)
+    stop = await rig.staged(
+        STOCK, side=OrderSide.SELL, stop="95", limit="93", role=IntentRole.PROTECTIVE
+    )
+    await fell(rig, "1250", "1000")
+    refused = await rig.gate.clear(stored.intent)
+    assert isinstance(refused, PretradeRefusal)
+    assert refused.codes == ("loss_brake",)
+    assert isinstance(await rig.gate.clear(stop.intent), PretradeClearance)
+    await rig.book.advance(stop.intent.intent_id, IntentState.CANCELLED, "test")
+    assert isinstance(await rig.gate.clear(exit_.intent), PretradeClearance)
+
+
+async def test_a_braked_book_brings_its_dollars_home_but_buys_none(rig: Any) -> None:
+    out = await rig.intent(
+        terms(side=OrderSide.SELL, cash="500", limit="1.1", conid=EURUSD, conversion=True),
+        role=IntentRole.CONVERSION,
+    )
+    home = await rig.intent(
+        terms(side=OrderSide.BUY, cash="500", limit="1.2", conid=EURUSD, conversion=True),
+        role=IntentRole.CONVERSION,
+    )
+    verdict = BrakeVerdict(buys="tripped")
+    pairs = rig.settings.execution.currency.pairs
+    assert held_by(verdict, out.intent, pairs=pairs, base="EUR") == "tripped"
+    assert held_by(verdict, home.intent, pairs=pairs, base="EUR") is None
+
+
+async def test_a_hard_trip_cancels_the_paper_buy_after_the_mode_stood_down(rig: Any) -> None:
+    await rig.hold(STOCK, "10")
+    stop = await rig.staged(
+        STOCK, side=OrderSide.SELL, stop="95", limit="93", role=IntentRole.PROTECTIVE
+    )
+    clearance = await rig.gate.clear(stop.intent)
+    assert isinstance(clearance, PretradeClearance), clearance
+    await rig.boundary.place(stop.intent.intent_id, clearance)
+    stored = await buy(rig)
+    await rig.executor.cycle()
+    assert live(rig, stored) == [True]
+    await rig.modes.stand_down(actor="breaker", reason="test")
+    await rig.store(
+        breaker_repo.record_event,
+        BreakerEvent(rig.clock(), "broker", "tripped", "breaker", "fell 30 %"),
+    )
+    await rig.executor.cycle()
+    assert live(rig, stored) == [False]
+    assert live(rig, stop) == [True]
+
+
+async def test_shadow_neither_fills_nor_keeps_a_braked_buy(rig: Any) -> None:
+    await rig.modes.stand_down(actor="test", reason="shadow")
+    waiting = await buy(rig, mode=ExecutionMode.SHADOW)
+    resting = await buy(rig, mode=ExecutionMode.SHADOW, state=IntentState.SUBMITTED)
+    await fell(rig, "1250", "1000", book="shadow")
+    await rig.executor.cycle()
+    assert await state_of(rig, waiting) is IntentState.STAGED
+    assert await state_of(rig, resting) is IntentState.CANCELLED
+    assert await rig.store(repo.intent_fills) == []
+
+
+async def test_a_brake_that_cannot_be_read_sends_nothing_and_cancels_nothing(rig: Any) -> None:
+    resting = await buy(rig)
+    await rig.executor.cycle()
+    stale = rig.clock() - timedelta(days=9)
+    for lag in (0, 1):
+        at = stale - timedelta(days=lag)
+        await rig.store(
+            breaker_repo.record_reading,
+            ManagedReading("broker", at.date(), D(1000), 1, D(100), True, at),
+        )
+    waiting = await buy(rig)
+    await rig.executor.cycle()
+    assert live(rig, resting) == [True]
+    assert orders_for(rig, waiting) == []
+
+
+async def test_a_store_that_fails_is_an_unmeasured_brake(rig: Any) -> None:
+    class Broken:
+        async def run(self, *_: Any, **__: Any) -> Any:
+            raise OSError("disk")
+
+    brake = StoredBrake(rig.settings, worker=Broken(), now=rig.clock)  # type: ignore[arg-type]
+    verdict = await brake.verdict(ExecutionMode.PAPER)
+    assert verdict.buys is not None
+    assert not verdict.measured
+
+
+async def test_the_loss_brake_stops_new_theses_and_leaves_the_reserve(rig: Any) -> None:
+    thesis = await buy(rig, sleeve=Sleeve.SATELLITE)
+    reserve = await buy(rig)
+    # The market fell as much as the book: the breakers excuse it, the loss brake does not.
+    for lag, value, reference in ((1, "1250", "100"), (0, "1000", "80")):
+        at = rig.clock() - timedelta(days=lag)
+        await rig.store(
+            breaker_repo.record_reading,
+            ManagedReading("broker", at.date(), D(value), 1, D(reference), True, at),
+        )
+    await rig.executor.cycle()
+    assert orders_for(rig, thesis) == []
+    assert live(rig, reserve) == [True]
+
+
+async def test_what_fills_before_the_cancel_arrives_is_kept_and_protected(rig: Any) -> None:
+    rig.broker.positions = {}
+    stored = await rig.intent(
+        terms(quantity="4", conid=STOCK, limit="100"), protective=spec("95", D("0.02"))
+    )
+    rig.broker.whatif_answer = whatif_answer("401.00", "USD")
+    await rig.executor.cycle()
+    [order] = orders_for(rig, stored)
+    rig.broker.fill(order.order_id, quantity="1")
+    rig.broker.fill_before_cancel = True
+    await fell(rig, "1250", "1000")
+    await rig.executor.cycle()
+    assert order.filled == 4  # the rest filled before the cancel arrived
+    await rig.executor.cycle()
+    stops = [o for o in rig.broker.live() if o.side == "SELL"]
+    assert sum(o.quantity for o in stops) == 4
+    assert OrderAlertKind.CANCEL_FAILED not in {alert.kind for alert in rig.alerts}
+
+
+async def test_a_cancel_that_fails_alerts_and_is_tried_again(rig: Any) -> None:
+    stored = await buy(rig)
+    await rig.executor.cycle()
+    await fell(rig, "1250", "1000")
+    rig.broker.cancel_failure = "503"
+    await rig.executor.cycle()
+    assert live(rig, stored) == [True]
+    [alert] = [a for a in rig.alerts if a.kind is OrderAlertKind.CANCEL_FAILED]
+    assert "it may still fill" in alert.detail
+    rig.broker.cancel_failure = None
+    await rig.executor.cycle()
+    assert live(rig, stored) == [False]
+
+
+async def test_a_buy_given_up_before_the_trip_gets_no_successor(rig: Any) -> None:
+    stored = await buy(rig, state=IntentState.SUBMITTED)
+    await rig.book.fact(stored.intent.intent_id, RETRY_NEXT_WINDOW)
+    await rig.book.advance(stored.intent.intent_id, IntentState.CANCELLED, "given up")
+    await fell(rig, "1250", "1000")
+    report = await rig.executor.cycle()
+    assert [s.action for s in report.steps] == ["frozen"]
+    assert len(await rig.store(repo.intents_for_conid, EUR_ETF)) == 1
+
+
+async def test_the_owners_paper_test_is_not_the_books_decision(rig: Any) -> None:
+    rig.broker.whatif_answer = whatif_answer("1301.00", "EUR")
+    test = await rig.intent(terms(quantity="13", conid=EUR_ETF, limit="100"))
+    await fell(rig, "1250", "1000")
+    refused = await rig.gate.clear(test.intent)
+    assert isinstance(refused, PretradeRefusal)
+    assert isinstance(await rig.gate.clear(test.intent, owner_test=True), PretradeClearance)
+    await rig.modes.stand_down(actor="test", reason="shadow")
+    simulated = await buy(rig, mode=ExecutionMode.SHADOW)
+    await fell(rig, "1250", "1000", book="shadow")
+    answer = await rig.gate.check(simulated.intent, assume={}, simulated=True, owner_test=True)
+    assert answer is not None
+    assert "loss_brake" in answer.codes  # only a paper test is exempt
