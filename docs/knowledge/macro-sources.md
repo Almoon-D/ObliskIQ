@@ -248,13 +248,23 @@ counted as output and half of that by batch; it thinks at `medium` unless told o
 cannot be told not to (`low`, `medium`, `high`). `gemini-3.1-flash-lite` costs the same as in
 November, thinks at `minimal` by default and **shuts down on 2027-05-07**; Google names
 `gemini-3.5-flash-lite` its replacement: US$0.30 and US$2.50, stable, updated in July 2026, `minimal`
-by default. Its model card names 3.1 Flash-Lite's for its training data, which names Gemini 3 Pro's:
-a cutoff of January 2025, inherited.
+by default.
 
-Gemini's **free plan** [Gemini ✓ 2026-12-24]: both are free of charge there (its pricing page), and
-the page of limits gives no figure for them; the refusals do. `gemini-3.8-flash`: 5 requests a minute
-and **20 a day**. `gemini-3.5-flash-lite`: 15 a minute; its daily limit was not met in some 100. The
-limits are a project's, for each model apart, and the day ends at midnight in California. An HTTP 429
+**Training cutoffs** in Google's model cards (deepmind.google/models/model-cards) [DOC 2026-12-24]:
+`gemini-3.8-flash` and `gemini-3.5-flash-lite`, **March 2026**, "while in others [domains] they may
+experience the model's knowledge is limited to January 2025"; `gemini-helium`, March 2026, "though in
+some domains the model's knowledge may be less up to date". The cards of 3.6 and 3.7 Flash say the same.
+Gemini 3.1 Flash-Lite's states none and names Gemini 3 Pro's, whose is January 2025. The statement is
+among the limitations, not beside the training data: following the chain of cards misses it.
+
+`gemini-helium` [DOC 2026-12-24]: stable, out since 2026-12-18, US$1.50 input and US$7.50 output.
+It thinks at `high` unless told otherwise (`minimal` to `xhigh`), ignores `temperature` and `top_p` within
+their range and refuses them outside it, and answers at most 65,536 tokens, its thinking included.
+
+Gemini's **free plan** [Gemini ✓ 2026-12-24]: these three are free of charge there (its pricing page),
+and the page of limits gives no figure for them; the refusals do. `gemini-3.8-flash` and
+`gemini-helium`: 5 requests a minute and **20 a day** each. `gemini-3.5-flash-lite`: 15 a minute; its
+daily limit was not met in some 100. The limits are a project's, for each model apart, and the day ends at midnight in California. An HTTP 429
 names its quota (`GenerateRequestsPerDayPerProjectPerModel-FreeTier`) and its value. A paid-only model
 (`gemini-3.1-pro-preview`) answers a 429 with a limit of 0 on that plan, so it tells the plan of a
 key at no cost: Google bills no 4xx. A request refused as malformed counts against the day all the

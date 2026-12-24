@@ -243,7 +243,7 @@ patterns:
       No new data: the replay's store holds it. A statistic that can tell. The weekly rank
       correlation less the screen's and less momentum's finds 0.0149 a pick at 120 names a sheet,
       2.1 times finer than H15 where Session 37 asks for three, and more names do not help
-      (DECISIONS D213). The question that can be answered is H17's (D214), asked as H18 (D217).
+      (DECISIONS D213). The question that can be answered is H17's (D214), asked as H19 (D221).
   - id: analyst-adds
     hypothesis: H17
     title: What the analyst's models know about a share beyond the simple facts they are shown
@@ -260,6 +260,15 @@ patterns:
     status: pre-registered
     preregistration: research/preregistrations/analyst-adds-sheet.md
     lock: research/preregistrations/analyst-adds-sheet.lock
+    replaced_by: >-
+      analyst-adds-recent, before it ran: no batch was asked and no answer read. It took January 2025
+      for the models' cutoff, and Google's cards state March 2026: 61 of its 86 sheets after the cutoff
+      were on dates its models could know (DECISIONS D221).
+  - id: analyst-adds-recent
+    hypothesis: H19
+    title: What the analyst's models know about a share beyond the simple facts, after March 2026
+    status: pre-registered
+    preregistration: research/preregistrations/analyst-adds-recent.md
   - id: options-for-theses
     hypothesis: H8
     title: A long option against the same thesis held in its underlying

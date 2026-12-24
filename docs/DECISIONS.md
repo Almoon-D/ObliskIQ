@@ -4647,3 +4647,22 @@ Rejected: a model's translation (cost, and a wrong figure in a money message); a
 
 Rejected: keeping the use of idle dollars for buys, which hides the cost of converting (D216) and leaves
 the book owing dollars; booking the account's part to a second book, which nobody reads.
+
+## Session 37 — The exam after the real cutoff (2026-12-24)
+
+### D221 · The exam asks Gemini Helium, on dates after March 2026 (H19; §5.9, §5.10; amends D214, D217)
+
+- **Found:** H15, H17 and H18 took January 2025 for the cutoff of Gemini 3.8 Flash, and H17 and H18 for
+  that of 3.5 Flash-Lite, "inherited" from an older card. Google's cards for both state March 2026. Of
+  H18's 86 sheets after the cutoff, 61 were on dates its models could know: a "go on" could have been
+  memory. The owner's question about Helium found it, before any batch was asked or answer read.
+- **Decision:** H19 takes H18's place: 29 Mondays from May to November 2026 for the verdict and 480 names
+  on each, not 120, so that fewer weeks decide as well (95 in 100 at θ). 161 calls a model.
+- **Helium in place of 3.8 Flash:** newer, with the same cutoff and, from January, the same price. Its free
+  20 calls a day are its own, so the exam no longer shares the bot's.
+- **H15** gives `mid` that same false cutoff. The config states the real one from H19's code on, and the
+  replay then refuses to run until it is registered again. `lite` (3.1 Flash-Lite) keeps January 2025.
+- **The price:** one stretch of seven months. A verdict says less about other markets than 86 weeks would.
+
+Rejected: H18 as it is, trusting the memory probe to trim (40 questions a quarter see a strong memory, not a
+faint one); older models with the older cutoff (nobody would run them); waiting for more weeks.
