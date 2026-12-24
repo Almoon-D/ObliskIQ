@@ -980,7 +980,12 @@ class PretradeGate:
         code = Reason.WRITTEN_OPTION if option else Reason.SHORT
         since = now - self._position_window
         reads = repo.position_reads(store, since=since, as_of=now)
-        fills = repo.fills_for_conid(store, conid, since=since, as_of=now)
+        # A simulated fill moved nothing at the broker: the shadow book may trade what it holds too.
+        fills = [
+            fill
+            for fill in repo.fills_for_conid(store, conid, since=since, as_of=now)
+            if not fill.simulated
+        ]
         from_store = store_position(reads, fills, conid)
         broker = positions.quantity(conid)
         position = broker if from_store is None else min(broker, from_store)

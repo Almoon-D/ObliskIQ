@@ -136,6 +136,19 @@ Session 4c (D61). Entries before Session 13 are in `docs/archive/ROADMAP_LOG.md`
 - **Live findings:** none; no IBKR call.
 - **VERIFY-LIVE:** the extended-hours quotes on the machine (the queue), before anyone relies on it.
 
+### The day's versions, read together (2026-12-24, v1.20.1)
+
+- **Landed (D223):** four faults, each reproduced in a test before its fix. A stop placed in shadow that sold
+  for real was in no book (a false loss of the whole position); a stop the broker never acknowledged counted
+  as cover for ever, in silence in shadow; a simulated sale made the gate refuse the real stop of the same
+  instrument; and the alert of a stop not put back after an exit went on once it was back.
+- **Checked:** a store written by v1.18.2 (paper buys, trades of others, then shadow) opened by this version:
+  migration 028 applies, its integrity holds, `tax rebuild` and `reconcile accept` work, and the first
+  paper close after it equals the last one before.
+- **Read and left as it is:** the brake where orders are sent, the book's own dollars, the book seen halfway
+  through an order, the tax record of paper, the messages in Spanish.
+- **Deferred:** the weekly report's profit per sleeve (Follow-ups). **VERIFY-LIVE:** one item (the queue).
+
 ### What a trade really costs (2026-12-24, v1.20.0)
 
 - **Landed (D224):** the live cost gate prices an idea with the spread of its own quote. Without one it can
@@ -1013,6 +1026,7 @@ settles it.
 | The off-hours alarm's prices: that SPY (ARCA) before 15:30 and after 22:00 in Madrid, and XDWD in Xetra's session, come with a bid, an ask and an `_updated` that moves, so `alarm status` reads calm and not blind; the paper login's delay against `max_quote_age_minutes`; and that the day's close is served soon after it (`VERIFY-LIVE(quotes outside the regular session)`, D225) | 2026-12-24 | two days of `alarm status` on the machine, once the owner turns it on |
 | The spreads the universe shows in its session, and how many quotes the gate trusts: a thin fund whose quote changes less than once a minute may read as stale and keep the assumed cost (D224) | 2026-12-24 | `capital spreads` on the machine with v1.20.0, the service stopped, on Monday 28 December: once from 10:00 to 17:00 in Madrid for Xetra, once from 16:30 to 21:30 for New York |
 | Which plan (fixed or tiered) and which account type (cash or margin) IBKR has the live account on, and whether AutoFX applies to it (D216) | 36 | the owner, in Client Portal, before live-small |
+| No protective stop on the machine is one IBKR never got: with v1.20.1 the first cycles send no "Protección repuesta" message, or send it once and the stop shows at IBKR (D223) | 2026-12-24 | the first hour after the update of 28 December |
 | `tax rebuild` on the machine's store gives the figures of the session log (gains of 2026 about -5.98, the FCX lot of 1 December back, no `CCY:USD` lot), and trades placed by hand afterwards send no message (D222) | 2026-12-24 | the owner's word after the paper market test ends on 29 December |
 | VAGT and IUST resolve on IBIS2 in EUR through `/iserver/secdef/search`; IBKR's connector does not list these lines (D215) | 39 | `universe pin VAGT` and `universe pin IUST` on the machine |
 | The paper test's sale fills at the collar's lower edge when IBKR only gives a delayed quote (`execution/live_test.py`) | 39 | the next round trip or `preflight --execution-test --finish` on a delayed quote |
@@ -1135,6 +1149,9 @@ settles it.
 - **The off-hours alarm (D225):** it does not see the Asian night: no broad fund on Tokyo or Hong Kong is
   pinned to stand for the market there. A split or a large dividend of a holding reads as a fall: it stops the
   buys of that holding until the close and says so; the events' calendar could excuse it.
+- **Profit per sleeve (D223):** the weekly and monthly report's profit of each sleeve adds the simulated fills
+  to the broker's (`scoreboard/performance.py`), so on a store that has run in shadow and on paper it is of
+  neither book. It moves no money; the report should say one line per book.
 - **Tax on a real account (D222):** under a cap, the monthly report's "Realised tax" is the account's, the
   owner's own trades included, not the book's. What the taxpayer holds at other brokers counts for FIFO and
   the two-month rule and is not read (`holdings external` has no lots). A live start on a store that holds

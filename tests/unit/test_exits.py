@@ -10,6 +10,7 @@ from collections import deque
 from decimal import Decimal
 from typing import Any
 
+import httpx
 import pytest
 from order_rig import STOCK
 
@@ -489,3 +490,29 @@ def test_a_stop_without_a_remaining_size_is_sized_from_its_total() -> None:
         observed_at=datetime(2026, 10, 13, tzinfo=UTC),
     )
     assert _Stop(stored=None, order=order).remaining == Decimal(7)  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize("status", [503, 429])
+async def test_a_replacement_the_broker_never_got_is_sent_again_and_its_alert_ends(
+    rig: Any, status: int
+) -> None:
+    """The restore's answer is lost; the protective-exit manager sends the stop again, and the
+    settle after it says so instead of alerting for ever (DECISIONS D223)."""
+    rig.make_execution()
+    exit_intent = await full_exit_then_cancel(rig)
+    rig.broker.respond_next = httpx.Response(status, json={"error": "Service Unavailable"})
+    await rig.executor.cycle()
+    assert [r.state for r in await resizes(rig, exit_intent)] == [StopResizeState.RESTORE_FAILED]
+    assert rig.broker.live() == []
+    grace = rig.settings.execution.reconcile.grace_seconds
+    rig.clock.advance(grace + 1)
+    await rig.executor.cycle()
+    (stop,) = rig.broker.live()
+    assert (stop.side, stop.order_type, stop.quantity) == ("SELL", "STOP_LIMIT", Decimal(10))
+    before = len(rig.alerts)
+    for _ in range(2):
+        rig.clock.advance(grace + 1)
+        await rig.executor.cycle()
+    assert [r.state for r in await resizes(rig, exit_intent)] == [StopResizeState.RESTORED]
+    assert rig.alerts[before:] == []
+    assert len(rig.broker.live()) == 1

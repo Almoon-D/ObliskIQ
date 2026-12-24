@@ -49,9 +49,11 @@ def is_shadow_family(mode: ExecutionMode) -> bool:
 
 
 def book_fills(fills: Sequence[IntentFill], mode: ExecutionMode) -> list[IntentFill]:
-    """The fills of the book in ``mode``: shadow's simulated fills, or the broker's real ones."""
+    """The fills of the book in ``mode``: shadow's simulated fills, or the broker's real ones.
+    The fill says which, not its intent's mode: shadow still places the broker's protective
+    stops (DECISIONS D204), and what one sells moved the broker's book (D223)."""
     shadow = is_shadow_family(mode)
-    return [f for f in fills if is_shadow_family(f.mode) == shadow and f.fill.simulated == shadow]
+    return [f for f in fills if f.fill.simulated == shadow]
 
 
 def _valued(amounts: Mapping[str, Decimal], rates: Mapping[str, Decimal]) -> Decimal | str:

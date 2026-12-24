@@ -20,6 +20,21 @@ IBKR call.
 - One Telegram message for everything that fell, and one when no index has had a reliable price for two hours.
 - A missing, old, still or one-sided price counts as neither a fall nor calm.
 
+## [1.20.1] - 2026-12-24
+
+Faults found by reviewing versions 1.13.1 to 1.19.1 together: a stop's sale read as a loss, and protective
+stops that were lost or refused (D223). No IBKR call and no change of the store.
+
+### Fixed
+
+- What a protective stop sold counts in the paper or live book even when the stop was placed while the bot
+  stood in shadow. The book had lost the shares and never got the money: a false loss the brakes would act on.
+- A protective stop the broker never acknowledged (a 503, a refused connection) no longer counts as
+  protection for ever: after the grace period it is looked up and sent again, and never twice.
+- A simulated sale no longer lowers what the bot believes the broker holds, which refused the real stops and
+  exits of the same instrument.
+- The alert of a stop that could not be put back after an exit ends once a stop covers the position again.
+
 ## [1.20.0] - 2026-12-24
 
 With real money, what an idea costs is read from the gap between bid and ask in its own quote, not from an
