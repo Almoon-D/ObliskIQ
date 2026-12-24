@@ -4681,6 +4681,20 @@ faint one); older models with the older cutoff (nobody would run them); waiting 
 - **One message a pass**, with the count, for trades the lots cannot place.
 - **Rejected:** a list of trades declared as a test: one forgotten line spoils the record.
 
+## The day's versions, read together (2026-12-24)
+
+### D223 · The fill says whose book it moved; a stop nobody acknowledged is no stop (§5.12, §5.15; amends D204)
+
+- **Found** by reading versions 1.13.1 to 1.19.1 against each other; each fault reproduced in a test first.
+- **Whose fill:** shadow places the broker's stops (D204) under an intent of mode shadow. Their real fills
+  were in neither book: a book of 1,000 with three shares stopped out read 466 where it had 976. A real fill
+  is the broker's book's, a simulated one the shadow book's, whatever the intent's mode. H13's record reads
+  its stops the same way; its registered rule ("the broker's executions") does not change.
+- **A stop without an answer** counted as cover for ever. After the grace period it covers nothing and is sent
+  again under its own cOID, looked up first: one that did arrive is found or refused as a duplicate.
+- **The gate's position** is the broker's reads and real fills; a simulated sale had lowered it.
+- **Rejected:** giving those stops the mode of the entry they protect: rows already stored would stay wrong.
+
 ## What a trade really costs (2026-12-24)
 
 ### D224 · Real money reads the spread in the quote, and assumes one only without a quote to trust (§5.5, §5.13; amends D216)

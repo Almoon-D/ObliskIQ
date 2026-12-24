@@ -788,7 +788,8 @@ decision only when its activation condition holds (§2).
   stop-limit becomes a limit when it triggers and does not fill through a gap: its limit
   offset follows the instrument's volatility and gap distribution, and a triggered stop
   that has not filled is repriced toward the bid in steps, each through the gate. A limit deep enough to act
-  as a market order is the owner's decision, off by default (DECISIONS D67).
+  as a market order is the owner's decision, off by default (DECISIONS D67). A stop the broker
+  never acknowledged protects nothing: it is looked up and sent again (DECISIONS D223).
 - **Kill switch.** Cancels working entry orders and blocks new risk; keeps protective exits.
   `flatten` is a separate, explicit command.
 - **Modes.** `shadow` (simulated fills with the cost model), `paper` (IBKR paper account),

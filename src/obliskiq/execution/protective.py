@@ -51,6 +51,7 @@ from ..domain.orders import (
     OrderIntent,
     OrderSide,
     OrderTerms,
+    PretradeClearance,
     ProtectiveSpec,
     Sleeve,
     StopLimitPrice,
@@ -158,6 +159,8 @@ class _Stop:
     stored: StoredIntent
     order: BrokerOrder | None
     covers: Decimal
+    #: Sent and never acknowledged, past the grace period: perhaps it never reached the broker.
+    unanswered: bool = False
 
     @property
     def intent(self) -> OrderIntent:
@@ -272,12 +275,15 @@ class ProtectiveManager:
 
     async def _stop(self, stored: StoredIntent, order: BrokerOrder | None) -> _Stop:
         """A working protective intent. Listed, it covers its remaining size. Unlisted, it covers
-        what it may still sell while it is new (inside the grace period, or never acknowledged);
-        past that its status is read, and a status that cannot be read covers nothing: the stop
-        is then placed again, which the gate refuses while the old one may still be working, and
-        the owner hears of it."""
+        what it may still sell while it is new; past the grace period its status is read, and a
+        status that cannot be read covers nothing: the stop is then placed again, which the gate
+        refuses while the old one may still be working, and the owner hears of it. One whose
+        sending the broker never acknowledged has no status to read and covers nothing either
+        (DECISIONS D223)."""
         if order is None:
             placed = await self._worker.run(repo.broker_orders_for_intent, stored.intent.intent_id)
+            if not placed and await self._unanswered(stored.intent):
+                return _Stop(stored=stored, order=None, covers=ZERO, unanswered=True)
             fresh = [o for o in placed if self._now() - o.observed_at <= self._grace]
             if placed and not fresh:
                 try:
@@ -289,6 +295,13 @@ class ProtectiveManager:
                     )
                     return _Stop(stored=stored, order=None, covers=ZERO)
         return _Stop(stored=stored, order=order, covers=await self._open(stored, order))
+
+    async def _unanswered(self, intent: OrderIntent) -> bool:
+        """Whether the last sending of ``intent`` is past the grace period without an answer."""
+        if intent.state is not IntentState.SUBMITTED:
+            return False
+        history = await self._book.history(intent.intent_id)
+        return bool(history) and self._now() - history[-1].at > self._grace
 
     # ── coverage ──
 
@@ -356,6 +369,12 @@ class ProtectiveManager:
         if survey.spec is None:
             return outcome("refused", "no protective spec to place a stop by")
         missing = needed - covered
+        unanswered = [s for s in survey.stops if s.unanswered]
+        if unanswered:
+            failure = await self._send_again(unanswered[0].intent, missing)
+            if failure is None:
+                return outcome("placed", f"a stop for {missing} sent again, never acknowledged")
+            return outcome("refused", failure)
         listed = [s for s in survey.stops if s.order is not None and is_live(s.order)]
         if listed:
             stop = listed[0]
@@ -475,6 +494,26 @@ class ProtectiveManager:
         if isinstance(clearance, PretradeRefusal):
             await self._book.advance(intent.intent_id, IntentState.REJECTED, clearance.reason)
             return clearance.reason
+        return await self._send(intent, clearance)
+
+    async def _send_again(self, intent: OrderIntent, quantity: Decimal) -> str | None:
+        """Send a stop the broker never acknowledged once more, for what is uncovered now. It
+        keeps its cOID, which the order client looks up first: one that did arrive is found, or
+        refused as a duplicate, and never sells twice."""
+        if intent.terms.quantity != quantity:
+            terms = intent.terms.model_copy(update={"quantity": quantity})
+            await self._book.fact(
+                intent.intent_id,
+                f"never acknowledged; to be sent again for {quantity}",
+                terms=terms,
+            )
+            intent = (await self._book.get(intent.intent_id)).intent
+        clearance = await self._gate.clear(intent)
+        if isinstance(clearance, PretradeRefusal):
+            return clearance.reason
+        return await self._send(intent, clearance)
+
+    async def _send(self, intent: OrderIntent, clearance: PretradeClearance) -> str | None:
         try:
             placement = await self._boundary.place(intent.intent_id, clearance)
         except ObliskError as exc:

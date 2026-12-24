@@ -15,7 +15,7 @@ import pytest
 import respx
 from capital_rig import capital_parts, make_rebalancer
 from fake_broker import EURUSD, FakeBroker
-from order_rig import build_rig, terms
+from order_rig import build_rig, spec, terms
 from service_rig import EMIM, IBGM, SERVICE_VENUES, skeleton_market
 
 from obliskiq.calendars.service import Calendars
@@ -270,6 +270,14 @@ async def anchored(rig: Any) -> None:
     assert run.status is ReconcileStatus.GREEN, run.findings
 
 
+def fill_of(stored: Any, conid: int, side: OrderSide, units: str, price: str, rig: Any) -> Fill:
+    return Fill(
+        execution_id=f"{side.value}-{conid}-{units}", coid=stored.coid, conid=conid,
+        side=side, quantity=D(units), price=D(price), commission=D(1),
+        executed_at=rig.clock(), simulated=False,
+    )  # fmt: skip
+
+
 async def trade(rig: Any, conid: int, side: OrderSide, units: str, price: str) -> None:
     """A fill of the bot's recorded now; the broker's position is the test's to move."""
     role = IntentRole.ENTRY if side is OrderSide.BUY else IntentRole.EXIT
@@ -279,16 +287,7 @@ async def trade(rig: Any, conid: int, side: OrderSide, units: str, price: str) -
         reason="entry" if side is OrderSide.BUY else "rebalance",
         state=IntentState.SUBMITTED,
     )
-    await rig.store(
-        repo.upsert_fills,
-        [
-            Fill(
-                execution_id=f"{side.value}-{conid}-{units}", coid=stored.coid, conid=conid,
-                side=side, quantity=D(units), price=D(price), commission=D(1),
-                executed_at=rig.clock(), simulated=False,
-            )
-        ],
-    )  # fmt: skip
+    await rig.store(repo.upsert_fills, [fill_of(stored, conid, side, units, price, rig)])
 
 
 async def apart(rig: Any) -> str | None:
@@ -327,6 +326,42 @@ async def test_a_sale_that_shows_one_side_only_is_no_value_of_the_book(rig: Any)
     assert (sold.apart, sold.managed) == (None, D(998))
     rig.broker.hold(IBGM, "3", "EUR")  # the trade is recorded and the position still shown
     assert "the broker holds 3.0 of conid" in str(await apart(rig))
+
+
+async def test_a_stop_made_in_shadow_pays_the_brokers_book_what_it_sold(rig: Any) -> None:
+    """A mode set down to shadow keeps placing the broker's stops (DECISIONS D204): what one
+    sells is the broker's book's money, whatever mode the stop was made in."""
+    described = UniverseDirectory.from_settings(rig.settings).describe(IBGM)
+    assert described is not None
+    rig.directory.add(described)
+    rig.make_execution()
+    entry = await rig.intent(
+        terms(conid=IBGM, quantity="3", limit="177.50"),
+        state=IntentState.SUBMITTED,
+        protective=spec("170"),
+    )
+    await rig.store(repo.upsert_fills, [fill_of(entry, IBGM, OrderSide.BUY, "3", "177.50", rig)])
+    rig.broker.hold(IBGM, "3", "EUR")
+    await rig.assign(IBGM, Sleeve.CORE)
+    await rig.modes.downgrade(SHADOW, actor="test", reason="a breaker fired")
+    (placed,) = await rig.protective.verify()
+    assert placed.action == "placed", placed.detail
+    rig.clock.advance(1)
+    await anchored(rig)
+    rig.clock.advance(1)
+    (stop,) = rig.broker.live()
+    rig.broker.trade_clock, rig.broker.settle_cash = rig.clock, True
+    rig.broker.fill(stop.order_id, price="170")
+    rig.clock.advance(600)  # past the settling grace: the run anchors on what the broker shows
+    await anchored(rig)
+    view = await read(rig, PAPER)
+    assert isinstance(view, CapitalView)
+    assert (view.apart, view.holdings) == (None, ())
+    # 1,000 less the 22.50 the stop lost and the commissions, not less the whole position.
+    assert D(970) < view.managed < D("977.50")
+    shadow = await read(rig, SHADOW)
+    assert isinstance(shadow, CapitalView)
+    assert shadow.managed == D(1000)  # the simulated book had no part in it
 
 
 async def test_a_partial_fill_and_one_in_the_anchors_own_second_agree(rig: Any) -> None:

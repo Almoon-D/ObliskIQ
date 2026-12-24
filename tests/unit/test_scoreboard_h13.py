@@ -338,6 +338,7 @@ def _filled(
     price: str,
     quantity: str = "10",
     conid: int = EMIM_CONID,
+    simulated: bool | None = None,
 ) -> None:
     intent_id = uuid7()
     terms = OrderTerms(
@@ -374,7 +375,7 @@ def _filled(
                 price=D(price),
                 commission=D(1),
                 executed_at=at,
-                simulated=mode is ExecutionMode.SHADOW,
+                simulated=mode is ExecutionMode.SHADOW if simulated is None else simulated,
             )
         ],
     )
@@ -826,6 +827,35 @@ def test_the_live_record_reads_each_thesis_s_window_its_option_and_its_groups(
     assert book.without_best is not None  # the live book is read without its best thesis
     assert not book.step  # one closed thesis: far below the eight a first step needs
     assert closed != option
+
+
+def test_a_stop_made_in_shadow_closes_the_broker_records_position(
+    store: Store, shipped_settings: ObliskConfig, h13: ForwardBookSpec
+) -> None:
+    """Shadow keeps placing the broker's stops (DECISIONS D204): what one sells is the paper
+    record's sale, and the shadow record has none."""
+    from obliskiq.scoreboard.h13_run import Valuer, read_book
+
+    until = date(2027, 6, 30)
+    _seed_marks(store, ExecutionMode.PAPER)
+    thesis_id = _approve_and_fill(
+        store,
+        mode=ExecutionMode.PAPER,
+        trades=[(OrderSide.BUY, datetime(2027, 1, 6, 10, tzinfo=UTC), "45.7")],
+    )
+    _filled(
+        store,
+        thesis_id=thesis_id,
+        mode=ExecutionMode.SHADOW,
+        side=OrderSide.SELL,
+        at=datetime(2027, 3, 2, 10, tzinfo=UTC),
+        price="41",
+        simulated=False,
+    )
+    valuer = Valuer(store, shipped_settings, h13, as_of=until)
+    paper = read_book(store, "paper", valuer, until=until)
+    assert [(t.side, t.quantity) for t in paper.trades] == [("buy", D(10)), ("sell", D(10))]
+    assert read_book(store, "shadow", valuer, until=until).trades == []
 
 
 def test_a_fill_without_a_rate_or_a_reference_outside_the_universe_is_not_evaluable(

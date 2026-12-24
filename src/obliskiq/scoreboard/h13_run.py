@@ -19,7 +19,7 @@ from datetime import date, datetime
 from decimal import Decimal
 
 from ..config.schema import ObliskConfig
-from ..domain.orders import OrderSide, Sleeve
+from ..domain.orders import ExecutionMode, OrderSide, Sleeve
 from ..domain.tax import SecurityIdentity, SecurityKind
 from ..domain.thesis import Thesis, ThesisState
 from ..jurisdiction.tax import TaxPolicy
@@ -165,7 +165,9 @@ class Valuer:
 
 
 def read_book(store: Store, record: Record, valuer: Valuer, *, until: date) -> Book:
-    """The record's theses and their trades to the end of ``until``."""
+    """The record's theses and their trades to the end of ``until``. A broker's record counts
+    what its protective stops sold while the bot stood in shadow, which keeps placing them
+    (DECISIONS D204, D223); the thesis's own window says whose sale it was."""
     modes = RECORD_MODES[record]
     shadow = record == "shadow"
     theses = {
@@ -177,7 +179,7 @@ def read_book(store: Store, record: Record, valuer: Valuer, *, until: date) -> B
         f
         for f in order_repo.intent_fills(store)
         if f.sleeve is Sleeve.SATELLITE
-        and f.mode in modes
+        and (f.mode in modes or f.mode is ExecutionMode.SHADOW)
         and f.fill.simulated == shadow
         and f.fill.executed_at.date() <= until
     ]
