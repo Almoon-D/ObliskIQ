@@ -41,7 +41,7 @@ from ..config.changes import (
 )
 from ..config.loader import LoadedConfig, load_config
 from ..data.health import source_health
-from ..domain.capital import QuestionState
+from ..domain.capital import OwnerQuestion, QuestionState, WithdrawalReservation
 from ..domain.orders import TERMINAL_STATES, IntentState, KillSwitchRecord
 from ..domain.thesis import OPEN_STATES
 from ..env import Environment, repository_root
@@ -69,7 +69,11 @@ from .encode import to_jsonable
 
 
 class CockpitRefusal(ObliskError):
-    """A command the cockpit does not carry out, and why, in the owner's words."""
+    """A command the cockpit does not carry out, and why; ``spanish`` for the owner's Telegram."""
+
+    def __init__(self, reason: str, *, spanish: str | None = None) -> None:
+        super().__init__(reason)
+        self.spanish = spanish
 
 
 #: Error kinds whose message is already the owner's answer.
@@ -80,9 +84,16 @@ def _amount(text: str) -> Decimal:
     try:
         value = Decimal(str(text).replace("_", ""))
     except InvalidOperation:
-        raise CockpitRefusal(f"{text!r} is not an amount (digits, a point for decimals)") from None
+        raise CockpitRefusal(
+            f"{text!r} is not an amount (digits, a point for decimals)",
+            spanish=f"«{text}» no es una cantidad. Escribe solo números, con punto para los "
+            "decimales.",
+        ) from None
     if not value.is_finite() or value <= 0:
-        raise CockpitRefusal(f"{text!r} is not a positive amount")
+        raise CockpitRefusal(
+            f"{text!r} is not a positive amount",
+            spanish="La cantidad tiene que ser mayor que cero.",
+        )
     return value
 
 
@@ -92,21 +103,28 @@ def _day(text: str | None, today: date) -> date:
     try:
         return date.fromisoformat(str(text).strip())
     except ValueError:
-        raise CockpitRefusal(f"{text!r} is not a date in YYYY-MM-DD form") from None
+        raise CockpitRefusal(
+            f"{text!r} is not a date in YYYY-MM-DD form",
+            spanish=f"«{text}» no es una fecha. Escríbela así: 2027-01-31.",
+        ) from None
 
 
 def _question_id(text: str | int) -> int:
     raw = str(text).strip().upper().removeprefix("Q")
     if not raw.isdigit() or int(raw) <= 0:
-        raise CockpitRefusal(f"{text!r} is not a question id (Q<number>)")
+        raise CockpitRefusal(
+            f"{text!r} is not a question id (Q<number>)",
+            spanish=f"«{text}» no es el número de una pregunta. Míralo en /questions.",
+        )
     return int(raw)
 
 
-def preview(what: str) -> dict[str, Any]:
-    """The answer to an unconfirmed command."""
+def preview(what: str, **details: str) -> dict[str, Any]:
+    """The answer to an unconfirmed command: what it would record, in words and by name."""
     return {
         "confirmed": False,
         "preview": what,
+        "details": details,
         "next": "nothing was recorded: repeat the same command with confirm to record it",
     }
 
@@ -225,6 +243,7 @@ class Cockpit:
                 "last_cycle": facts.get("last_cycle"),
                 "settings_current": facts.get("settings") == settings_fingerprint(settings),
             }
+        pause = read_pause(self._file(settings.paths.pause_flag))
         return _json(
             {
                 "version": __version__,
@@ -232,7 +251,8 @@ class Cockpit:
                 **found,
                 "mode": "shadow (held by the FORCED_SHADOW file)" if forced else found["mode"],
                 "kill_switch": "ON" if kill_on else "off",
-                "pause": read_pause(self._file(settings.paths.pause_flag)).describe(),
+                "paused": pause.on,
+                "pause": pause.describe(),
                 "heartbeat": heartbeat,
             }
         )
@@ -314,6 +334,13 @@ class Cockpit:
             else [state for state in IntentState if state not in TERMINAL_STATES]
         )
         stored = await self._worker.run(repo.intents_in_states, states)
+        shares = await self._worker.run(thesis_repo.pinned_shares)
+        symbols = {share.conid: share.symbol for share in shares}
+
+        def symbol(conid: int) -> str | None:
+            declared = self._settings.universe.pinned(conid)
+            return symbols.get(conid) if declared is None else declared.symbol
+
         stored.sort(key=lambda s: s.intent.created_at, reverse=True)
         rows, note = self._bounded(
             [
@@ -325,6 +352,7 @@ class Cockpit:
                     "role": s.intent.role,
                     "side": s.intent.side,
                     "conid": s.intent.conid,
+                    "symbol": symbol(s.intent.conid),
                     "quantity": s.intent.terms.quantity,
                     "cash_quantity": s.intent.terms.cash_quantity,
                     "limit": s.intent.terms.price.limit,
@@ -473,6 +501,19 @@ class Cockpit:
             }
         )
 
+    async def open_questions(
+        self,
+    ) -> list[tuple[OwnerQuestion, WithdrawalReservation | None]]:
+        """The questions waiting for an answer, each with the withdrawal it is about."""
+        questions = await OwnerQuestions(self._worker).listed(open_only=True)
+        return [
+            (
+                question,
+                await self._worker.run(capital_repo.get_reservation, question.reservation_id),
+            )
+            for question in questions
+        ]
+
     async def list_questions(self, *, include_closed: bool = False) -> dict[str, Any]:
         """The owner questions waiting for an answer (every question with ``include_closed``)."""
         questions = await OwnerQuestions(self._worker).listed(open_only=not include_closed)
@@ -506,7 +547,10 @@ class Cockpit:
         change = await asyncio.to_thread(propose, config, key, value)
         check_remote(change, config.settings.remote_settings)
         if not confirm:
-            return preview(f"{change.describe()}; applied at the service's next cycle boundary")
+            changes = change.describe()
+            return preview(
+                f"{changes}; applied at the service's next cycle boundary", changes=changes
+            )
         audit = SettingsAuditLog.for_settings(self._settings, self._env)
         entries = await asyncio.to_thread(
             apply,
@@ -541,7 +585,12 @@ class Cockpit:
         )
         what = f"deposit of {deposit.amount} {deposit.currency} on {deposit.on.isoformat()}"
         if not confirm:
-            return preview(what)
+            return preview(
+                what,
+                amount=str(deposit.amount),
+                currency=deposit.currency,
+                on=deposit.on.isoformat(),
+            )
         made = await ledger.record_deposit(deposit)
         return {"confirmed": True, "recorded": f"F{made.flow_id}", "what": what}
 
@@ -563,7 +612,12 @@ class Cockpit:
             "position"
         )
         if not confirm:
-            return preview(what)
+            return preview(
+                what,
+                amount=str(reservation.amount),
+                currency=reservation.currency,
+                due_date=reservation.due_date.isoformat(),
+            )
         made = await ledger.record_reservation(reservation)
         return {"confirmed": True, "recorded": f"R{made.reservation_id}", "what": what}
 
@@ -574,14 +628,19 @@ class Cockpit:
         number = _question_id(question_id)
         question = await self._worker.run(capital_repo.get_question, number)
         if question is None:
-            raise CockpitRefusal(f"there is no question Q{number}")
+            raise CockpitRefusal(
+                f"there is no question Q{number}", spanish=f"No hay ninguna pregunta Q{number}."
+            )
         chosen = question.option(option)
         if chosen is None:
             keys = ", ".join(o.key for o in question.options)
-            raise CockpitRefusal(f"Q{number} has no option {option!r} (options: {keys})")
+            raise CockpitRefusal(
+                f"Q{number} has no option {option!r} (options: {keys})",
+                spanish=f"La pregunta Q{number} no tiene esa opción. Puedes elegir: {keys}.",
+            )
         what = f"Q{number}: {chosen.key}: {chosen.label}"
         if not confirm:
-            return preview(what)
+            return preview(what, question=f"Q{number}", option=chosen.key)
         answered = await OwnerQuestions(self._worker).answer(number, option, actor=self._actor)
         return {"confirmed": True, "answered": what, "effect": answered.effect}
 
@@ -641,7 +700,11 @@ class Cockpit:
         except Exception as exc:  # the file flag alone still stops new risk
             problems.append(f"the database flag could not be written: {type(exc).__name__}")
             if not file_set:
-                raise CockpitRefusal("kill switch NOT set: " + "; ".join(problems)) from exc
+                raise CockpitRefusal(
+                    "kill switch NOT set: " + "; ".join(problems),
+                    spanish="OJO: el freno de emergencia NO se ha podido poner. Cancela las "
+                    "compras en IBKR y para el bot en su ordenador.",
+                ) from exc
         return {
             "kill_switch": "ON",
             "effect": "orders that add risk are blocked; the service's sweep cancels working "

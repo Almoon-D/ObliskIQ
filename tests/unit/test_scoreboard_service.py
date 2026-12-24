@@ -25,8 +25,10 @@ from obliskiq.domain.tax import TaxYearSummary
 from obliskiq.errors import PreregistrationError
 from obliskiq.execution.modes import Modes
 from obliskiq.orchestration.scoreboard_jobs import ScoreboardJobs, write_report
+from obliskiq.reporting import brief
 from obliskiq.reporting import scoreboard as report
 from obliskiq.reporting.alerts import AlertBook
+from obliskiq.reporting.record import Told
 from obliskiq.reporting.reporter import Reporter
 from obliskiq.research.prereg import ScoreboardPrereg, ScoreboardSpec, load_any
 from obliskiq.research.registry import lock_path
@@ -53,11 +55,11 @@ class Sent:
         self.messages: list[tuple[str, str]] = []
         self.ok = ok
 
-    async def send(self, subject: str, body: str) -> bool:
+    async def send(self, subject: str, body: str, *, told: Told | None = None) -> bool:
         self.messages.append((subject, body))
         return self.ok
 
-    async def send_document(self, caption: str, path: Path) -> bool:
+    async def send_document(self, caption: str, path: Path, *, told: str | None = None) -> bool:
         return self.ok
 
 
@@ -382,6 +384,49 @@ def test_the_telegram_summary_is_short() -> None:
     assert "Not graded: no lock." in body
 
 
+def test_the_owner_reads_each_layer_s_share_under_the_live_ceiling() -> None:
+    given = [AllocationEvent(NOW, name, D("0.505"), "rule", "r") for name in ("thesis_book", "p")]
+    told = brief.scoreboard(
+        inputs(allocation=given, thesis_live_share=D("0.20")), kind="monthly"
+    ).body.splitlines()
+    assert "Con dinero real, la cartera de ideas puede usar ahora el 20 % del total." in told
+    assert "Con dinero real, «p» puede usar ahora el 50,5 % del total." in told
+
+
+def test_the_owner_reads_the_week_and_the_month_in_a_few_lines() -> None:
+    week = brief.scoreboard(inputs(), kind="weekly")
+    assert week.subject == "Resumen de la semana hasta el 02/11/2026"
+    assert week.body.splitlines() == [
+        "La cuenta: +2,0 %.",
+        "Exámenes de las partes del bot: 1 aprobado, 0 suspensos y 1 sin datos suficientes.",
+        "Siguiente paso, dinero real con límite: todavía no (le falta: 1).",
+        "Resultados que se alejan de lo esperado: 1.",
+        "Con dinero real, la cartera de ideas puede usar ahora el 10 % del total.",
+    ]
+    grown = Series(
+        "global equity",
+        (IndexPoint(date(2026, 10, 1), D(1)), IndexPoint(date(2026, 11, 2), D("0.99"))),
+        None,
+    )
+    view = replace(inputs().performance, account=Series("account", (), "x"), references=(grown,))
+    passed = Verdict(ExecutionMode.PAPER, (Criterion("days", True, "10"),))
+    month = brief.scoreboard(
+        inputs(
+            performance=view, grades=None, grades_missing="no lock", promotion=passed, looks=[],
+            allocation=[],
+        ),
+        kind="monthly",
+    )  # fmt: skip
+    assert month.subject == "Resumen del mes hasta el 02/11/2026"
+    assert month.body.splitlines() == [
+        "La cuenta: todavía sin datos suficientes.",
+        "Para comparar: la bolsa mundial, -1,0 %.",
+        "Hoy no se ha podido poner nota a las partes del bot.",
+        "Siguiente paso, modo de prueba: ya cumple todo.",
+    ]
+    assert "Siguiente paso" not in brief.scoreboard(inputs(promotion=None), kind="weekly").body
+
+
 # ── the service ──
 
 
@@ -457,7 +502,7 @@ async def test_the_daily_and_monthly_runs_and_their_alerts(
     # The thesis book's share is told as the account gives it, whatever its record allows.
     given = [AllocationEvent(NOW, layer, D("0.50"), "rule", "r") for layer in ("thesis_book", "p")]
     book, other = board._alerts(Changes(shares=given), NOW)
-    assert (book.facts["share"], other.facts["share"]) == ("20.00%", "50.00%")
+    assert (book.facts["share"], other.facts["share"]) == ("20 %", "50 %")
     assert "thesis_book now has 20.00% of investable capital" in book.text
     looked = board._alerts(
         Changes(h13=[h13(True, False), h13(False, True, "source:analyst"), h13(False, False)]),

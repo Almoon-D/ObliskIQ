@@ -121,6 +121,18 @@ Session 4c (D61). Entries before Session 13 are in `docs/archive/ROADMAP_LOG.md`
 
 ## Session log
 
+### The owner's messages (2026-12-24, v1.18.0)
+
+- **Landed (D218), at the owner's request:** every Telegram message is short and in Spanish; the full
+  English text goes to the log and to `owner-messages.jsonl`, beside what Telegram got.
+- **Checked:** a simulated day of the service (alert, cycle, digest, dashboard, week, month) has no
+  message left in English. A currency conversion is no longer counted as a purchase in the owner's day.
+- **Found, not fixed here:** after a start, fills that came while the bot was stopped are stored before
+  their holdings are assigned, so the first cycle's `breakers` reading leaves the holdings out: a false
+  loss the brakes judge (Follow-ups).
+- **Deferred:** the attached HTML dashboard is in English.
+- **Next:** unchanged.
+
 ### Session 37 — H18 built (2026-12-24, v1.17.0)
 
 - **Landed:** H18 locked, and `research replay rank` reads it: a whole sheet a call, the memory questions
@@ -1285,7 +1297,13 @@ settles it.
   line as another listing of a stock candidate, chosen when a thesis first orders it (D121).
 - **Fund costs (Session 39, D215):** the friction tiers are assumptions until TCA has fills. The TCA
   legs and the shadow fills still cost a fund with no size, so at the illiquid tier. The sizes age:
-  re-read them with the universe's facts. The text of the bot's own questions is English.
+  re-read them with the universe's facts.
+- **A false loss at a start (2026-12-24):** `Executor.resume()` stores the fills that came while the bot
+  was stopped, and `Reconciler.register()` assigns their holdings only at the next reconciliation. The
+  first cycle's `breakers` step runs between the two: `CapitalReader.holdings()` leaves the new holdings
+  out while the book's cash already paid them. Reproduced in the simulated service: a book of EUR 968
+  stored as EUR 217, as the day's close. Read a brake's trip after a restart with this in mind.
+- The daily dashboard (`reporting/dashboard.py`) is in English; the owner reads its caption in Spanish.
 - The selector does not score the withholding a fund suffers by its domicile (MASTER_PLAN §5.8):
   every equity candidate is Irish and a fund's closes are net of it (D120). It joins when a
   candidate of another domicile competes for an equity role.

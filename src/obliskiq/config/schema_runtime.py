@@ -15,7 +15,7 @@ from typing import Annotated, Final, Literal, Self
 from pydantic import Field, PositiveFloat, PositiveInt, model_validator
 
 from ..domain.base import CountryCode, CurrencyCode, NonEmptyText
-from ..domain.calendar import Mic
+from ..domain.calendar import Mic, TimeZoneName
 from .base import FrozenModel
 
 type Anchor = Literal["open", "close"]
@@ -243,11 +243,12 @@ class TelegramConfig(FrozenModel):
     timeout_seconds: PositiveFloat
 
 
-#: The languages an alert can be read in (``reporting/wording.py``).
-type AlertLanguage = Literal["en", "es"]
+#: The languages the owner can read the bot in (``reporting/wording.py``, ``reporting/brief.py``).
+type OwnerLanguage = Literal["en", "es"]
 
 
 class ReportingConfig(FrozenModel):
     telegram: TelegramConfig
     digest_rows: PositiveInt
-    alert_language: AlertLanguage
+    language: OwnerLanguage
+    timezone: TimeZoneName

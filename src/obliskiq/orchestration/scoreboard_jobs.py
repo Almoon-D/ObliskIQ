@@ -12,6 +12,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from ..execution.modes import Modes
+from ..reporting import brief
 from ..reporting import scoreboard as report
 from ..reporting.reporter import Reporter
 from ..scoreboard.promotion import MONTHLY_REPORT_COMMAND
@@ -126,7 +127,10 @@ class ScoreboardJobs:
                 monthly=False,
             )
             write_report(self._data_dir, "weekly", session_date, report.weekly(inputs))
-            return await self._reporter.report(*report.summary(inputs, kind="weekly"))
+            return await self._reporter.report(
+                *report.summary(inputs, kind="weekly"),
+                spanish=lambda: brief.scoreboard(inputs, kind="weekly"),
+            )
 
         await record.step("report", send, _judge_report("report"))
         return await record.finish()
@@ -154,7 +158,10 @@ class ScoreboardJobs:
                 mode=await self._modes.current(), since=first, as_of=session_date, monthly=True
             )
             write_report(self._data_dir, "monthly", session_date, report.monthly(inputs))
-            return await self._reporter.report(*report.summary(inputs, kind="monthly"))
+            return await self._reporter.report(
+                *report.summary(inputs, kind="monthly"),
+                spanish=lambda: brief.scoreboard(inputs, kind="monthly"),
+            )
 
         await record.step("month_end", month_end, _judge("month_end"))
         await record.step("report", send, _judge_report("report"))

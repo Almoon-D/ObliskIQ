@@ -13,8 +13,10 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import get_args
 from uuid import uuid7
+from zoneinfo import ZoneInfo
 
 import pytest
+from service_rig import RecordingNotifier
 
 from obliskiq.calendars.status import BlockReason, Disagreement, DisagreementKind
 from obliskiq.cli.app import build_parser
@@ -23,14 +25,18 @@ from obliskiq.execution.boundary import OrderAlert, OrderAlertKind
 from obliskiq.ibkr.session import SessionAlert, SessionAlertKind
 from obliskiq.orchestration.assemble import build_reporter
 from obliskiq.reporting.alerts import Alert, Severity, from_disagreement, from_order, from_session
-from obliskiq.reporting.wording import SPANISH, Words, message
+from obliskiq.reporting.record import Told
+from obliskiq.reporting.wording import SPANISH, Words, headline, in_spanish, raised
 from obliskiq.store.scoreboard import LayerEventKind
 
 AT = datetime(2026, 12, 23, 9, 30, tzinfo=UTC)
 SRC = Path(__file__).parents[2] / "src" / "obliskiq"
+MADRID = ZoneInfo("Europe/Madrid")
 MONEY = "¿Se ha movido dinero? "
 ACT = "¿Tienes que hacer algo? "
-DETAIL = "Detalle técnico: "
+NOTHING = "No se ha movido dinero y no tienes que hacer nada."
+#: The most an alert may take of the owner's screen, its facts apart.
+BRIEF = 480
 
 #: The alerts raised under a kind composed from an enumeration, by its prefix.
 COMPOSED = {
@@ -40,6 +46,12 @@ COMPOSED = {
 }
 #: The facts of the alerts whose raise site names its kind in a variable: none.
 FACTLESS = ("order.", "session.", "breaker.")
+
+
+def _spanish(alert: Alert, about: str = "") -> Told:
+    told = in_spanish(alert, MADRID, about=about)
+    assert told is not None
+    return told
 
 
 def _texts(words: Words) -> tuple[str, ...]:
@@ -166,21 +178,26 @@ def test_every_command_the_words_give_exists(key: str, command: str) -> None:
 
 
 @pytest.mark.parametrize("key", sorted(SPANISH))
-def test_every_message_says_what_happened_whether_money_moved_and_what_to_do(key: str) -> None:
+def test_every_message_is_brief_and_says_whether_money_moved_and_what_to_do(key: str) -> None:
     kind, _, case = key.partition(":")
     facts = {name: f"[{name}]" for name in _names(SPANISH[key])}
     alert = Alert(kind, kind, "the raised line", Severity.WARNING, AT, case=case, facts=facts)
-    subject, body = message(alert, "es")
-    assert subject.startswith("ObliskIQ: ")
-    happened, money, act, detail = body.split("\n\n")
-    assert happened.startswith("⚠️ ")
-    assert money.startswith(MONEY)
-    assert len(money) > len(MONEY)
-    assert act.startswith(ACT)
-    assert len(act) > len(ACT)
-    assert detail == f"{DETAIL}{kind}: the raised line"
-    assert all(f"[{name}]" in subject + body for name in facts)
-    assert "{" not in subject + body
+    told = _spanish(alert)
+    assert told.subject.startswith("⚠️ ")
+    happened, answers = told.body.rsplit("\n\n", 1)
+    assert happened
+    if answers != NOTHING:
+        money, act = answers.split("\n")
+        assert money.startswith(MONEY)
+        assert len(money) > len(MONEY)
+        assert act.startswith(ACT)
+        assert len(act) > len(ACT)
+    shown = told.subject + told.body
+    assert all(f"[{name}]" in shown for name in facts)
+    assert "{" not in shown
+    assert "the raised line" not in shown
+    assert kind not in shown
+    assert len(shown) <= BRIEF
 
 
 def test_a_closed_venue_a_late_quote_and_a_lost_session_read_as_the_owner_speaks() -> None:
@@ -193,49 +210,59 @@ def test_a_closed_venue_a_late_quote_and_a_lost_session_read_as_the_owner_speaks
         case="incident_overlap",
         facts={"venue": "Hong Kong Exchange"},
     )
-    subject, body = message(closed, "es")
-    assert subject == "ObliskIQ: Hong Kong Exchange: mercado parado por una incidencia"
-    assert "no envía órdenes allí" in body
-    assert f"{ACT}No." in body
+    told = _spanish(closed)
+    assert told.subject == "⚠️ Hong Kong Exchange: mercado parado por una incidencia"
+    assert "no envía órdenes allí" in told.body
+    assert f"{ACT}No." in told.body
 
     late = from_order(
         OrderAlert(
             OrderAlertKind.WARNING_DECLINED, uuid7(), "o354 declined", at=AT, case="late_quote"
         )
     )
-    subject, body = message(late, "es")
-    assert subject == "ObliskIQ: Orden parada: el precio llegaba con retraso"
-    assert f"{MONEY}No." in body
-    assert f"{ACT}No." in body
+    told = _spanish(late, about="Orden: compra de 5 VWCE.")
+    assert told.subject == "⚠️ Orden parada: el precio llegaba con retraso"
+    assert "\nOrden: compra de 5 VWCE.\n\n" in told.body
+    assert f"{MONEY}No." in told.body
 
     lost = from_session(SessionAlert(kind=SessionAlertKind.SESSION_LOST, detail="401", at=AT))
-    subject, body = message(lost, "es")
-    assert subject == "ObliskIQ: Se ha cortado la conexión con IBKR"
-    assert f"{MONEY}No." in body
-    assert f"{ACT}No." in body
+    told = _spanish(lost)
+    assert told.subject == "⚠️ Se ha cortado la conexión con IBKR"
+    assert f"{ACT}No." in told.body
+
+    back = from_session(SessionAlert(kind=SessionAlertKind.REAUTHENTICATED, detail="ok", at=AT))
+    assert _spanish(back) == Told(
+        "🔵 Conexión con IBKR recuperada", f"El bot vuelve a trabajar con normalidad.\n\n{NOTHING}"
+    )
 
 
-def test_a_calendar_disagreement_names_the_venue_as_the_owner_knows_it() -> None:
+def test_facts_read_on_the_owners_calendar_and_clock() -> None:
     found = Disagreement(
         "XETR", date(2026, 12, 30), DisagreementKind.IS_SESSION, "ibkr", "closed", "open"
     )
-    alert = from_disagreement(found, AT, venue="Xetra")
-    subject, body = message(alert, "es")
-    assert subject == "ObliskIQ: Xetra: IBKR da otro horario"
-    assert "2026-12-30" in body
+    told = _spanish(from_disagreement(found, AT, venue="Xetra"))
+    assert told.subject == "⚠️ Xetra: IBKR da otro horario"
+    assert "30/12/2026" in told.body
+    asked = Alert(
+        "capital.question", "k", "Q3", Severity.CRITICAL, AT,
+        facts={"number": "3", "question": "¿?", "deadline": AT, "default": "cobrar"},
+    )  # fmt: skip
+    assert "antes del 23/12/2026 a las 10:30" in _spanish(asked).body
 
 
-def test_an_alert_is_never_lost_to_its_wording(caplog: pytest.LogCaptureFixture) -> None:
-    raised = Alert("service.unheard_of", "k", "what happened", Severity.CRITICAL, AT)
-    expected = ("ObliskIQ alert: service.unheard_of", "🚨 service.unheard_of: what happened")
-    assert message(raised, "es") == expected
+def test_an_alert_without_words_or_facts_is_read_as_it_was_raised(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    unknown = Alert("service.unheard_of", "k", "what happened", Severity.CRITICAL, AT)
+    assert in_spanish(unknown, MADRID) is None
     assert "no words for the owner" in caplog.text
     venue = Alert("service.venue_blocked", "k", "XETR is blocked", Severity.WARNING, AT)
-    assert message(venue, "es") == (
+    assert in_spanish(venue, MADRID) is None
+    assert "a fact it does not carry" in caplog.text
+    assert raised(venue) == (
         "ObliskIQ alert: service.venue_blocked",
         "⚠️ service.venue_blocked: XETR is blocked",
     )
-    assert "a fact it does not carry" in caplog.text
 
 
 def test_a_case_without_words_of_its_own_takes_its_kinds() -> None:
@@ -248,38 +275,26 @@ def test_a_case_without_words_of_its_own_takes_its_kinds() -> None:
         case="no_tradable_window",
         facts={"venue": "Xetra"},
     )
-    assert message(venue, "es") == message(replace(venue, case=""), "es")
+    assert in_spanish(venue, MADRID) == in_spanish(replace(venue, case=""), MADRID)
 
 
-def test_in_english_the_message_is_the_alert_as_raised() -> None:
-    lost = from_session(SessionAlert(kind=SessionAlertKind.SESSION_LOST, detail="401", at=AT))
-    assert message(lost, "en") == ("ObliskIQ alert: session.session_lost", lost.message())
+def test_an_open_alert_is_listed_by_its_title() -> None:
+    assert headline("order.stop_missing") == "Una posición está sin protección completa"
+    assert headline("service.venue_blocked") is None  # it names the venue, which the list lacks
+    assert headline("service.unheard_of") is None
 
 
-async def test_the_service_reports_in_the_configured_language(
+async def test_the_owner_reads_their_language_and_the_record_keeps_the_english(
     shipped_settings: ObliskConfig, tmp_path: Path
 ) -> None:
-    class Kept:
-        def __init__(self) -> None:
-            self.sent: list[str] = []
-
-        async def send(self, subject: str, body: str) -> bool:
-            self.sent.append(subject)
-            return True
-
-        async def send_document(self, caption: str, path: Path) -> bool:
-            return True
-
     lost = from_session(SessionAlert(kind=SessionAlertKind.SESSION_LOST, detail="401", at=AT))
-    for language, subject in (
-        ("es", "ObliskIQ: Se ha cortado la conexión con IBKR"),
-        ("en", "ObliskIQ alert: session.session_lost"),
-    ):
-        reporting = shipped_settings.reporting.model_copy(update={"alert_language": language})
-        kept = Kept()
+    for language, told in (("es", _spanish(lost)), ("en", None)):
+        reporting = shipped_settings.reporting.model_copy(update={"language": language})
+        kept = RecordingNotifier()
         reporter = build_reporter(
             shipped_settings.model_copy(update={"reporting": reporting}), kept, tmp_path / language
         )
         reporter.push(lost, "session")
         assert await reporter.flush() == 1
-        assert kept.sent == [subject]
+        assert kept.sent == [("ObliskIQ alert: session.session_lost", lost.message())]
+        assert kept.told == [told]

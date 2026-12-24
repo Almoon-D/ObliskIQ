@@ -97,13 +97,15 @@ class OrderAlertKind(StrEnum):
 @dataclass(frozen=True, slots=True)
 class OrderAlert:
     """Something the owner must hear about an order (``intent_id`` ``None``: about the account).
-    ``case``: the situation within the kind, for the owner's wording alone."""
+    ``case`` (the situation within the kind) and ``conid`` (the security, where the alert is about
+    one) serve the owner's wording alone."""
 
     kind: OrderAlertKind
     intent_id: UUID | None
     detail: str
     at: datetime
     case: str = ""
+    conid: int | None = None
 
 
 type OrderAlertHook = Callable[[OrderAlert], None]
