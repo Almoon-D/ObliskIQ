@@ -14,10 +14,11 @@ import pytest
 from order_rig import terms
 from service_rig import IBGM, IWDA, ServiceRig
 
-from obliskiq.domain.orders import IntentState, OrderSide, ReconcileStatus
+from obliskiq.domain.orders import Fill, IntentState, OrderSide, ReconcileStatus
 from obliskiq.execution.boundary import OrderAlert, OrderAlertKind
 from obliskiq.reporting import digest as digest_module
 from obliskiq.store import capital as capital_repo
+from obliskiq.store import orders as orders_repo
 
 BEFORE_EUROPE = datetime(2026, 10, 26, 8, 55, tzinfo=UTC)
 DIGEST = datetime(2026, 10, 26, 20, 30, tzinfo=UTC)
@@ -73,6 +74,28 @@ async def test_a_day_of_the_service_is_told_in_spanish(make: Any) -> None:
     assert month is not None
     assert week.subject == "Resumen de la semana hasta el 26/10/2026"
     assert month.subject == "Resumen del mes hasta el 26/10/2026"
+
+
+async def test_the_digest_tells_the_bots_trades_from_the_others(make: Any) -> None:
+    s = await make(paper=True)
+    by_hand = [
+        Fill(
+            execution_id=f"hand-{n}", coid=coid, conid=IWDA, side=OrderSide.BUY,
+            quantity=Decimal(1), price=Decimal(100), commission=Decimal(1),
+            executed_at=DIGEST - timedelta(hours=n),
+        )
+        for n, coid in ((1, None), (2, "another-program"))
+    ]  # fmt: skip
+    await s.rig.store(orders_repo.upsert_fills, by_hand)
+    await run_until(s, DIGEST - timedelta(minutes=1), DIGEST + timedelta(minutes=1))
+    (told,) = s.notifier.heard("ObliskIQ daily digest")
+    assert told is not None
+    assert (
+        "Hoy no ha comprado ni vendido nada.\nOperaciones de la cuenta que no son del bot: 2."
+        in (told.body)
+    )
+    assert "Fills today (0):" in s.notifier.digest()
+    assert "Fills today the bot did not order: 2" in s.notifier.digest()
 
 
 async def test_an_alert_names_its_security_or_its_order(make: Any) -> None:

@@ -4666,3 +4666,17 @@ the book owing dollars; booking the account's part to a second book, which nobod
 
 Rejected: H18 as it is, trusting the memory probe to trim (40 questions a quarter see a strong memory, not a
 faint one); older models with the older cutoff (nobody would run them); waiting for more weeks.
+
+## The account's other trades (2026-12-24)
+
+### D222 · A paper tax record takes the book's trades; a real one, the account's (§5.16; amends D110)
+
+- **Found (paper, 2026-12-24):** the tax book took every trade in the account. A test run by hand replaced
+  a lot of the bot's and booked losses of its own; 77 trades it could not place sent 77 messages.
+- **A real account is unchanged:** LIRPF art. 37.2 takes the units "el contribuyente" sells for the first
+  ones they bought, and art. 33.5.f speaks of the same person. A trade by hand moves the bot's lots there.
+- **On paper** no tax is owed: the record takes what the book's cash counts (D220). The rest is `outside`.
+- **A paper record can be worked out again** (`tax rebuild`), whole; the results of before stay stored and
+  count no more. A real one never: a return may rest on it.
+- **One message a pass**, with the count, for trades the lots cannot place.
+- **Rejected:** a list of trades declared as a test: one forgotten line spoils the record.

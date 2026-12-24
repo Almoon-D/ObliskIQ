@@ -65,6 +65,7 @@ def _run[T](loaded: Loaded, work: Callable[[Scoreboard, Modes, StoreWorker], Awa
                 TAX_POLICIES.resolve(loaded.profile, settings),
                 worker=worker,
                 directory=directory,
+                broker_profile=loaded.env.ibkr_profile,
             )
             board = Scoreboard(
                 settings,

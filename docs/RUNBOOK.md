@@ -197,8 +197,9 @@ failure in it, never an empty one.
 
 ## Money in and out, questions, tax
 
-None of these opens a brokerage session, so all are safe beside the running service. Each one
-that records something first says what it would do; add `--confirm` to record it.
+None of these opens a brokerage session, so all are safe beside the running service, except `tax
+rebuild --confirm`, which needs it stopped. Each one that records something first says what it would
+do; add `--confirm` to record it.
 
 ```
 uv run obliskiq cash deposit 1237.57                    # money you added
@@ -213,7 +214,13 @@ uv run obliskiq questions answer 3 postpone             # by its deadline, or th
 uv run obliskiq holdings external add --broker DEGIRO --symbol VWCE --quantity 10 \
     --currency EUR --value 1100                         # a holding at a broker with no API
 uv run obliskiq tax report --year 2026 --out tax-2026.csv   # not tax advice
+uv run obliskiq tax rebuild --reason "trades of a test"  # a paper account's record, worked out again
 ```
+
+The tax record of a real account counts every trade in it, yours included, because the law does; it
+does not see what you hold at other brokers. That of a paper account counts the bot's trades alone.
+`tax rebuild` works a paper record out again from the recorded trades and shows what would change; a
+real one is never rewritten.
 
 `cash classify` asks whose money it is when the bot manages a capped book. `--outside-book`:
 interest on the account's own cash, or a dividend or fee of something the bot does not hold.

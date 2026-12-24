@@ -3,8 +3,9 @@ numbering, and every fill the live tax book took with the realisations it made.
 
 The state is the system's own and is saved and read whole (DECISIONS D46, D74): a save replaces
 the lots, the windows and the ledger in one transaction, together with the fill that changed
-them, so a reader never sees half of one engine's state and a fill is never taken twice. Amounts
-are decimals written as text.
+them, so a reader never sees half of one engine's state and a fill is never taken twice. A rebuild
+replaces the state and what became of every fill at once; the realisations of before it stay in the
+table and are read no more. Amounts are decimals written as text.
 
 SPDX-License-Identifier: AGPL-3.0-or-later
 """
@@ -30,7 +31,7 @@ from ..errors import StoreError
 from .db import Store
 from .mappers import date_text, read_date, read_stamp, stamp_text
 
-type FillOutcome = Literal["applied", "held", "incomplete"]
+type FillOutcome = Literal["applied", "held", "incomplete", "outside"]
 
 _COLUMNS = "lot_id, security, acquired_on, quantity, cost, deferred_loss, replacement_units"
 
@@ -177,30 +178,57 @@ def record_taken_fill(
     with store.transaction():
         if state is not None:
             _save_state(store, state, saved_at=taken.taken_at)
+        _insert_taken(store, taken, realisations)
+
+
+def _insert_taken(store: Store, taken: TakenFill, realisations: Sequence[Realisation]) -> None:
+    store.execute(
+        "INSERT INTO tax_fills (execution_id, outcome, detail, taken_at) VALUES (?, ?, ?, ?)",
+        (taken.execution_id, taken.outcome, taken.detail, stamp_text(taken.taken_at)),
+    )
+    store.executemany(
+        "INSERT INTO tax_realisations (execution_id, security, lot_id, acquired_on, "
+        "disposed_on, quantity, proceeds, cost, released, deferred) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        [
+            (
+                taken.execution_id,
+                r.security,
+                r.lot_id,
+                date_text(r.acquired_on),
+                date_text(r.disposed_on),
+                str(r.quantity),
+                str(r.proceeds),
+                str(r.cost),
+                str(r.released),
+                str(r.deferred),
+            )
+            for r in realisations
+        ],
+    )
+
+
+def record_tax_rebuild(
+    store: Store,
+    fills: Sequence[tuple[TakenFill, Sequence[Realisation]]],
+    *,
+    state: TaxState,
+    at: datetime,
+    actor: str,
+    reason: str,
+) -> None:
+    """Replace the whole record with one worked out again: the state, what became of every fill
+    and the realisations they made, in one transaction."""
+    with store.transaction():
         store.execute(
-            "INSERT INTO tax_fills (execution_id, outcome, detail, taken_at) VALUES (?, ?, ?, ?)",
-            (taken.execution_id, taken.outcome, taken.detail, stamp_text(taken.taken_at)),
+            "INSERT INTO tax_rebuilds (at, actor, reason, realisations_through) "
+            "SELECT ?, ?, ?, coalesce(max(realisation_id), 0) FROM tax_realisations",
+            (stamp_text(at), actor, reason),
         )
-        store.executemany(
-            "INSERT INTO tax_realisations (execution_id, security, lot_id, acquired_on, "
-            "disposed_on, quantity, proceeds, cost, released, deferred) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            [
-                (
-                    taken.execution_id,
-                    r.security,
-                    r.lot_id,
-                    date_text(r.acquired_on),
-                    date_text(r.disposed_on),
-                    str(r.quantity),
-                    str(r.proceeds),
-                    str(r.cost),
-                    str(r.released),
-                    str(r.deferred),
-                )
-                for r in realisations
-            ],
-        )
+        store.execute("DELETE FROM tax_fills")
+        for taken, realisations in fills:
+            _insert_taken(store, taken, realisations)
+        _save_state(store, state, saved_at=at)
 
 
 def taken_fills(store: Store) -> dict[str, TakenFill]:
@@ -283,10 +311,12 @@ def _windowed(row: sqlite3.Row) -> OpenLossWindow:
 
 
 def realisations_between(store: Store, *, since: date, until: date) -> list[Realisation]:
-    """The realisations disposed of from ``since`` to ``until``, in the order they were made."""
+    """The realisations disposed of from ``since`` to ``until``, in the order they were made; those
+    a rebuild replaced are left out."""
     rows = store.execute(
         "SELECT security, lot_id, acquired_on, disposed_on, quantity, proceeds, cost, released, "
         "deferred FROM tax_realisations WHERE disposed_on >= ? AND disposed_on <= ? "
+        "AND realisation_id > (SELECT coalesce(max(realisations_through), 0) FROM tax_rebuilds) "
         "ORDER BY realisation_id",
         (date_text(since), date_text(until)),
     ).fetchall()

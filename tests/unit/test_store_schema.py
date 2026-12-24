@@ -178,6 +178,10 @@ SHAPE = {
         "acquired_on:TEXT!, disposed_on:TEXT!, quantity:TEXT!, proceeds:TEXT!, cost:TEXT!, "
         "released:TEXT!, deferred:TEXT!"
     ),
+    # 028_tax_own_trades
+    "tax_rebuilds": (
+        "rebuild_id:INTEGER*, at:TEXT!, actor:TEXT!, reason:TEXT!, realisations_through:INTEGER!"
+    ),
     "fx_rates": (
         "currency:TEXT!*, on_date:TEXT!*, rate_to_base:TEXT!, source:TEXT!, observed_at:TEXT!"
     ),

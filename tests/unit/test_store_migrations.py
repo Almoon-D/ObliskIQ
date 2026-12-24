@@ -462,3 +462,34 @@ def test_022_keeps_the_analyst_s_earlier_calls_and_their_drafts(
             "'2026-11-27T21:30:00Z', 'gemini', 'm', 1, ?, 'ok', 1, 1, 1, 0.0, 'lite')",
             ("a" * 64, "b" * 64),
         )
+
+
+def test_028_keeps_the_fills_the_tax_book_took(
+    connection: sqlite3.Connection, tmp_path: Path
+) -> None:
+    directory = tmp_path / "shipped"
+    directory.mkdir()
+    shipped = available_migrations()
+    wider = next(path for path in shipped if path.name == "028_tax_own_trades.sql")
+    for path in shipped:
+        if path.name < wider.name:
+            (directory / path.name).write_bytes(path.read_bytes())
+    migrate(connection, directory)
+    stamp = "2026-12-24T18:21:20Z"
+    for execution_id in ("a", "b", "c"):
+        connection.execute(
+            "INSERT INTO fills (execution_id, conid, side, quantity, price, executed_at, "
+            "simulated) VALUES (?, 7089, 'BUY', '1', '51.49', ?, 0)",
+            (execution_id, stamp),
+        )
+    taken = [("a", "applied", "applied", stamp), ("b", "incomplete", "no instrument", stamp)]
+    insert = "INSERT INTO tax_fills (execution_id, outcome, detail, taken_at) VALUES (?, ?, ?, ?)"
+    connection.executemany(insert, taken)
+    (directory / wider.name).write_bytes(wider.read_bytes())
+    assert migrate(connection, directory) == [wider.name]
+    rows = "SELECT execution_id, outcome, detail, taken_at FROM tax_fills ORDER BY execution_id"
+    assert connection.execute(rows).fetchall() == taken
+    connection.execute(insert, ("c", "outside", "not the bot's", stamp))
+    assert connection.execute("PRAGMA foreign_key_check").fetchall() == []
+    with pytest.raises(sqlite3.IntegrityError):
+        connection.execute(insert, ("c", "applied", "twice", stamp))

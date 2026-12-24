@@ -21,7 +21,7 @@ from decimal import Decimal
 
 from ..config.schema import ObliskConfig
 from ..domain.capital import CashFlow, ReservationState
-from ..domain.orders import ExecutionMode
+from ..domain.orders import ExecutionMode, IntentRole
 from ..store import capital as capital_repo
 from ..store import orders as repo
 from ..store.db import Store
@@ -36,6 +36,12 @@ ZERO = Decimal(0)
 #: The reason a conversion of the owner's connectivity tests carries (``live_test.py``): how the
 #: book tells it from its own.
 TEST_CONVERSION = "execution test"
+
+
+def is_test_conversion(entry: IntentFill) -> bool:
+    """Whether a fill is a conversion one of the owner's connectivity tests made: their money,
+    never the book's."""
+    return entry.role is IntentRole.CONVERSION and entry.reason == TEST_CONVERSION
 
 
 def is_shadow_family(mode: ExecutionMode) -> bool:
@@ -107,7 +113,7 @@ class CappedBook:
         self, entry: IntentFill, moved: dict[str, Decimal], cash: Mapping[str, Decimal]
     ) -> dict[str, Decimal]:
         """What of a conversion's fill moved the book's money, given the ``cash`` it held then."""
-        if entry.reason == TEST_CONVERSION:
+        if is_test_conversion(entry):
             return {}
         sold, amount = min(moved.items(), key=lambda move: move[1])
         if sold == self._base:

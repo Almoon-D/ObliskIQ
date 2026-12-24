@@ -1,7 +1,8 @@
 """The live tax book: the account's fills become lots under the active policy, checked against
 Session 4b's lot engine and by hand; the two-month rule triggered by a live buy after a loss sale,
 deferred and later released; currency lots on a conversion and its repatriation; carry-forward
-expiry; what the book cannot account for; persistence across a restart; the annual report; and a
+expiry; what the book cannot account for; whose trades count on a real and on a paper account, and
+a paper record worked out again; persistence across a restart; the annual report; and a
 jurisdiction switch that swaps the policy with no code change.
 
 SPDX-License-Identifier: AGPL-3.0-or-later
@@ -10,20 +11,33 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 import csv
 import io
 import shutil
-from collections.abc import AsyncIterator, Callable
+import sqlite3
+from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import replace
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 
 import pytest
 
 from obliskiq.config import ObliskConfig, load_config
-from obliskiq.domain.orders import Fill, OrderSide
+from obliskiq.domain.orders import (
+    ExecutionMode,
+    Fill,
+    IntentRole,
+    LimitPrice,
+    OrderSide,
+    OrderTerms,
+    Sleeve,
+    TimeInForce,
+)
 from obliskiq.domain.tax import Realisation, SecurityKind, TaxLot
-from obliskiq.errors import TaxError
+from obliskiq.errors import StoreError, TaxError
 from obliskiq.execution.account import CashLine, CashRead
+from obliskiq.execution.capped_book import TEST_CONVERSION
 from obliskiq.execution.instruments import UniverseDirectory
+from obliskiq.execution.intents import new_intent
+from obliskiq.execution.modes import Profile
 from obliskiq.jurisdiction import TAX_POLICIES, load_profile
 from obliskiq.store import fx as fx_repo
 from obliskiq.store import lots as lots_repo
@@ -76,6 +90,7 @@ def book_of(
     settings: ObliskConfig, worker: StoreWorker, clock: Callable[[], datetime],
     jurisdiction: str = "es",
     config_dir: Path | None = None,
+    broker_profile: Profile | None = "live",
 ) -> TaxBook:  # fmt: skip
     root = config_dir or Path(__file__).resolve().parents[2] / "config"
     policy = TAX_POLICIES.resolve(load_profile(root, jurisdiction), settings)
@@ -84,6 +99,7 @@ def book_of(
         policy,
         worker=worker,
         directory=UniverseDirectory.from_settings(settings),
+        broker_profile=broker_profile,
         now=clock,
     )
 
@@ -340,6 +356,214 @@ def test_an_instrument_without_tax_facts_has_no_identity(shipped_settings: Oblis
     assert identity_of(424242, directory, facts) is None
     wrong = {IWDA: replace(facts[IWDA], issuer=None)}
     assert identity_of(IWDA, directory, wrong) is None  # an ETF names its issuer
+
+
+# ── whose trades count ──
+
+
+async def ordered(
+    settings: ObliskConfig, worker: StoreWorker, made: Fill, *, reason: str = "rebalance"
+) -> Fill:  # fmt: skip
+    """``made`` recorded as the fill of an order of the bot's."""
+    at = made.executed_at - timedelta(minutes=1)
+    converts = made.conid == EURUSD
+    trades = IntentRole.ENTRY if made.side is BUY else IntentRole.EXIT
+    intent = new_intent(
+        settings,
+        sleeve=Sleeve.CORE,
+        role=IntentRole.CONVERSION if converts else trades,
+        terms=OrderTerms(
+            conid=made.conid, side=made.side, conversion=converts,
+            quantity=None if converts else made.quantity,
+            cash_quantity=made.quantity if converts else None,
+            price=LimitPrice(limit=made.price), tif=TimeInForce.DAY, venue="SMART",
+        ),
+        reason=reason,
+        mode=ExecutionMode.PAPER,
+        approval_required=False,
+        created_at=at,
+        expires_at=at + timedelta(hours=8),
+    )  # fmt: skip
+    coid = str(intent.intent_id)
+    await worker.run(repo.insert_intent, intent, coid=coid, at=at)
+    own = made.model_copy(update={"coid": coid})
+    await record(worker, own)
+    return own
+
+
+#: The day of the hand-made trades below, three weeks after the bot's purchase.
+BY_HAND = date(2026, 6, 23)
+
+
+async def bought_and_traded_by_hand(settings: ObliskConfig, worker: StoreWorker) -> Fill:
+    """The bot buys one unit; three weeks later somebody buys and sells one of the same security
+    in the account, at a loss. The bot's purchase."""
+    own = await ordered(settings, worker, fill(IBGM, BUY, "1", "100", date(2026, 6, 1), "1"))
+    await record(
+        worker,
+        fill(IBGM, BUY, "1", "99", BY_HAND, "1"),
+        fill(IBGM, SELL, "1", "98", BY_HAND, "1"),
+    )
+    return own
+
+
+async def test_on_a_real_account_a_trade_made_by_hand_moves_the_bots_lot(
+    shipped_settings: ObliskConfig, worker: StoreWorker, clock: Clock
+) -> None:
+    """FIFO is the taxpayer's (LIRPF art. 37.2): the unit sold is the first one bought, the bot's,
+    and its loss waits on the unit bought by hand (art. 33.5.f)."""
+    await bought_and_traded_by_hand(shipped_settings, worker)
+    book = book_of(shipped_settings, worker, clock)
+    outcome = await book.catch_up()
+    assert (len(outcome.applied), outcome.outside) == (3, [])
+    (lot,) = (await book.engine()).lots()
+    assert (lot.acquired_on, lot.cost, lot.deferred_loss) == (BY_HAND, D(100), D(4))
+
+
+async def test_on_paper_a_trade_that_is_not_the_bots_moves_nothing(
+    shipped_settings: ObliskConfig, worker: StoreWorker, clock: Clock
+) -> None:
+    own = await bought_and_traded_by_hand(shipped_settings, worker)
+    # One in an instrument nobody describes, and one of today whose currency has no rate yet.
+    today = clock.now.date()
+    await record(worker, fill(424242, BUY, "1", "10", today), fill(IWDA, BUY, "1", "100", today))
+    later = await ordered(shipped_settings, worker, fill(IBGM, BUY, "2", "90", today, "1"))
+    book = book_of(shipped_settings, worker, clock, broker_profile="paper")
+    outcome = await book.catch_up()
+    assert outcome.applied == [own.execution_id, later.execution_id]
+    assert (len(outcome.outside), outcome.incomplete, outcome.waiting) == (4, [], None)
+    engine = await book.engine()
+    assert [(lot.cost, lot.deferred_loss) for lot in engine.lots()] == [(D(101), 0), (D(181), 0)]
+    assert engine.ledger.years_with_activity() == ()
+    assert (await book.hooks()).complete(IBGM, D(3))
+    taken = await worker.run(lots_repo.taken_fills)
+    assert sorted(t.outcome for t in taken.values()) == ["applied"] * 2 + ["outside"] * 4
+    again = await book.catch_up()  # and each is taken once
+    assert (again.applied, again.outside) == ([], [])
+
+
+async def test_on_paper_the_owners_test_conversion_is_not_the_books(
+    shipped_settings: ObliskConfig, worker: StoreWorker, clock: Clock
+) -> None:
+    """As in the book's cash (D220): the conversion of a connectivity test counts for nothing, and
+    the share the test bought is held by the book."""
+    day = date(2026, 6, 1)
+    await worker.run(fx_repo.record_rates, [FxRate("USD", day, D("0.9"), "test", clock.now)])
+    test = await ordered(
+        shipped_settings, worker, fill(EURUSD, SELL, "2500", "1.10", day, "2"),
+        reason=TEST_CONVERSION,
+    )  # fmt: skip
+    share = await ordered(
+        shipped_settings, worker, fill(IWDA, BUY, "1", "100", day, "1"), reason=TEST_CONVERSION
+    )
+    paper = book_of(shipped_settings, worker, clock, broker_profile="paper")
+    outcome = await paper.catch_up()
+    assert (outcome.outside, outcome.applied) == ([test.execution_id], [share.execution_id])
+    assert [lot.security for lot in (await paper.engine()).lots()] == [security_key(IWDA)]
+
+
+# ── a paper record worked out again ──
+
+
+def realised(worker: StoreWorker) -> Awaitable[list[Realisation]]:
+    first, last = year_bounds(2026)
+    return worker.run(lots_repo.realisations_between, since=first, until=last)
+
+
+async def test_a_paper_record_is_worked_out_again_from_its_own_trades(
+    shipped_settings: ObliskConfig, worker: StoreWorker, clock: Clock
+) -> None:
+    """A record that took the hand-made trades, as a real account's does."""
+    await bought_and_traded_by_hand(shipped_settings, worker)
+    shadow = fill(IBGM, BUY, "5", "100", BY_HAND).model_copy(update={"simulated": True})
+    await ordered(shipped_settings, worker, shadow)  # the shadow book's: in no tax record
+    await record(worker, fill(424242, BUY, "1", "10", BY_HAND))
+    await book_of(shipped_settings, worker, clock).catch_up()
+    state = await worker.run(lots_repo.load_tax_state)
+    taken = await worker.run(lots_repo.taken_fills)
+    (sold,) = await realised(worker)
+    book = book_of(shipped_settings, worker, clock, broker_profile="paper")
+
+    asked = await book.rebuild(actor="test", reason="a look", save=False)
+    assert asked.before == state
+    assert asked.outcomes_before == {"applied": 3, "incomplete": 1}
+    assert asked.outcomes_after == {"applied": 1, "outside": 3}
+    assert await worker.run(lots_repo.load_tax_state) == state  # a look changes nothing
+    assert await worker.run(lots_repo.taken_fills) == taken
+    assert await realised(worker) == [sold]
+
+    made = await book.rebuild(actor="test", reason="trades of a paper test", save=True)
+    assert made.after == await worker.run(lots_repo.load_tax_state)
+    (lot,) = made.after.lots
+    assert (lot.acquired_on, lot.cost, lot.deferred_loss) == (date(2026, 6, 1), D(101), 0)
+    assert await realised(worker) == []  # the sale of before counts no more
+    after = await book.catch_up()
+    assert (after.applied, after.incomplete, after.outside) == ([], [], [])
+    # What the book sells from here on counts, and only that.
+    sale = await ordered(shipped_settings, worker, fill(IBGM, SELL, "1", "120", date(2026, 7, 1)))
+    assert (await book.catch_up()).applied == [sale.execution_id]
+    assert [r.gain for r in await realised(worker)] == [D(19)]
+
+
+async def test_a_rebuild_reopens_a_settled_year_and_the_next_pass_settles_it(
+    shipped_settings: ObliskConfig, worker: StoreWorker, clock: Clock
+) -> None:
+    await ordered(shipped_settings, worker, fill(IBGM, BUY, "1", "100", date(2026, 6, 1)))
+    await ordered(shipped_settings, worker, fill(IBGM, SELL, "1", "110", date(2026, 7, 1)))
+    clock.now = datetime(2027, 1, 4, tzinfo=UTC)
+    book = book_of(shipped_settings, worker, clock, broker_profile="paper")
+    assert (await book.catch_up()).settled == [2026]
+    await book.rebuild(actor="test", reason="again", save=True)
+    assert (await book.engine()).ledger.settled() == ()
+    assert (await book.catch_up()).settled == [2026]
+    assert [s.gains for s in (await book.engine()).ledger.settled()] == [D(10)]
+
+
+async def test_a_rebuild_stops_at_a_fill_that_waits_and_the_next_pass_goes_on(
+    shipped_settings: ObliskConfig, worker: StoreWorker, clock: Clock
+) -> None:
+    today = clock.now.date()
+    first = await ordered(shipped_settings, worker, fill(IBGM, BUY, "1", "100", date(2026, 6, 1)))
+    second = await ordered(shipped_settings, worker, fill(IWDA, BUY, "1", "100", today))
+    book = book_of(shipped_settings, worker, clock, broker_profile="paper")
+    made = await book.rebuild(actor="test", reason="again", save=True)
+    assert made.waiting is not None
+    assert "no USD rate recorded yet today" in made.waiting
+    assert set(await worker.run(lots_repo.taken_fills)) == {first.execution_id}
+    await worker.run(fx_repo.record_rates, [FxRate("USD", today, D("0.9"), "test", clock.now)])
+    assert (await book.catch_up()).applied == [second.execution_id]
+
+
+@pytest.mark.parametrize("profile", ["live", None])
+async def test_only_a_paper_record_is_worked_out_again(
+    shipped_settings: ObliskConfig, worker: StoreWorker, clock: Clock, profile: Profile | None
+) -> None:
+    await bought_and_traded_by_hand(shipped_settings, worker)
+    book = book_of(shipped_settings, worker, clock, broker_profile=profile)
+    await book.catch_up()
+    state = await worker.run(lots_repo.load_tax_state)
+    with pytest.raises(TaxError, match="only a paper account's"):
+        await book.rebuild(actor="test", reason="again", save=True)
+    assert await worker.run(lots_repo.load_tax_state) == state
+
+
+async def test_a_rebuild_that_cannot_be_saved_leaves_the_record_as_it_was(
+    shipped_settings: ObliskConfig, worker: StoreWorker, clock: Clock
+) -> None:
+    await bought_and_traded_by_hand(shipped_settings, worker)
+    await book_of(shipped_settings, worker, clock).catch_up()
+    state = await worker.run(lots_repo.load_tax_state)
+    taken = await worker.run(lots_repo.taken_fills)
+    results = await realised(worker)
+    (one, *_) = taken.values()
+    with pytest.raises((StoreError, sqlite3.Error)):
+        await worker.run(
+            lots_repo.record_tax_rebuild, [(one, ()), (one, ())],  # a fill taken twice
+            state=state, at=clock.now, actor="test", reason="broken",
+        )  # fmt: skip
+    assert await worker.run(lots_repo.load_tax_state) == state
+    assert await worker.run(lots_repo.taken_fills) == taken
+    assert await realised(worker) == results
 
 
 # ── the annual report ──

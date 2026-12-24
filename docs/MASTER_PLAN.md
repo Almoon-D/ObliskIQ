@@ -896,6 +896,10 @@ engine and tax ledger that call them.
   foreign-currency balances are kept as currency lots, taxed under the rule an official
   source confirms (Session 7, DECISIONS D69). The lot engine and the `es` policy are built
   in Session 4b, so the research harness and the live path use the same code.
+- **Whose trades count.** On a real account, every trade in it, whoever sent the order: FIFO
+  and the two-month rule are the taxpayer's, not the bot's. Holdings at other brokers count
+  for them too and are not seen. A paper account owes no tax: its record takes the trades the
+  managed book's cash counts, so a test run by hand in the account moves no lot (D222).
 - **Keeping rules current.** A monthly scheduled Claude task checks the official sources
   for each active profile (for `es`: BOE, AEAT) and, if a rule or rate changed, opens a
   PR updating the profile data with citations and tests, under the normal review protocol.

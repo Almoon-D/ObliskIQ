@@ -220,7 +220,7 @@ def _worth(found: Digest, currency: str) -> list[str]:
 
 
 def _traded(found: Digest, rows: int, names: Names) -> list[str]:
-    """The day's executions, those of one order together."""
+    """The day's executions, those of one order together, and how many were not the bot's."""
     orders: dict[tuple[str, int, OrderSide], list[Fill]] = {}
     for fill in found.fills:
         orders.setdefault((fill.coid or fill.execution_id, fill.conid, fill.side), []).append(fill)
@@ -242,7 +242,9 @@ def _traded(found: Digest, rows: int, names: Names) -> list[str]:
         if trades
         else "Hoy no ha comprado ni vendido nada."
     )
-    return [done, *_first([*trades, *changes], rows)]
+    foreign = found.foreign_fills
+    others = [f"Operaciones de la cuenta que no son del bot: {foreign}."] if foreign else []
+    return [done, *_first([*trades, *changes], rows), *others]
 
 
 def _ideas(found: Digest) -> list[str]:
