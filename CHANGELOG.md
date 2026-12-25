@@ -5,6 +5,26 @@ All notable changes to ObliskIQ are recorded here. The format follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Every version below 1.0.0 is a
 pre-release; the release workflow publishes each version's section as its release notes.
 
+## [1.22.0] - 2026-12-25
+
+What a machine that is off at night missed is read when it is on again, and faults found by auditing the bot's
+data are fixed (D231). No IBKR call and no change of the store.
+
+### Added
+
+- Late runs: the newest missed run of each source, collection, compute step and of the analyst is made once the
+  service is on, clear of the decision cycles (`runtime.late_run_days`, `runtime.late_run_clear_minutes`).
+
+### Fixed
+
+- A job that fell due while the service was still catching up at its start was lost without a word.
+- Days of the SEC's index that failed, or passed with the machine off, are read later.
+- After a split, IBKR's older bars stayed on the old shares and read as a crash; the history is read again whole.
+- A collection run by hand during a session replaced the last close's quotes with the moment's.
+- Prediction markets already over stayed on the analyst's sheet, first; the ones watched follow the next meeting.
+- Prices of the listed stocks are read about once a day, not every four, and the sheet says how many are old.
+- A ticker that passes to another company no longer brings the old one's prices with it.
+
 ## [1.21.3] - 2026-12-25
 
 Five faults in how orders are priced and protected, found by checking when and how they go (D228). No IBKR

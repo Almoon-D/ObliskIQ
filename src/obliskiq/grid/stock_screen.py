@@ -89,6 +89,8 @@ class StockScreen:
     reason: str
     snapshot_at: datetime | None = None
     listed: int = 0
+    #: The listed names without a close young enough to be screened: not judged, not refused.
+    unread: int = 0
     passing: int = 0
     lacking: int = 0
     lines: tuple[ScreenLine, ...] = field(default_factory=tuple)
@@ -148,10 +150,13 @@ def percentile_ranks(values: Sequence[float]) -> list[float]:
     return ranks
 
 
-def _by_symbol(bars: Sequence[HeldBar]) -> dict[str, list[HeldBar]]:
+def _by_symbol(bars: Sequence[HeldBar], handed: Mapping[str, date]) -> dict[str, list[HeldBar]]:
+    """The bars of each ticker, without those of a company that had it before its present one."""
     grouped: dict[str, list[HeldBar]] = defaultdict(list)
     for bar in bars:
-        grouped[bar.symbol].append(bar)
+        taken = handed.get(bar.symbol)
+        if taken is None or bar.session >= taken:
+            grouped[bar.symbol].append(bar)
     return grouped
 
 
@@ -193,6 +198,8 @@ class _Screen:
         self._costs = CostBook.from_config(settings)
         self._bars: Mapping[str, Sequence[HeldBar]] = {}
         self._traded: Mapping[str, float] = {}
+        self._unread = 0
+        self._handed = stocks_repo.handed_over(store, as_of=as_of)
 
     def read(self) -> ScreenRead:
         screen = self.build()
@@ -233,6 +240,7 @@ class _Screen:
             "",
             snapshot.known_at,
             listed=len(names),
+            unread=self._unread,
             passing=len(passing),
             lacking=len(passing) - len(ranked),
             lines=tuple(ranked),
@@ -248,16 +256,26 @@ class _Screen:
         """The names that pass the floors with their last bar and average traded value, one per
         company (its most traded listing)."""
         liquidity = self._settings.thesis.liquidity
-        stale = timedelta(days=self._settings.llm.analyst.fact_sheet.price_stale_after_days)
-        recent = _by_symbol(
-            stocks_repo.recent_bars(self._store, sessions=liquidity.sessions, as_of=self._as_of)
+        oldest = self._as_of - timedelta(
+            days=self._settings.llm.analyst.fact_sheet.price_stale_after_days
         )
+        recent = {
+            symbol: bars
+            for symbol, bars in _by_symbol(
+                stocks_repo.recent_bars(
+                    self._store, sessions=liquidity.sessions, as_of=self._as_of
+                ),
+                self._handed,
+            ).items()
+            if bars[-1].session >= oldest
+        }
+        self._unread = sum(listing.ticker not in recent for listing in names)
         position = self._config.position_usd
         best: dict[int, tuple[StockListing, HeldBar, float]] = {}
         for listing in names:
             bars = recent.get(listing.ticker, [])
             traded = [b.close * b.volume for b in bars if b.volume is not None]
-            if len(traded) < liquidity.sessions or self._as_of - bars[-1].session > stale:
+            if len(traded) < liquidity.sessions:
                 continue
             value = sum(traded) / len(traded)
             last = bars[-1]
@@ -300,12 +318,15 @@ class _Screen:
         """Each SIC division's equally weighted 12-1 return over the names with a whole chain
         in the window, one listing per company (its most traded in the window)."""
         self._bars = _by_symbol(
-            stocks_repo.bars_since(self._store, since=start + timedelta(days=1), as_of=self._as_of)
+            stocks_repo.bars_since(self._store, since=start + timedelta(days=1), as_of=self._as_of),
+            self._handed,
         )
         ciks = stocks_repo.symbol_ciks(self._store, as_of=self._as_of)
         sics = stocks_repo.company_sics(self._store, as_of=self._as_of)
         chosen: dict[int, tuple[float, float]] = {}
         for symbol, held in self._bars.items():
+            if self._handed.get(symbol, start) > start:  # its company has no whole window of bars
+                continue
             bars = [bar for bar in held if bar.session <= end]
             cik = ciks.get(symbol)
             growth = window_return(bars)
@@ -441,7 +462,8 @@ def screen_summary(store: Store, settings: ObliskConfig, *, as_of: date) -> str:
         return f"stock screen (untested, D180): {screen.status.value}, {screen.reason}"
     left = len(stocks_repo.left_listings(store, as_of=as_of))
     status = screen.status.value + (f" ({screen.reason})" if screen.reason else "")
+    unread = f", {screen.unread} without a recent close" if screen.unread else ""
     return (
         f"stock screen (untested, D180): {screen.listed} names listed, {left} left since "
-        f"{first.known_at.date().isoformat()}; screen {status}"
+        f"{first.known_at.date().isoformat()}; screen {status}{unread}"
     )

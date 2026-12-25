@@ -8,7 +8,7 @@ import csv
 import json
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -857,6 +857,40 @@ def test_the_screen_s_floors_and_inputs_leave_out_what_they_should(
     assert not {"OLDF", "NOSIC"} & set(tickers)
     assert screen.passing == 6  # AAA, BBB, CCC, DDD, OLDF, NOSIC
     assert screen.lacking == 3
+    assert screen.unread == 1  # STALE: not read lately, which is not a failed floor
+
+
+def test_a_ticker_another_company_had_before_brings_none_of_its_bars(
+    shipped_settings: ObliskConfig, store: Store
+) -> None:
+    """AAA passes to another company, ten days before the sheet, at five times the price: the old
+    bars are not its history, its jump is no split and it has no trend."""
+    seed_screen(store)
+    before = stock_screen(store, shipped_settings, as_of=AS_OF)
+    assert "AAA" in {line.ticker for line in before.lines}
+    taken = datetime.combine(AS_OF - timedelta(days=10), time(12), tzinfo=UTC)
+    stocks_repo.save_snapshot(
+        store,
+        [
+            StockListing(cik=77, ticker="AAA", name="Another Corp", exchange="NYSE", venue="XNYS"),
+            *(
+                listing
+                for listing in stocks_repo.listed(
+                    store,
+                    stocks_repo.snapshot_as_of(store, as_of=AS_OF),  # type: ignore[arg-type]
+                )
+                if listing.ticker != "AAA"
+            ),
+        ],
+        known_at=taken,
+        content_sha256="3" * 64,
+    )
+    assert stocks_repo.handed_over(store, as_of=AS_OF) == {"AAA": taken.date()}
+    assert stocks_repo.handed_over(store, as_of=taken.date() - timedelta(days=1)) == {}
+    after = stock_screen(store, shipped_settings, as_of=AS_OF)
+    assert "AAA" not in {line.ticker for line in after.lines}
+    # Too few sessions of its own to know what trades of it.
+    assert after.passing == before.passing - 1
 
 
 def test_a_screen_with_no_complete_name_ranks_none(

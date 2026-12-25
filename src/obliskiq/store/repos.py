@@ -187,18 +187,36 @@ def resolve_instrument(store: Store, conid: int, *, as_of: date) -> Instrument |
 # ── bars ──
 
 
+def _write_bars(store: Store, bars: Sequence[Bar]) -> None:
+    store.executemany(
+        f"INSERT INTO bars ({BAR_COLUMNS}) VALUES ({_placeholders(8)}) "
+        "ON CONFLICT (conid, session_date) DO UPDATE SET open = excluded.open, "
+        "high = excluded.high, low = excluded.low, close = excluded.close, "
+        "volume = excluded.volume, source = excluded.source",
+        [bar_params(bar) for bar in bars],
+    )
+
+
 def upsert_bars(store: Store, bars: Sequence[Bar]) -> int:
     """Insert or replace daily bars; returns how many were given."""
     if not bars:
         return 0
     with store.transaction():
-        store.executemany(
-            f"INSERT INTO bars ({BAR_COLUMNS}) VALUES ({_placeholders(8)}) "
-            "ON CONFLICT (conid, session_date) DO UPDATE SET open = excluded.open, "
-            "high = excluded.high, low = excluded.low, close = excluded.close, "
-            "volume = excluded.volume, source = excluded.source",
-            [bar_params(bar) for bar in bars],
+        _write_bars(store, bars)
+    return len(bars)
+
+
+def supersede_bars(store: Store, conid: int, bars: Sequence[Bar]) -> int:
+    """Put ``bars``, a whole history of ``conid``, in place of the one held; returns how many.
+
+    One transaction: a reader sees the old history or the new one, never a mix of the two."""
+    if not bars or any(bar.conid != conid for bar in bars):
+        raise StoreError(
+            f"a history that replaces conid {conid}'s must hold its bars, and only its"
         )
+    with store.transaction():
+        store.execute("DELETE FROM bars WHERE conid = ?", (conid,))
+        _write_bars(store, bars)
     return len(bars)
 
 

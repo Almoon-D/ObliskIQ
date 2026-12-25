@@ -365,16 +365,34 @@ class FactSheetBuilder:
             )
 
     def _markets(self, as_of: date) -> None:
+        """The probabilities of events still ahead, each read lately. One that has closed says
+        nothing of the future (its last move, to certainty, would lead the list for good), and one
+        no run has read for ``price_stale_after_days`` is no price of the sheet's date."""
         config = self._settings.sources.events
         at = datetime.combine(as_of, time.max, tzinfo=UTC)
+        oldest = as_of - timedelta(days=self._config.price_stale_after_days)
         found = []
+        last_read: date | None = None
         for market in sources_repo.event_markets(self._store, as_of=as_of):
+            if market.closes_at is not None and market.closes_at <= at:
+                continue
             snapshots = sources_repo.event_snapshots(
                 self._store, market.venue, market.market_id, as_of=as_of
             )
             reading = event_reading(snapshots, at=at, config=config)
-            if reading is not None:
+            if reading is None:
+                continue
+            day = reading.observed_at.date()
+            last_read = day if last_read is None else max(last_read, day)
+            if day >= oldest:
                 found.append((market, reading))
+        if last_read is not None and not found:
+            self._add(
+                last_read,
+                MeasurementStatus.STALE.value,
+                "market",
+                f"prediction markets: none read since {last_read.isoformat()}",
+            )
         found.sort(
             key=lambda pair: (
                 not pair[0].curated,
@@ -384,11 +402,11 @@ class FactSheetBuilder:
             )
         )
         for market, reading in found[: self._config.max_market_lines]:
-            velocity = (
-                f"change over {config.velocity_hours} hours {number(reading.velocity)}"
-                if reading.velocity is not None
-                else f"no reading {config.velocity_hours} hours older"
-            )
+            if reading.velocity is not None and reading.reference_at is not None:
+                hours = round((reading.observed_at - reading.reference_at) / timedelta(hours=1))
+                velocity = f"change over {hours} hours {number(reading.velocity)}"
+            else:
+                velocity = f"no reading {config.velocity_hours} hours older"
             self._add(
                 reading.observed_at.date(),
                 MeasurementStatus.OK.value,
@@ -543,7 +561,9 @@ class FactSheetBuilder:
             as_of,
             MeasurementStatus.OK.value,
             SCREEN,
-            f"{head}; {screen.listed} names listed, {screen.passing} pass the floors{loaded}",
+            f"{head}; {screen.listed} names listed, {screen.unread} of them without a close of the "
+            f"last {self._config.price_stale_after_days} days, {screen.passing} pass the "
+            f"floors{loaded}",
         )
         for line in screen.lines[: self._config.stock_screen_top]:
             self._stocks[line.ticker] = line.close

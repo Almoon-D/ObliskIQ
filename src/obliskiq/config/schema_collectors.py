@@ -3,7 +3,7 @@
 SPDX-License-Identifier: AGPL-3.0-or-later
 """
 
-from typing import Literal, Self
+from typing import Annotated, Literal, Self
 
 from pydantic import (
     Field,
@@ -48,6 +48,7 @@ class CollectScheduleConfig(FrozenModel):
 class BackfillConfig(FrozenModel):
     window_years: PositiveInt
     overlap_days: PositiveInt
+    restated_min_move: Annotated[float, Field(gt=0, lt=1)]
 
 
 class VolConfig(FrozenModel):

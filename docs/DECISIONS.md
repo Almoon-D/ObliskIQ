@@ -4797,3 +4797,19 @@ out every name with a recent split (it loses the companies that rose most).
 
 Rejected: correcting past simulated fills (a record is not rewritten); renumbering which of a day's lots takes a
 deferred loss (the locked studies ran on that order, and the law sets none within a day).
+
+## The data, audited: what a night off missed (2026-12-25)
+
+### D231 · What a machine that is off at night missed is read when it is on again (§5.14)
+
+- **Found:** collections, the compute step and the analyst run after New York's close, and a job more than two
+  hours late was recorded as missed: a machine off at night had no analyst's ideas and no fresh prices.
+- **Decision:** of each source, venue collection, compute step and analyst run, the newest one missed in five
+  days is made late, one at a time, with no decision cycle due within 45 minutes. A cycle or a digest belongs
+  to its moment and is still missed. A late analyst reads the sheet of the day it runs.
+- **A late collection takes the bars only.** IBKR serves bars by date; quotes, chains and curves are the
+  moment's. So a collection run by hand takes none from a venue whose session is running either.
+- **A split restates history.** When every close IBKR serves again differs from the held one by 2 % or more, the
+  whole history is read again and replaced at once; if it now starts later, the held one stays and it says so.
+
+Rejected: making every missed run (one covers the others); a table of splits (nothing reads it yet, D150).

@@ -155,7 +155,9 @@ after 22:00 in Madrid on two days: `calm` means it has prices to watch; `blind` 
 
 The service recovers by itself when it starts: runs a killed process left open are marked
 `interrupted`, every order that may be at IBKR is looked up by its id (a crash never orders twice),
-and a cycle missed in the last two hours runs at once; an older one is recorded as missed.
+and a cycle missed in the last two hours runs at once; an older one is recorded as missed. The data
+a machine that was off did not read (sources, collections, the compute step, the analyst) is read
+late, the newest run of each, one at a time and clear of the cycles: leave it on about an hour.
 
 Every message the bot sends is made twice (`reporting.language`: `es`, or `en` for one text only):
 
@@ -330,12 +332,12 @@ uv run obliskiq sources health      # stock_listings, stock_fundamentals, stock_
 ```
 
 - **What runs.** The SEC's listing snapshot and the SIC of 600 new companies a day, its XBRL
-  frames, and Yahoo's bars of 400 names a run, four runs a day: every name about every four
-  days, each read catching up every session since the last.
+  frames, and Yahoo's bars of 1,200 names a run, four runs a day: every name about once a day,
+  each read catching up every session since the last.
 - **What it shows.** The digest's thesis book carries one line: names listed, names that left
   the listings since the first snapshot, the screen's status. A name's first read loads 400
   days of bars, so the screen is `immature` only until the first pass has read its names,
-  about four days; then the analyst's fact sheet carries its top names, each labelled
+  about a day; then the analyst's fact sheet carries its top names, each labelled
   untested. For twelve months the sheet also says that the industry trend counts only the
   names listed when the collection began (DECISIONS D190). It sizes nothing and no gate reads
   it.
@@ -354,8 +356,8 @@ uv run obliskiq sources run sec_filings
 uv run obliskiq sources health      # sec_filings
 ```
 
-- **What runs.** EDGAR's daily form index of every day since the last one read (ten days the
-  first time): listed names' 8-Ks with their items, every registration form and pricing
+- **What runs.** EDGAR's daily form index of each weekday of the last 30 days not yet read: listed
+  names' 8-Ks with their items, every registration form and pricing
   prospectus; then up to 20 new prospectuses of listed issuers, read for an IPO's price,
   shares and shortest stated lock-up.
 - **What it shows.** The digest's `events` line; on the sheet, the events of names passing the

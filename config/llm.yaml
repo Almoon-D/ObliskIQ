@@ -188,13 +188,15 @@ llm:
                     realised_vol_30d_percentile, iv_percentile, positioning_percentile]
       # An instrument's line: its last close and its return over each of these sessions.
       return_sessions: [21, 63]
-      # A close older than this many days before the sheet's date is shown as stale.
+      # A close older than this many days before the sheet's date is shown as stale; a prediction
+      # market last read before then is left out.
       price_stale_after_days: 5
       # News items collected in this many days up to the sheet's date are read, newest first, at
       # most `max_news_lines`. Judgements.
       news_lookback_days: 7
       max_news_lines: 40
-      # Prediction markets: the curated ones first, then the largest moves, at most this many.
+      # Prediction markets still open: the curated ones first, then the largest moves, at most
+      # this many.
       max_market_lines: 20
       # Issuers with open-market purchases by officers or directors in the cluster window, the
       # most buyers first, at most this many.

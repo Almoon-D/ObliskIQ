@@ -54,6 +54,8 @@ class RuntimeConfig(FrozenModel):
     compute: SessionAnchor
     analyst: SessionAnchor
     catch_up_minutes: PositiveInt
+    late_run_days: PositiveInt
+    late_run_clear_minutes: PositiveInt
     downgrade_after_failed_cycles: PositiveInt
     stuck_after_minutes: PositiveInt
     status_report_days: PositiveInt
