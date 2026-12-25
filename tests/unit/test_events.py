@@ -29,6 +29,7 @@ from obliskiq.data.events.markets import (
     PredictionMarkets,
     kalshi_page,
     kalshi_probability,
+    next_event,
     polymarket_page,
     yes_probability,
 )
@@ -182,6 +183,19 @@ def test_a_gamma_answer_of_another_shape_is_an_error(body: Any) -> None:
         polymarket_page(body, curated=True, observed_at=NOW, min_liquidity=None)
 
 
+def test_the_next_event_of_a_series_is_the_first_still_to_end() -> None:
+    events = [
+        {"slug": "undated"},
+        {"slug": "march", "endDate": "2027-03-18T03:59:00Z"},
+        {"slug": "october", "endDate": "2026-10-23T21:15:00Z"},
+        {"slug": "december", "endDate": "2026-12-10T04:59:00Z"},
+    ]
+    assert [event["slug"] for event in next_event(events, after=NOW)] == ["december"]
+    assert next_event(events[:1], after=NOW) == []
+    with pytest.raises(UpstreamError):
+        next_event({"events": events}, after=NOW)
+
+
 def test_a_kalshi_page_keeps_its_cursor_and_counts_what_it_left_out() -> None:
     body = fixture_json("kalshi_kxfeddecision.json")
     body["markets"].append({"ticker": "KX-NOQUOTE", "title": "Nobody quotes it"})
@@ -219,7 +233,7 @@ def markets_collector(
     )
 
 
-async def test_polymarket_reads_curated_events_then_discovers_by_tag(
+async def test_polymarket_reads_curated_targets_then_discovers_by_tag(
     shipped_settings: ObliskConfig, store_worker: StoreWorker, store: Store
 ) -> None:
     december = fixture_json("polymarket_event_fed_december.json")
@@ -227,14 +241,20 @@ async def test_polymarket_reads_curated_events_then_discovers_by_tag(
     discovered[0]["id"] = "999"
     for market in discovered[0]["markets"]:
         market["id"] = f"9{market['id']}"
+    # A series lists the meetings further ahead too, and one that is over until it is resolved.
+    later = {**discovered[0], "endDate": "2027-01-28T04:59:00Z"}
+    over = {**discovered[0], "endDate": "2026-10-23T04:59:00Z"}
 
     def answer(request: httpx.Request) -> httpx.Response:
         params = request.url.params
-        if params.get("slug") == "fed-decision-in-december-20260729232808632":
-            return httpx.Response(200, json=december)
-        if params.get("slug") == "october-inflation-us-monthly":
+        if params.get("series_slug") == "fomc":
+            assert params["closed"] == "false"
+            return httpx.Response(200, json=[later, over, *december])
+        if params.get("series_slug") == "ecb-interest-rates":
             return httpx.Response(500, text="down")
-        if params.get("slug") == "how-many-fed-rate-cuts-in-2026":
+        if params.get("series_slug") == "us-annual-inflation":
+            return httpx.Response(200, json=[over])
+        if params.get("slug") == "how-many-fed-rate-cuts-in-2027":
             return httpx.Response(200, text="<html>")
         if params.get("tag_slug") == "tariffs":
             return httpx.Response(502, text="bad gateway")
@@ -249,10 +269,11 @@ async def test_polymarket_reads_curated_events_then_discovers_by_tag(
             router.get(GAMMA).mock(side_effect=answer)
             result = await markets_collector(shipped_settings, store_worker, client).polymarket()
     outcomes = {o.target: o for o in result.outcomes}
-    assert outcomes["event:fed-decision-in-december-20260729232808632"].rows == 3
-    assert not outcomes["event:october-inflation-us-monthly"].ok
-    assert "not JSON" in outcomes["event:how-many-fed-rate-cuts-in-2026"].reason
-    ended = outcomes["event:us-recession-by-end-of-2026"]
+    assert outcomes["series:fomc"].rows == 3
+    assert not outcomes["series:ecb-interest-rates"].ok
+    assert outcomes["series:us-annual-inflation"].degraded
+    assert "not JSON" in outcomes["event:how-many-fed-rate-cuts-in-2027"].reason
+    ended = outcomes["event:us-recession-by-end-of-2027-20260807185409760"]
     assert ended.ok
     assert ended.degraded
     assert "event ended" in ended.reason

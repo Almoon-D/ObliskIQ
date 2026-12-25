@@ -50,6 +50,8 @@ FIXTURES = Path(__file__).resolve().parents[1] / "fixtures" / "filings"
 NEW_YORK = ZoneInfo("America/New_York")
 ARCHIVE = "https://www.sec.gov/Archives/edgar"
 INDEX = f"{ARCHIVE}/daily-index/2026/QTR4/form.{{day}}.idx"
+#: Any other day's index: a route to add after the days that answer.
+NOT_POSTED = INDEX.split("form.")[0]
 SUBMISSIONS = "https://data.sec.gov/submissions/CIK0001531152.json"
 #: Friday 20 November 2026, after EDGAR posted the day's index.
 NOW = datetime(2026, 11, 20, 23, 0, tzinfo=UTC)
@@ -289,13 +291,13 @@ async def test_a_run_keeps_the_listed_names_8ks_and_every_registration(
     assert terms[ANT_ACCESSION].lockup_ends == date(2027, 5, 17)
     assert terms[ANT_ACCESSION].price == Decimal("83.00")
     assert collection.notes["listed"] == 3
-    # A second run reads no index it has read and fetches no filing it holds.
+    # A second run asks again for the running day alone, and fetches no filing it holds.
     with respx.mock(assert_all_called=False) as router:
         edgar(router)
         async with httpx.AsyncClient() as client:
             again = await collector(settings, store_worker, client).run()
-        assert router.calls.call_count == 0
-    assert again.status == "skipped"
+        assert [str(call.request.url) for call in router.calls] == [INDEX.format(day="20261120")]
+    assert (again.status, again.rows) == ("ok", 0)
 
 
 async def test_a_filing_already_held_is_not_asked_again(
@@ -342,14 +344,68 @@ async def test_a_closed_day_a_failed_header_and_a_failed_prospectus(
     assert BJ_8K in reason
     held = filings_repo.held_accessions(store, [BJ_8K, AGILENT_8K])
     assert held == {AGILENT_8K}
-    targets = source_repo.succeeded_targets(store, "sec_filings", "index:")
-    # The closed day is recorded as read with nothing; the failed prospectus is asked again.
-    assert targets == ("index:2026-11-19", "index:2026-11-20")
+    # Yesterday's index may still be posted and today's day runs on: both are asked again.
+    assert source_repo.succeeded_targets(store, "sec_filings", "index:") == ()
     assert filings_repo.ipo_terms(store, as_of=NOW.date()) == {}
     unread = filings_repo.unread_prospectuses(
         store, forms=["424B4"], ciks={ANTHROPIC}, since=date(2026, 11, 1), limit=5
     )
     assert [f.accession for f in unread] == []  # the 19th was closed: nothing was listed
+
+
+async def test_a_day_that_failed_is_read_when_it_answers_though_later_days_were_read(
+    shipped_settings: ObliskConfig, store: Store, store_worker: StoreWorker
+) -> None:
+    settings = fast(shipped_settings, lookback_days=5)
+    seed_listings(store)
+    header = f"{ARCHIVE}/data/{BJ}/000153115226000083/{BJ_8K}.hdr.sgml"
+
+    async def run(at: datetime, **down: int) -> list[str]:
+        with respx.mock(assert_all_called=False) as router:
+            edgar(router)
+            for day, status in down.items():
+                url = header if day == "header" else INDEX.format(day=day.removeprefix("d"))
+                router.get(url).mock(return_value=httpx.Response(status))
+            router.get(url__startswith=NOT_POSTED).mock(return_value=httpx.Response(404))
+            async with httpx.AsyncClient() as client:
+                await collector(settings, store_worker, client, now=lambda: at).run()
+            return [str(call.request.url) for call in router.calls]
+
+    def read() -> set[str]:
+        done = source_repo.succeeded_targets(store, "sec_filings", "index:")
+        return {"index:2026-11-19", "index:2026-11-20"} & set(done)
+
+    monday, tuesday = NOW + timedelta(days=3), NOW + timedelta(days=4)
+    await run(monday, d20261119=503, header=503)
+    # Thursday failed whole and a header of Friday's did not answer: neither is read whole.
+    assert read() == set()
+    assert filings_repo.held_accessions(store, [ANT_ACCESSION, BJ_8K, AGILENT_8K]) == {AGILENT_8K}
+    asked = await run(tuesday)
+    assert filings_repo.held_accessions(store, [ANT_ACCESSION, BJ_8K]) == {ANT_ACCESSION, BJ_8K}
+    assert not any(AGILENT_8K in url for url in asked)  # what is held is not fetched again
+    assert read() == {"index:2026-11-19", "index:2026-11-20"}
+    # Both are read whole now: the next run asks for neither.
+    assert not any("20261119" in url or "20261120" in url for url in await run(tuesday))
+
+
+async def test_a_header_that_cannot_be_read_is_not_asked_for_ever(
+    shipped_settings: ObliskConfig, store: Store, store_worker: StoreWorker
+) -> None:
+    settings = fast(shipped_settings, lookback_days=1)
+    seed_listings(store)
+    with respx.mock(assert_all_called=False) as router:
+        edgar(router)
+        router.get(INDEX.format(day="20261121")).mock(return_value=httpx.Response(404))
+        router.get(f"{ARCHIVE}/data/{BJ}/000153115226000083/{BJ_8K}.hdr.sgml").mock(
+            return_value=httpx.Response(200, text="<html>not a header</html>")
+        )
+        async with httpx.AsyncClient() as client:
+            later = collector(settings, store_worker, client, now=lambda: NOW + timedelta(days=1))
+            collection = await later.run()
+    assert collection.status == "degraded"
+    assert BJ_8K in collection.judge().reason
+    # Reading it again tomorrow would give the same: the day is read, and says what it lacks.
+    assert source_repo.succeeded_targets(store, "sec_filings", "index:") == ("index:2026-11-20",)
 
 
 async def test_today_s_absent_index_is_asked_again_and_a_dry_run_records_nothing(
@@ -402,7 +458,7 @@ async def test_a_follow_on_prospectus_is_read_as_not_an_ipo_and_a_huge_one_is_re
         )
         async with httpx.AsyncClient() as client:
             seeded = await collector(tight, store_worker, client).run()
-    assert seeded.status == "skipped"  # nothing new: every day held, every prospectus read
+    assert (seeded.status, seeded.rows) == ("ok", 0)  # every filing held, every prospectus read
 
 
 async def test_a_prospectus_s_documents_that_fail_are_named(
@@ -428,7 +484,9 @@ async def test_a_prospectus_s_documents_that_fail_are_named(
         (None, True, "is larger than 10 bytes"),
         (None, False, "answered HTTP 503"),
     ):
-        settings = fast(shipped_settings, max_document_bytes=10 if big else 40_000_000)
+        settings = fast(
+            shipped_settings, lookback_days=0, max_document_bytes=10 if big else 40_000_000
+        )
         with respx.mock(assert_all_called=False) as router:
             router.get(f"{folder}/index.json").mock(
                 return_value=answer or httpx.Response(200, json=body("index_anthropic_424b4.json"))

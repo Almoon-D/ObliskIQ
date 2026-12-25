@@ -64,6 +64,16 @@ def venue_session(calendars: Calendars, venue: str, zone: ZoneInfo, now: datetim
     return completed or now.astimezone(zone).date()
 
 
+def in_session(calendars: Calendars, venue: str, now: datetime) -> bool:
+    """Whether ``venue`` is between the open and the close of a session at ``now``: a quote taken
+    then is of that session, and :func:`venue_session` would date it by the one before."""
+    try:
+        bounds = calendars.session_bounds(venue, calendars.session_day(venue, now))
+    except CalendarError:
+        return False
+    return bounds is not None and bounds.open_utc <= now < bounds.close_utc
+
+
 def venue_zone(settings: ObliskConfig, venue: str) -> ZoneInfo:
     return ZoneInfo(settings.venues[venue].timezone)
 

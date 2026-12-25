@@ -10,6 +10,10 @@ backfill that broke, because a chain not taken today is gone). The order is lite
 first (what is seeded is what is collected), bars before chains (a chain's strike band is sized
 from the bars), curves last.
 
+Quotes, chains and curves are of the last completed session, so a venue whose session is running
+(a collection run by hand at noon) has none taken: they would stand for, and replace, the last
+close's.
+
 SPDX-License-Identifier: AGPL-3.0-or-later
 """
 
@@ -36,10 +40,12 @@ from .targets import (
     RootTarget,
     candidate_targets,
     declared_targets,
+    in_session,
     root_targets,
 )
 from .universe import UniverseSync
 
+IN_SESSION = "its venue's session is running: a quote taken now would replace the last close's"
 #: The run log's name for a collection job of one venue (``collect:<MIC>``) or a manual one.
 COLLECT_COMMAND = "collect"
 
@@ -63,6 +69,7 @@ class MarketCollector:
     ) -> None:
         self._settings = settings
         self._worker = worker
+        self._calendars = calendars
         self._now = now
         pacer = Pacer(settings.collectors, sleep)
         secdef, marketdata = client.secdef, client.marketdata
@@ -119,22 +126,36 @@ class MarketCollector:
     ) -> Collection:
         """One step over ``venues``, bounded by its deadline."""
         budget = self._settings.collectors.step_deadline_seconds[step]
+        waiting: list[str] = []
         work: Awaitable[Collection]
         if step == "universe":
             work = self.universe.run(venues, dry_run=dry_run)
-        elif step == "curves":
-            work = self.curves.run(self.roots(venues), dry_run=dry_run)
         elif step == "backfill":
             work = self.backfill.run(await self.targets(venues), dry_run=dry_run)
-        elif step == "snapshots":
-            work = self.snapshots.run(await self.targets(venues), dry_run=dry_run)
+        elif step == "curves":
+            roots = self.roots(venues)
+            waiting = [r.root.root for r in roots if self._in_session(r.venue)]
+            closed = [r for r in roots if not self._in_session(r.venue)]
+            work = self.curves.run(closed, dry_run=dry_run)
         else:
-            work = self.chains.run(await self.targets(venues), dry_run=dry_run)
+            targets = await self.targets(venues)
+            if step == "chains":
+                targets = [t for t in targets if t.collect_chain]
+            waiting = [t.symbol for t in targets if self._in_session(t.venue)]
+            quoted = [t for t in targets if not self._in_session(t.venue)]
+            collector = self.snapshots if step == "snapshots" else self.chains
+            work = collector.run(quoted, dry_run=dry_run)
         try:
             async with asyncio.timeout(budget):
-                return await work
+                collection = await work
         except TimeoutError:
             raise StepDeadlineError(f"the {step} step outran its {budget} s budget") from None
+        for name in waiting:
+            collection.failed(name, IN_SESSION)
+        return collection
+
+    def _in_session(self, venue: str) -> bool:
+        return in_session(self._calendars, venue, self._now())
 
     async def run(
         self,

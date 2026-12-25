@@ -25,10 +25,18 @@ runtime:
   # another runs waits for it. Judgements.
   compute: {venue: XNYS, anchor: close, offset_minutes: 60}
   analyst: {venue: XNYS, anchor: close, offset_minutes: 90}
-  # A cycle or digest whose moment passed while the service was down, with no finished run in the
-  # run log, runs when the service starts if it is at most this late; an older one is recorded as
-  # missed. A judgement: inside the same session's order window for the cycles above.
+  # A job whose moment passed while the service was down, with no finished run in the run log,
+  # runs when the service starts if it is at most this late; an older cycle or digest is recorded
+  # as missed. A judgement: inside the same session's order window for the cycles above.
   catch_up_minutes: 120
+  # Of each source, venue collection, compute step and analyst run missed in this many days, the
+  # newest is made late, one at a time between the due jobs (a machine that is off at night would
+  # otherwise never read them). A long weekend. A judgement.
+  late_run_days: 5
+  # A late run starts only with no decision cycle due within this many minutes, so it never holds
+  # one up: longer than the budgets of a late collection's steps, and than any source's run. A
+  # judgement.
+  late_run_clear_minutes: 45
   # Consecutive cycles that end in error before a writing mode is downgraded to shadow and the
   # owner alerted (MASTER_PLAN §5.12: downgrades are automatic, upgrades an owner command). A
   # judgement.

@@ -1,10 +1,10 @@
 """Prediction markets, read-only: Polymarket's Gamma API and Kalshi's public market data.
 
 Each run records the markets it saw and one snapshot of each market's Yes probability, stamped
-with the run's instant: a reading is public when it is collected (``as_collected``). Polymarket's
-curated events are read by slug, and its tag discovery records open markets above a liquidity
-floor as candidates for curation (``curated`` false). Kalshi's curated series are read whole,
-open markets only.
+with the run's instant: a reading is public when it is collected (``as_collected``). Of each of
+Polymarket's curated series the next event to end is read, its other curated events by slug, and
+its tag discovery records open markets above a liquidity floor as candidates for curation
+(``curated`` false). Kalshi's curated series are read whole, open markets only.
 
 The probability is the Yes outcome's price, never a stand-in: a Gamma market without a ``Yes``
 outcome, or a Kalshi market with neither a tight quote nor a trade, is left out and counted, and
@@ -111,6 +111,21 @@ def kalshi_probability(market: Mapping[str, Any], *, max_mid_spread: float) -> f
         return float((bid + ask) / 2)
     last = _decimal(market.get("last_price_dollars"))
     return float(last) if last else None
+
+
+def next_event(body: Any, *, after: datetime) -> list[Any]:
+    """The event of a Gamma series that ends first after ``after``, as a list of one; empty
+    without one (an event past its end stays open there until it is resolved)."""
+    if not isinstance(body, list):
+        raise UpstreamError("Gamma's answer is not a list of events")
+    ahead = [
+        (ends, position, event)
+        for position, event in enumerate(body)
+        if isinstance(event, dict)
+        and (ends := parse_instant(event.get("endDate"))) is not None
+        and ends > after
+    ]
+    return [min(ahead, key=lambda entry: entry[:2])[2]] if ahead else []
 
 
 def polymarket_page(
@@ -255,11 +270,34 @@ class PredictionMarkets:
         await self._worker.run(source_repo.save_event_snapshots, [r.snapshot for r in readings])
 
     async def polymarket(self, *, dry_run: bool = False) -> Collection:
-        """The curated events by slug, then the open events under each discovery tag."""
+        """The next event of each curated series, the curated events by slug, then the open events
+        under each discovery tag."""
         config = self._config.polymarket
         collection = Collection("polymarket")
         observed = self._now()
         url = f"{config.gamma_url}/events"
+        for series in config.curated_series:
+            target = f"series:{series}"
+            params = {"series_slug": series, "closed": "false", "limit": config.discovery_limit}
+            try:
+                body = await self._pacer.retry(target, functools.partial(self._json, url, params))
+                page = polymarket_page(
+                    next_event(body, after=observed),
+                    curated=True,
+                    observed_at=observed,
+                    min_liquidity=None,
+                )
+            except Exception as exc:  # one series never stops the others
+                collection.failed(target, failure_text(exc))
+                continue
+            await self._save(page.readings, observed, dry_run)
+            self._record(
+                collection,
+                target,
+                page,
+                empty="no open event ahead with a Yes price: the series ended or its slug changed",
+            )
+            await self._pacer.pace()
         for slug in config.curated_events:
             target = f"event:{slug}"
             try:

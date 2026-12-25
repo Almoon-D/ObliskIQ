@@ -14,6 +14,7 @@ import pytest
 from service_rig import EMIM, ServiceRig
 
 from obliskiq.calendars.status import BlockReason, Disagreement, DisagreementKind
+from obliskiq.config.schema_collectors import COLLECT_STEPS
 from obliskiq.domain.orders import IntentState
 from obliskiq.execution.killswitch import SweepReport
 from obliskiq.ibkr.schedule_source import IbkrTradingSchedule
@@ -22,7 +23,7 @@ from obliskiq.orchestration import jobs as jobs_module
 from obliskiq.orchestration.health import read_heartbeat
 from obliskiq.orchestration.jobs import AUTHENTICATED
 from obliskiq.orchestration.schedule import Job
-from obliskiq.orchestration.service import AlertHooks
+from obliskiq.orchestration.service import LATE_COLLECT_STEPS, AlertHooks
 from obliskiq.reporting.digest import VenueLine
 from obliskiq.store import orders as repo
 from obliskiq.store import runs as run_repo
@@ -359,7 +360,8 @@ async def test_the_service_collects_each_venue_after_its_close_and_survives_a_fa
     assert collector is not None
 
     async def recorded(command: str, session_date: date, *, venues: Any, **kw: Any) -> Any:
-        seen.append((command, tuple(venues)))
+        if session_date == MONDAY:  # Friday's, missed, are made late beside them
+            seen.append((command, tuple(venues)))
         if command == "collect:XAMS":
             raise RuntimeError("the collector broke")
         return None
@@ -378,18 +380,21 @@ async def test_the_service_collects_each_venue_after_its_close_and_survives_a_fa
     assert any(job.command == "digest" for job in s.service.ran)  # the broken job stopped nothing
 
 
-async def test_after_a_long_sleep_the_heartbeat_comes_first_and_stale_jobs_are_missed(
+async def test_after_a_long_sleep_the_heartbeat_comes_first_and_a_stale_cycle_is_missed(
     make: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The machine sleeps from 16:59 to 22:00: the heartbeat beats before any job, a collection
-    more than ``catch_up_minutes`` late is recorded missed and never run, a fresher one runs."""
+    """The machine sleeps from 16:59 to 22:00: the heartbeat beats before any job, a cycle more
+    than ``catch_up_minutes`` late is recorded missed and never run, a fresher job runs, and a
+    stale collection runs after it as a late one."""
     s = await make(collect=True)
     collector = s.service._collector
     assert collector is not None
     seen: list[str] = []
+    steps: dict[str, tuple[str, ...]] = {}
 
     async def recorded(command: str, session_date: date, **kw: Any) -> Any:
         seen.append(command)
+        steps[command] = kw["steps"]
         return None
 
     async def beat() -> None:
@@ -411,9 +416,12 @@ async def test_after_a_long_sleep_the_heartbeat_comes_first_and_stale_jobs_are_m
 
     monkeypatch.setattr(s.clock, "sleep_until", sleeps_once)
     await run_until(s, asleep, woke + timedelta(minutes=1))
-    assert "collect:XAMS" not in seen  # due about 17:35, over four hours late
-    assert "collect:XNYS" in seen  # due after New York's close, within the window
-    (missed,) = await s.rig.store(run_repo.runs_for, command="collect:XAMS", session_date=MONDAY)
+    # Due about 17:00, five hours late: after New York's, due within the window, and without the
+    # quotes of a moment that is gone.
+    assert seen.index("collect:XNYS") < seen.index("collect:XAMS")
+    assert steps["collect:XNYS"] == COLLECT_STEPS
+    assert steps["collect:XAMS"] == LATE_COLLECT_STEPS
+    (missed,) = await s.rig.store(run_repo.runs_for, command="cycle:us_late", session_date=MONDAY)
     assert missed.status == "skipped"
     assert "asleep or busy" in str(missed.detail)
     assert seen[0] == "beat"  # the wake's heartbeat before any job

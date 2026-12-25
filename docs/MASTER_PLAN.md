@@ -839,7 +839,8 @@ open); four decision cycles per
 trading day anchored to venue sessions (Asia, Europe, US, US-late), computed from
 calendars, none of which rebuilds the book (DECISIONS D151); collectors per venue after the close and per source cadence; the
 measurement store's compute step and the analyst daily after New York's close (D166); monthly core
-evaluation; weekly grading, DevilsAdvocate and digest. Crash-safe through run records;
+evaluation; weekly grading, DevilsAdvocate and digest. What reads data and was missed while the
+machine was off is read late, clear of the cycles (D231). Crash-safe through run records;
 idempotent intents.
 
 ### 5.15 Capital and cash flows

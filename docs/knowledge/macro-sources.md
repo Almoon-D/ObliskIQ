@@ -168,7 +168,11 @@ day-of-month rule (Japan's CPI the Friday before the 26th) is not expressible as
   encoded in strings** (`'["Yes", "No"]'`, `'["0.065", "0.935"]'`), `bestBid`, `bestAsk`,
   `lastTradePrice`, `volumeNum`, `liquidityNum`, `endDate`, `closed`, `active`. Event slugs often
   end in a creation stamp (`fed-decision-in-december-20260729232808632`). Tag discovery:
-  `events?tag_slug=<tag>&closed=false&limit=<n>` [Polymarket ✓ 2026-10-23].
+  `events?tag_slug=<tag>&closed=false&limit=<n>` [Polymarket ✓ 2026-10-23]. A recurring event
+  names its `series`, and `events?series_slug=<slug>&closed=false` lists the series' open events
+  (`fomc`, `ecb-interest-rates`, `us-annual-inflation`, `us-monthly-inflation`, `us-recession-by`),
+  each with its `endDate`; an ended event answers its slug with `closed: true` [Polymarket ✓
+  2026-12-25].
 - **Kalshi** (`api.elections.kalshi.com/trade-api/v2/markets?series_ticker=…&status=open`): prices
   as strings in dollars (`yes_bid_dollars`, `yes_ask_dollars`, `last_price_dollars`), volume as
   `volume_fp`, a `cursor` to page; a listed market's `status` reads `active`. The recession series

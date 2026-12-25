@@ -129,14 +129,20 @@ def cot(code: str, report: date, *, long: int) -> CotReport:
     )
 
 
-def market(market_id: str, *, curated: bool, question: str = "Will rates fall?") -> EventMarket:
+def market(
+    market_id: str,
+    *,
+    curated: bool,
+    question: str = "Will rates fall?",
+    closes_at: datetime | None = None,
+) -> EventMarket:
     return EventMarket(
         venue="polymarket",
         market_id=market_id,
         event_id=None,
         question=question,
         outcome="Yes",
-        closes_at=None,
+        closes_at=closes_at,
         curated=curated,
         tags=(),
     )
@@ -358,7 +364,8 @@ def test_sources_become_dated_lines(store: Store, shipped_settings: ObliskConfig
     assert positioning["CFTC Nasdaq-100 mini (CME)"].status == "no_data"
     markets = [line.text for line in section(sheet, "market")]
     assert markets[0].startswith('polymarket: "Will rates fall?" (Yes) probability 0.3')  # curated
-    assert "probability 0.6, change over" in markets[1]  # the largest move next
+    # The largest move next, over the hours it really spans.
+    assert "probability 0.6, change over 38 hours 0.4" in markets[1]
     assert "no reading" in markets[2]
     pulses = {line.text.split(" (")[0]: line for line in section(sheet, "pulse")}
     assert pulses["GDELT europe"].status == "ok"
@@ -372,6 +379,38 @@ def test_sources_become_dated_lines(store: Store, shipped_settings: ObliskConfig
     assert insiders[0].text.startswith("S7: 2 officers or directors bought")  # most buyers first
     assert insiders[0].day == AS_OF
     assert insiders[1].text.startswith("S8: 1 officers")
+
+
+def test_a_market_that_closed_or_went_unread_leaves_the_sheet(
+    store: Store, shipped_settings: ObliskConfig
+) -> None:
+    ago = shipped_settings.llm.analyst.fact_sheet.price_stale_after_days
+    unread = AS_OF - timedelta(days=ago + 1)
+    source_repo.save_event_markets(
+        store,
+        [
+            market("over", curated=True, question="Over?", closes_at=stamp(AS_OF, 20)),
+            market("ahead", curated=True, question="Ahead?", closes_at=stamp(LATER, 20)),
+            market("unread", curated=True, question="Unread?"),
+        ],
+        seen_at=stamp(unread),
+    )
+    source_repo.save_event_snapshots(store, [snapshot("unread", stamp(unread), 0.5)])
+    assert [
+        (line.day, line.status, line.text)
+        for line in section(build_fact_sheet(store, shipped_settings, as_of=AS_OF), "market")
+    ] == [(unread, "stale", f"prediction markets: none read since {unread.isoformat()}")]
+    source_repo.save_event_snapshots(
+        store,
+        [
+            # The outcome's jump to certainty is the largest move of all, and is history.
+            snapshot("over", stamp(AS_OF - timedelta(days=2)), 0.1),
+            snapshot("over", stamp(AS_OF, 2), 1.0),
+            snapshot("ahead", stamp(AS_OF - timedelta(days=ago)), 0.4),
+        ],
+    )
+    lines = section(build_fact_sheet(store, shipped_settings, as_of=AS_OF), "market")
+    assert [line.text.split('"')[1] for line in lines] == ["Ahead?"]
 
 
 def test_the_caps_hold(store: Store, shipped_settings: ObliskConfig) -> None:

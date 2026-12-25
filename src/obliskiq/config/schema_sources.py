@@ -474,6 +474,7 @@ class StocksConfig(FrozenModel):
 
 class PolymarketConfig(FrozenModel):
     gamma_url: Url
+    curated_series: list[NonEmptyText]
     curated_events: list[NonEmptyText]
     discovery_tags: list[NonEmptyText]
     discovery_limit: PositiveInt
