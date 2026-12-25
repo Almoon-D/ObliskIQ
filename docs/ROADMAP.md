@@ -42,6 +42,31 @@ cannot be read as registered (D213), and it gives Gemini 3.8 Flash a cutoff four
 | Cannot tell | anything between the other two: nothing is concluded against the analyst | the cheapest segment alone goes on being graded forward; the paid ones stop; one new registration at most, on company text |
 | Stop | an edge of θ is ruled out (upper bound below it), or it is remembering | the analyst takes no slot and spends nothing; the book takes the owner's ideas; the rest is the reserve, and the owner is told a plain index fund is the alternative |
 
+**The steps, fixed on 2026-12-25 before any answer was read** (D227). In all three, no real money goes to an
+idea of the analyst before the second exam, and the question of the reserve below stands.
+
+- **Go on.** (1) The model that passed becomes the trading segment on paper, if the owner agrees. (2) The same
+  exam again, word for word, for that model alone, on the 29 Mondays from 2026-11-23 to 2027-06-07:
+  registered in its own file before its first call, free, four calls a week, read about 8 July 2027.
+  Beside it, the fifth the model likes best against the world index fund, in euros and after costs.
+  (3) Session 38, then a short session that trades the top of the model's ranking, held about thirteen weeks.
+  (4) Real money is put to the owner when the second exam reads "go on", that fifth beat the fund over both
+  exams, and `capital viability` opens a normal idea at his size. If the first estimate reaches θ he is told
+  then, with the advice to wait for the second.
+- **Cannot tell.** (1) The cheapest segment goes on, on the free plan. (2) One exam on company text at most: the
+  days after a filing, small companies apart, from the first price one could trade at. It is registered by
+  31 January 2027, and only if, before any call, it would see an edge that pays four times in five.
+  Otherwise, as in "stop". (3) Session 38 waits.
+- **Stop.** (1) The analyst's model calls are switched off. (2) Sessions 38 and 20a are not run and H15 is not
+  registered again: only safety faults and maintenance. (3) The bot goes on, on paper, with the owner's ideas.
+  (4) The owner is told to buy the index fund by hand each month: that needs no bot. It reopens on a new
+  fact, such as a cheaper way to trade or a hypothesis that meets D154.
+- **The end of the search:** if no model has passed twice by 31 July 2027, "stop" applies. The owner may move it.
+
+**The owner's question: what real money waits in.** With the reserve in A and ideas at 20 %, the account trails the
+index fund by 1.5 to 2.7 points a year even if the analyst passes (`research/reports/index-hurdle.md`).
+Recommended: the index fund itself. Until he rules, A stays.
+
 **Not now:** new markets (until "go on"), new kinds of product, paid data, more AI roles, another
 review of the plan before the first verdict. The mandate is not widened (D186).
 
@@ -113,6 +138,7 @@ Session 4c (D61). Entries before Session 13 are in `docs/archive/ROADMAP_LOG.md`
 | Has the bot filled an order? | Yes, on paper: EXV1, XDWD, FCX and conversions from euros to dollars. No record shows an idea of the analyst going the whole way | Session log, 2026-12-01 to 2026-12-08 |
 | Can a small live account invest? | Not at EUR 1,000. A normal idea opens from about EUR 14,000 in a large US share when the money is converted each way, from about 5,000 to 7,000 when the dollars are held, and from 16,000 to 17,000 in a German or Spanish one. A small company does from about EUR 14,000 to 19,000 when its quote is 0.2 to 0.4 % wide, and never without a quote to trust. Below that real money refuses; paper goes on and notes it | D216, D224, `capital viability` |
 | Does any signal beat its benchmark after costs and tax? | None tested does: country momentum and its stop insufficient, no total-risk scaling sufficient | `research/pattern_registry.yaml` |
+| Can the live account beat a cheap index fund? | Not as it is set, with ideas at 20 % and the reserve in A: it trails by 1.5 to 2.7 points a year even if the analyst passes H19 at θ. With the fund itself as the reserve, it would lead by 0.2 to 1.4 points: EUR 150 a year on 14,000. Computed, not measured | D227, `research/reports/index-hurdle.md` |
 | What does the reserve earn? | A, since D194: 3.22 % a year median after tax in Session 4c, largest fall 11 % (D50: 6.49 % and 20 %; equities held 7.13 %) | `research/reports/core-allocation.md` |
 | Can the account reach the 50 % bar? | Unknown, and unlikely on the record of others: no unlevered whole-account record sustains it. Only the thesis book could; it holds all investable capital by the owner's ruling once promoted, and its record decides whether it keeps it (D185) | `docs/DECISIONS.md` |
 | Does the analyst know something simple rules do not? | Unknown: no answer has been read. H19 would see an edge that pays for its trading 95 times in 100. Whether it ranks better than each rule could not be told (D213) | `research/preregistrations/analyst-adds-recent.md` |
@@ -122,6 +148,18 @@ Session 4c (D61). Entries before Session 13 are in `docs/archive/ROADMAP_LOG.md`
 | Would paid or free data let the Hunter run? | No. The constraint is the effect the literature supports, not the data; no free source keeps delisted names in the US, Japan, the UK or Germany, and a survivor-only test is never run. Free data is used forward only, as an untested screen for the thesis book | D180, `docs/knowledge/research-sources.md` |
 
 ## Session log
+
+### Challenge of the strategy (2026-12-25)
+
+- **Asked by the owner:** to challenge everything. This is the strategy's part; the order timing, the data and
+  the calculations have threads of their own. Documents and an exploration only: no version, no code of the bot.
+- **Computed (D227, `research/reports/index-hurdle.md`):** what the ideas must earn for the live account to match
+  an index fund. As it is set, twice the edge the exam looks for.
+- **Fixed:** the steps after each reading of H19, before any answer was read; the end of the search, 31 July 2027.
+- **Read outside:** language-model traders with real money show no edge in 2026; the evidence for them is in
+  news, small companies and one or two days. Spain has a new tax account (`docs/knowledge/tax-es.md`).
+- **Put to the owner:** what real money waits in. **Live findings:** none; no IBKR call and no model call.
+- **Next:** H19's verdict, in the first days of January.
 
 ### The data, audited: splits in the screen (2026-12-25, v1.21.1)
 
@@ -1155,6 +1193,12 @@ settles it.
 | The reserve's paper cycle under variant A: each of the nine roles resolves to a pinned fund IBKR confirms, and the roles below the minimum trade under the cap say why (D194; RUNBOOK part D) | owner rulings of 2026-11-25 | the reserve's paper cycle |
 
 ## Follow-ups
+
+- **The reserve on the live account (D227):** if the owner rules for the index fund, `equity reference` in
+  `core.variants` buys once and holds: check that deposits and what a closed idea returns go back into the
+  fund, let live differ from paper, and make D193's brake read the ideas alone. For D50, the last two.
+- **Spain's new tax account (D227):** in February 2027, read BOE-A-2026-20823, the ministerial order and the
+  CNMV's register, and whether a broker with an API offers it. Until then it is the owner's own matter.
 
 - **The off-hours alarm (D225):** it does not see the Asian night: no broad fund on Tokyo or Hong Kong is
   pinned to stand for the market there. A split or a large dividend of a holding reads as a fall: it stops the

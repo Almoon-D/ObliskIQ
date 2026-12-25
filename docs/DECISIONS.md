@@ -4730,6 +4730,24 @@ close); refusing delayed quotes (orders already rest on them, and paper reads th
 - **Rejected:** selling (thin prices, and the regular-hours stops are the plan); headlines as a trigger; an end
   by recovery (a rebound at night is not calm); index quotes (no bid and ask to prove anything with).
 
+## Challenge of the strategy (2026-12-25)
+
+### D227 · The live account as set loses to the index fund even if the analyst passes; each verdict's steps are fixed (§1, §5.4, §5.5, §5.9; D150, D193, D194, D212, D214, D221)
+
+- **Found** (`research/reports/index-hurdle.md`): with ideas at 20 % and the rest in A, an analyst at H19's
+  θ leaves the account 1.5 to 2.7 points a year behind the fund. The edge needed is twice θ. D194 gave the
+  reserve to A as money the next idea spends; at 20 % for ideas, most of it is never spent.
+- **Put to the owner:** what real money waits in: the index fund (recommended), D50 or A. Nothing changes
+  until he rules, and paper keeps A. With either of the first two, D193's brake has to read the ideas alone.
+- **Fixed before any answer is read:** the steps after each reading (ROADMAP). They add to H19's text and
+  change none of it. A "go on" is repeated on weeks that had not happened before real money is put to the
+  owner, because one exam alone leaves it near even odds that the edge pays.
+- **What is built after a "go on"** is what the exam tested (D150): the top of the model's own ranking, held
+  about thirteen weeks. Levels of −10 % and +20 % end an idea at 33 sessions of 65 and double its cost.
+
+Rejected: borrowed exposure through options, factor funds, odd-lot tenders (the report); moving θ or H19's
+readings; editing D194 without the owner. The 50 % bar is his and stands (D193).
+
 ## The data, audited (2026-12-25)
 
 ### D229 · Earnings per share are restated by the splits since they were filed (§5.5; amends D180)
