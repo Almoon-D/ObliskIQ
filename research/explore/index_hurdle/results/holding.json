@@ -1,0 +1,31 @@
+{
+  "names_times_sheets": 33185,
+  "daily_volatility_median": 0.0271,
+  "horizon_sessions": 65,
+  "levels": [
+    {
+      "loss": 0.1,
+      "gain": 0.2,
+      "invalidated": 0.451,
+      "target": 0.315,
+      "horizon": 0.234,
+      "mean_sessions_held": 33.4
+    },
+    {
+      "loss": 0.15,
+      "gain": 0.3,
+      "invalidated": 0.34,
+      "target": 0.206,
+      "horizon": 0.454,
+      "mean_sessions_held": 45.1
+    },
+    {
+      "loss": 0.2,
+      "gain": 0.4,
+      "invalidated": 0.25,
+      "target": 0.139,
+      "horizon": 0.611,
+      "mean_sessions_held": 52.0
+    }
+  ]
+}
