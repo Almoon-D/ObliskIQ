@@ -5,6 +5,16 @@ All notable changes to ObliskIQ are recorded here. The format follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Every version below 1.0.0 is a
 pre-release; the release workflow publishes each version's section as its release notes.
 
+## [1.21.1] - 2026-12-25
+
+A share that split its stock no longer looks cheap on the analyst's sheet (D229). No IBKR call and no change
+of the store.
+
+### Fixed
+
+- The stock screen restates earnings per share by every split since they were filed, read from the stored
+  bars. A company that split ten for one had looked ten times cheaper than it was until its next annual report.
+
 ## [1.21.0] - 2026-12-24
 
 An alarm for sharp falls outside the regular session, switched off until the owner turns it on (D225). No

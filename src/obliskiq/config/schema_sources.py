@@ -445,6 +445,7 @@ class StockScreenConfig(FrozenModel):
     position_usd: QuotedAmount
     trend_months: PositiveInt
     skip_months: NonNegativeInt
+    split_min_move: QuotedFraction
     sic_divisions: list[SicDivisionConfig] = Field(min_length=1)
 
     @model_validator(mode="after")
