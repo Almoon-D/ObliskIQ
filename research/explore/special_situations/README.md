@@ -1,6 +1,6 @@
 # Special situations: how many, and what an exam on them would see (Session 41)
 
-The counts and the power of `research/preregistrations/analyst-reads-events.md` (H20, DECISIONS D234), read on
+The counts and the power of `research/preregistrations/analyst-reads-events.md` (H20, DECISIONS D235), read on
 2026-12-25. They are exploration (DECISIONS D64): no model is asked and nothing is said of how any kind of
 event did beyond what the power needs. Run them in the project's environment, with every file but the two
 results outside the repository:

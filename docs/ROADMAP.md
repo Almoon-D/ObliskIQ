@@ -29,7 +29,7 @@ session in a thread of its own:
 6. **Session 38, an analyst's stock reaches paper unaided.**
 7. **Session 40, growth first:** the reserve back to D50, the loss brake on the ideas alone, the live
    ceiling for ideas at one half (D232). It needs no verdict and can start now.
-8. **Session 41, an exam on company text:** H20 is registered (D234): a free model reads what companies file on
+8. **Session 41, an exam on company text:** H20 is registered (D235): a free model reads what companies file on
    special situations. Step 2 builds it and asks once H19 has finished with the free key. Two readings: companies
    of all sizes from 8 February 2027, small ones alone from 7 July 2027.
 9. **Session 20a, the order path's mutants**, when real money is near.
@@ -129,7 +129,7 @@ fees without borrowing.
 | 37 | What the analyst adds to simple facts | H17 pre-registered first (H16 could not tell, D213); what the models' answers hold beyond the facts they are shown | built; being asked on the free plan as H19 (D221) | v1.19.0 |
 | 38 | An analyst's stock reaches paper unaided | the ISIN from a free official source, cross-checked by the broker; the whole chain tested once | after 37, unless it reads stop | |
 | 40 | Growth first | the reserve runs D50, the loss brake reads the ideas alone, the live ceiling for ideas is one half | next: it waits for nothing (D232) | |
-| 41 | An exam on company text | special situations, small companies apart: how many, what the exam would see, its registration (H20) and its run | step 1 done: registered (D234); step 2 can be built now and asks no model before H19 ends | |
+| 41 | An exam on company text | special situations, small companies apart: how many, what the exam would see, its registration (H20) and its run | step 1 done: registered (D235); step 2 can be built now and asks no model before H19 ends | |
 | 39 | Fund costs and alert noise | what is still right in PRs 104 and 113 | done (no IBKR call; two Xetra pins are the owner's) | v1.14.0 |
 | 15 | Event sleeve (the Asymmetry Hunter) | components, measured independence, lifecycle, triggers | retired (D212): Session 34's events reach the thesis book and H14 grades them | |
 | 16 | LLM layer | provider and model registry, evaluation set, budget, structured outputs, six roles | retired (D212): 28, 33 and 35 built what it was for | |
@@ -151,11 +151,11 @@ Session 4c (D61). Entries before Session 13 are in `docs/archive/ROADMAP_LOG.md`
 | What does the reserve earn? | A, since D194: 3.22 % a year median after tax in Session 4c, largest fall 11 % (D50: 6.49 % and 20 %; equities held 7.13 %) | `research/reports/core-allocation.md` |
 | Can the account reach the 50 % bar? | Unknown, and unlikely on the record of others: no unlevered whole-account record sustains it. Only the thesis book could; it holds all investable capital by the owner's ruling once promoted, and its record decides whether it keeps it (D185) | `docs/DECISIONS.md` |
 | Does the analyst know something simple rules do not? | Unknown: no answer has been read. H19 would see an edge that pays for its trading 94 times in 100. Whether it ranks better than each rule could not be told (D213) | `research/preregistrations/analyst-adds-recent.md` |
-| Does a model that reads company filings pick winners? | Unknown: none has been asked. H20 would see an edge that pays for its trading 90 times in 100 in companies of all sizes, and 80 in small ones with the events filed to March 2027. The average special situation since March 2025 trailed a world fund by about 2 points in thirteen weeks | D234, `research/preregistrations/analyst-reads-events.md` |
+| Does a model that reads company filings pick winners? | Unknown: none has been asked. H20 would see an edge that pays for its trading 90 times in 100 in companies of all sizes, and 80 in small ones with the events filed to March 2027. The average special situation since March 2025 trailed a world fund by about 2 points in thirteen weeks | D235, `research/preregistrations/analyst-reads-events.md` |
 | Do the analyst's or the owner's ideas beat the market? | Unknown: none has been graded. The thesis book grades what trades under H13's locked rule; the idea ledger grades every idea that passes its checks under H14, per segment, source and event, and needs about two years a segment for a verdict (`scoreboard ledger`) | `research/preregistrations/thesis-book.md` |
 | What would the Hunter earn? | Unknown: no stock-level test has run; the literature supports less than θ net of decay, costs and tax for every candidate | `research/reports/hunter-feasibility.md` |
 | Can the Hunter's test decide? | Not as registered: the literature supports −0.8 % to +0.8 % a year net for H12 against θ = 2 %, so a sufficient outcome has probability at most 0.009, and no later test reaches 0.05 | `research/reports/hunter-feasibility.md`, D162 |
-| Would paid or free data let the Hunter run? | No. The constraint is the effect the literature supports, not the data; no free source keeps the history of delisted names in the US, Japan, the UK or Germany (the SEC's fails-to-deliver files give some closes of the US ones, D234), and a survivor-only test is never run. Free data is used forward only, as an untested screen for the thesis book | D180, `docs/knowledge/research-sources.md` |
+| Would paid or free data let the Hunter run? | No. The constraint is the effect the literature supports, not the data; no free source keeps the history of delisted names in the US, Japan, the UK or Germany (the SEC's fails-to-deliver files give some closes of the US ones, D235), and a survivor-only test is never run. Free data is used forward only, as an untested screen for the thesis book | D180, `docs/knowledge/research-sources.md` |
 
 ## Session log
 
@@ -163,7 +163,7 @@ Session 4c (D61). Entries before Session 13 are in `docs/archive/ROADMAP_LOG.md`
 
 - **Counted:** 3,209 special situations in the SEC's filings since March 2025; 2,664 could be traded, 1,494 in
   companies under USD 2bn, and 195 are no longer at Yahoo. Scripts in `research/explore/special_situations/`.
-- **Landed (D234):** H20. Gemma 4 31B, free and with a stated cutoff of January 2025, reads each filing. An edge that pays
+- **Landed (D235):** H20. Gemma 4 31B, free and with a stated cutoff of January 2025, reads each filing. An edge that pays
   is seen 90 times in 100 for all sizes (from 8 February 2027) and 80 for small ones alone (from 7 July).
 - **It cannot say:** anything of spin-offs or bankruptcies alone (16 and 3 could be traded). Most events are buybacks
   and insider purchases.

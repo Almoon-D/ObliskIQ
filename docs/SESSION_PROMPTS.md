@@ -3203,14 +3203,14 @@ when any of the three conditions is missing or unread (tests); `make check` gree
 
 ## Session 41 — An exam on company text: special situations in small companies
 
-**Step 1 is done** (D234, 2026-12-25): the count, the power and H20's registration,
+**Step 1 is done** (D235, 2026-12-25): the count, the power and H20's registration,
 `research/preregistrations/analyst-reads-events.md`. **Step 2** is below.
 
 **Launcher:** `Execute Session 41 exactly as specified in docs/SESSION_PROMPTS.md on main.` (model: Opus 5.6, effort xhigh; network: Full)
 
 ```
 You are building ObliskIQ, session 41, step 2. AGENTS.md is your operating manual; MASTER_PLAN.md the
-design (read §5.5, §5.9 and DECISIONS D62, D64, D174, D189, D202, D221, D226, D232, D234;
+design (read §5.5, §5.9 and DECISIONS D62, D64, D174, D189, D202, D221, D226, D232, D235;
 research/preregistrations/analyst-reads-events.md whole). No IBKR call and no paid call. Finish with the
 end-of-session protocol.
 

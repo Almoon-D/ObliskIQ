@@ -4878,7 +4878,7 @@ broker's new quantity as the ratio (a purchase by hand changes it too); editing 
 
 ## An exam on company text (2026-12-25)
 
-### D234 · H20 asks a free, older model what company filings say; small companies are read alone in July (§5.5, §5.9; D154, D221, D232)
+### D235 · H20 asks a free, older model what company filings say; small companies are read alone in July (§5.5, §5.9; D154, D221, D232)
 
 - **Counted:** since March 2025, 2,664 special situations could be traded, 1,494 of them in companies under USD
   2bn. An edge that pays for its trading is seen 90 times in 100 over all sizes, but only 61 over the small ones

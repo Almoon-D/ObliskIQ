@@ -1,6 +1,6 @@
 ---
 # H20, whether a model that reads what a company has just filed picks the ones that go on to win
-# (DECISIONS D62, D154, D232, D234; MASTER_PLAN §5.5, §5.9). Merged in its own pull request, with no
+# (DECISIONS D62, D154, D232, D235; MASTER_PLAN §5.5, §5.9). Merged in its own pull request, with no
 # version change, before any of its calls is made; its lock follows with the code that reads it.
 # Nothing here may change after the merge: a change is a new pre-registration with a new id.
 id: analyst-reads-events
