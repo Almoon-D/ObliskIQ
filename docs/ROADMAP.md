@@ -123,6 +123,16 @@ Session 4c (D61). Entries before Session 13 are in `docs/archive/ROADMAP_LOG.md`
 
 ## Session log
 
+### The data, audited: splits in the screen (2026-12-25, v1.21.1)
+
+- **Landed (D229):** the stock screen restates earnings per share by the splits since they were filed, read from
+  the bars. Merged alone and first because the analyst's exam (H19) waits for it; the rest of the audit follows.
+- **Measured** on a copy of the exam's store with Yahoo's splits: 1,123 of the 13,920 lines after the cutoff
+  (8.1 %, 134 companies) divided earnings by a price on other shares; 604 of them by a split still to come. No
+  answer or outcome was read, and no sheet question had been asked.
+- **Deferred:** closes stored as quoted that day, in the loader the exam and the live collector share (D226).
+- **Live findings:** none; no IBKR call. **VERIFY-LIVE:** none.
+
 ### The off-hours alarm (2026-12-24, v1.21.0)
 
 - **Landed (D225), switched off:** `market_alarm.enabled` turns it on. It watches SPY, XDWD and the holdings

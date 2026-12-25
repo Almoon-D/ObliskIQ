@@ -1170,6 +1170,11 @@ sources:
       # (bars.first_read_days loads them at a name's first read): the view is immature.
       trend_months: 12
       skip_months: 1
+      # A close that moves this much apart from the stored total return is a split, by whose ratio
+      # earnings per share filed before it are restated; less is a dividend. A judgement: under
+      # the smallest common split (six for five, 0.2 apart) and above all but a few special
+      # dividends (34 in the 2.1 million bars of April 2025 to December 2026).
+      split_min_move: "0.15"
       # SIC divisions by two-digit major group (the SEC's SIC manual).
       sic_divisions:
         - {code: A, name: "Agriculture, forestry and fishing", first: 1, last: 9}
