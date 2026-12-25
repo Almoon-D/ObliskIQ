@@ -268,7 +268,7 @@ industry (two digits of its code, when it has ten events) and the ranks of the s
 where one is missing. The estimate is the correlation of what is left, and `[L, U]` its interval, two-sided,
 at level `1 − 2α/k`. The error adds the months' parts with Newey-West lags of three, is never less than
 without them, and is widened by `M / (M − 1)` in its square; Student's t has `M − 1` degrees of freedom, `M`
-the months. The code is `power.py`'s `Exam`.
+the months. Each reading ranks and clears its own events alone. The code is `power.py`'s `Exam`.
 
 **The yardstick of the fund.** The fifth of the events it likes best, once cleared, held 65 sessions, in
 euros and after a round trip of 2 %, less a world index fund (EUNL) over the same sessions. **It does not
