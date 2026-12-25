@@ -151,7 +151,7 @@ Session 4c (D61). Entries before Session 13 are in `docs/archive/ROADMAP_LOG.md`
 
 ### A split of a held share (2026-12-25, v1.23.0)
 
-- **Landed (D232):** splits and reverse splits are learned from IBKR's restated history, by the nightly
+- **Landed (D233):** splits and reverse splits are learned from IBKR's restated history, by the nightly
   collection or by a look first in every heartbeat and cycle, and stored (migration 032). Fills, idea levels,
   stops, reconciliation, tax lots, the idea ledger and the alarm's closes are read on the new shares.
 - **Landed:** a share whose price jumped 18 % or more unexplained is left alone until it is known, that
@@ -1262,7 +1262,7 @@ settles it.
 | The weekly forecast panel's first live cohort: the model answers 40 ids a call inside the schema, the coverage reaches 60 %, and the cost per week against the budget (`VERIFY-LIVE(the panel's first cohort)`, D174) | 18a | the first week of `serve` with the analyst's key |
 | The stock bars' first pass: Yahoo answers a 400-day first read for 1,200 names a run inside the pacing, and the screen's status turns `ok` after the pass (`stocks.bars.first_read_days`, D190; Yahoo was not reachable from the cloud session that set it, and limits the rate after about 2,300 names, 2026-12-23) | challenge of 2026-11-25 | the owner's first `sources run stock_bars` |
 | The reserve's paper cycle under variant A: each of the nine roles resolves to a pinned fund IBKR confirms, and the roles below the minimum trade under the cap say why (D194; RUNBOOK part D) | owner rulings of 2026-11-25 | the reserve's paper cycle |
-| The morning of a split: when IBKR restates the daily history and moves the position, whether the quote before the open is of the new shares, that the GTC stop was cancelled, and whether the paper account goes through it at all (`VERIFY-LIVE(the quote and the daily history on the morning of a split)`, `VERIFY-LIVE(a protective stop on the morning of a split)`, D232) | 2026-12-25 | the first split of a share the bot holds; until then, `splits list` after a split of a collected one |
+| The morning of a split: when IBKR restates the daily history and moves the position, whether the quote before the open is of the new shares, that the GTC stop was cancelled, and whether the paper account goes through it at all (`VERIFY-LIVE(the quote and the daily history on the morning of a split)`, `VERIFY-LIVE(a protective stop on the morning of a split)`, D233) | 2026-12-25 | the first split of a share the bot holds; until then, `splits list` after a split of a collected one |
 | IBKR's daily history after a split of a collected instrument: the closes served again are on the new shares (IBKR's article says so for its trade history; unread on the Web API), the run says `restated` and the whole history is replaced (D231) | the data audit | the first split of a collected instrument |
 
 ## Follow-ups
@@ -1292,7 +1292,7 @@ settles it.
 - **The off-hours alarm (D225):** it does not see the Asian night: no broad fund on Tokyo or Hong Kong is
   pinned to stand for the market there. A large dividend of a holding reads as a fall: it stops the buys of
   that holding until the close and says so; the events' calendar could excuse it.
-- **After a split (D232):** an option on the share that split is not restated (IBKR changes its terms); do it
+- **After a split (D233):** an option on the share that split is not restated (IBKR changes its terms); do it
   with the first option on paper. What a reverse split's fraction was paid is estimated in the book at the first
   new price, stays in the tax lots, and its cash may show as unexplained. Shares given out as a dividend: under 2 %
   they are not seen, under 5 % only by the nightly collection, and a ratio not listed asks the owner. A merger that changes the conid is not followed: reconciliation shows it.

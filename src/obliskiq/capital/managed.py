@@ -22,7 +22,7 @@ leaves the book's cash with one side of an order and its holdings without the ot
 says so (``apart``) and its value is not trusted: no close is taken on it and nothing is sized by
 it, while a thesis's own exits, which need no value of the book, go on (DECISIONS D219). So it is
 while a holding may have split (``decision/share_guard.py``): its units and its price may be of
-different shares (D232).
+different shares (D233).
 
 SPDX-License-Identifier: AGPL-3.0-or-later
 """

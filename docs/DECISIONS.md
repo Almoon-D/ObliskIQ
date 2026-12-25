@@ -4833,7 +4833,7 @@ day, since nothing had been asked); a column of splits in the store (the bars sa
 
 ## A split of a held share (2026-12-25)
 
-### D232 · A split is read from IBKR's own restated closes, and a jump nobody explains is left alone for a session (§5.11, §5.12, §5.15, §5.16; D230, D231)
+### D233 · A split is read from IBKR's own restated closes, and a jump nobody explains is left alone for a session (§5.11, §5.12, §5.15, §5.16; D230, D231)
 
 - **Found:** ten new shares for one read as a crash: the idea's exit sold them all; one for ten sold on a target
   nobody reached. On paper the position was left with no stop: the old one's price was far above the market.

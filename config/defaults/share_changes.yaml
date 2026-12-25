@@ -1,5 +1,5 @@
 # Splits and reverse splits (data/market/share_changes.py, decision/share_guard.py; MASTER_PLAN
-# §5.15, DECISIONS D232): after one, a price says nothing of a level or a purchase of the old
+# §5.15, DECISIONS D233): after one, a price says nothing of a level or a purchase of the old
 # shares. Every heartbeat and before every decision cycle the bot looks at what it holds and at its
 # open ideas. Every number here is a judgement, not a measurement.
 share_changes:

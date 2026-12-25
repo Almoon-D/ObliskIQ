@@ -1,5 +1,5 @@
 """The split guard: nothing is decided on a price of other shares than the ones the bot has
-written down (MASTER_PLAN §5.15, DECISIONS D232).
+written down (MASTER_PLAN §5.15, DECISIONS D233).
 
 After ten new shares for one, a share bought at 100 is quoted at 10: an idea reads that its level
 was lost, the book that it lost nine tenths, and after a reverse split an idea reads a profit

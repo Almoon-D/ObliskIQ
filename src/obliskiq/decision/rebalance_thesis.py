@@ -21,7 +21,7 @@ still open, in order of arrival:
    exit filled, the reservation planner sold it) is **closed** and graded.
 
 A thesis whose security may have split (``decision/share_guard.py``) is left as it stands, its
-exits too, until it is known: its levels and the price may be of different shares (D232).
+exits too, until it is known: its levels and the price may be of different shares (D233).
 
 A thesis may be held as a long option instead of its instrument (``thesis_options.py``): one
 that says ``option``, or whose levels describe a fall, is a long call or put when the options

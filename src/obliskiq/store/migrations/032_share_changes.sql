@@ -1,4 +1,4 @@
--- 032_share_changes — splits and reverse splits (MASTER_PLAN §5.15, DECISIONS D232): each change of
+-- 032_share_changes — splits and reverse splits (MASTER_PLAN §5.15, DECISIONS D233): each change of
 -- a security's shares the bot learned of, and the shares it leaves alone until it knows.
 --
 -- Forward-only. Conventions as in 001_core (stamps 'YYYY-MM-DDTHH:MM:SSZ', dates 'YYYY-MM-DD') and

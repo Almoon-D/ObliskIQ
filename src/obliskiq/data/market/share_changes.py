@@ -1,5 +1,5 @@
 """Learning of a split from IBKR's history, and putting the store on the new shares (MASTER_PLAN
-§5.15, DECISIONS D232).
+§5.15, DECISIONS D233).
 
 IBKR restates a security's daily closes by the splits since. So where the closes it serves again
 differ from those held for the same sessions, and by the same figure in all of them, the shares

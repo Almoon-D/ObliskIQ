@@ -7,7 +7,7 @@ pre-release; the release workflow publishes each version's section as its releas
 
 ## [1.23.0] - 2026-12-25
 
-A share that splits is no longer read as a crash, nor one that regroups as a profit (D232). The store gains
+A share that splits is no longer read as a crash, nor one that regroups as a profit (D233). The store gains
 three tables (migration 032). No IBKR call was made to build it.
 
 ### Added

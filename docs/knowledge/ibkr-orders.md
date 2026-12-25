@@ -138,7 +138,7 @@ session's live orders and status).
 exchange for shares, or distribution of shares", its GTC orders are cancelled (IBKR's page on the
 good-till-cancelled time in force, <https://investors.interactivebrokers.com/en/index.php?f=588>, read
 through a search result: the page itself answered 403). The position has no stop from then until the bot
-places one on the new shares; one that is still resting is cancelled first (DECISIONS D232).
+places one on the new shares; one that is still resting is cancelled first (DECISIONS D233).
 VERIFY-LIVE(a protective stop on the morning of a split). [DOC 2026-12-25]
 
 ## Outside the regular session

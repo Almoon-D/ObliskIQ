@@ -894,7 +894,7 @@ idempotent intents.
   where the date allows (for example, selling after year-end defers the tax by a year).
   Without an answer by the decision deadline, the withdrawal wins and the plan executes.
 - **Unexplained cash changes** at the broker freeze new buys and alert until classified.
-- **Splits** (DECISIONS D232). After ten new shares for one, a price says nothing of what was
+- **Splits** (DECISIONS D233). After ten new shares for one, a price says nothing of what was
   written on the old shares. First in every heartbeat, and before a cycle reconciles, the bot looks
   at what it holds and at its open ideas. When IBKR restates the closes it had served, the split is
   recorded once and everything is read on the new shares: bars, fills, idea levels, stops, the
@@ -934,7 +934,7 @@ engine and tax ledger that call them.
   managed book's cash counts, so a test run by hand in the account moves no lot (D222).
 - **A split is no sale.** The lots go on the new shares with their dates and costs, and so do the
   windows of a loss that waits for its two months. The fraction of a share a reverse split leaves
-  stays in the lots: the broker pays it in cash, and that is not among its trades (D232).
+  stays in the lots: the broker pays it in cash, and that is not among its trades (D233).
 - **Keeping rules current.** A monthly scheduled Claude task checks the official sources
   for each active profile (for `es`: BOE, AEAT) and, if a rule or rate changed, opens a
   PR updating the profile data with citations and tests, under the normal review protocol.

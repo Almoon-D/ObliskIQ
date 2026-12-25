@@ -193,7 +193,7 @@ RESEARCH_STATE_READS = {
     # Session 7: the live lot engine's whole state, the fills it took and a year's realisations.
     "load_tax_state",
     "taken_fills",
-    # D232: the splits it took; a bound could only make it take one twice.
+    # D233: the splits it took; a bound could only make it take one twice.
     "taken_changes",
     "realisations_between",
 }

@@ -1,5 +1,5 @@
 """``obliskiq splits list`` and ``obliskiq splits settle``: the splits the bot learned of
-(MASTER_PLAN §5.15, DECISIONS D232).
+(MASTER_PLAN §5.15, DECISIONS D233).
 
 ``list`` shows every recorded split and the securities nothing is decided on until it is known
 whether they split. ``settle`` is the owner's word on one whose history IBKR restated by no split
