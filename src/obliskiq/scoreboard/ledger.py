@@ -33,6 +33,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime
 from typing import Final
 
+from ..capital.marks import StoreMarks
 from ..config.schema import ObliskConfig
 from ..domain.analyst import AnalystCall, OpinionScore, ThesisReview, brier
 from ..errors import PreregistrationError
@@ -62,7 +63,6 @@ from .ledger_path import (
     round_trip,
 )
 from .rules import DAYS_PER_WEEK, GradingRules
-from .run import StoreMarks
 
 #: The group prefixes of a report.
 SEGMENT: Final = "segment:"

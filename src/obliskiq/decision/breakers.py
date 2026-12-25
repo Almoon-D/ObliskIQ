@@ -23,16 +23,21 @@ readings to trip.
   forced to shadow and the trip is latched in the store until ``obliskiq breakers reset``; a
   latched book buys nothing in any mode.
 
-* **Loss brake** (DECISIONS D193). The same closes as the hard breaker, the book's fall alone:
-  nothing is excused by the reference, so a year in which everything falls is braked too. At each
-  of ``loss_brake.steps`` a new thesis is entered at that step's share of its size, and at a
-  share of zero none is entered. It has no latch: the brake eases as the book recovers.
+
+**The loss brake reads the ideas alone** (DECISIONS D193, D234): how far their index
+(``capital/ideas.py``: their profit to date over their capital, valued as H13's record values it)
+stands below its highest daily close since the owner's last reset. The reserve's fall, a market's
+that the ideas did not share, a deposit and a withdrawal do not move it. At each of
+``loss_brake.steps`` a new thesis is entered at that step's share of its size, and at a share of
+zero none is entered. It sells nothing and has no latch: it eases as the ideas recover, or at the
+owner's reset, which is the only way back once every idea has been sold.
 
 **Honest states.** Fewer than ``min_observations`` closes in scope: ``n/a``, never "fine" and
 never a freeze (a book that has just started has no fall to measure). The managed value not
 readable now, or read halfway through an order (``CapitalView.apart``, DECISIONS D219), the flows
 not valuable, or a last close older than ``max_close_age_days``: ``unreadable``, and new buys are
-refused. No breaker creates a sell.
+refused. No breaker creates a sell. The loss brake is ``n/a`` and ``unreadable`` by the same rule
+on the ideas' own closes, and unreadable it refuses new theses alone, cancelling none.
 
 **The off-hours alarm's hold** (``decision/market_alarm.py``) is carried by the same report, apart
 from the breakers' own reasons, so whatever asks what the book may not buy hears of both.
@@ -45,6 +50,7 @@ from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 
+from ..capital.ideas import IdeaIndex, idea_index
 from ..capital.managed import CapitalReader, CapitalView
 from ..capital.twr import ExternalFlow, FlowTiming, Reading, reached_on, time_weighted_return
 from ..config.schema import ObliskConfig
@@ -58,8 +64,10 @@ from ..execution.capped_book import is_shadow_family
 from ..store import breakers as repo
 from ..store import capital as capital_repo
 from ..store import fx as fx_repo
+from ..store import orders as order_repo
 from ..store.breakers import BOOKS, RESET, TRIPPED, Book, BreakerEvent, ManagedReading
 from ..store.db import Store
+from ..store.h13 import Record, record_of
 from ..store.worker import StoreWorker
 from ..util.timeutil import utc_now
 from .market_alarm import MarketHold, market_hold
@@ -117,7 +125,7 @@ class BreakerState:
 @dataclass(frozen=True, slots=True)
 class LossBrake:
     """The loss brake now: the share of its size a new thesis is entered at, and why.
-    ``fall`` is the book's own fall from the close of ``since``, its worst in scope."""
+    ``fall`` is the ideas' own fall from their highest close, of ``since``."""
 
     status: str
     entry_size: Decimal
@@ -127,34 +135,56 @@ class LossBrake:
 
     @property
     def braking(self) -> bool:
-        return self.entry_size < ONE
+        """Whether a measured fall holds new theses back."""
+        return self.status == TRIPPED_STATE
 
     def line(self) -> str:
         return f"{LOSS_BRAKE}: {self.status} ({self.reason})"
 
 
 def loss_brake(
-    steps: Sequence[LossBrakeStep], scope: Sequence[tuple[ManagedReading, Decimal]], index: Decimal
+    steps: Sequence[LossBrakeStep], index: IdeaIndex | str, *, minimum: int, span: str
 ) -> LossBrake:
-    """The brake over the closes of ``scope`` (each with its flow-neutral index), measured on
-    ``index``."""
-    since, peak = max(scope, key=lambda found: (found[1], found[0].as_of))
-    fall = max(ZERO, ONE - index / peak)
+    """The brake on the ideas' ``index`` over the closes ``span`` names (why, when it cannot be
+    read)."""
+    if isinstance(index, str):
+        return LossBrake(UNREADABLE, ZERO, f"the ideas cannot be valued: {index}")
+    if len(index.closes) < minimum:
+        reason = f"{len(index.closes)} daily close(s) of the ideas {span}, {minimum} needed"
+        if len(index.closes) + index.unread < minimum:
+            return LossBrake(NOT_MEASURED, ONE, f"{reason} to measure a fall")
+        return LossBrake(
+            UNREADABLE, ZERO, f"{reason}: on {index.unread} more a share held had no close"
+        )
+    if index.unseen:
+        return LossBrake(
+            UNREADABLE, ZERO, f"no close of {', '.join(index.unseen)} {span}: its fall is unknown"
+        )
+    since, peak = max(index.closes, key=lambda close: (close[1], close[0]))
+    fall = ONE if peak <= ZERO else max(ZERO, ONE - index.now / peak)
     size = ONE
     for step in steps:
         if fall >= step.fall:
             size = step.entry_size
-    what = f"the book fell {_percent(fall)} from its highest close, of {since.as_of.isoformat()}"
-    if size == ONE:
+    if size < ONE and index.unmarked:
         return LossBrake(
-            OK, ONE, f"{what}; it brakes from {_percent(steps[0].fall)}", fall, since.as_of
+            UNREADABLE,
+            ZERO,
+            f"no recent close of {', '.join(index.unmarked)}: the ideas may have fallen as much "
+            f"as {_percent(fall)}",
         )
+    uncounted = [*index.unmarked, *(f"the option on {name}" for name in index.options)]
+    what = f"the ideas fell {_percent(fall)} from their highest close, of {since.isoformat()}" + (
+        f", with nothing counted for {', '.join(uncounted)}" if uncounted else ""
+    )
+    if size == ONE:
+        return LossBrake(OK, ONE, f"{what}; it brakes from {_percent(steps[0].fall)}", fall, since)
     effect = (
-        "no new thesis is entered until it recovers"
+        "no new thesis is entered until they recover or `obliskiq breakers reset`"
         if size == ZERO
         else f"a new thesis is entered at {_percent(size)} of its size"
     )
-    return LossBrake(TRIPPED_STATE, size, f"{what}: {effect}", fall, since.as_of)
+    return LossBrake(TRIPPED_STATE, size, f"{what}: {effect}", fall, since)
 
 
 @dataclass(frozen=True, slots=True)
@@ -172,8 +202,8 @@ class BreakerReport:
     measured_at: datetime | None = None
     #: The trips latched on the other books: the mode stood down from one of them.
     elsewhere: tuple[BreakerEvent, ...] = ()
-    #: The loss brake; ``None`` where nothing was measured (it then brakes nothing, and the
-    #: breakers' own state says whether a buy is refused).
+    #: The loss brake; ``None`` where the store itself could not be read (the breakers then
+    #: refuse every buy).
     brake: LossBrake | None = None
     #: What the off-hours alarm holds; ``None`` while it is off.
     alarm: MarketHold | None = None
@@ -188,6 +218,8 @@ class BreakerReport:
         """Why no new thesis is entered now; ``None`` when one may be."""
         if self.brake is None or self.brake.entry_size > ZERO:
             return None
+        if self.brake.status == UNREADABLE:
+            return f"the {LOSS_BRAKE} cannot be read ({self.brake.reason})"
         return f"the {LOSS_BRAKE} is on ({self.brake.reason})"
 
     @property
@@ -311,6 +343,10 @@ def _state(
     return BreakerState(name, status, threshold, len(scope), worst, reason)
 
 
+def _span(reset: BreakerEvent | None) -> str:
+    return "since the last reset" if reset is not None else "so far"
+
+
 def judge(
     config: PortfolioCircuitBreakerConfig,
     *,
@@ -390,14 +426,9 @@ def judge(
         current,
         index,
         minimum=config.min_observations,
-        span="since the last reset" if reset is not None else "so far",
+        span=_span(reset),
     )
-    brake = (
-        loss_brake(config.loss_brake.steps, since_reset, index)
-        if len(since_reset) >= config.min_observations
-        else None
-    )
-    return replace(_report(config, book, at, rolling, hard, latched, live, current), brake=brake)
+    return _report(config, book, at, rolling, hard, latched, live, current)
 
 
 def _both(
@@ -558,6 +589,8 @@ def stored_report(
     alarm = market_hold(store, settings, at=at)
     every = repo.readings(store, book, as_of=today)
     latched = repo.tripped(store, book)
+    reset = repo.latest_reset(store, book)
+    brake = _ideas_brake(store, settings, book, every, reset, today=today)
     elsewhere = tuple(event for event in repo.latches(store) if event.book != book)
     if live is None and not every:
         # Nothing was ever read: below the minimum observations, not a failed reading.
@@ -572,7 +605,7 @@ def stored_report(
             False,
             "no managed NAV reading is recorded",
         )
-        return replace(nothing, elsewhere=elsewhere, alarm=alarm)
+        return replace(nothing, elsewhere=elsewhere, alarm=alarm, brake=brake)
     closes = [reading for reading in every if reading.is_close]
     current = live if live is not None else every[-1]
     if not isinstance(current, str):
@@ -590,18 +623,56 @@ def stored_report(
         flows=book_flows(store, settings, as_of=today),
         timing=flow_timing(settings),
         latched=latched,
-        reset=repo.latest_reset(store, book),
+        reset=reset,
         live=live is not None,
     )
-    return replace(report, elsewhere=elsewhere, alarm=alarm)
+    return replace(report, elsewhere=elsewhere, alarm=alarm, brake=brake)
 
 
-def release(store: Store, *, at: datetime, actor: str, reason: str) -> list[Book]:
-    """The owner's reset: every latched book is released, and its hard breaker measures from
-    the closes recorded after ``at``."""
+def _record_of_book(store: Store, settings: ObliskConfig, book: Book) -> Record:
+    """Whose ideas a book holds: shadow's, or those of the last mode that sent orders to the
+    broker (a paper idea is no part of the live account's record)."""
+    if book == "shadow":
+        return "shadow"
+    modes = [settings.execution.modes.initial]
+    for change in order_repo.mode_changes(store):
+        modes += [change.from_mode, change.to_mode]
+    brokers = [mode for mode in modes if not is_shadow_family(mode)]
+    return record_of(brokers[-1] if brokers else ExecutionMode.PAPER)
+
+
+def _ideas_brake(
+    store: Store,
+    settings: ObliskConfig,
+    book: Book,
+    readings: Sequence[ManagedReading],
+    reset: BreakerEvent | None,
+    *,
+    today: date,
+) -> LossBrake:
+    """The loss brake over the days the book had a close since its last reset."""
+    config = settings.portfolio_circuit_breaker
+    closes = [
+        reading.as_of
+        for reading in readings
+        if reading.is_close and (reset is None or reading.recorded_at > reset.at)
+    ]
+    record = _record_of_book(store, settings, book)
+    index = idea_index(store, settings, record, closes=closes, today=today)
+    return loss_brake(
+        config.loss_brake.steps, index, minimum=config.min_observations, span=_span(reset)
+    )
+
+
+def release(
+    store: Store, settings: ObliskConfig, *, at: datetime, actor: str, reason: str
+) -> list[Book]:
+    """The owner's reset: every book whose hard breaker is latched, or whose loss brake holds new
+    theses back, measures both from the closes recorded after ``at``."""
     released: list[Book] = []
     for book in BOOKS:
-        if repo.tripped(store, book) is None:
+        report = stored_report(store, settings, book, at=at)
+        if report.latched is None and not (report.brake is not None and report.brake.braking):
             continue
         repo.record_event(store, BreakerEvent(at, book, RESET, actor, reason))
         released.append(book)
@@ -637,6 +708,7 @@ class StoredBrake:
             buys=report.buys_refused,
             entries=report.entries_stopped,
             measured=report.measured,
+            entries_measured=report.brake is None or report.brake.status != UNREADABLE,
             securities={} if report.alarm is None else report.alarm.securities,
         )
 

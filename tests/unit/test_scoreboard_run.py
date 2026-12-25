@@ -17,6 +17,7 @@ import pytest
 from tests.support.core_rig import seed_closes, seed_vehicle
 
 from obliskiq.capital.allocation import THESIS_BOOK, layer_key
+from obliskiq.capital.marks import StoreMarks
 from obliskiq.config import ObliskConfig
 from obliskiq.domain.capital import Deposit
 from obliskiq.domain.enums import AssetClass, MarketDataStatus
@@ -52,7 +53,6 @@ from obliskiq.scoreboard.monitor import Backtest
 from obliskiq.scoreboard.run import (
     PANEL_LAYER,
     GradeBook,
-    StoreMarks,
     all_calls,
     end_of,
     executions,

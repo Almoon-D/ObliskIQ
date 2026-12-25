@@ -11,6 +11,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
+import ideas_rig
 import pytest
 from alarm_rig import SPY, alarmed, confirmed
 from eligibility_double import AllowlistEligibility
@@ -585,24 +586,52 @@ async def closed_at(s: ServiceRig, managed: int, *days: int) -> None:
         )
 
 
-async def test_the_loss_brake_halves_a_new_entry_then_stops_it(
+async def lost(s: ServiceRig, amount: int) -> None:
+    """An idea bought four days ago and sold yesterday for ``amount`` less, of ideas that hold
+    10,000, while the book's closes stood still."""
+    shadow, early = ExecutionMode.SHADOW, EUROPE - timedelta(days=4)
+    await s.rig.store(ideas_rig.capital, shadow, early.date(), "10000", early)
+    wrong = await s.rig.store(ideas_rig.bought, mode=shadow, at=early, price="50", quantity="100")
+    await s.rig.store(ideas_rig.closes_of, {early.date(): 50.0})
+    after, price = EUROPE - timedelta(days=1), str(50 - D(amount) / 100)
+    await s.rig.store(ideas_rig.sold, wrong, at=after, price=price, quantity="100")
+    await closed_at(s, 100000, 3, 2, 1)
+
+
+async def test_the_loss_brake_halves_a_new_entry(make: Any, shipped_settings: ObliskConfig) -> None:
+    s = await started(make, shipped_settings)
+    await idea(s)
+    assert only(await surveyed(s)).size_base == D(1250)
+    await lost(s, 1070)
+    plan = await surveyed(s)
+    assert plan.entries_blocked is None
+    assert only(plan).action == "enter"
+    # Half of an eighth of a tenth of what the loss left of the book.
+    assert only(plan).size_base == (100000 - D(1070)) / 160
+    assert "smaller entries now: the ideas fell 10.7%" in plan.render()
+
+
+async def test_the_loss_brake_stops_new_entries(make: Any, shipped_settings: ObliskConfig) -> None:
+    s = await started(make, shipped_settings)
+    await idea(s)
+    await lost(s, 2060)
+    plan = await surveyed(s)
+    assert "the loss brake is on (the ideas fell 20.6%" in str(plan.entries_blocked)
+    assert (only(plan).action, codes(plan)) == ("wait", ["entries_blocked"])
+    assert plan.entries_reduced is None
+
+
+async def test_a_fall_of_the_market_alone_neither_halves_nor_stops_an_entry(
     make: Any, shipped_settings: ObliskConfig
 ) -> None:
     s = await started(make, shipped_settings)
     await idea(s)
-    assert only(await surveyed(s)).size_base == D(1250)
-    # The book stands at 100,000: 10.7 % below a close of 112,000, inside both breakers.
-    await closed_at(s, 112000, 2, 1)
-    plan = await surveyed(s)
-    assert plan.entries_blocked is None
-    assert (only(plan).action, only(plan).size_base) == ("enter", D(625))
-    assert "smaller entries now: the book fell 10.7%" in plan.render()
-    # 20.6 % below a close of 126,000 six weeks ago: the breakers still pass, the brake stops.
+    await lost(s, 0)
+    # The book stands at 100,000: 20.6 % below a close of six weeks ago, inside both breakers.
     await closed_at(s, 126000, 40, 39)
     plan = await surveyed(s)
-    assert "the loss brake is on" in str(plan.entries_blocked)
-    assert (only(plan).action, codes(plan)) == ("wait", ["entries_blocked"])
-    assert plan.entries_reduced is None
+    assert (plan.entries_blocked, plan.entries_reduced) == (None, None)
+    assert (only(plan).action, only(plan).size_base) == ("enter", D(1250))
 
 
 async def test_an_idea_expires_when_its_window_ends_or_its_levels_pass_first(

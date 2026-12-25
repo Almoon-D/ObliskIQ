@@ -22,6 +22,7 @@ from ..capital.allocation import (
     sleeve_budget,
     step_share,
 )
+from ..capital.marks import StoreMarks, store_marks
 from ..capital.twr import Reading, account_flows
 from ..capital.viability import Viability, first_idea
 from ..config.schema import ObliskConfig
@@ -46,7 +47,6 @@ from ..research.prereg import ForwardBookSpec, ScoreboardSpec
 from ..store import analyst as analyst_repo
 from ..store import breakers as breaker_repo
 from ..store import capital as capital_repo
-from ..store import fx as fx_repo
 from ..store import h13 as h13_repo
 from ..store import nav as nav_repo
 from ..store import orders as order_repo
@@ -100,61 +100,6 @@ _THESIS_STATES = frozenset({ThesisState.APPROVED, ThesisState.ACTIVE, ThesisStat
 
 def end_of(day: date) -> datetime:
     return datetime.combine(day, time.max, tzinfo=UTC).replace(microsecond=0)
-
-
-# ── marks ──
-
-
-class StoreMarks:
-    """Closes in the base currency from the collected bars and the ledger's rates: the last close
-    on or before a day, and the rate on or before that close, each at most ``max_age_days`` old."""
-
-    def __init__(self, store: Store, *, base: str, max_age_days: int, as_of: date) -> None:
-        self._store = store
-        self._base = base
-        self._age = timedelta(days=max_age_days)
-        self._as_of = as_of
-        self._currency: dict[int, str | None] = {}
-
-    def currency(self, conid: int) -> str | None:
-        if conid not in self._currency:
-            found = repos.get_instrument(self._store, conid, as_of=self._as_of)
-            option = None if found is not None else link_repo.held_terms(self._store, conid)
-            described = found or option
-            self._currency[conid] = None if described is None else described.currency
-        return self._currency[conid]
-
-    def rate(self, currency: str, on: date) -> Decimal | None:
-        if currency == self._base:
-            return Decimal(1)
-        found = fx_repo.rate_on_or_before(self._store, currency, on)
-        if found is None or on - found.on > self._age:
-            return None
-        return found.rate_to_base
-
-    def price(self, conid: int, on: date) -> Decimal | None:
-        if on > self._as_of:
-            return None
-        bars = repos.bar_series(self._store, conid, as_of=on, limit=1)
-        currency = self.currency(conid)
-        if not bars or currency is None or on - bars[-1].session_date > self._age:
-            return None
-        fx = self.rate(currency, bars[-1].session_date)
-        return None if fx is None else Decimal(str(bars[-1].close)) * fx
-
-    def mark(self, conid: int, on: date) -> float | None:
-        found = self.price(conid, on)
-        return None if found is None else float(found)
-
-
-def store_marks(store: Store, settings: ObliskConfig, *, as_of: date) -> StoreMarks:
-    """The marks a report reads: at most ``scoreboard.max_mark_age_days`` old."""
-    return StoreMarks(
-        store,
-        base=settings.account.base_currency,
-        max_age_days=settings.scoreboard.max_mark_age_days,
-        as_of=as_of,
-    )
 
 
 # ── calls ──
