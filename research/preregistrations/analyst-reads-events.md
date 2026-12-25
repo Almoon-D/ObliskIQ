@@ -376,7 +376,8 @@ public facts, and no more.
 ## What it cannot say
 
 - It judges one reading of one document. It does not search, compare filings or set levels.
-- 24,000 characters hold most 8-Ks whole, and only the opening of a merger's or a spin-off's document.
+- 24,000 characters hold most 8-Ks without results whole, somewhat over half of a release with them, and only the
+  opening of a merger's or a spin-off's document.
 - Twenty to twenty-five months of one market. Neither a "go on" nor a "stop" says how it does in a crash.
 - A phrase finds the 8-Ks. A company that words its news otherwise is not in the count.
 - Dividends of gone companies are not seen, and their prices can be some sessions late.

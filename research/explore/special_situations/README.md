@@ -6,7 +6,7 @@ event did beyond what the power needs. Run them in the project's environment, wi
 results outside the repository:
 
 1. A replay store: `obliskiq research replay load` with `OBLISK_DATA_DIR` set to a scratch directory (Yahoo's
-   closes as quoted and total returns; about 2,300 names an hour).
+   closes as quoted and total returns; it limits the rate after about 2,300 names, wait and run it again).
 2. `python -I fetch.py <data dir> <last day>`: the SEC's bulk files, form index, insider data sets,
    fails-to-deliver files and full-text search, FINRA's daily volume, the world fund and the euro. About 4 GB and
    five minutes; it needs `SEC_USER_AGENT`.
