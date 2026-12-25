@@ -46,8 +46,10 @@ from obliskiq.decision.market_alarm import (
 )
 from obliskiq.domain.enums import OptionRight
 from obliskiq.domain.orders import ExecutionMode
+from obliskiq.domain.share_change import ShareChange, ShareDoubt
 from obliskiq.ibkr.models import Quote
 from obliskiq.store import market_alarm as repo
+from obliskiq.store import share_changes as change_repo
 from obliskiq.store.market_alarm import (
     BLIND,
     CALM,
@@ -470,6 +472,50 @@ async def test_a_holding_that_swings_more_needs_a_deeper_fall(rig: AlarmRig) -> 
     assert of(await rig.look(), STOCK).status == CALM
     rig.price(STOCK, "88")
     assert of(await rig.beat(), STOCK).status == FALLING
+
+
+async def test_a_share_that_may_have_split_is_no_fall_until_it_is_known(rig: AlarmRig) -> None:
+    """Ten new shares for one: a tenth of the price, on the close of the old shares."""
+    rig.hold(STOCK)
+    rig.closes(STOCK)
+    rig.price(STOCK, "99")
+    assert of(await rig.look(), STOCK).status == CALM  # its close of 100 is read, and kept
+    at = rig.rig.clock()
+    doubt = ShareDoubt(
+        conid=STOCK,
+        kind="jump",
+        opened_at=at,
+        session=MONDAY,
+        close=D(100),
+        detail="may have split",
+    )
+    await rig.rig.store(change_repo.open_doubt, doubt)
+    rig.price(STOCK, "10")
+    for look in (await rig.look(), await rig.beat()):
+        found = of(look, STOCK)
+        assert (found.status, found.detail, look.confirmed) == (BLIND, "may have split", ())
+
+    # It did: the close it is measured from is read again, on the new shares.
+    change = ShareChange(
+        conid=STOCK,
+        new_shares=10,
+        old_shares=1,
+        last_session=MONDAY,
+        effective_at=at - timedelta(hours=4),
+        recorded_at=at,
+        price_after=D(10),
+        recorded_by="test",
+        detail="test",
+    )
+    await rig.rig.store(change_repo.insert_change, change)
+    await rig.rig.store(
+        change_repo.close_doubt, STOCK, at=rig.rig.clock(), outcome="it split", kind="jump"
+    )
+    rig.market.bars(STOCK, [10.0] * 40, last=MONDAY)
+    assert of(await rig.beat(), STOCK).status == CALM
+    assert (await verdict(rig)).securities == {}
+    rig.price(STOCK, "9.3")
+    assert of(await rig.beat(), STOCK).status == FALLING  # a fall of the new shares is one
 
 
 async def option_row(rig: AlarmRig, right: OptionRight) -> None:

@@ -140,6 +140,7 @@ PROTOCOL_CONSTANTS: dict[str, dict[str, str]] = {
     "decision/book_cash.py": {"ZERO": "the zero amount"},
     "decision/breakers.py": {"ZERO": "the zero amount", "ONE": "the whole (a unit)"},
     "decision/market_alarm.py": {"ONE": "the whole close a fall is measured from (a unit)"},
+    "decision/share_guard.py": {"ONE": "the whole close a jump is measured from (a unit)"},
     "decision/thesis_plan.py": {"ZERO": "the zero amount"},
     "decision/gates.py": {"ZERO": "the zero amount"},
     "decision/vehicle_selector.py": {

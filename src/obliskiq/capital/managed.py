@@ -20,7 +20,9 @@ manages nothing (honest degradation): the reader returns why instead of a number
 A holding whose units and recorded fills are of different moments (``execution/book_holdings.py``)
 leaves the book's cash with one side of an order and its holdings without the other. The view then
 says so (``apart``) and its value is not trusted: no close is taken on it and nothing is sized by
-it, while a thesis's own exits, which need no value of the book, go on (DECISIONS D219).
+it, while a thesis's own exits, which need no value of the book, go on (DECISIONS D219). So it is
+while a holding may have split (``decision/share_guard.py``): its units and its price may be of
+different shares (D233).
 
 SPDX-License-Identifier: AGPL-3.0-or-later
 """
@@ -40,6 +42,7 @@ from ..execution.capped_book import CappedBook, book_fills, is_shadow_family
 from ..execution.instruments import InstrumentDirectory
 from ..store import capital as capital_repo
 from ..store import orders as repo
+from ..store.share_changes import open_doubts
 from ..store.worker import StoreWorker
 from ..util.timeutil import utc_now
 from .valuation import UnitValue, Valuer
@@ -69,8 +72,8 @@ class CapitalView:
     ``whole_account`` the account's NAV less the book's holdings and the unmanaged ones.
     ``account_bound``: the capped book's own value is above what the account holds outside
     unmanaged holdings, so ``managed`` is the account's and not the book's.
-    ``apart``: why the book's cash and holdings are not of the same moment (``None``: they are);
-    its value is then not the book's.
+    ``apart``: why the book's cash and holdings are not of the same moment, or a holding's units
+    and price not of the same shares (``None``: they are); its value is then not the book's.
     """
 
     mode: str
@@ -278,6 +281,10 @@ class CapitalReader:
             reserved=reserved,
             holdings=holdings,
         )
+        doubts = await self._worker.run(open_doubts)
+        doubted = [doubts[h.conid].detail for h in holdings if h.conid in doubts]
+        if doubted:
+            return replace(view, apart="; ".join(doubted))
         pairs = frozenset(pair.conid for pair in self._pairs)
         apart = await self._worker.run(out_of_step, mode, positions, pairs=pairs)
         if apart is None:

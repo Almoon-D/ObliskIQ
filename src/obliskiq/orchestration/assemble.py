@@ -33,6 +33,7 @@ from ..decision.core_vehicles import CoreVehicleChooser, CorrelationSource
 from ..decision.market_alarm import MarketAlarm
 from ..decision.rebalance_core import CoreRebalancer
 from ..decision.rebalance_thesis import ThesisRebalancer
+from ..decision.share_guard import ShareGuard
 from ..decision.swap_partners import SwapPartners
 from ..decision.vehicle_selector import VehicleSelector
 from ..env import Environment, repository_root, secret_reader
@@ -65,6 +66,7 @@ from .parts import CapitalParts, build_capital
 from .schedule import CollectPlan, SourceMoment, SourcePlan
 from .scoreboard_jobs import ScoreboardJobs
 from .service import AlertHooks, Service
+from .share_guard import ShareRound
 
 
 def collect_plan(settings: ObliskConfig) -> CollectPlan:
@@ -303,6 +305,20 @@ def build_service(
             now=clock.now,
         ),
         alarm=build_alarm(settings, path, parts, reporter, now=clock.now),
+        shares=ShareRound(
+            settings,
+            guard=ShareGuard(
+                settings,
+                client=path.client,
+                directory=path.directory,
+                calendars=path.calendars,
+                worker=path.worker,
+                now=clock.now,
+            ),
+            worker=path.worker,
+            reporter=reporter,
+            now=clock.now,
+        ),
     )
     collector = (
         MarketCollector(

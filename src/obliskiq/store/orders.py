@@ -16,9 +16,10 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 import json
 import sqlite3
 from collections.abc import Callable, Iterable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
+from typing import Final
 from uuid import UUID
 
 from ..domain.orders import (
@@ -37,6 +38,7 @@ from ..domain.orders import (
     KillSwitchRecord,
     ModeChange,
     OrderIntent,
+    OrderSide,
     OrderTerms,
     Position,
     PretradeClearance,
@@ -49,9 +51,12 @@ from ..domain.orders import (
     StopResize,
     StopResizeState,
 )
+from ..domain.share_change import SHARE_PLACES, ShareChange, whole
 from ..errors import StoreError
 from .db import Store
 from .mappers import read_stamp, stamp_text
+from .share_changes import Changes
+from .share_changes import changes as share_changes
 
 _INTENT_COLUMNS = (
     "intent_id, coid, sleeve, thesis_id, role, terms, reason, mode, approval_required, "
@@ -674,27 +679,97 @@ def fills_between(store: Store, *, since: datetime, as_of: datetime) -> list[Fil
     return [_fill_from_row(row) for row in rows]
 
 
+#: The reason of the sale of a fraction of a share a reverse split leaves
+#: (``discipline.exit_reasons_allowed``): no thesis asked for it.
+FRACTION_REASON: Final = "override"
+
+
 @dataclass(frozen=True, slots=True)
 class IntentFill:
     """A fill of one of the bot's intents, with what the intent was."""
 
+    #: On today's shares: where the security has split since, its quantity and price restated.
     fill: Fill
     sleeve: Sleeve
     mode: ExecutionMode
     role: IntentRole
     reason: str
-    #: The intent the fill is of.
+    #: The intent the fill is of; ``None``: the fraction of a share a split left, paid in cash.
     intent_id: UUID | None = None
+    #: The fill as it was traded, where a split since restates it.
+    traded: Fill | None = None
+
+    @property
+    def as_traded(self) -> Fill:
+        return self.traded or self.fill
 
 
 def intent_fills(store: Store) -> list[IntentFill]:
-    """Every fill of an intent the bot made (foreign fills left out), oldest first."""
-    rows = store.execute(
-        "SELECT f.*, i.intent_id AS i_intent_id, i.sleeve AS i_sleeve, i.mode AS i_mode, "
-        "i.role AS i_role, i.reason AS i_reason FROM fills f "
-        "JOIN intents i ON i.intent_id = f.intent_id ORDER BY f.executed_at, f.execution_id"
-    ).fetchall()
-    return [_intent_fill_from_row(row) for row in rows]
+    """Every fill of an intent the bot made (foreign fills left out), oldest first, on today's
+    shares (:func:`_in_todays_shares`)."""
+    with store.read():
+        rows = store.execute(
+            "SELECT f.*, i.intent_id AS i_intent_id, i.sleeve AS i_sleeve, i.mode AS i_mode, "
+            "i.role AS i_role, i.reason AS i_reason FROM fills f "
+            "JOIN intents i ON i.intent_id = f.intent_id ORDER BY f.executed_at, f.execution_id"
+        ).fetchall()
+        changed = share_changes(store)
+    return _in_todays_shares([_intent_fill_from_row(row) for row in rows], changed)
+
+
+def _in_todays_shares(entries: Sequence[IntentFill], changed: Changes) -> list[IntentFill]:
+    """``entries``, oldest first, each security's restated by the changes of its shares since.
+
+    The restated quantities add up to the holding on the new shares, and each fill moved the same
+    money. A split that leaves a fraction of a share ends it as brokers do, paid in cash: a sale at
+    the first new price, which is the bot's estimate and no recorded fill."""
+    touched = [entry for entry in entries if entry.fill.conid in changed]
+    if not touched:
+        return list(entries)
+    found = [entry for entry in entries if entry.fill.conid not in changed]
+    books: dict[tuple[int, bool], list[IntentFill]] = {}
+    for entry in touched:
+        books.setdefault((entry.fill.conid, entry.fill.simulated), []).append(entry)
+    for (conid, _), book in books.items():
+        for change in changed[conid]:
+            book = _restated_book(book, change)
+        found += book
+    return sorted(found, key=lambda entry: (entry.fill.executed_at, entry.fill.execution_id))
+
+
+def _restated_book(book: Sequence[IntentFill], change: ShareChange) -> list[IntentFill]:
+    """One book's fills of one security, those before ``change`` put on its new shares."""
+    old = [entry for entry in book if entry.fill.executed_at < change.effective_at]
+    after = [entry for entry in book if entry.fill.executed_at >= change.effective_at]
+    held = shown = Decimal(0)
+    restated: list[IntentFill] = []
+    for entry in old:
+        fill = entry.fill
+        held += fill.quantity if fill.side is OrderSide.BUY else -fill.quantity
+        # The running holding is what is rounded, so thirds of a share add up to whole ones.
+        target = change.shares(held).quantize(SHARE_PLACES)
+        quantity = abs(target - shown) or change.shares(fill.quantity)
+        shown = target
+        moved = fill.model_copy(
+            update={"quantity": quantity, "price": fill.quantity * fill.price / quantity}
+        )
+        restated.append(replace(entry, fill=moved, traded=entry.as_traded))
+    fraction = shown - whole(shown)
+    if fraction > 0:
+        last = old[-1]
+        cash = Fill(
+            execution_id=f"share-change-{change.change_id}",
+            coid=None,
+            conid=change.conid,
+            side=OrderSide.SELL,
+            quantity=fraction,
+            price=change.price_after,
+            commission=None,
+            executed_at=change.effective_at,
+            simulated=last.fill.simulated,
+        )
+        restated.append(IntentFill(cash, last.sleeve, last.mode, IntentRole.EXIT, FRACTION_REASON))
+    return [*restated, *after]
 
 
 def _intent_fill_from_row(row: sqlite3.Row) -> IntentFill:

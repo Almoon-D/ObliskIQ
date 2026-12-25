@@ -4856,3 +4856,22 @@ day, since nothing had been asked); a column of splits in the store (the bars sa
 
 Rejected: the index held outright (the same growth, twice the fall); lifting the ceiling with no exam passed
 (the best share is then zero, even for a hopeful reader); debt, futures or shorts to reach the figure (D186).
+
+## A split of a held share (2026-12-25)
+
+### D233 · A split is read from IBKR's own restated closes, and a jump nobody explains is left alone for a session (§5.11, §5.12, §5.15, §5.16; D230, D231)
+
+- **Found:** ten new shares for one read as a crash: the idea's exit sold them all; one for ten sold on a target
+  nobody reached. On paper the position was left with no stop: the old one's price was far above the market.
+- **Decision:** when every close IBKR serves again is the held one times a split's ratio, the split is recorded.
+  Fills, levels, stops, expected units and tax lots are restated as they are read; no record is edited. A fill
+  is of the old shares by the day it was made; a level or a stop, by whether it was written before the record.
+- **A price 18 % or more away** with no trade in between, and no history to explain it, may be a split: no entry,
+  exit or new stop on it, and no loss brake read, until IBKR restates, the price returns or the session closes.
+  A real crash is judged at that close, so the bot's own sale may wait for the next session; the stop resting at
+  IBKR stands meanwhile. The 18 % is a judgement.
+- **The owner decides** only what no known split explains. A real account's tax record is worked out again only
+  where a split was learned after a trade of its new shares.
+
+Rejected: a calendar of splits from another source (one more to fail, and late or wrong it would sell); taking the
+broker's new quantity as the ratio (a purchase by hand changes it too); editing the stored levels and fills.

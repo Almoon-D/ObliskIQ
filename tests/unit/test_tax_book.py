@@ -31,6 +31,7 @@ from obliskiq.domain.orders import (
     Sleeve,
     TimeInForce,
 )
+from obliskiq.domain.share_change import ShareChange
 from obliskiq.domain.tax import Realisation, SecurityKind, TaxLot
 from obliskiq.errors import StoreError, TaxError
 from obliskiq.execution.account import CashLine, CashRead
@@ -43,6 +44,7 @@ from obliskiq.store import fx as fx_repo
 from obliskiq.store import lots as lots_repo
 from obliskiq.store import open_store
 from obliskiq.store import orders as repo
+from obliskiq.store import share_changes as change_repo
 from obliskiq.store.fx import FxRate
 from obliskiq.store.worker import StoreWorker
 from obliskiq.tax.book import TaxBook, identity_of, security_key, universe_tax_facts
@@ -560,7 +562,7 @@ async def test_a_rebuild_that_cannot_be_saved_leaves_the_record_as_it_was(
     with pytest.raises((StoreError, sqlite3.Error)):
         await worker.run(
             lots_repo.record_tax_rebuild, [(one, ()), (one, ())],  # a fill taken twice
-            state=state, at=clock.now, actor="test", reason="broken",
+            changes=(), state=state, at=clock.now, actor="test", reason="broken",
         )  # fmt: skip
     assert await worker.run(lots_repo.load_tax_state) == state
     assert await worker.run(lots_repo.taken_fills) == taken
@@ -782,3 +784,147 @@ def test_an_etc_is_a_debt_security_for_tax(shipped_settings: ObliskConfig) -> No
     assert identity is not None
     assert identity.kind is SecurityKind.BOND
     assert identity.isin == "IE00B4ND3602"
+
+
+# ── splits ──
+
+
+async def split(
+    worker: StoreWorker, new: int, old: int, last: date, *, conid: int = IBGM
+) -> ShareChange:
+    """A split whose last session on the old shares was ``last``."""
+    after = datetime(last.year, last.month, last.day, 22, 0, tzinfo=UTC)
+    change = ShareChange(
+        conid=conid, new_shares=new, old_shares=old, last_session=last, effective_at=after,
+        recorded_at=after + timedelta(hours=12), price_after=D(10), recorded_by="test",
+        detail="test",
+    )  # fmt: skip
+    stored: ShareChange = await worker.run(change_repo.insert_change, change)
+    return stored
+
+
+async def test_a_split_moves_no_cost_and_sells_nothing(
+    shipped_settings: ObliskConfig, worker: StoreWorker, clock: Clock
+) -> None:
+    book = book_of(shipped_settings, worker, clock)
+    await record(
+        worker,
+        fill(IBGM, BUY, "10", "100", date(2026, 3, 2)),
+        fill(IBGM, BUY, "5", "110", date(2026, 4, 1)),
+    )
+    await book.catch_up()
+    await split(worker, 10, 1, date(2026, 5, 4))
+    outcome = await book.catch_up()
+    assert (outcome.applied, outcome.incomplete) == ([], [])
+    assert outcome.notes == [f"conid {IBGM}'s lots are on its new shares"]
+    engine = await book.engine()
+    assert [(lot.quantity, lot.cost) for lot in engine.lots()] == [
+        (D(100), D(1000)),
+        (D(50), D(550)),
+    ]
+    assert await realised(worker) == []
+    # Twelve of the old shares are 120 of the new: a sale of them earns what it would have.
+    await record(worker, fill(IBGM, SELL, "120", "12", date(2026, 9, 1)))
+    await book.catch_up()
+    assert sum(r.counted for r in await realised(worker)) == D(1440) - D(1000) - D(220)
+    assert (await book.catch_up()).notes == []  # taken once
+    assert (await book.hooks()).complete(IBGM, D(30))
+
+
+async def test_what_the_broker_lists_late_goes_in_on_its_own_shares(
+    shipped_settings: ObliskConfig, worker: StoreWorker, clock: Clock
+) -> None:
+    book = book_of(shipped_settings, worker, clock)
+    await split(worker, 10, 1, date(2026, 5, 4))
+    await book.catch_up()
+    await record(
+        worker,
+        fill(IBGM, BUY, "3", "100", date(2026, 5, 4)),  # on the old shares, listed after
+        fill(IBGM, BUY, "7", "10", date(2026, 5, 5)),  # on the new ones
+    )
+    await book.catch_up()
+    lots = (await book.engine()).lots()
+    assert [(lot.quantity, lot.cost) for lot in lots] == [(D(30), D(300)), (D(7), D(70))]
+
+
+async def test_a_rebuild_takes_the_splits_in_their_place(
+    shipped_settings: ObliskConfig, worker: StoreWorker, clock: Clock
+) -> None:
+    await bought_and_traded_by_hand(shipped_settings, worker)
+    change = await split(worker, 10, 1, date(2026, 11, 30))
+    book = book_of(shipped_settings, worker, clock, broker_profile="paper")
+    await book.catch_up()
+    lots = (await book.engine()).lots()
+    await book.rebuild(actor="test", reason="again", save=True)
+    assert await worker.run(lots_repo.taken_changes) == {change.change_id}
+    assert (await book.engine()).lots() == lots
+    assert (await book.catch_up()).notes == []
+
+
+async def test_a_reverse_split_keeps_the_fraction_in_the_lots(
+    shipped_settings: ObliskConfig, worker: StoreWorker, clock: Clock
+) -> None:
+    book = book_of(shipped_settings, worker, clock)
+    await record(
+        worker,
+        fill(IBGM, BUY, "10", "3", date(2026, 3, 2)),
+        fill(IBGM, BUY, "15", "4", date(2026, 4, 1)),
+    )
+    await split(worker, 1, 10, date(2026, 5, 4))
+    await book.catch_up()
+    assert [(lot.quantity, lot.cost) for lot in (await book.engine()).lots()] == [
+        (D(1), D(30)),
+        (D("1.5"), D(60)),
+    ]
+    hooks = await book.hooks()
+    assert hooks.complete(IBGM, D(2))  # the broker holds the whole shares
+    assert hooks.complete(IBGM, D("2.5"))
+    assert not hooks.complete(IBGM, D(3))
+
+
+async def test_a_loss_waiting_for_its_two_months_follows_the_new_shares(
+    shipped_settings: ObliskConfig, worker: StoreWorker, clock: Clock
+) -> None:
+    """A loss of 200 on ten shares, a split, and a rebuy of fifty new ones, half of what was
+    sold: half of the loss waits with them."""
+    book = book_of(shipped_settings, worker, clock)
+    await record(
+        worker,
+        fill(IBGM, BUY, "10", "100", date(2026, 1, 5)),
+        fill(IBGM, SELL, "10", "80", date(2026, 3, 2)),
+    )
+    await book.catch_up()
+    await split(worker, 7, 1, date(2026, 3, 9), conid=EXV1)  # another security's changes nothing
+    await split(worker, 10, 1, date(2026, 3, 10))
+    await record(worker, fill(IBGM, BUY, "50", "8.5", date(2026, 3, 20)))
+    await book.catch_up()
+    (lot,) = (await book.engine()).lots()
+    assert (lot.quantity, lot.deferred_loss, lot.replacement_units) == (D(50), D(100), D(50))
+    # And a lot that carries one keeps it through another split.
+    await split(worker, 1, 5, date(2026, 4, 10))
+    await book.catch_up()
+    (lot,) = (await book.engine()).lots()
+    assert (lot.quantity, lot.deferred_loss, lot.replacement_units) == (D(10), D(100), D(10))
+
+
+@pytest.mark.parametrize("profile", ["paper", "live"])
+async def test_a_split_learned_after_a_trade_of_its_new_shares_puts_the_record_right(
+    shipped_settings: ObliskConfig, worker: StoreWorker, clock: Clock, profile: Profile
+) -> None:
+    """The bot sold thirty new shares before it knew: they had been taken as thirty old ones."""
+    held = await ordered(shipped_settings, worker, fill(IBGM, BUY, "50", "100", date(2026, 3, 2)))
+    book = book_of(shipped_settings, worker, clock, broker_profile=profile)
+    await ordered(shipped_settings, worker, fill(IBGM, SELL, "30", "11", date(2026, 5, 5)))
+    await book.catch_up()
+    assert sum(r.counted for r in await realised(worker)) == D(330) - D(3000)  # a false loss
+    await split(worker, 10, 1, date(2026, 5, 4))
+    outcome = await book.catch_up()
+    assert outcome.notes == [
+        "the record was worked out again: conid 43614383 split before a trade the lots took as "
+        "one of its old shares"
+    ]
+    assert sum(r.counted for r in await realised(worker)) == D(330) - D(300)
+    (lot,) = (await book.engine()).lots()
+    assert (lot.quantity, lot.cost) == (D(470), D(4700))
+    assert held.execution_id in await worker.run(lots_repo.taken_fills)
+    assert (await book.catch_up()).notes == []

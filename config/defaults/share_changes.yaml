@@ -1,0 +1,23 @@
+# Splits and reverse splits (data/market/share_changes.py, decision/share_guard.py; MASTER_PLAN
+# §5.15, DECISIONS D233): after one, a price says nothing of a level or a purchase of the old
+# shares. Every heartbeat and before every decision cycle the bot looks at what it holds and at its
+# open ideas. Every number here is a judgement, not a measurement.
+share_changes:
+  # A price this far from the last close held makes the bot read IBKR's daily history again: a
+  # split shows there, because IBKR restates the closes before it. QUOTED fractions.
+  look_move: "0.05"
+  # A price that opened this far below the last close, or as many times above it, and has not
+  # traded back to it since may be a split IBKR has not restated yet: nothing is decided on that
+  # security until that session closes. The smallest usual split, five for four, takes a fifth off.
+  doubt_move: "0.18"
+  # Calendar days of daily bars read to compare with those held: past the longest holiday, with
+  # the collection of a week missed.
+  history_days: 21
+  # How near a restated history's ratio is to a split's to be one: the rounding of a low price to
+  # the cent. A figure further from all of them (a spin-off, a merger) is left to the owner.
+  tolerance: "0.005"
+  # The splits told apart: up to this many new shares for one or old ones for one, and these.
+  most_for_one: 100
+  others: ["3:2", "4:3", "5:4", "6:5", "5:2", "5:3", "11:10", "21:20"]
+  # How many days after a split was recorded the owner is told of it, where the bot was off.
+  tell_days: 7

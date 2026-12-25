@@ -97,6 +97,11 @@ class FakeMarket(FakeBroker):
             for d, c in zip(reversed(days), closes, strict=True)
         ]
 
+    def day_bar(self, conid: int, day: date, *, low: float, high: float) -> None:
+        """The bar of ``day``, whose session is open: it traded from ``low`` to ``high``."""
+        kept = [bar for bar in self.history.get(conid, []) if bar[0] != day]
+        self.history[conid] = [*kept, (day, low, high, low, high, 1000.0)]
+
     def option_quote(self, conid: int, *, bid: float, ask: float, iv: float, delta: float) -> None:
         self.quotes[conid] = {
             "conid": conid,

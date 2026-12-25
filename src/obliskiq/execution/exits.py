@@ -46,11 +46,13 @@ from ..domain.orders import (
     StopResize,
     StopResizeState,
 )
+from ..domain.share_change import written_before
 from ..errors import ExecutionError, ObliskError
 from ..ibkr.orders import PlacementResult, PlacementStatus, is_live
 from ..logging_setup import get_logger
 from ..store import orders as repo
 from ..store.orders import StoredIntent
+from ..store.share_changes import changes_of
 from ..store.worker import StoreWorker
 from ..util.timeutil import utc_now
 from .boundary import OrderAlert, OrderAlertHook, OrderAlertKind, WriteBoundary, raise_alert
@@ -165,11 +167,14 @@ class ExitCoordinator:
         stops = await self._stops(intent.conid)
         cuts: dict[str, Decimal] = {}
         absorb = quantity
+        changes = await self._worker.run(changes_of, intent.conid)
         for stop in stops:
             if absorb <= 0:
                 break
             cut = min(absorb, stop.remaining)
-            cuts[stop.order.order_id] = stop.remaining - cut
+            # A stop of the shares before a split is cancelled whole: it protects none of today's.
+            old = written_before(stop.stored.intent.created_at, changes) is not None
+            cuts[stop.order.order_id] = ZERO if old else stop.remaining - cut
             absorb -= cut
         if cuts:
             refusal = await self._gate.check(intent, assume=cuts)
@@ -302,6 +307,15 @@ class ExitCoordinator:
             return await self._mark(resize_id, StopResizeState.CLOSED, "the exit filled")
         if state not in _ENDED_UNFILLED:
             return None  # still working, or its outcome is not known yet
+        stop = (await self._book.get(resize.stop_intent_id)).intent
+        changes = await self._worker.run(changes_of, stop.conid)
+        if written_before(stop.created_at, changes) is not None:
+            return await self._mark(
+                resize_id,
+                StopResizeState.CLOSED,
+                "the stop was of the shares before a split; the protective-exit manager places "
+                "the new one",
+            )
         sold = await self._worker.run(repo.traded_quantity, resize.exit_intent_id, coid)
         original = resize.original_terms.quantity or ZERO
         wanted = original - sold

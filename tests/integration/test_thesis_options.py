@@ -28,6 +28,7 @@ from obliskiq.domain.enums import OptionRight
 from obliskiq.domain.market import ChainRow
 from obliskiq.domain.options import LedgerEventType
 from obliskiq.domain.orders import ExecutionMode, IntentRole, IntentState, OrderSide, Sleeve
+from obliskiq.domain.share_change import ShareDoubt
 from obliskiq.domain.thesis import Expression, Thesis, ThesisState
 from obliskiq.engines.options_sleeve.penalty import PenaltyLedger
 from obliskiq.orchestration.assemble import build_thesis_book
@@ -35,6 +36,7 @@ from obliskiq.orchestration.parts import build_capital
 from obliskiq.store import open_database
 from obliskiq.store import options as options_repo
 from obliskiq.store import orders as repo
+from obliskiq.store import share_changes as change_repo
 from obliskiq.store import theses as thesis_repo
 from obliskiq.store import thesis_options as link_repo
 from obliskiq.store.market_alarm import HOLDING
@@ -572,6 +574,7 @@ async def test_the_penalty_balance_blocks_a_new_block_until_gains_repay_it(
     await work(s, 20)  # Xetra closes at 16:30 UTC
     assert sppw_of(await cycle(s)).action == "hold"
     s.broker.quote(sppw, bid="60.98", ask="61.02", last="61", sigma="15%")
+    s.broker.day_bar(sppw, MONDAY, low=44.9, high=61.1)
     assert sppw_of(await cycle(s)).reason == "target"
     await work(s, 20)
     assert sppw_of(await cycle(s)).action == "close"
@@ -624,7 +627,13 @@ async def test_a_confirmed_zombie_is_sold_and_its_penalty_booked_once(
     (pair,) = await s.rig.store(link_repo.pairs, as_of=date(2027, 3, 10))
     assert (pair.exit_reason, pair.twin_pnl) == ("zombie", None)
     # After the horizon the twin leaves on its own, at the underlying's price.
-    s.clock.wall.now = datetime(2027, 3, 16, 14, 30, tzinfo=UTC)
+    at = s.clock.wall.now = datetime(2027, 3, 16, 14, 30, tzinfo=UTC)
+    doubt = ShareDoubt(
+        conid=SPY, kind="jump", opened_at=at, session=at.date(), close=D(525), detail="a jump"
+    )
+    await s.rig.store(change_repo.open_doubt, doubt)
+    assert (await book(s).survey(ExecutionMode.SHADOW)).twins == []  # at no price it may not have
+    await s.rig.store(change_repo.close_doubt, SPY, at=at, outcome="a price", kind="jump")
     plan = await book(s).survey(ExecutionMode.SHADOW)
     assert plan.decisions == []
     assert [(t.price, t.reason) for t in plan.twins] == [(D(525), "time_window")]

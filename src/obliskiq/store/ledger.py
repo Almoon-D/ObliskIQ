@@ -13,10 +13,12 @@ from dataclasses import dataclass, replace
 from datetime import date, datetime
 from decimal import Decimal
 
+from ..domain.share_change import price_since
 from ..domain.thesis import ThesisSource
 from ..errors import StoreError
 from .db import Store
 from .mappers import cutoff_text, date_text, read_date, read_stamp, stamp_text
+from .share_changes import changes
 
 
 @dataclass(frozen=True, slots=True)
@@ -119,12 +121,25 @@ def _call(row: sqlite3.Row) -> IdeaCall:
 
 
 def calls(store: Store, *, as_of: date) -> list[IdeaCall]:
-    """The calls known by the end of ``as_of``, oldest first."""
-    rows = store.execute(
-        "SELECT * FROM idea_calls WHERE known_at < ? ORDER BY known_at, call_id",
-        (cutoff_text(as_of),),
-    ).fetchall()
-    return [_call(row) for row in rows]
+    """The calls known by the end of ``as_of``, oldest first, their levels on today's shares, as
+    the bars they are judged against are (``store/share_changes.py``)."""
+    with store.read():
+        rows = store.execute(
+            "SELECT * FROM idea_calls WHERE known_at < ? ORDER BY known_at, call_id",
+            (cutoff_text(as_of),),
+        ).fetchall()
+        changed = changes(store)
+    found = []
+    for call in map(_call, rows):
+        since = changed.get(call.conid, ())
+        found.append(
+            replace(
+                call,
+                target=price_since(call.target, call.known_at, since),
+                invalidation=price_since(call.invalidation, call.known_at, since),
+            )
+        )
+    return found
 
 
 def called_theses(store: Store) -> set[int]:

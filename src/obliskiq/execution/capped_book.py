@@ -97,7 +97,7 @@ class CappedBook:
             )
         )
         for entry in book_fills(repo.intent_fills(store), mode):  # oldest first
-            fill = entry.fill
+            fill = entry.as_traded  # the money moved, whatever a share is today
             while flows and flows[0].on <= fill.executed_at.date():
                 _receive(cash, flows.popleft())
             moved = fill_cash(fill, directory=self._directory, pairs=self._pairs, base=self._base)

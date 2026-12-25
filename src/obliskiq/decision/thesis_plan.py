@@ -111,7 +111,8 @@ class ThesisPlan:
     decisions: list[ThesisDecision] = field(default_factory=list)
     blocked: str | None = None
     entries_blocked: str | None = None
-    #: The securities no thesis enters now, by conid, and why (the off-hours alarm).
+    #: The securities no thesis enters now, by conid, and why (the off-hours alarm, a split that
+    #: may have come).
     held: Mapping[int, str] = field(default_factory=dict)
     #: Why new theses are entered below their size (the loss brake), when they are.
     entries_reduced: str | None = None
@@ -206,3 +207,6 @@ class BookRead:
     #: The book's capital were the account live (``None`` on the live account, where ``capital``
     #: is it).
     live_capital: Decimal | None = None
+    #: The securities whose price may be of other shares than the levels it would be judged by
+    #: (``decision/share_guard.py``), by conid, and why: nothing is decided on them.
+    doubts: Mapping[int, str] = field(default_factory=dict)

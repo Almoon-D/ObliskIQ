@@ -15,7 +15,9 @@ and inspect the service (``cli/service.py``). ``obliskiq cash``, ``questions``, 
 external`` and ``tax report|rebuild`` are the owner's cash flows, questions, external holdings and
 tax lots (``cli/capital.py``), and ``capital viability`` what an account of a size could buy with
 real money (``cli/viability.py``). ``obliskiq alarm status|resume`` are the off-hours alarm's last
-look and the owner's early end of what it holds (``cli/alarm.py``). ``obliskiq idea
+look and the owner's early end of what it holds (``cli/alarm.py``). ``obliskiq splits
+list|settle`` are the splits the bot learned of and the owner's word on one it could not tell
+(``cli/splits.py``). ``obliskiq idea
 add|list|show|withdraw`` are the owner's ideas for the thesis book (``cli/idea.py``). Every command
 that opens a brokerage session takes the service lock, so it refuses while the service runs.
 ``obliskiq cockpit serve``, ``dashboard`` and ``health`` are the owner's cockpit
@@ -80,6 +82,7 @@ from .scoreboard import add_scoreboard_commands, promotion_verdict
 from .service import add_service_commands
 from .settings import add_pause_commands, add_settings_actions
 from .sources import add_sources_commands
+from .splits import add_splits_commands
 
 EXIT_OK = 0
 EXIT_INVALID = 1
@@ -633,6 +636,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     add_service_commands(commands)
     add_alarm_commands(commands)
+    add_splits_commands(commands)
     add_pause_commands(commands)
     add_cockpit_commands(commands)
     add_capital_commands(commands)

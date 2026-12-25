@@ -59,6 +59,7 @@ from .schema_runtime import (
 )
 from .schema_scoreboard import PromotionConfig, ScoreboardConfig
 from .schema_server import RemoteSettingsConfig, ServerConfig
+from .schema_share_changes import ShareChangesConfig
 from .schema_sources import SourcesConfig
 from .schema_thesis import ThesisBookConfig
 from .schema_universe import UniverseConfig
@@ -185,6 +186,7 @@ class ObliskConfig(FrozenModel):
     equity_risk: EquityRiskConfig
     portfolio_circuit_breaker: PortfolioCircuitBreakerConfig
     market_alarm: MarketAlarmConfig
+    share_changes: ShareChangesConfig
     fx_inflation: FxInflationConfig
     commodities: CommoditiesConfig
     thesis: ThesisBookConfig

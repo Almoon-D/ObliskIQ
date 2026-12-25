@@ -123,6 +123,36 @@ SPANISH: Final[Mapping[str, Words]] = {
         _NO,
         f"No. Lo sigue intentando sola. Si mañana sigue igual, {_ASK}.",
     ),
+    # ── the shares themselves ──
+    "shares.split": Words(
+        "Una acción se ha dividido (split)",
+        "Ahora hay {new} acciones por cada {old} de antes, y cada una vale menos en la misma "
+        "medida. El bot ya ha pasado a las acciones nuevas sus compras, sus niveles y sus "
+        "protecciones.",
+        "No. En total vale lo mismo.",
+        _NO,
+    ),
+    "shares.split:reverse": Words(
+        "Una acción se ha agrupado (split inverso)",
+        "Ahora hay {new} por cada {old} de antes, y cada una vale más en la misma medida. El bot "
+        "ya ha pasado a las acciones nuevas sus compras, sus niveles y sus protecciones.",
+        "No. En total vale lo mismo. Si sobra un trozo de acción, IBKR suele pagarlo en dinero.",
+        _NO,
+    ),
+    "shares.doubt": Words(
+        "Un precio ha dado un salto y puede ser un split",
+        "Hasta saber si la acción se ha dividido o si el cambio es de verdad, el bot no compra ni "
+        "vende ese valor.",
+        _NO,
+        "No. Lo resuelve solo, como tarde tras el cierre de esa bolsa.",
+    ),
+    "shares.doubt:unexplained": Words(
+        "IBKR ha rehecho los precios pasados de un valor",
+        "No encaja con un split: puede ser una fusión, o que la empresa haya separado una parte. "
+        "Hasta saberlo, el bot no compra ni vende ese valor.",
+        _NO,
+        f"Sí, hoy si puedes: {_ASK}. Él mira qué ha pasado y se lo dice al bot.",
+    ),
     # ── orders ──
     "order.warning_declined": Words(
         "Orden parada por un aviso de IBKR",

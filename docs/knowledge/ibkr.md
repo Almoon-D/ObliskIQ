@@ -213,6 +213,12 @@ the owner's live account; ObliskIQ's own sessions use the paper account.
   [CP ✓ 2026-09-15]
 - `HTTP 429` is frequent under backfill load and absorbed by retries with backoff; `410` on
   `/secdef/strikes` means a malformed request. [CP ✓ 2026-09-10]
+- **Splits.** The bars of trades are adjusted for splits and not for dividends (IBKR's reference of the
+  desktop API, <https://www.interactivebrokers.com/docs/tws-api/doc/market-data-historical/historical-bar-what-to-show/trades>;
+  the Web API's pages do not say). When the history is restated, whether the quote before the open is of
+  the new shares, when the position shows the new quantity and whether a paper account goes through the
+  split are not documented; a merger may change the conid. VERIFY-LIVE(the quote and the daily history
+  on the morning of a split). [DOC 2026-12-25]
 - Option price history is unavailable ("No historical market data available"); futures contract
   history is available (GC 123 daily bars, delayed 600 s); an empty series is not an error.
   [MCP ✓ 2026-08-23/24]

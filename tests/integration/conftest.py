@@ -10,7 +10,7 @@ from typing import Any
 
 import pytest
 import respx
-from fake_broker import FakeBroker
+from fake_market import FakeMarket
 from order_rig import build_rig
 from service_rig import SERVICE_VENUES, ServiceRig, build_service_rig, skeleton_market
 
@@ -36,7 +36,7 @@ async def make(
     """Builds a service rig over a fresh fake broker; ``paper`` upgrades the mode first."""
     opened: list[Any] = []
     with respx.mock(assert_all_called=False) as router:
-        broker = FakeBroker(router)
+        broker = FakeMarket(router)
 
         async def build(
             *, paper: bool = False, settings: ObliskConfig | None = None, **kw: Any

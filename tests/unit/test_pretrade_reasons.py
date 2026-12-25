@@ -46,6 +46,7 @@ from obliskiq.domain.orders import (
     RiskEffect,
     Sleeve,
 )
+from obliskiq.domain.share_change import ShareChange, ShareDoubt
 from obliskiq.errors import StoreError
 from obliskiq.execution.intents import new_intent
 from obliskiq.execution.modes import Modes
@@ -55,6 +56,7 @@ from obliskiq.ibkr.orders import PlacementStatus
 from obliskiq.store import breakers as breaker_repo
 from obliskiq.store import orders as repo
 from obliskiq.store.breakers import ManagedReading
+from obliskiq.store.share_changes import close_doubt, insert_change, open_doubt
 
 
 @pytest.fixture
@@ -972,6 +974,37 @@ async def test_reason_loss_brake(rig: Any) -> None:
         )
     answer = await refused(rig, stored, Reason.LOSS_BRAKE)
     assert "rolling-month breaker is tripped" in answer.reason
+
+
+async def test_reason_shares_changed(rig: Any) -> None:
+    """Its quantity and prices are of the shares before a split: refused at once, for good."""
+    stored = await rig.staged()
+    await cleared(rig, stored)
+    rig.clock.advance(1)
+    at = rig.clock()
+    change = ShareChange(
+        conid=stored.intent.conid, new_shares=2, old_shares=1, last_session=at.date(),
+        effective_at=at, recorded_at=at, price_after=Decimal(50), recorded_by="t", detail="t",
+    )  # fmt: skip
+    await rig.store(insert_change, change)
+    answer = await refused(rig, stored, Reason.SHARES_CHANGED)
+    assert answer.codes == ("shares_changed",)
+    assert "2 new for 1 old" in answer.reason
+    await cleared(rig, await rig.staged())  # one written since is of the new shares
+
+
+async def test_reason_shares_in_doubt(rig: Any) -> None:
+    stored = await rig.staged()
+    at = rig.clock()
+    doubt = ShareDoubt(
+        conid=stored.intent.conid, kind="jump", opened_at=at, session=at.date(),
+        close=Decimal(100), detail="it may have split",
+    )  # fmt: skip
+    await rig.store(open_doubt, doubt)
+    answer = await refused(rig, stored, Reason.SHARES_IN_DOUBT)
+    assert "it may have split" in answer.reason
+    await rig.store(close_doubt, stored.intent.conid, at=at, outcome="it did not")
+    await cleared(rig, stored)
 
 
 async def test_reason_book_cash(rig: Any) -> None:

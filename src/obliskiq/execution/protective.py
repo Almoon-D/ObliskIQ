@@ -30,14 +30,19 @@ protects the position whether or not the bot is running.
   past the collar is alerted and the stop rests where the collar allows. One still unfilled once
   its steps are spent is alerted too. Outside the order window nothing is repriced or alerted: a
   price before the open has triggered nothing. Never a market order.
+* **Splits.** A stop written before its security split is of the old shares: it is cancelled (IBKR
+  cancels a resting order at a split itself), and the next pass places one on the new shares at
+  the same level. While a price jump may be a split nothing recorded yet
+  (``decision/share_guard.py``), no stop is placed, cut or repriced on that security.
+  VERIFY-LIVE(a protective stop on the morning of a split).
 * **Partial exits** go through :class:`~obliskiq.execution.exits.ExitCoordinator`, which cuts the
   stop first and restores it if the exit ends unfilled (I5).
 
 SPDX-License-Identifier: AGPL-3.0-or-later
 """
 
-from collections.abc import Callable
-from dataclasses import dataclass
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from decimal import Decimal
 from typing import Protocol
@@ -60,6 +65,7 @@ from ..domain.orders import (
     Sleeve,
     StopLimitPrice,
 )
+from ..domain.share_change import ShareChange, price_since, shares_since, written_before
 from ..errors import ObliskError
 from ..ibkr.models import ContractRules
 from ..ibkr.order_decode import LiveOrders
@@ -67,6 +73,7 @@ from ..ibkr.orders import SMART_ROUTER, PlacementStatus, is_live
 from ..logging_setup import get_logger
 from ..store import orders as repo
 from ..store.orders import StoredIntent
+from ..store.share_changes import changes_of, open_doubts
 from ..store.worker import StoreWorker
 from ..util.timeutil import utc_now
 from .account import AccountReader, PositionsRead
@@ -144,6 +151,21 @@ def stop_limit(stop: Decimal, spec: ProtectiveSpec, tick: Decimal) -> Decimal:
     return min(stop, to_tick(spec.lowest_limit(stop), tick, up=True))
 
 
+def _on_todays_shares(intent: OrderIntent, changes: Sequence[ShareChange]) -> OrderIntent:
+    """``intent`` with its protective levels restated by the splits since it was written."""
+
+    def moved(price: Decimal) -> Decimal:
+        return price_since(price, intent.created_at, changes)
+
+    spec, price = intent.protective, intent.terms.price
+    if spec is not None:
+        spec = spec.model_copy(update={"stop": moved(spec.stop)})
+    if isinstance(price, StopLimitPrice):
+        price = StopLimitPrice(stop=moved(price.stop), limit=moved(price.limit))
+    terms = intent.terms.model_copy(update={"price": price})
+    return intent.model_copy(update={"protective": spec, "terms": terms})
+
+
 @dataclass(frozen=True, slots=True)
 class ProtectOutcome:
     """What one coverage pass did for one position."""
@@ -165,6 +187,8 @@ class _Stop:
     covers: Decimal
     #: Sent and never acknowledged, past the grace period: perhaps it never reached the broker.
     unanswered: bool = False
+    #: Written before a split: its quantity and its prices are of the old shares.
+    old_shares: bool = False
 
     @property
     def intent(self) -> OrderIntent:
@@ -183,6 +207,8 @@ class _Survey:
     stops: tuple[_Stop, ...]
     #: The sleeve of the latest filled entry: a fill's position before reconciliation assigns it.
     entered_by: Sleeve | None = None
+    #: Whether the template's prices were restated by a split, so they may be off the tick.
+    restated: bool = False
 
     @property
     def needed(self) -> Decimal:
@@ -235,10 +261,12 @@ class ProtectiveManager:
 
     async def _survey(self, conid: int, live: LiveOrders, positions: PositionsRead) -> _Survey:
         intents = await self._worker.run(repo.intents_for_conid, conid)
+        changes = await self._worker.run(changes_of, conid)
         listed = {order.coid: order for order in live.orders if order.coid is not None}
         spec: ProtectiveSpec | None = None
         template: OrderIntent | None = None
         entered_by: Sleeve | None = None
+        restated = False
         exits = ZERO
         stops: list[_Stop] = []
         for stored in intents:
@@ -246,16 +274,21 @@ class ProtectiveManager:
             selling = intent.side is OrderSide.SELL
             if intent.mode is ExecutionMode.SHADOW and intent.role is not IntentRole.PROTECTIVE:
                 continue  # a simulated entry or exit moves no share the broker holds (D204)
+            old = written_before(intent.created_at, changes) is not None
+            if old:
+                intent = _on_todays_shares(intent, changes)
             if intent.role is IntentRole.ENTRY:
                 if await self._worker.run(repo.fills_for_intent, intent.intent_id):
                     spec, template, entered_by = intent.protective, None, intent.sleeve
             elif selling and intent.role is IntentRole.PROTECTIVE:
                 spec = intent.protective or spec
-                template = intent
+                template, restated = intent, old
                 if intent.state in BROKER_STATES:
-                    stops.append(await self._stop(stored, listed.get(stored.coid)))
+                    stop = await self._stop(stored, listed.get(stored.coid))
+                    stops.append(replace(stop, old_shares=old))
             elif selling and intent.role is IntentRole.EXIT and intent.state in BROKER_STATES:
-                exits += await self._open(stored, listed.get(stored.coid))
+                left = await self._open(stored, listed.get(stored.coid))
+                exits += shares_since(left, intent.created_at, changes)
         return _Survey(
             conid=conid,
             held=positions.quantity(conid),
@@ -264,6 +297,7 @@ class ProtectiveManager:
             template=template,
             stops=tuple(stops),
             entered_by=entered_by,
+            restated=restated,
         )
 
     async def _open(self, stored: StoredIntent, order: BrokerOrder | None) -> Decimal:
@@ -311,6 +345,9 @@ class ProtectiveManager:
 
     async def protect(self, conid: int) -> ProtectOutcome:
         """After a fill: make the position's stops cover it. Quiet: nothing here is an alert."""
+        doubt = (await self._worker.run(open_doubts)).get(conid)
+        if doubt is not None:
+            return ProtectOutcome(conid, ZERO, ZERO, ZERO, "waiting", doubt.detail)
         try:
             live = await self._reader.live_orders()
             positions = await self._reader.positions()
@@ -324,7 +361,7 @@ class ProtectiveManager:
 
     async def verify(self) -> list[ProtectOutcome]:
         """The heartbeat: every protected position covered, a missing or short stop re-placed and
-        alerted, a stop beyond its position cut."""
+        alerted, a stop beyond its position cut. A security that may have split is left as it is."""
         try:
             live = await self._reader.live_orders()
             positions = await self._reader.positions()
@@ -342,8 +379,9 @@ class ProtectiveManager:
         conids = {p.conid for p in positions.positions if p.quantity > 0}
         working = await self._worker.run(repo.intents_in_states, BROKER_STATES)
         conids |= {s.intent.conid for s in working if s.intent.role is IntentRole.PROTECTIVE}
+        doubts = await self._worker.run(open_doubts)
         outcomes = []
-        for conid in sorted(conids):
+        for conid in sorted(conids - doubts.keys()):
             survey = await self._survey(conid, live, positions)
             if survey.spec is None and not survey.stops:
                 continue  # not a protected position
@@ -366,6 +404,13 @@ class ProtectiveManager:
         def outcome(action: str, detail: str) -> ProtectOutcome:
             return ProtectOutcome(survey.conid, survey.held, needed, covered, action, detail)
 
+        old = [s for s in survey.stops if s.old_shares and s.order is not None and is_live(s.order)]
+        if old:
+            failures = [await self._resize(stop, ZERO) for stop in old]
+            failed = "; ".join(failure for failure in failures if failure is not None)
+            if failed:
+                return outcome("refused", f"a stop of the shares before a split: {failed}")
+            return outcome("cancelled", f"{len(old)} stop(s) of the shares before a split")
         if covered == needed:
             return outcome("none", "covered")
         if covered > needed:
@@ -373,7 +418,7 @@ class ProtectiveManager:
         if survey.spec is None:
             return outcome("refused", "no protective spec to place a stop by")
         missing = needed - covered
-        unanswered = [s for s in survey.stops if s.unanswered]
+        unanswered = [s for s in survey.stops if s.unanswered and not s.old_shares]
         if unanswered:
             failure = await self._send_again(unanswered[0].intent, missing)
             if failure is None:
@@ -458,6 +503,12 @@ class ProtectiveManager:
         template = survey.template
         if template is not None and template.terms.price.kind == "stop_limit":
             price = template.terms.price
+            if survey.restated:
+                tick = await self._tick(survey.conid, price.stop)
+                if tick is None:
+                    return "the contract's rules give no tick for the stop"
+                stop = to_tick(price.stop, tick, up=False)
+                price = StopLimitPrice(stop=stop, limit=stop_limit(stop, spec, tick))
         else:
             tick = await self._tick(survey.conid, spec.stop)
             if tick is None:
@@ -585,11 +636,15 @@ class ProtectiveManager:
         """Reprice every triggered stop a gap left unfilled one step toward the bid, each inside
         its venue's order window."""
         working = await self._worker.run(repo.intents_in_states, BROKER_STATES)
+        doubts = await self._worker.run(open_doubts)
         done = []
         for stored in working:
             intent = stored.intent
             price = intent.terms.price
             if intent.role is not IntentRole.PROTECTIVE or price.kind != "stop_limit":
+                continue
+            changes = await self._worker.run(changes_of, intent.conid)
+            if intent.conid in doubts or written_before(intent.created_at, changes) is not None:
                 continue
             if self._gate.between_windows(intent.conid):
                 continue

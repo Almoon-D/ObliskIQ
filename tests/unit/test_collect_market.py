@@ -24,20 +24,21 @@ from market_rig import AFTER_CLOSE, ASML, EMIM, IBGM, SPX, SPY, MarketRig, build
 from obliskiq.calendars.service import Calendars
 from obliskiq.config import ObliskConfig
 from obliskiq.config.schema_collectors import CollectStep
+from obliskiq.data.market import backfill as backfill_module
 from obliskiq.data.market import universe as universe_module
-from obliskiq.data.market.backfill import restated_by, session_bars, years_before
+from obliskiq.data.market.backfill import session_bars, years_before
 from obliskiq.data.market.chains import maturity, option_exchange
 from obliskiq.data.market.curves import annualised_roll
 from obliskiq.data.market.plumbing import Collection, PermanentCollectionError
 from obliskiq.data.market.targets import declared_targets, root_targets
 from obliskiq.domain.enums import OptionRight
-from obliskiq.domain.market import Bar
 from obliskiq.domain.universe import CandidateResolution
 from obliskiq.ibkr.models import HistoryBar
 from obliskiq.orchestration.runlog import DEGRADED, ERROR, OK, PARTIAL, SKIPPED
 from obliskiq.store import repos
 from obliskiq.store import runs as run_repo
 from obliskiq.store import universe as universe_repo
+from obliskiq.store.share_changes import changes, changes_of
 
 SESSION = date(2026, 10, 21)
 XAMS = {"XAMS"}
@@ -289,19 +290,48 @@ async def test_a_restated_history_that_starts_later_leaves_the_held_one(rig: Mar
     assert held == before
 
 
-def test_one_corrected_close_is_not_a_restated_history() -> None:
-    def bars(*closes: float) -> list[Bar]:
-        return [
-            Bar(conid=1, session_date=SESSION - timedelta(days=n), open=None, high=None, low=None,
-                close=close, volume=None, source="cp")
-            for n, close in enumerate(closes)
-        ][::-1]  # fmt: skip
+async def test_a_split_the_collection_finds_is_recorded(rig: MarketRig) -> None:
+    after = await split(rig)
+    rig.market.bars(EMIM, after, last=SESSION + timedelta(days=1))
+    await rig.collector.backfill.run([target(rig, EMIM)], dry_run=True)
+    assert await rig.store(changes) == {}
+    await rig.collector.backfill.run([target(rig, EMIM)])
+    (change,) = await rig.store(changes_of, EMIM)
+    assert (change.terms, change.last_session) == ("10 new for 1 old", SESSION)
+    assert change.recorded_by == "the nightly collection"
 
-    held = bars(40.0, 41.0, 42.0)
-    assert restated_by(held, bars(40.0, 41.0, 45.0), min_move=0.02) is None
-    assert restated_by(held, bars(4.0, 4.1, 4.2), min_move=0.02) == pytest.approx(0.1)
-    assert restated_by([], bars(4.0), min_move=0.02) is None
-    assert restated_by(bars(0.0), bars(4.0), min_move=0.02) is None
+
+async def test_the_old_history_served_again_leaves_the_held_bars(rig: MarketRig) -> None:
+    after = await split(rig)
+    rig.market.bars(EMIM, after, last=SESSION + timedelta(days=1))
+    await rig.collector.backfill.run([target(rig, EMIM)])
+    held = await rig.store(repos.bar_series, EMIM, as_of=SESSION + timedelta(days=1))
+    rig.market.bars(EMIM, [close * 10 for close in after], last=SESSION + timedelta(days=1))
+    (outcome,) = (await rig.collector.backfill.run([target(rig, EMIM)])).outcomes
+    assert not outcome.ok
+    assert "from before the split again (10 new for 1 old)" in outcome.reason
+    assert await rig.store(repos.bar_series, EMIM, as_of=SESSION + timedelta(days=1)) == held
+    assert len(await rig.store(changes_of, EMIM)) == 1
+
+
+async def test_a_split_the_guard_takes_meanwhile_is_taken_once(
+    rig: MarketRig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    after = await split(rig)
+    rig.market.bars(EMIM, after, last=SESSION + timedelta(days=1))
+    taken = backfill_module.learn
+
+    def twice(*args: Any, **kwargs: Any) -> Any:
+        taken(*args, **{**kwargs, "by": "the split guard", "whole": False})
+        return taken(*args, **kwargs)
+
+    monkeypatch.setattr(backfill_module, "learn", twice)
+    await rig.collector.backfill.run([target(rig, EMIM)])
+    (change,) = await rig.store(changes_of, EMIM)
+    assert change.recorded_by == "the split guard"
+    held = await rig.store(repos.bar_series, EMIM, as_of=SESSION + timedelta(days=1))
+    assert held[-1].session_date == SESSION + timedelta(days=1)
+    assert max(bar.close for bar in held) < 5
 
 
 async def test_a_refused_history_fails_the_target_and_the_others_still_run(rig: MarketRig) -> None:

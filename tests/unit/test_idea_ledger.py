@@ -19,6 +19,7 @@ from thesis_rig import instrument, thesis
 
 from obliskiq.config import ObliskConfig
 from obliskiq.domain.market import Bar
+from obliskiq.domain.share_change import ShareChange
 from obliskiq.domain.thesis import ThesisSource
 from obliskiq.engines.thesis.book import rank_score
 from obliskiq.errors import PreregistrationError, StoreError
@@ -32,6 +33,7 @@ from obliskiq.store import ledger as repo
 from obliskiq.store import theses as thesis_repo
 from obliskiq.store.db import Store
 from obliskiq.store.ledger import IdeaCall, SegmentState
+from obliskiq.store.share_changes import insert_change
 
 D = Decimal
 REFERENCE = 163606916
@@ -433,3 +435,25 @@ def test_the_registration_s_own_rules_are_checked(spec: IdeaLedgerSpec) -> None:
         )
     with pytest.raises(ValueError, match="never sizes"):
         IdeaLedgerSpec.model_validate({**data, "never": ["size", "size", "gate"]})
+
+
+def test_a_call_is_judged_on_the_shares_of_the_bars(
+    store: Store,
+) -> None:
+    """The bars go on the new shares when a split is recorded: a level written before it does too,
+    and one written since is left as it is."""
+    seed(store, {}, {})
+    before = stored(store)
+    after = stored(store, known_at=before.known_at + timedelta(days=10))
+    at = before.known_at + timedelta(days=5)
+    insert_change(
+        store,
+        ShareChange(
+            conid=before.conid, new_shares=4, old_shares=1, last_session=at.date(),
+            effective_at=at, recorded_at=at, price_after=Decimal(25), recorded_by="test",
+            detail="test",
+        ),
+    )  # fmt: skip
+    old, new = repo.calls(store, as_of=(at + timedelta(days=30)).date())
+    assert (old.target, old.invalidation) == (before.target / 4, before.invalidation / 4)
+    assert (new.target, new.invalidation) == (after.target, after.invalidation)

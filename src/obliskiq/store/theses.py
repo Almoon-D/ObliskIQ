@@ -3,18 +3,20 @@ and their grades.
 
 A thesis moves only along its lifecycle (``domain/thesis.py``); every change writes its log entry
 in the same transaction. The store's triggers keep an approved thesis's text and triggers, and
-any ended thesis, from changing.
+any ended thesis, from changing. Its price levels are read on today's shares: where its security
+has split since they were written, restated by the split (``store/share_changes.py``).
 
 SPDX-License-Identifier: AGPL-3.0-or-later
 """
 
 import sqlite3
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 
 from ..domain.orders import ExecutionMode
+from ..domain.share_change import ShareChange, price_since
 from ..domain.thesis import (
     ENDED_STATES,
     Expression,
@@ -35,6 +37,7 @@ from .mappers import (
     read_stamp,
     stamp_text,
 )
+from .share_changes import changes
 
 #: Where a thesis may go from each state it can leave.
 TRANSITIONS: dict[ThesisState, frozenset[ThesisState]] = {
@@ -116,6 +119,26 @@ def _thesis(row: sqlite3.Row) -> Thesis:
     )
 
 
+def _on_todays_shares(thesis: Thesis, changed: Sequence[ShareChange]) -> Thesis:
+    """``thesis`` with its levels restated by the changes of its security's shares since it was
+    written and before it ended."""
+    ended = thesis.closed_at
+    changed = [change for change in changed if ended is None or change.recorded_at <= ended]
+    if not changed:
+        return thesis
+
+    def moved(price: Decimal) -> Decimal:
+        return price_since(price, thesis.created_at, changed)
+
+    return thesis.model_copy(
+        update={
+            "target": moved(thesis.target),
+            "invalidation": moved(thesis.invalidation),
+            "entry_max": None if thesis.entry_max is None else moved(thesis.entry_max),
+        }
+    )
+
+
 def _text(value: Decimal | None) -> str | None:
     return None if value is None else format(value, "f")
 
@@ -192,11 +215,22 @@ def insert_thesis(store: Store, thesis: Thesis, *, actor: str) -> Thesis:
     return stored
 
 
+def _read(store: Store, where: str, params: Sequence[object]) -> list[Thesis]:
+    """The theses of ``where``, in order of arrival, on today's shares."""
+    with store.read():
+        rows = store.execute(
+            f"SELECT {_COLUMNS} FROM theses WHERE {where} ORDER BY thesis_id", params
+        ).fetchall()
+        changed = changes(store)
+    return [
+        _on_todays_shares(thesis, changed.get(thesis.instrument.conid or 0, ()))
+        for thesis in map(_thesis, rows)
+    ]
+
+
 def get_thesis(store: Store, thesis_id: int) -> Thesis | None:
-    row = store.execute(
-        f"SELECT {_COLUMNS} FROM theses WHERE thesis_id = ?", (thesis_id,)
-    ).fetchone()
-    return None if row is None else _thesis(row)
+    found = _read(store, "thesis_id = ?", (thesis_id,))
+    return found[0] if found else None
 
 
 def _required(store: Store, thesis_id: int) -> Thesis:
@@ -210,12 +244,8 @@ def theses(
     store: Store, *, as_of: date, states: Iterable[ThesisState] | None = None
 ) -> list[Thesis]:
     """The theses handed in by ``as_of``, in order of arrival; ``states`` keeps only those."""
-    rows = store.execute(
-        f"SELECT {_COLUMNS} FROM theses WHERE created_at < ? ORDER BY thesis_id",
-        (cutoff_text(as_of),),
-    ).fetchall()
     wanted = None if states is None else frozenset(states)
-    found = [_thesis(row) for row in rows]
+    found = _read(store, "created_at < ?", (cutoff_text(as_of),))
     return [thesis for thesis in found if wanted is None or thesis.state in wanted]
 
 

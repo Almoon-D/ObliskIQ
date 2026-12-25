@@ -7,7 +7,9 @@ the book loses, or gains, what the order moved. A loss brake then judges a fall 
 (DECISIONS D219).
 
 A holding is in step when the broker's units are those of the last green reconciliation plus the
-fills since it, which is also what reconciliation compares (``execution/reconcile.py``).
+fills since it, which is also what reconciliation compares (``execution/reconcile.py``). Both are
+counted on today's shares: where a security has split since, the broker holds the new ones
+(``domain/share_change.py``).
 
 SPDX-License-Identifier: AGPL-3.0-or-later
 """
@@ -17,8 +19,16 @@ from datetime import datetime
 from decimal import Decimal
 
 from ..domain.orders import UNMANAGED, ExecutionMode, Fill, OrderSide, Position
+from ..domain.share_change import (
+    SHARE_PLACES,
+    ShareChange,
+    fill_since,
+    shares_since,
+    whole,
+)
 from ..store import orders as repo
 from ..store.db import Store
+from ..store.share_changes import Changes, changes
 from .account import PositionsRead
 from .capped_book import book_fills, is_shadow_family
 
@@ -34,14 +44,23 @@ def came_after(fill: Fill, since: datetime, *, same_second: bool) -> bool:
 
 
 def expected_units(
-    anchor: Sequence[Position], fills: Iterable[Fill], conid: int, *, since: datetime
+    anchor: Sequence[Position],
+    fills: Iterable[Fill],
+    conid: int,
+    *,
+    since: datetime,
+    changed: Changes,
 ) -> frozenset[Decimal]:
     """What the broker should hold of ``conid``: the positions read at ``since`` plus the fills
-    after it. Two values when a fill shares the read's second: it may or may not be in it."""
+    after it, as traded, on the shares ``changed`` leaves. Two values when a fill shares the
+    read's second: it may or may not be in it. Where a split leaves a fraction of a share, the
+    broker may have paid it, kept it or made it a whole one."""
     before = sum((row.quantity for row in anchor if row.conid == conid), ZERO)
-    own = [fill for fill in fills if fill.conid == conid]
-    return frozenset(
-        before
+    mine = changed.get(conid, ())
+    own = [fill_since(fill, mine) for fill in fills if fill.conid == conid]
+    since_read = [change for change in mine if since < change.recorded_at]
+    counts = {
+        shares_since(before, since, mine)
         + sum(
             (
                 fill.quantity if fill.side is OrderSide.BUY else -fill.quantity
@@ -51,7 +70,17 @@ def expected_units(
             ZERO,
         )
         for same in (False, True)
-    )
+    }
+    return frozenset(shown for count in counts for shown in _settled(count, since_read))
+
+
+def _settled(count: Decimal, changed: Sequence[ShareChange]) -> tuple[Decimal, ...]:
+    """What a broker may show of ``count`` shares once a split has ``changed`` them."""
+    if not changed:
+        return (count,)
+    kept = count.quantize(SHARE_PLACES)
+    floor = whole(count)
+    return (floor,) if kept == floor else (floor, kept, floor + 1)
 
 
 def out_of_step(
@@ -64,10 +93,11 @@ def out_of_step(
     if is_shadow_family(mode):
         return None
     fills = [
-        entry.fill
+        entry.as_traded
         for entry in book_fills(repo.intent_fills(store), mode)
-        if entry.fill.conid not in pairs
+        if entry.fill.conid not in pairs and entry.intent_id is not None
     ]
+    changed = changes(store)
     owners = {a.conid: a.owner for a in repo.holding_assignments(store)}
     for conid in sorted({fill.conid for fill in fills} - owners.keys()):
         if positions.quantity(conid) != ZERO:
@@ -81,7 +111,7 @@ def out_of_step(
         if owners.get(conid) == UNMANAGED:
             continue
         held = positions.quantity(conid)
-        expected = expected_units(read.rows, fills, conid, since=read.observed_at)
+        expected = expected_units(read.rows, fills, conid, since=read.observed_at, changed=changed)
         if held not in expected:
             shown = " or ".join(str(value) for value in sorted(expected))
             return f"the broker holds {held} of conid {conid}, the bot's fills say {shown}"

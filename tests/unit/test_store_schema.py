@@ -353,6 +353,17 @@ SHAPE = {
         "call_id:INTEGER*, layer:TEXT!, conid:INTEGER!, direction:TEXT!, called_at:TEXT!, "
         "probability:REAL, base_rate:REAL, expected_excess:REAL, baseline:REAL, detail:TEXT!"
     ),
+    # 032_share_changes
+    "share_changes": (
+        "change_id:INTEGER*, conid:INTEGER!, new_shares:INTEGER!, old_shares:INTEGER!, "
+        "last_session:TEXT!, effective_at:TEXT!, recorded_at:TEXT!, price_after:TEXT!, "
+        "recorded_by:TEXT!, detail:TEXT!"
+    ),
+    "share_doubts": (
+        "doubt_id:INTEGER*, conid:INTEGER!, kind:TEXT!, opened_at:TEXT!, session:TEXT!, "
+        "close:TEXT!, detail:TEXT!, closed_at:TEXT, outcome:TEXT"
+    ),
+    "tax_share_changes": "change_id:INTEGER*, taken_at:TEXT!",
     # 030_market_alarm
     "market_alarm_readings": (
         "conid:INTEGER*, name:TEXT!, kind:TEXT!, read_at:TEXT!, status:TEXT!, detail:TEXT!, "
@@ -544,6 +555,8 @@ INDEXES = {
     "ux_cash_events_pending",
     "ix_cash_flows_on",
     "ux_owner_questions_open",
+    "ix_share_changes_conid",
+    "ux_share_doubts_open",
     "ux_external_positions_key",
     "ix_external_positions_updated",
     "ix_tax_realisations_disposed",
@@ -697,6 +710,25 @@ ROWS: dict[str, dict[str, Any]] = {
         "until": "2026-10-12T20:00:00Z",
         "fall": "0.031",
         "detail": "it fell 3.1%",
+    },
+    "share_changes": {
+        "conid": 756733,
+        "new_shares": 10,
+        "old_shares": 1,
+        "last_session": "2026-10-08",
+        "effective_at": "2026-10-09T04:00:00Z",
+        "recorded_at": STAMP,
+        "price_after": "10",
+        "recorded_by": "test",
+        "detail": "restated",
+    },
+    "share_doubts": {
+        "conid": 756733,
+        "kind": "jump",
+        "opened_at": STAMP,
+        "session": "2026-10-08",
+        "close": "100",
+        "detail": "it jumped",
     },
 }
 
@@ -1321,3 +1353,50 @@ def test_one_fall_a_security_and_session(store: Store) -> None:
     put(store, "market_alarm_falls")
     refuses(store, "market_alarm_falls")
     put(store, "market_alarm_falls", session="2026-10-09")
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"conid": 0},
+        {"new_shares": 0},
+        {"new_shares": 1},  # one for one
+        {"last_session": STAMP},
+        {"effective_at": "2026-10-09"},
+        {"price_after": "0"},
+        {"recorded_by": " "},
+        {"detail": ""},
+    ],
+)
+def test_a_bad_split_is_refused(store: Store, overrides: dict[str, Any]) -> None:
+    refuses(store, "share_changes", **overrides)
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"kind": "guess"},
+        {"close": "0"},
+        {"closed_at": STAMP},  # with no outcome
+        {"outcome": "it split"},  # and never closed
+        {"closed_at": STAMP, "outcome": " "},
+    ],
+)
+def test_a_bad_share_doubt_is_refused(store: Store, overrides: dict[str, Any]) -> None:
+    refuses(store, "share_doubts", **overrides)
+
+
+def test_one_open_doubt_a_security_and_a_closed_one_stays_closed(store: Store) -> None:
+    put(store, "share_doubts", closed_at=STAMP, outcome="it did not split")
+    put(store, "share_doubts")
+    refuses(store, "share_doubts")
+    with pytest.raises(sqlite3.IntegrityError, match="stays closed"):
+        store.execute("UPDATE share_doubts SET outcome = 'x' WHERE closed_at IS NOT NULL")
+
+
+def test_the_tax_lots_take_a_recorded_split_once(store: Store) -> None:
+    put(store, "share_changes")
+    store.execute("INSERT INTO tax_share_changes VALUES (1, ?)", (STAMP,))
+    for change in (1, 2):  # taken already, never recorded
+        with pytest.raises(sqlite3.IntegrityError):
+            store.execute("INSERT INTO tax_share_changes VALUES (?, ?)", (change, STAMP))

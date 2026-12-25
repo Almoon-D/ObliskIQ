@@ -157,6 +157,20 @@ Session 4c (D61). Entries before Session 13 are in `docs/archive/ROADMAP_LOG.md`
 
 ## Session log
 
+### A split of a held share (2026-12-25, v1.23.0)
+
+- **Landed (D233):** splits and reverse splits are learned from IBKR's restated history, by the nightly
+  collection or by a look first in every heartbeat and cycle, and stored (migration 032). Fills, idea levels,
+  stops, reconciliation, tax lots, the idea ledger and the alarm's closes are read on the new shares.
+- **Landed:** a share whose price jumped 18 % or more unexplained is left alone until it is known, that
+  session's close at the latest; `splits list` and `splits settle`; two alerts in Spanish.
+- **Reproduced first on v1.22.0:** ten for one sold the whole position as an invalidation, one for ten as a
+  target reached, and on paper the position was left without a stop.
+- **Tried through the whole service on fixtures:** both, in the simulated book and at the broker: nothing is
+  sold, the stop goes from 40 to 4, and a real fall afterwards still sells.
+- **Deferred (Follow-ups):** options on the share, the cash of a fraction, a changed conid.
+- **Live findings:** none, no IBKR call. **VERIFY-LIVE:** the morning of a split.
+
 ### Growth before risk (2026-12-25)
 
 - **Ruled by the owner (D232):** growth first, then risk, for the whole portfolio; 50 % a year is the least he
@@ -1267,6 +1281,7 @@ settles it.
 | The weekly forecast panel's first live cohort: the model answers 40 ids a call inside the schema, the coverage reaches 60 %, and the cost per week against the budget (`VERIFY-LIVE(the panel's first cohort)`, D174) | 18a | the first week of `serve` with the analyst's key |
 | The stock bars' first pass: Yahoo answers a 400-day first read for 1,200 names a run inside the pacing, and the screen's status turns `ok` after the pass (`stocks.bars.first_read_days`, D190; Yahoo was not reachable from the cloud session that set it, and limits the rate after about 2,300 names, 2026-12-23) | challenge of 2026-11-25 | the owner's first `sources run stock_bars` |
 | The reserve's paper cycle under variant A: each of the nine roles resolves to a pinned fund IBKR confirms, and the roles below the minimum trade under the cap say why (D194; RUNBOOK part D) | owner rulings of 2026-11-25 | the reserve's paper cycle |
+| The morning of a split: when IBKR restates the daily history and moves the position, whether the quote before the open is of the new shares, that the GTC stop was cancelled, and whether the paper account goes through it at all (`VERIFY-LIVE(the quote and the daily history on the morning of a split)`, `VERIFY-LIVE(a protective stop on the morning of a split)`, D233) | 2026-12-25 | the first split of a share the bot holds; until then, `splits list` after a split of a collected one |
 | IBKR's daily history after a split of a collected instrument: the closes served again are on the new shares (IBKR's article says so for its trade history; unread on the Web API), the run says `restated` and the whole history is replaced (D231) | the data audit | the first split of a collected instrument |
 
 ## Follow-ups
@@ -1291,12 +1306,13 @@ settles it.
 - **Spain's new tax account (D227):** in February 2027, read BOE-A-2026-20823, the ministerial order and the
   CNMV's register, and whether a broker with an API offers it. Until then it is the owner's own matter.
 - **The off-hours alarm (D225):** it does not see the Asian night: no broad fund on Tokyo or Hong Kong is
-  pinned to stand for the market there. A split or a large dividend of a holding reads as a fall: it stops the
-  buys of that holding until the close and says so; the events' calendar could excuse it.
-- **A split of a held share (D230):** nothing tells it from a crash. The thesis's levels stay at the old price,
-  so its exit would sell for an invalidation that did not happen, and the simulated book would read a loss.
-  Reconciliation sees the broker's new quantity and freezes buys, not exits. The bars are put right and the
-  ratio is known where they are (`Backfill._restated`, D231): the guard stores it there, with its reader.
+  pinned to stand for the market there. A large dividend of a holding reads as a fall: it stops the buys of
+  that holding until the close and says so; the events' calendar could excuse it.
+- **After a split (D233):** an option on the share that split is not restated (IBKR changes its terms); do it
+  with the first option on paper. What a reverse split's fraction was paid is estimated in the book at the first
+  new price, stays in the tax lots, and its cash may show as unexplained. Shares given out as a dividend:
+  under 2 % they are not seen, under 5 % only by the nightly collection, and a ratio not listed asks the owner.
+  A merger that changes the conid is not followed: reconciliation shows it.
 - **Tax on a real account (D222):** under a cap, the monthly report's "Realised tax" is the account's, the
   owner's own trades included, not the book's. What the taxpayer holds at other brokers counts for FIFO and
   the two-month rule and is not read (`holdings external` has no lots). A live start on a store that holds

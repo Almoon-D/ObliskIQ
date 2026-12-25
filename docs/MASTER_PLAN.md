@@ -839,8 +839,8 @@ earns them. The vehicle selector prefers venues the plan covers.
 ### 5.14 Scheduling
 
 One asyncio service (`obliskiq serve`): a heartbeat every few minutes (health, kill switch,
-broker session, the off-hours alarm when it is on, trigger evaluation, intents whose venue is
-open); four decision cycles per
+broker session, a look for splits, the off-hours alarm when it is on, trigger evaluation, intents
+whose venue is open); four decision cycles per
 trading day anchored to venue sessions (Asia, Europe, US, US-late), computed from
 calendars, none of which rebuilds the book (DECISIONS D151); collectors per venue after the close and per source cadence; the
 measurement store's compute step and the analyst daily after New York's close (D166); monthly core
@@ -894,6 +894,15 @@ idempotent intents.
   where the date allows (for example, selling after year-end defers the tax by a year).
   Without an answer by the decision deadline, the withdrawal wins and the plan executes.
 - **Unexplained cash changes** at the broker freeze new buys and alert until classified.
+- **Splits** (DECISIONS D233). After ten new shares for one, a price says nothing of what was
+  written on the old shares. First in every heartbeat, and before a cycle reconciles, the bot looks
+  at what it holds and at its open ideas. When IBKR restates the closes it had served, the split is
+  recorded once and everything is read on the new shares: bars, fills, idea levels, stops, the
+  reconciliation's expected units, tax lots. Nothing recorded is edited, and an order or a stop of
+  the old shares is ended. When a price jumps by a fifth and IBKR has not restated anything yet,
+  the share is left alone: no entry, exit or new stop, and no reading of the book that holds it,
+  until the history is restated, the price comes back or that session closes. A history restated by
+  no split the bot knows (a spin-off, a merger) waits for the owner: `obliskiq splits settle`.
 - **Performance** is time-weighted, so flows never look like profit or loss. A report shows the
   simulated book and the broker's apart, each beside the references over its own days, and names
   the whole account as such: under the cap it is not what the bot made (D230).
@@ -923,6 +932,9 @@ engine and tax ledger that call them.
   and the two-month rule are the taxpayer's, not the bot's. Holdings at other brokers count
   for them too and are not seen. A paper account owes no tax: its record takes the trades the
   managed book's cash counts, so a test run by hand in the account moves no lot (D222).
+- **A split is no sale.** The lots go on the new shares with their dates and costs, and so do the
+  windows of a loss that waits for its two months. The fraction of a share a reverse split leaves
+  stays in the lots: the broker pays it in cash, and that is not among its trades (D233).
 - **Keeping rules current.** A monthly scheduled Claude task checks the official sources
   for each active profile (for `es`: BOE, AEAT) and, if a rule or rate changed, opens a
   PR updating the profile data with citations and tests, under the normal review protocol.

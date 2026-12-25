@@ -79,7 +79,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 import uuid
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import UTC, date, datetime, timedelta
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from enum import StrEnum
 from uuid import UUID
@@ -105,6 +105,7 @@ from ..domain.orders import (
     QuoteEvidence,
     RiskEffect,
 )
+from ..domain.share_change import fill_since, written_before
 from ..errors import CalendarError, ObliskError
 from ..ibkr.errors import AccountGuardError, IbkrError
 from ..ibkr.guard import AccountGuard
@@ -115,6 +116,7 @@ from ..logging_setup import get_logger
 from ..store import orders as repo
 from ..store.db import Store
 from ..store.orders import OpenClearance
+from ..store.share_changes import changes_of, open_doubts
 from ..store.worker import StoreWorker
 from ..util.timeutil import utc_now
 from .account import AccountReader, CashRead, PositionsRead, QuoteRead
@@ -134,8 +136,6 @@ log = get_logger("execution.pretrade")
 
 ZERO = Decimal(0)
 
-#: The earliest stamp: every fill is after it.
-_EPOCH = datetime.min.replace(tzinfo=UTC)
 
 #: The window the daily caps add up: the last 24 hours, not a calendar day.
 CAP_WINDOW = timedelta(days=1)
@@ -150,6 +150,7 @@ class Reason(StrEnum):
     INTENT_UNKNOWN = "intent_unknown"
     INTENT_STATE = "intent_state"
     INTENT_EXPIRED = "intent_expired"
+    SHARES_CHANGED = "shares_changed"
     TERMS_MISMATCH = "terms_mismatch"
     MODIFY_CHANGES_ORDER = "modify_changes_order"
     ORDER_NOT_INTENTS = "order_not_intents"
@@ -162,6 +163,7 @@ class Reason(StrEnum):
     KILL_SWITCH_ON = "kill_switch_on"
     RECONCILIATION_FROZEN = "reconciliation_frozen"
     LOSS_BRAKE = "loss_brake"
+    SHARES_IN_DOUBT = "shares_in_doubt"
     INSTRUMENT_UNKNOWN = "instrument_unknown"
     PROHIBITED_PRODUCT = "prohibited_product"
     INELIGIBLE = "ineligible"
@@ -513,6 +515,14 @@ class PretradeGate:
                 )
         if self._now() >= intent.expires_at:
             fail(Reason.INTENT_EXPIRED, "the intent has expired")
+        changes = await self._worker.run(changes_of, intent.conid)
+        change = written_before(intent.created_at, changes)
+        if change is not None:
+            fail(
+                Reason.SHARES_CHANGED,
+                f"conid {intent.conid} split since ({change.terms}): its quantity and prices are "
+                "of the old shares",
+            )
         cap, limit = intent.price_cap, request.terms.price.limit
         if cap is not None and limit > cap:
             fail(Reason.PRICE_CAP, f"the limit {limit} is above {cap}, the most its idea may pay")
@@ -576,6 +586,9 @@ class PretradeGate:
         held = held_by(verdict, request.intent, pairs=self._pairs, base=self._base)
         if held is not None:
             found.fail(Reason.LOSS_BRAKE, held)
+        doubt = (await self._worker.run(open_doubts)).get(request.intent.conid)
+        if doubt is not None:
+            found.fail(Reason.SHARES_IN_DOUBT, doubt.detail)
 
     async def _mode(self, request: _Request, found: _Found) -> None:
         intent = request.intent
@@ -1017,10 +1030,16 @@ class PretradeGate:
         option = found.traded.asset_class is AssetClass.OPTION
         code = Reason.WRITTEN_OPTION if option else Reason.SHORT
         since = now - self._position_window
-        reads = repo.position_reads(store, since=since, as_of=now)
+        changes = changes_of(store, conid)
+        # A read from before a split was recorded may be of either shares: it proves nothing.
+        reads = [
+            read
+            for read in repo.position_reads(store, since=since, as_of=now)
+            if written_before(read.observed_at, changes) is None
+        ]
         # A simulated fill moved nothing at the broker: the shadow book may trade what it holds too.
         fills = [
-            fill
+            fill_since(fill, changes)
             for fill in repo.fills_for_conid(store, conid, since=since, as_of=now)
             if not fill.simulated
         ]
@@ -1030,14 +1049,13 @@ class PretradeGate:
         if request.simulated:
             # A shadow sell reaches no broker: the position it sells is the shadow book's own,
             # every simulated fill of the instrument, and the broker holds none of it.
-            every = repo.fills_for_conid(store, conid, since=_EPOCH, as_of=now)
-            broker = from_store = position = (
-                sum(
-                    (f.quantity if f.side is OrderSide.BUY else -f.quantity)
-                    for f in every
-                    if f.simulated
-                )
-                or ZERO
+            every = [
+                entry.fill
+                for entry in repo.intent_fills(store)
+                if entry.fill.conid == conid and entry.fill.simulated
+            ]
+            broker = from_store = position = sum(
+                (f.quantity if f.side is OrderSide.BUY else -f.quantity for f in every), ZERO
             )
         coids = {entry.coid for entry in clearances} | {
             order.coid for order in live.orders if order.coid is not None
