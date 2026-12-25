@@ -2,8 +2,8 @@
 
 Committed by Session 1 as `docs/SESSION_PROMPTS.md`. One session is one PR (a pre-registration
 in a PR of its own), merged and released by the agent itself (protocol in `AGENTS.md`). Sessions
-1–35 are done or closed; the run order from here is §C's: 36 to 39, then 20a before any real money
-(DECISIONS D212), with 17, 19a and 21 on the condition §C names for each. Sessions 15, 16, 24 and 26
+1–35 are done or closed; the run order from here is §C's: 36 to 41, then 20a before any real money
+(DECISIONS D212, D232), with 17, 19a and 21 on the condition §C names for each. Sessions 15, 16, 24 and 26
 are retired: their prompts are read at release `v1.13.0`. There is no Session 14. The design lives in `docs/MASTER_PLAN.md`; this file says
 what each session does. Section F holds the templates for feature and maintenance sessions
 after the build.
@@ -256,11 +256,14 @@ records it.
 | 37 | What the analyst adds to simple facts | Opus 5.6 | xhigh | **Full** | — |
 | 38 | An analyst's stock reaches paper unaided | Opus 5.6 | xhigh | **Full** | the owner's command list |
 | 39 | Fund costs and alert noise | Opus 5.6 | high | Custom | — |
+| 40 | Growth first: the reserve, the brake and the ceiling | Opus 5.6 | xhigh | Custom | — |
+| 41 | An exam on company text: special situations in small companies | Opus 5.6 | xhigh | **Full** | — |
 | 20a | The order path's mutants, before real money | Opus 5.6 | xhigh | Custom | — |
 
 **From here (DECISIONS D212):** 36, 37, 38 and 39, one at a time, each in a new session; docs/ROADMAP.md
 "What runs next" says what comes between them. 37 may go before 36. 20a runs when `promotion
-status` nears L2 or the owner names a date for real money, whichever is first.
+status` nears L2 or the owner names a date for real money, whichever is first. 40 and 41 (DECISIONS D232)
+wait for no verdict and can run side by side.
 
 How the finished ones ran: in that order; 22 and 23 can run side by side, 27, then 28 and 29, follow 22 beside 23 and
 24 (the thesis book's evidence is forward only, DECISIONS D156), and 25 runs beside 24. Session 24 was
@@ -3150,6 +3153,93 @@ the tax rules decide that).
 
 ACCEPTANCE: XUTD's case scores its cost as PR 104's test did; an unknown size still takes the
 illiquid tier, labelled; a share still pays impact (tests); `make check` green.
+```
+
+---
+
+## Session 40 — Growth first: the reserve, the brake and the ceiling
+
+**Launcher:** `Execute Session 40 exactly as specified in docs/SESSION_PROMPTS.md on main.` (model: Opus 5.6, effort xhigh; network: Custom)
+
+```
+You are building ObliskIQ, session 40. AGENTS.md is your operating manual; MASTER_PLAN.md the
+design (read §1, §5.4, §5.11, §5.15, §5.19, §11 and DECISIONS D147, D163, D185, D193, D194, D196,
+D211, D212, D216, D227, D232). Money paths fail closed. No IBKR call. Finish with the
+end-of-session protocol.
+
+PRECONDITION: D232 is on main. Otherwise STOP.
+
+GOAL: the bot follows the owner's rule, growth first and then the least risk: money without an idea
+is in D50, a fall of the market does not stop new ideas, and half of a live account may hold them.
+
+DELIVERABLES
+1. `core.variant` is D50 in config/owner.yaml, for paper and live, its comment saying whose ruling
+   it is. A test shows, on a fixture book that holds A's funds, how it moves: sells and buys within
+   the bands, the minimum trade and the two-month rule, no negative cash in any currency, and never
+   more sold than the plan needs. Say in the PR what it will do to the book on the owner's machine.
+2. The loss brake (D193) reads the ideas alone: the fall, from its highest daily close since the last
+   reset, of the ideas' capital plus their profit to date, valued as H13's record values them, each
+   book its own. Same steps, no latch, sells nothing. Where that value cannot be read the brake
+   answers as it does today when it cannot measure. The breakers of D163 are unchanged.
+3. `capital.satellite_ceiling` is 0.50, H13's locked ceiling. The entry into real money for an idea
+   of the analyst asks for what docs/ROADMAP.md says under "Go on": a recorded pass of its segment, the
+   weeks of paper, and a round trip within a configured maximum of 1 % for a normal idea at his size
+   (`thesis.max_round_trip_cost` stays the limit of each single trade). `promotion status` shows
+   each with its state; untested is shown as untested. The owner's own ideas ask for what they do now.
+4. `capital viability`, the weekly report and the settings the owner reads say the new figures.
+5. MASTER_PLAN §1, §5.4, §5.5, §5.11, §5.19 and §11 (rows 2, 16, 20, 23) say what is now true.
+
+DO NOT BUILD: a ceiling above 0.50 (a registration of its own, after a second pass); a new variant; a rule
+that times the reserve; a second record of the ideas' value; an edit to H13 or its lock; an order,
+a cap or a gate that changes for any other reason.
+
+ACCEPTANCE: a market fall of 30 % with ideas flat brakes nothing, and a fall of the ideas of 10 and 20 %
+with the market flat halves and then stops new ones (tests); a day with no value, a deposit, a
+withdrawal and a reset each leave the brake right (tests); real money for an analyst's idea is refused
+when any of the three conditions is missing or unread (tests); `make check` green.
+```
+
+---
+
+## Session 41 — An exam on company text: special situations in small companies
+
+**Launcher:** `Execute Session 41 exactly as specified in docs/SESSION_PROMPTS.md on main.` (model: Opus 5.6, effort xhigh; network: Full)
+
+```
+You are building ObliskIQ, session 41, step 1. AGENTS.md is your operating manual; MASTER_PLAN.md the
+design (read §5.5, §5.9, §5.10 and DECISIONS D62, D64, D150, D154, D174, D189, D213, D214, D221, D226,
+D227, D232; research/preregistrations/analyst-adds-recent.md whole; research/reports/index-hurdle.md).
+No IBKR call, no paid call, and no model call at all in this step. Finish with the
+end-of-session protocol.
+
+PRECONDITION: D232 is on main. Otherwise STOP. H19's answers are never read against outcomes here.
+
+GOAL: say whether a free exam can tell if a model that reads what a company has just filed picks the
+small companies that go on to win, and if it can, register it by 31 January 2027.
+
+WHY: H19 shows a model seven numbers. What evidence there is for language models is in text and in small
+companies, and the few unborrowed records near the owner's bar were made on special situations.
+
+DELIVERABLES
+1. A count, from the SEC's free filings after the models' real cutoff (read each model card): spin-offs
+   (Form 10-12B), mergers paid partly in shares, tenders, exits from bankruptcy, sales of a division,
+   buybacks and insider clusters, by size of company, with how many have a price that could be traded.
+2. The question, its answer's format and the measure, against two yardsticks fixed beforehand: what
+   simple facts about the same event already say, and a world index fund in euros after costs. The entry
+   is the first price one could trade at after the filing was public. Companies that disappeared stay in.
+3. The horizons an idea could be held for, few and declared, with the size of company as a group apart.
+4. The power, before any call, at two effects: the edge that pays for its trading, and the edge the
+   owner's 50 % bar needs (D232). Every trial counted beside H16 to H19.
+5. If it sees the paying edge four times in five, a registration in a PR of its own, with the
+   readings go on, stop and cannot tell and what follows each. If not, a report saying what it would
+   take (more months, another market, a paid history and its price) and nothing registered.
+
+DO NOT BUILD: a runner, loader or prompt in src/ (step 2, after the merge); a call to any model; use of the
+owner's free key while H19 runs; a rule traded on events; a θ raised to reach the power.
+
+ACCEPTANCE: every count reproduces from a script in research/explore with its date; the power is
+computed on real returns of the counted events with simulated opinions; the registration, if any, passes
+its lock's tests; `make check` green.
 ```
 
 ---
