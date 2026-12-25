@@ -35,6 +35,7 @@ from obliskiq.grid.stock_screen import (
     months_before,
     percentile_ranks,
     screen_summary,
+    split_ratios,
     stock_screen,
     window_return,
 )
@@ -481,6 +482,59 @@ def test_the_screen_ranks_the_names_that_pass_the_floors(
     assert aaa.division == "D"
     assert aaa.industry_trend > 0
     assert aaa.session == date(2026, 11, 16)
+
+
+def test_a_split_is_read_from_the_bars_and_a_dividend_is_not() -> None:
+    days = weekdays(date(2026, 11, 2), date(2026, 11, 9))
+    held = [
+        HeldBar("A", days[0], 100.0, 1.0, None),
+        HeldBar("A", days[1], 10.2, 10.0, 0.02),  # ten for one on a day that rose 2 %
+        HeldBar("A", days[2], 9.18, 10.0, -0.01),  # a dividend of 9 % and a fall of 1 %
+        HeldBar("A", days[3], 91.8, 1.0, None),  # another chain: nothing to compare
+        HeldBar("A", days[4], 688.5, 0.1, 0.5),  # one for five on a day that rose by half
+    ]
+    found = split_ratios(held, min_move=0.15)
+    assert [day for day, _ in found] == [days[1], days[4]]
+    assert [ratio for _, ratio in found] == pytest.approx([0.1, 5.0])
+    assert split_ratios([], min_move=0.15) == []
+
+
+def after_a_split(store: Store, ticker: str, ratio: float, on: date) -> None:
+    """The bars of ``ticker`` as they are quoted: those from ``on`` on the shares after a split."""
+    with store.transaction():
+        store.execute("DROP TRIGGER stock_bars_no_update")
+        store.execute(
+            "UPDATE stock_bars SET close = close * ?, volume = volume / ? "
+            "WHERE symbol = ? AND session >= ?",
+            (ratio, ratio, ticker, on.isoformat()),
+        )
+
+
+def test_a_split_since_the_filing_does_not_make_a_share_look_cheap(
+    shipped_settings: ObliskConfig, store: Store
+) -> None:
+    def aaa() -> tuple[float, float]:
+        screen = stock_screen(store, shipped_settings, as_of=AS_OF)
+        line = next(line for line in screen.lines if line.ticker == "AAA")
+        return line.close, line.earnings_yield
+
+    seed_screen(store)
+    before = aaa()
+    after_a_split(store, "AAA", 0.1, date(2026, 11, 3))
+    assert before == pytest.approx((50.0, 0.1))
+    assert aaa() == pytest.approx((5.0, 0.1), rel=0.002)
+    # Accounts filed after the split are on the new shares already: nothing is restated twice.
+    restated = StockFact(
+        cik=1,
+        input="earnings_per_share",
+        period="CY2025",
+        period_end=date(2026, 9, 30),
+        value=0.5,
+        accession="0000000000-26-000002",
+        known_at=datetime(2026, 11, 10, 22, 0, tzinfo=UTC),
+    )
+    stocks_repo.save_facts(store, [restated])
+    assert aaa() == pytest.approx((5.0, 0.1))
 
 
 def test_bars_held_for_less_than_the_trend_leave_the_screen_immature(

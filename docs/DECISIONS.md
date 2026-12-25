@@ -4730,6 +4730,22 @@ close); refusing delayed quotes (orders already rest on them, and paper reads th
 - **Rejected:** selling (thin prices, and the regular-hours stops are the plan); headlines as a trigger; an end
   by recovery (a rebound at night is not calm); index quotes (no bid and ask to prove anything with).
 
+## The data, audited (2026-12-25)
+
+### D229 · Earnings per share are restated by the splits since they were filed (§5.5; amends D180)
+
+- **Found:** the screen divided earnings per share as filed by a close on today's shares. After a ten for one
+  split a company looked ten times cheaper than it was, and led the ranking, until its next annual report.
+  In the exam's store (H19), 8 % of the lines shown had earnings on other shares than their price.
+- **Decision:** a split is read from the bars themselves: a stored close is quoted on the shares of its day and
+  a stored change is a total return, so where the two part by 15 % or more the shares changed. Earnings known
+  before that session are multiplied by the ratio; those filed after it are on the new shares already.
+- **Limits:** a special dividend above 15 % reads as a split (34 in 2.1 million bars). A split inside one answer
+  of Yahoo shows only once closes are stored as quoted that day, which the exam's loader brings (D226).
+
+Rejected: a table of splits from Yahoo's own column (a second record of what the bars already say); leaving
+out every name with a recent split (it loses the companies that rose most).
+
 ## The bot's sums, worked out again (2026-12-25)
 
 ### D230 · What a report shows is one book's, and a fill carries every charge it pays (§5.12, §5.15, §5.19; D153, D193, D220, D223)

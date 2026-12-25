@@ -5,7 +5,7 @@ All notable changes to ObliskIQ are recorded here. The format follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Every version below 1.0.0 is a
 pre-release; the release workflow publishes each version's section as its release notes.
 
-## [1.21.1] - 2026-12-25
+## [1.21.2] - 2026-12-25
 
 The bot's sums worked out again apart from its code; the faults found, each with a test that reproduces it
 (D230). No IBKR call and no change of the store.
@@ -23,6 +23,16 @@ The bot's sums worked out again apart from its code; the faults found, each with
   stops placed in shadow; an option's fill no longer stops the weekly report.
 - After a restart the lots bought on one day are sold in the order they were bought.
 - The alert of a protective stop that could not be put back ends once its shares have been sold.
+
+## [1.21.1] - 2026-12-25
+
+A share that split its stock no longer looks cheap on the analyst's sheet (D229). No IBKR call and no change
+of the store.
+
+### Fixed
+
+- The stock screen restates earnings per share by every split since they were filed, read from the stored
+  bars. A company that split ten for one had looked ten times cheaper than it was until its next annual report.
 
 ## [1.21.0] - 2026-12-24
 
