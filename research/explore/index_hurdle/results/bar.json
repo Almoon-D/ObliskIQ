@@ -1,0 +1,324 @@
+{
+ "top_eight_over_fifth": 1.78,
+ "account": [
+  {
+   "edge": 0.0,
+   "round_trip": 0.006,
+   "a_year": 0.03,
+   "one_year_at_the_bar": 0.06,
+   "three_years_at_the_bar": 0.004
+  },
+  {
+   "edge": 0.011,
+   "round_trip": 0.006,
+   "a_year": 0.143,
+   "one_year_at_the_bar": 0.13,
+   "three_years_at_the_bar": 0.026
+  },
+  {
+   "edge": 0.0195,
+   "round_trip": 0.006,
+   "a_year": 0.24,
+   "one_year_at_the_bar": 0.215,
+   "three_years_at_the_bar": 0.086
+  },
+  {
+   "edge": 0.022,
+   "round_trip": 0.006,
+   "a_year": 0.269,
+   "one_year_at_the_bar": 0.244,
+   "three_years_at_the_bar": 0.115
+  },
+  {
+   "edge": 0.04,
+   "round_trip": 0.006,
+   "a_year": 0.504,
+   "one_year_at_the_bar": 0.505,
+   "three_years_at_the_bar": 0.508
+  },
+  {
+   "edge": 0.0,
+   "round_trip": 0.01,
+   "a_year": 0.019,
+   "one_year_at_the_bar": 0.054,
+   "three_years_at_the_bar": 0.003
+  },
+  {
+   "edge": 0.011,
+   "round_trip": 0.01,
+   "a_year": 0.13,
+   "one_year_at_the_bar": 0.12,
+   "three_years_at_the_bar": 0.021
+  },
+  {
+   "edge": 0.0195,
+   "round_trip": 0.01,
+   "a_year": 0.225,
+   "one_year_at_the_bar": 0.201,
+   "three_years_at_the_bar": 0.073
+  },
+  {
+   "edge": 0.022,
+   "round_trip": 0.01,
+   "a_year": 0.254,
+   "one_year_at_the_bar": 0.229,
+   "three_years_at_the_bar": 0.099
+  },
+  {
+   "edge": 0.04,
+   "round_trip": 0.01,
+   "a_year": 0.487,
+   "one_year_at_the_bar": 0.485,
+   "three_years_at_the_bar": 0.475
+  },
+  {
+   "edge": 0.0,
+   "round_trip": 0.02,
+   "a_year": -0.011,
+   "one_year_at_the_bar": 0.042,
+   "three_years_at_the_bar": 0.001
+  },
+  {
+   "edge": 0.011,
+   "round_trip": 0.02,
+   "a_year": 0.098,
+   "one_year_at_the_bar": 0.098,
+   "three_years_at_the_bar": 0.012
+  },
+  {
+   "edge": 0.0195,
+   "round_trip": 0.02,
+   "a_year": 0.19,
+   "one_year_at_the_bar": 0.169,
+   "three_years_at_the_bar": 0.048
+  },
+  {
+   "edge": 0.022,
+   "round_trip": 0.02,
+   "a_year": 0.218,
+   "one_year_at_the_bar": 0.194,
+   "three_years_at_the_bar": 0.068
+  },
+  {
+   "edge": 0.04,
+   "round_trip": 0.02,
+   "a_year": 0.444,
+   "one_year_at_the_bar": 0.438,
+   "three_years_at_the_bar": 0.393
+  }
+ ],
+ "edge_for_the_bar": [
+  {
+   "share": 0.2,
+   "round_trip": 0.006,
+   "a_pick": 0.1721,
+   "on_h19s_scale_if_the_top_holds": 0.0969
+  },
+  {
+   "share": 0.2,
+   "round_trip": 0.01,
+   "a_pick": 0.1734,
+   "on_h19s_scale_if_the_top_holds": 0.0976
+  },
+  {
+   "share": 0.2,
+   "round_trip": 0.02,
+   "a_pick": 0.1764,
+   "on_h19s_scale_if_the_top_holds": 0.0993
+  },
+  {
+   "share": 0.5,
+   "round_trip": 0.006,
+   "a_pick": 0.071,
+   "on_h19s_scale_if_the_top_holds": 0.04
+  },
+  {
+   "share": 0.5,
+   "round_trip": 0.01,
+   "a_pick": 0.0722,
+   "on_h19s_scale_if_the_top_holds": 0.0407
+  },
+  {
+   "share": 0.5,
+   "round_trip": 0.02,
+   "a_pick": 0.0753,
+   "on_h19s_scale_if_the_top_holds": 0.0424
+  },
+  {
+   "share": 0.95,
+   "round_trip": 0.006,
+   "a_pick": 0.0397,
+   "on_h19s_scale_if_the_top_holds": 0.0223
+  },
+  {
+   "share": 0.95,
+   "round_trip": 0.01,
+   "a_pick": 0.0409,
+   "on_h19s_scale_if_the_top_holds": 0.023
+  },
+  {
+   "share": 0.95,
+   "round_trip": 0.02,
+   "a_pick": 0.044,
+   "on_h19s_scale_if_the_top_holds": 0.0248
+  }
+ ],
+ "share_a_proof_earns": [
+  {
+   "opinion": "sceptical",
+   "go_ons": 0,
+   "round_trip": 0.006,
+   "ideas_over_index": -0.03,
+   "pays": 0.12,
+   "share": 0.0
+  },
+  {
+   "opinion": "sceptical",
+   "go_ons": 0,
+   "round_trip": 0.01,
+   "ideas_over_index": -0.042,
+   "pays": 0.06,
+   "share": 0.0
+  },
+  {
+   "opinion": "sceptical",
+   "go_ons": 0,
+   "round_trip": 0.02,
+   "ideas_over_index": -0.073,
+   "pays": 0.03,
+   "share": 0.0
+  },
+  {
+   "opinion": "sceptical",
+   "go_ons": 1,
+   "round_trip": 0.006,
+   "ideas_over_index": 0.038,
+   "pays": 0.83,
+   "share": 0.95
+  },
+  {
+   "opinion": "sceptical",
+   "go_ons": 1,
+   "round_trip": 0.01,
+   "ideas_over_index": 0.025,
+   "pays": 0.65,
+   "share": 0.66
+  },
+  {
+   "opinion": "sceptical",
+   "go_ons": 1,
+   "round_trip": 0.02,
+   "ideas_over_index": -0.005,
+   "pays": 0.4,
+   "share": 0.0
+  },
+  {
+   "opinion": "sceptical",
+   "go_ons": 2,
+   "round_trip": 0.006,
+   "ideas_over_index": 0.064,
+   "pays": 0.99,
+   "share": 0.95
+  },
+  {
+   "opinion": "sceptical",
+   "go_ons": 2,
+   "round_trip": 0.01,
+   "ideas_over_index": 0.052,
+   "pays": 0.92,
+   "share": 0.95
+  },
+  {
+   "opinion": "sceptical",
+   "go_ons": 2,
+   "round_trip": 0.02,
+   "ideas_over_index": 0.022,
+   "pays": 0.67,
+   "share": 0.58
+  },
+  {
+   "opinion": "hopeful",
+   "go_ons": 0,
+   "round_trip": 0.006,
+   "ideas_over_index": -0.009,
+   "pays": 0.35,
+   "share": 0.0
+  },
+  {
+   "opinion": "hopeful",
+   "go_ons": 0,
+   "round_trip": 0.01,
+   "ideas_over_index": -0.021,
+   "pays": 0.22,
+   "share": 0.0
+  },
+  {
+   "opinion": "hopeful",
+   "go_ons": 0,
+   "round_trip": 0.02,
+   "ideas_over_index": -0.052,
+   "pays": 0.12,
+   "share": 0.0
+  },
+  {
+   "opinion": "hopeful",
+   "go_ons": 1,
+   "round_trip": 0.006,
+   "ideas_over_index": 0.053,
+   "pays": 0.94,
+   "share": 0.95
+  },
+  {
+   "opinion": "hopeful",
+   "go_ons": 1,
+   "round_trip": 0.01,
+   "ideas_over_index": 0.041,
+   "pays": 0.81,
+   "share": 0.95
+  },
+  {
+   "opinion": "hopeful",
+   "go_ons": 1,
+   "round_trip": 0.02,
+   "ideas_over_index": 0.01,
+   "pays": 0.54,
+   "share": 0.27
+  },
+  {
+   "opinion": "hopeful",
+   "go_ons": 2,
+   "round_trip": 0.006,
+   "ideas_over_index": 0.068,
+   "pays": 1.0,
+   "share": 0.95
+  },
+  {
+   "opinion": "hopeful",
+   "go_ons": 2,
+   "round_trip": 0.01,
+   "ideas_over_index": 0.056,
+   "pays": 0.96,
+   "share": 0.95
+  },
+  {
+   "opinion": "hopeful",
+   "go_ons": 2,
+   "round_trip": 0.02,
+   "ideas_over_index": 0.025,
+   "pays": 0.73,
+   "share": 0.69
+  }
+ ],
+ "borrowing_for_the_index": [
+  {
+   "rate": 0.02,
+   "times_the_account": 3.0,
+   "a_year": 0.143
+  },
+  {
+   "rate": 0.035,
+   "times_the_account": 2.4,
+   "a_year": 0.115
+  }
+ ]
+}

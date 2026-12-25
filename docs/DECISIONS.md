@@ -4830,3 +4830,29 @@ Rejected: making every missed run (one covers the others); a table of splits (no
 
 Rejected: asking as it was and reporting beside the verdict how it reads without those lines (right costs a
 day, since nothing had been asked); a column of splits in the store (the bars say them, D229).
+
+## Growth before risk (2026-12-25)
+
+### D232 · The owner's rule for every choice: growth first, then risk; the ideas' ceiling follows their proof (§1, §5.4, §5.5, §11; amends D193, D194, D212, D227)
+
+- **The owner's ruling**, on D227's question: the bot manages a whole portfolio, not funds. It is to reach
+  50 % a year or more, growth first and then the least risk; money is not to sit in something that does not
+  grow. He may limit a product or a holding period; he is not asked where money waits.
+- The rest is the architect's reading of that rule, told to him the same day. Session 40 builds it.
+- **The reserve goes back to D50** (D147, his choice of 9 November), paper and live. No test tells its growth
+  from the index's (6.49 against 7.13 % a year), so the second half of his rule decides: its largest fall was
+  20 %, not 49. It is where money waits until an idea takes it, not the aim.
+- **The brake of D193 reads the ideas alone.** On the whole book, an ordinary fall of the market would stop new
+  ideas when they are cheapest. Its steps stay.
+- **The ideas' ceiling on real money was ours (0.20, D212), and goes.** After one "go on", at a round trip of
+  1 % or less, the share that grows the account most is 0.66 or more, even for a sceptic
+  (`research/reports/index-hurdle.md`). So: up to 0.50 (H13's locked ceiling) after the first pass and eight
+  weeks of clean paper; all of it after the second, under a registration of its own. This amends D227, which
+  waited for the second exam. Nothing of H19 had been read. Real money still moves on his order alone.
+- **The bar is not promised.** With all the account in ideas it needs 4 % a pick every 20 sessions; θ is 1.1.
+  Borrowing does not get there: held at its best multiple, the index makes about 14 % a year before tax.
+- **An exam on company text is prepared now,** whatever H19 reads (Session 41): small companies in special
+  situations are where the few unborrowed records near the bar were made.
+
+Rejected: the index held outright (the same growth, twice the fall); lifting the ceiling with no exam passed
+(the best share is then zero, even for a hopeful reader); debt, futures or shorts to reach the figure (D186).
