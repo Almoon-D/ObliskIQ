@@ -17,8 +17,9 @@ session in a thread of its own:
    analyst, the ledger and the weekly panel have recorded anything since 27 November. A record
    that never started is fixed before Session 38.
 3. **Owner, a choice that costs nothing:** IBKR's tiered plan and a balance of dollars kept for the
-   ideas. Together they take the smallest account that can trade a US idea from about EUR 14,000 to
-   about 2,000 (`docs/knowledge/costs.md`, `capital viability`). Dollars kept for the book are
+   ideas. Together they take the smallest account that can trade a US idea with real money from about
+   EUR 5,500 to about 800, and the one the analyst's ideas wait for from about 14,500 to about 1,800
+   (`docs/knowledge/costs.md`, `capital viability`). Dollars kept for the book are
    recorded as its own (`obliskiq cash deposit --currency USD`): it uses no others (D220).
 4. **Session 37, what the analyst adds to simple facts.** Its first question could not tell (D213);
    the one that takes its place is H17 (D214), built. The owner approved the run only at no cost
@@ -27,11 +28,9 @@ session in a thread of its own:
    cloud (docs/RUNBOOK.md, "The analyst's exam"), and its verdict is due in the first days of January.
 5. **The first verdict decides** (below).
 6. **Session 38, an analyst's stock reaches paper unaided.**
-7. **Session 40, growth first:** the reserve back to D50, the loss brake on the ideas alone, the live
-   ceiling for ideas at one half (D232). It needs no verdict and can start now.
-8. **Session 41, an exam on company text:** special situations in small companies, registered by 31 January 2027
+7. **Session 41, an exam on company text:** special situations in small companies, registered by 31 January 2027
    (D232). It asks no model before H19 has finished with the free key.
-9. **Session 20a, the order path's mutants**, when real money is near.
+8. **Session 20a, the order path's mutants**, when real money is near.
 
 H15's second run waits: by its own power table it cannot see the effect it looks for, its leak control
 cannot be read as registered (D213), and it gives Gemini 3.8 Flash a cutoff fourteen months too early
@@ -76,7 +75,7 @@ between it is open. A pass at θ alone makes the account grow by about 14 to 24 
 review of the plan before the first verdict. The mandate is not widened (D186).
 
 **The 50 % bar, as the evidence stands.** It is read over three years (D193). The reserve
-earned about 3 % a year after tax in its test (6.5 % once Session 40 returns it to D50). No tested signal adds
+earned about 6.5 % a year after tax in its test, about what the index earns (D50). No tested signal adds
 to it. Only the thesis book can reach 50 %, and nothing yet shows that it does. The closest record known is
 Gotham Capital's: 50 % a year from 1985 to 1994 before its fees and about 34 % after them, on a few special
 situations at a time and some options (secondary sources, 2026-12-25). None is known that kept 50 % after
@@ -127,7 +126,7 @@ fees without borrowing.
 | 36 | What a small account can trade | the smallest capital at which an idea is viable, costs on the live gate, the live share shown after its ceilings, Madrid's commission | done (no IBKR call) | v1.15.0 |
 | 37 | What the analyst adds to simple facts | H17 pre-registered first (H16 could not tell, D213); what the models' answers hold beyond the facts they are shown | built; being asked on the free plan as H19 (D221) | v1.19.0 |
 | 38 | An analyst's stock reaches paper unaided | the ISIN from a free official source, cross-checked by the broker; the whole chain tested once | after 37, unless it reads stop | |
-| 40 | Growth first | the reserve runs D50, the loss brake reads the ideas alone, the live ceiling for ideas is one half | next: it waits for nothing (D232) | |
+| 40 | Growth first | the reserve runs D50, the loss brake reads the ideas alone, the live ceiling for ideas is one half, and the analyst's enter it on three conditions | done (no IBKR call) | v1.24.0 |
 | 41 | An exam on company text | special situations in small companies: how many, what the exam would see, and its registration | next; no model is asked before H19 ends (D232) | |
 | 39 | Fund costs and alert noise | what is still right in PRs 104 and 113 | done (no IBKR call; two Xetra pins are the owner's) | v1.14.0 |
 | 15 | Event sleeve (the Asymmetry Hunter) | components, measured independence, lifecycle, triggers | retired (D212): Session 34's events reach the thesis book and H14 grades them | |
@@ -144,10 +143,10 @@ Session 4c (D61). Entries before Session 13 are in `docs/archive/ROADMAP_LOG.md`
 | Question | Answer so far | Source |
 |---|---|---|
 | Has the bot filled an order? | Yes, on paper: EXV1, XDWD, FCX and conversions from euros to dollars. No record shows an idea of the analyst going the whole way | Session log, 2026-12-01 to 2026-12-08 |
-| Can a small live account invest? | Not at EUR 1,000. A normal idea opens from about EUR 14,000 in a large US share when the money is converted each way, from about 5,000 to 7,000 when the dollars are held, and from 16,000 to 17,000 in a German or Spanish one. A small company does from about EUR 14,000 to 19,000 when its quote is 0.2 to 0.4 % wide, and never without a quote to trust. Below that real money refuses; paper goes on and notes it | D216, D224, `capital viability` |
+| Can a small live account invest? | Not at EUR 1,000. With half of the account for ideas, a normal one opens from about EUR 5,500 in a large US share when the money is converted each way, from about 2,000 to 2,900 when the dollars are held, and from 6,400 to 6,900 in a German or Spanish one. A small company does from about EUR 5,500 to 7,300 when its quote is 0.2 to 0.4 % wide, and never without a quote to trust. The analyst's ideas wait for an account where it costs 1 % or less: from about 14,500 in that US share, 4,900 to 5,800 with the dollars held. Below that real money refuses; paper goes on and notes it | D216, D224, D232, `capital viability` |
 | Does any signal beat its benchmark after costs and tax? | None tested does: country momentum and its stop insufficient, no total-risk scaling sufficient | `research/pattern_registry.yaml` |
-| Can the live account beat a cheap index fund? | Not as it is set, with ideas at 20 % and the reserve in A: it trails by 1.5 to 2.7 points a year even if the analyst passes H19 at θ. With the fund itself as the reserve, it would lead by 0.2 to 1.4 points: EUR 150 a year on 14,000. Session 40 changes both the share and the reserve. Computed, not measured | D227, D232, `research/reports/index-hurdle.md` |
-| What does the reserve earn? | A, since D194: 3.22 % a year median after tax in Session 4c, largest fall 11 % (D50: 6.49 % and 20 %; equities held 7.13 %) | `research/reports/core-allocation.md` |
+| Can the live account beat a cheap index fund? | Only if the ideas are good, and nothing shows yet that they are. The reserve alone grows about as the fund does, with less than half its largest fall. With ideas at a fifth of the account and the reserve in A it trailed by 1.5 to 2.7 points a year even if the analyst passed H19 at θ; the ideas may now hold a half and the reserve runs D50 (D234). Computed, not measured | D227, D232, `research/reports/index-hurdle.md` |
+| What does the reserve earn? | D50, since D232: 6.49 % a year median after tax in Session 4c, largest fall 20 % (equities held 7.13 % and 49 %; A 3.22 % and 11 %) | `research/reports/core-allocation.md` |
 | Can the account reach the 50 % bar? | Unknown, and unlikely on the record of others: no unlevered whole-account record sustains it. Only the thesis book could; it holds all investable capital by the owner's ruling once promoted, and its record decides whether it keeps it (D185) | `docs/DECISIONS.md` |
 | Does the analyst know something simple rules do not? | Unknown: no answer has been read. H19 would see an edge that pays for its trading 94 times in 100. Whether it ranks better than each rule could not be told (D213) | `research/preregistrations/analyst-adds-recent.md` |
 | Do the analyst's or the owner's ideas beat the market? | Unknown: none has been graded. The thesis book grades what trades under H13's locked rule; the idea ledger grades every idea that passes its checks under H14, per segment, source and event, and needs about two years a segment for a verdict (`scoreboard ledger`) | `research/preregistrations/thesis-book.md` |
@@ -156,6 +155,21 @@ Session 4c (D61). Entries before Session 13 are in `docs/archive/ROADMAP_LOG.md`
 | Would paid or free data let the Hunter run? | No. The constraint is the effect the literature supports, not the data; no free source keeps delisted names in the US, Japan, the UK or Germany, and a survivor-only test is never run. Free data is used forward only, as an untested screen for the thesis book | D180, `docs/knowledge/research-sources.md` |
 
 ## Session log
+
+### Session 40 — Growth first: the reserve, the brake and the ceiling (2026-12-25, v1.24.0)
+
+- **Landed (D234):** the reserve runs D50; the loss brake reads the ideas alone; the live ceiling for ideas is
+  0.50; an idea of the analyst waits with real money for an exam its model passed, eight weeks of its ideas on
+  paper and a normal idea that costs 1 % or less. `promotion status` and the weekly report show the three.
+- **On the machine:** the reserve sells A's bond, inflation, Treasury and emerging-market funds, keeps its world
+  fund, and buys nothing until the owner resets the breakers that are tripped.
+- **Shown on fixtures:** a market fall of 30 % with the ideas flat brakes nothing; ideas 10 and 20 % down with
+  the market flat halve the new ones and then stop them.
+- **Found and fixed on the way:** an idea that real money may not buy took the one funding sale of the cycle
+  from the owner's idea behind it; an idea never priced hid its own fall.
+- **Smallest live account:** about EUR 5,500 for an idea of the owner's in a US share, 14,500 for the analyst's.
+- **Deferred (Follow-ups):** the session that reads H19 writes its readings in the registry (RUNBOOK).
+- **Live findings:** none, no IBKR call. **VERIFY-LIVE:** the reserve's move on the machine.
 
 ### A split of a held share (2026-12-25, v1.23.0)
 
@@ -1230,7 +1244,7 @@ settles it.
 | The cOID kept unique for 24 hours (the place-order reference) | 5 | T1 (the paper order test) |
 | The Adaptive algo's parameters and its limit cap, before `execution.pricing.algos` enables it | 5 | a paper order with the algo (Session 6 on) |
 | The core's vehicles' conids through `/iserver/secdef/search` and `/iserver/contract/{conid}/info` (every vehicle a core role may hold is confirmed at each start; Session 9 pinned them on MCP) | 6, 13 | the core's live paper cycle (`run-cycle --dry-run`) |
-| A whole cycle on paper: variant A's start (a conversion first if a chosen fund trades in another currency, and IBKR's text of `o10164` on it), the buys, their fills, the holdings registered to the core, reconciliation green, the digest with the core's variant, trigger and roles | 6, 13 | the core's live paper cycle |
+| A whole cycle on paper: variant D50's start (a conversion first if a chosen fund trades in another currency, and IBKR's text of `o10164` on it), the buys, their fills, the holdings registered to the core, reconciliation green, the digest with the core's variant, trigger and roles | 6, 13 | the core's live paper cycle |
 | Telegram's `sendMessage` in HTML mode from the machine, and a digest split under the cap | 6 | the core's live paper cycle (with `TELEGRAM_*` set) |
 | The shadow fill at the touch (D103) against paper fills of the same orders | 6 | 18 (TCA) |
 | The health ping (`OBLISK_HEALTH_PING_URL`) from the machine | 6 | the first week of `serve` |
@@ -1280,7 +1294,7 @@ settles it.
 | A free results-date or index-change source reachable from the machine (Nasdaq's calendar, Yahoo's): until one is found both are `no_source` lines (`VERIFY-LIVE(a free results-date source)`) | 34 | a session after the events' first week |
 | The weekly forecast panel's first live cohort: the model answers 40 ids a call inside the schema, the coverage reaches 60 %, and the cost per week against the budget (`VERIFY-LIVE(the panel's first cohort)`, D174) | 18a | the first week of `serve` with the analyst's key |
 | The stock bars' first pass: Yahoo answers a 400-day first read for 1,200 names a run inside the pacing, and the screen's status turns `ok` after the pass (`stocks.bars.first_read_days`, D190; Yahoo was not reachable from the cloud session that set it, and limits the rate after about 2,300 names, 2026-12-23) | challenge of 2026-11-25 | the owner's first `sources run stock_bars` |
-| The reserve's paper cycle under variant A: each of the nine roles resolves to a pinned fund IBKR confirms, and the roles below the minimum trade under the cap say why (D194; RUNBOOK part D) | owner rulings of 2026-11-25 | the reserve's paper cycle |
+| The reserve's move from A to D50 on the machine: A's bond, inflation and emerging-market funds sold once and whole, the world fund kept, nothing bought before the owner resets the breakers, and the plan's `trend as of` instead of `untilted` (`VERIFY-LIVE(the reserve's move to D50)`, D234) | 40 | the first cycles after the update |
 | The morning of a split: when IBKR restates the daily history and moves the position, whether the quote before the open is of the new shares, that the GTC stop was cancelled, and whether the paper account goes through it at all (`VERIFY-LIVE(the quote and the daily history on the morning of a split)`, `VERIFY-LIVE(a protective stop on the morning of a split)`, D233) | 2026-12-25 | the first split of a share the bot holds; until then, `splits list` after a split of a collected one |
 | IBKR's daily history after a split of a collected instrument: the closes served again are on the new shares (IBKR's article says so for its trade history; unread on the Web API), the run says `restated` and the whole history is replaced (D231) | the data audit | the first split of a collected instrument |
 
@@ -1336,9 +1350,9 @@ settles it.
   it is read only if a new hypothesis brings that work back.
 - **Slippage (D224):** it is still assumed, on every round trip. The account's own fills measure it at
   live-small, not before: IBKR simulates the paper ones.
-- **Session 31:** live keeps `capital.satellite_ceiling` (0.20) and H13's locked share ceiling
-  (0.50) on the thesis book, so the hunting share of 1 holds in shadow and paper only; raising
-  them is an owner ruling and, for H13, a new pre-registration (D196). A listed stock whose
+- **Session 31:** live keeps `capital.satellite_ceiling` at H13's locked share ceiling (0.50) on the
+  thesis book, so the hunting share of 1 holds in shadow and paper only; raising it is an owner
+  ruling and a new pre-registration, after a second exam passed (D196, D232). A listed stock whose
   SEC incorporation is not a US state has no issuer country and is not filled in shadow; a
   foreign-code map would price it (D195). A universe stock (FCX) has no issuer country either.
 - **Audit (Session 20):** `engines/risk` (volatility-scaled stops, the averaging-down and
@@ -1458,7 +1472,7 @@ settles it.
   probability of a sufficient outcome of 0.5 (D162); the owner bought nothing and Session 24
   is not run (D168). The Hunter has no tested signal (D87). Free data is not a substitute:
   it is used forward only (D180, Session 30).
-- **Owner:** the reserve runs A (D194). Open: an LLM provider key, or the minimal extractor
+- **Owner:** the reserve runs D50 (D232). Open: an LLM provider key, or the minimal extractor
   waits (D70); whether a hedge inside a UCITS share class fits the mandate (D69); a deep
   emergency limit for protective exits (off by default, D67); buying option-surface history for
   H8 (D71).

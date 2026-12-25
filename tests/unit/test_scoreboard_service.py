@@ -17,6 +17,7 @@ import pytest
 from pydantic import ValidationError
 
 from obliskiq.calendars.service import Calendars
+from obliskiq.capital.entry import AnalystEntry
 from obliskiq.config import ObliskConfig
 from obliskiq.config.schema import ObliskConfig as Schema
 from obliskiq.config.schema_scoreboard import ReferenceConfig
@@ -357,10 +358,43 @@ def test_the_weekly_report_counts_what_real_money_would_have_refused() -> None:
     assert "1 opened, none refused" in report.weekly(inputs(live_checks=[live_check(4, NOW)]))
     old = report.weekly(inputs(live_checks=[live_check(1, before, "too_small", "too_small")]))
     assert "this period:" not in old
-    assert "No idea held as shares has been opened" in report.weekly(inputs())
+    assert "- no idea held as shares has been opened" in report.weekly(inputs())
     live = report.weekly(inputs(mode=ExecutionMode.LIVE_SMALL, live_checks=checks))
     assert "the gate refuses a trade too small or too dear" in live
     assert "since it is recorded" not in live
+
+
+def analyst(*passed: bool | None) -> AnalystEntry:
+    return AnalystEntry(
+        "lite",
+        "gemini-x",
+        tuple(Criterion(f"condition {n}", state, f"why {n}") for n, state in enumerate(passed)),
+    )
+
+
+def test_the_weekly_report_says_what_real_money_asks_of_the_analyst_s_ideas() -> None:
+    """The ceiling and each condition with its state; untested is never shown as met (D232)."""
+    waits = report.weekly(
+        inputs(thesis_live_share=D("0.50"), analyst=analyst(True, False, None))
+    ).splitlines()
+    assert "- ideas may hold up to 50% of the account" in waits
+    assert (
+        "- the analyst's (lite, gemini-x) may enter: no, it needs condition 1 (not met), "
+        "condition 2 (untested)"
+    ) in waits
+    assert "  - condition 2: why 2" in waits
+    ready = report.weekly(inputs(analyst=analyst(True, True, True)))
+    assert "- the analyst's (lite, gemini-x) may enter: yes" in ready
+
+
+def test_the_owner_reads_how_much_the_ideas_of_the_ai_still_lack() -> None:
+    def line(*passed: bool | None) -> str:
+        body = brief.scoreboard(inputs(analyst=analyst(*passed)), kind="weekly").body
+        (found,) = [text for text in body.splitlines() if text.startswith("Ideas de la IA")]
+        return found
+
+    assert line(True, False, None) == ("Ideas de la IA con dinero real: todavía no (les falta: 2).")
+    assert line(True, True, True) == "Ideas de la IA con dinero real: ya cumplen todo."
 
 
 def test_the_monthly_report_states_the_share_the_account_gives() -> None:
@@ -516,10 +550,10 @@ async def test_the_daily_and_monthly_runs_and_their_alerts(
         )  # fmt: skip
 
     # The thesis book's share is told as the account gives it, whatever its record allows.
-    given = [AllocationEvent(NOW, layer, D("0.50"), "rule", "r") for layer in ("thesis_book", "p")]
+    given = [AllocationEvent(NOW, layer, D("0.60"), "rule", "r") for layer in ("thesis_book", "p")]
     book, other = board._alerts(Changes(shares=given), NOW)
-    assert (book.facts["share"], other.facts["share"]) == ("20 %", "50 %")
-    assert "thesis_book now has 20.00% of investable capital" in book.text
+    assert (book.facts["share"], other.facts["share"]) == ("50 %", "60 %")
+    assert "thesis_book now has 50.00% of investable capital" in book.text
     looked = board._alerts(
         Changes(h13=[h13(True, False), h13(False, True, "source:analyst"), h13(False, False)]),
         NOW,

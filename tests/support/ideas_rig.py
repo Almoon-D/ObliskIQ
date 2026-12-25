@@ -12,6 +12,13 @@ from uuid import uuid7
 from core_rig import seed_closes, seed_vehicle
 from thesis_rig import EMIM_CONID, instrument, thesis
 
+from obliskiq.domain.analyst import (
+    UNSTORED_CALL,
+    AnalystCall,
+    CallKind,
+    DraftOutcome,
+    DraftRecord,
+)
 from obliskiq.domain.orders import (
     ExecutionMode,
     Fill,
@@ -24,7 +31,9 @@ from obliskiq.domain.orders import (
     Sleeve,
     TimeInForce,
 )
+from obliskiq.domain.sources import ExtractionStatus
 from obliskiq.domain.thesis import ThesisState
+from obliskiq.store import analyst as analyst_repo
 from obliskiq.store import orders as order_repo
 from obliskiq.store import theses as thesis_repo
 from obliskiq.store.db import Store
@@ -186,3 +195,43 @@ def ideas_fell(
     bought(store, mode=mode, at=start, price="100", quantity="10", conid=conid, symbol=symbol)
     history = {(start + timedelta(days=i)).date(): 100.0 for i in range(days + 1)}
     closes_of(store, history | {at.date(): float(100 * (1 - D(share)))}, conid, symbol)
+
+
+def written_by(store: Store, thesis_id: int, model: str, at: datetime) -> None:
+    """The analyst's call and draft that wrote the idea."""
+    made = analyst_repo.record_call(
+        store,
+        AnalystCall(
+            call_id=UNSTORED_CALL,
+            kind=CallKind.DRAFTS,
+            thesis_id=None,
+            as_of=at.date(),
+            sheet_hash="a" * 64,
+            produced_at=at,
+            provider="gemini",
+            model_id=model,
+            prompt_version=1,
+            prompt_hash="b" * 64,
+            status=ExtractionStatus.OK,
+            attempts=1,
+            output="{}",
+            error=None,
+            input_tokens=1,
+            output_tokens=1,
+            cost_usd=0.0,
+        ),
+    )
+    analyst_repo.record_drafts(
+        store,
+        [
+            DraftRecord(
+                call_id=made.call_id,
+                seq=1,
+                draft="{}",
+                facts="[]",
+                outcome=DraftOutcome.ACCEPTED,
+                reason=None,
+                thesis_id=thesis_id,
+            )
+        ],
+    )

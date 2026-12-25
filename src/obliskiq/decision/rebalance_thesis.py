@@ -796,6 +796,10 @@ class ThesisRebalancer:
         codes = [finding.code for finding in decision.findings]
         if decision.action != WAIT or codes != [Reason.NO_CASH] or size is None:
             return decision
+        unproven = _not_proven(decision.thesis, read)
+        if unproven is not None:  # the reserve sells nothing for it, nor counts a sale toward it
+            found = (*decision.findings, unproven)
+            return replace(decision, reason=describe(found), findings=found)
         if self._funding is None:
             return decision
 
@@ -1135,13 +1139,19 @@ def _held_back(thesis: Thesis, read: BookRead) -> str | None:
     return None
 
 
+def _not_proven(thesis: Thesis, read: BookRead) -> Finding | None:
+    """What an idea of the analyst's still lacks before real money may buy it."""
+    why = read.unproven.get(thesis.thesis_id)
+    return None if why is None else Finding(Reason.NOT_PROVEN, f"real money waits for {why}")
+
+
 def _proven(decision: ThesisDecision, read: BookRead) -> ThesisDecision:
     """``decision``, with an entry of the analyst's that real money may not make yet turned into a
     wait: the one place every entry passes, as shares or as an option, funded by a sale or not."""
-    why = read.unproven.get(decision.thesis.thesis_id)
-    if why is None or decision.action not in (ENTER, FUND):
+    unproven = _not_proven(decision.thesis, read)
+    if unproven is None or decision.action not in (ENTER, FUND):
         return decision
-    waits = (Finding(Reason.NOT_PROVEN, f"real money waits for {why}"),)
+    waits = (unproven,)
     return ThesisDecision(
         decision.thesis, WAIT, describe(waits), waits, ledger=decision.ledger, rate=decision.rate
     )

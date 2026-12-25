@@ -19,6 +19,7 @@ from options_rig import EXPIRIES, SPY, seed_options
 from service_rig import CURRENCY, ServiceRig
 from thesis_rig import draft
 
+from obliskiq.capital.allocation import THESIS_BOOK
 from obliskiq.cli import idea as idea_cli
 from obliskiq.cli.app import EXIT_INVALID, EXIT_OK, run
 from obliskiq.config import ObliskConfig
@@ -29,7 +30,7 @@ from obliskiq.domain.market import ChainRow
 from obliskiq.domain.options import LedgerEventType
 from obliskiq.domain.orders import ExecutionMode, IntentRole, IntentState, OrderSide, Sleeve
 from obliskiq.domain.share_change import ShareDoubt
-from obliskiq.domain.thesis import Expression, Thesis, ThesisState
+from obliskiq.domain.thesis import Expression, Thesis, ThesisSource, ThesisState
 from obliskiq.engines.options_sleeve.penalty import PenaltyLedger
 from obliskiq.orchestration.assemble import build_thesis_book
 from obliskiq.orchestration.parts import build_capital
@@ -40,6 +41,7 @@ from obliskiq.store import share_changes as change_repo
 from obliskiq.store import theses as thesis_repo
 from obliskiq.store import thesis_options as link_repo
 from obliskiq.store.market_alarm import HOLDING
+from obliskiq.store.scoreboard import AllocationEvent, record_allocation
 
 D = Decimal
 #: The contracts of the rig's chain are numbered from here, in the order it writes them.
@@ -747,6 +749,24 @@ async def test_an_entry_that_did_not_fill_is_made_again_while_its_rules_hold(
     await book(s).apply(plan)
     assert (await state(s)).state is ThesisState.EXPIRED
     assert await s.rig.store(options_repo.open_positions, as_of=s.clock.now().date()) == ()
+
+
+@pytest.mark.parametrize(
+    ("source", "action", "why"),
+    [(ThesisSource.ANALYST, "wait", ["not_proven"]), (ThesisSource.OWNER, "enter", [])],
+)
+async def test_real_money_buys_no_option_for_an_analyst_s_idea_that_misses_its_conditions(
+    make: Any, shipped_settings: ObliskConfig, source: ThesisSource, action: str, why: list[str]
+) -> None:
+    """DECISIONS D232: an option is an entry like another; the owner's own asks for none."""
+    s = await started(make, shipped_settings)
+    share = AllocationEvent(NEW_YORK, THESIS_BOOK, D("0.10"), "allocation rule", "exploration")
+    await s.rig.store(record_allocation, share)
+    await idea(s, source=source)
+    await s.rig.heartbeat_reconciled()
+    live = await book(s).survey(ExecutionMode.LIVE)
+    assert (only(live).action, codes(live)) == (action, why), live.render()
+    assert only(await surveyed(s)).action == "enter"  # in shadow it does
 
 
 async def test_a_new_option_waits_for_the_kill_switch_and_a_full_book(

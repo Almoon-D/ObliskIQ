@@ -96,7 +96,7 @@ def _exam(model_id: str, readings: Sequence[ExamReading] | str) -> Criterion:
 def _paper_periods(store: Store, now: datetime) -> list[tuple[date, date]]:
     """The days the account was in paper, by the mode audit; what it does not date counts for
     nothing."""
-    changes = order_repo.mode_changes(store)
+    changes = [change for change in order_repo.mode_changes(store) if change.at <= now]
     ends = [change.at for change in changes[1:]] + [now]
     return [
         (change.at.date(), end.date())

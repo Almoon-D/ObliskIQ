@@ -19,6 +19,8 @@ from service_rig import CURRENCY, EMIM, ServiceRig
 from thesis_rig import draft
 
 from obliskiq.capital.allocation import THESIS_BOOK
+from obliskiq.capital.entry import ExamSource
+from obliskiq.capital.planner import FundingPlan
 from obliskiq.cli import idea as idea_cli
 from obliskiq.cli.app import EXIT_INVALID, EXIT_OK, run
 from obliskiq.config import ObliskConfig
@@ -31,14 +33,17 @@ from obliskiq.domain.instrument import Instrument
 from obliskiq.domain.market import Bar
 from obliskiq.domain.orders import (
     ExecutionMode,
+    HoldingAssignment,
     IntentRole,
     IntentState,
+    ModeChange,
     OrderSide,
     ReconcileFinding,
     ReconcileRun,
     ReconcileStatus,
     Sleeve,
 )
+from obliskiq.domain.research import ExamReading
 from obliskiq.domain.stocks import StockListing
 from obliskiq.domain.thesis import Conviction, Thesis, ThesisDraft, ThesisSource, ThesisState
 from obliskiq.errors import CalendarError, ObliskError
@@ -48,9 +53,9 @@ from obliskiq.llm.analyst_prompts import DraftAnswer
 from obliskiq.orchestration import jobs
 from obliskiq.orchestration.assemble import build_thesis_book
 from obliskiq.orchestration.parts import build_capital
+from obliskiq.store import Store, open_database, repos
 from obliskiq.store import breakers as breaker_repo
 from obliskiq.store import ledger as ledger_repo
-from obliskiq.store import open_database, repos
 from obliskiq.store import orders as repo
 from obliskiq.store import stocks as stocks_repo
 from obliskiq.store import theses as thesis_repo
@@ -1306,6 +1311,205 @@ async def test_a_held_back_analyst_segment_is_refused_on_the_live_account(
     refused = await book(s).survey(ExecutionMode.LIVE)
     assert only(refused).action == "refuse"
     assert "analyst segment is no longer traded" in only(refused).reason
+
+
+# ── real money for the analyst's ideas (DECISIONS D232, D234) ──
+
+MODEL = "gemini-3.5-flash-lite"
+
+
+def passed_exam() -> list[ExamReading]:
+    return [
+        ExamReading(
+            exam="H19",
+            model_id=MODEL,
+            reading="go_on",
+            estimate=0.05,
+            theta=0.03,
+            read_on=MONDAY - timedelta(days=9),
+        )
+    ]
+
+
+def unread_exams() -> list[ExamReading]:
+    raise ObliskError("the registry is not a list")
+
+
+async def analyst_idea(s: ServiceRig, *, weeks: int = 8, **changes: Any) -> Thesis:
+    """An idea of the analyst waiting, whose model held another on paper for ``weeks``."""
+
+    def on_paper(store: Store) -> None:
+        start = NEW_YORK - timedelta(days=100)
+        repo.record_mode_change(
+            store,
+            ModeChange(
+                at=start,
+                from_mode=ExecutionMode.SHADOW,
+                to_mode=ExecutionMode.PAPER,
+                direction="upgrade",
+                actor="owner",
+                reason="test",
+            ),
+        )
+        if weeks:
+            earlier = ideas_rig.bought(
+                store, mode=ExecutionMode.PAPER, at=start, price="50", quantity="2"
+            )
+            ideas_rig.written_by(store, earlier, MODEL, start)
+            end = start + timedelta(days=weeks * 7 - 1)
+            ideas_rig.sold(store, earlier, at=end, price="60", quantity="2")
+
+    await s.rig.store(on_paper)
+    stored = await idea(s, source=ThesisSource.ANALYST, **{"symbol": "FCX", **changes})
+    await s.rig.store(ideas_rig.written_by, stored.thesis_id, MODEL, EUROPE)
+    return stored
+
+
+async def test_real_money_buys_an_idea_of_the_analyst_once_the_three_conditions_are_met(
+    make: Any, shipped_settings: ObliskConfig
+) -> None:
+    s = await small_account(make, shipped_settings, cap_base=100000)
+    await analyst_idea(s)
+    plan = await book(s, exams=passed_exam).survey(ExecutionMode.LIVE)
+    assert only(plan).action == "enter", plan.render()
+
+
+@pytest.mark.parametrize(
+    ("exams", "weeks", "ceiling", "why"),
+    [
+        (list, 8, "0.01", "an exam its model passed (untested)"),
+        (unread_exams, 8, "0.01", "an exam its model passed (untested)"),
+        (passed_exam, 7, "0.01", "8 weeks of its ideas on paper (not met)"),
+        (passed_exam, 0, "0.01", "8 weeks of its ideas on paper (untested)"),
+        (
+            passed_exam,
+            8,
+            "0.001",
+            "a normal idea's round trip within 0.1% at the account's size (not met)",
+        ),
+    ],
+)
+async def test_an_idea_of_the_analyst_waits_for_the_condition_real_money_misses(
+    make: Any,
+    shipped_settings: ObliskConfig,
+    exams: ExamSource,
+    weeks: int,
+    ceiling: str,
+    why: str,
+) -> None:
+    s = await small_account(
+        make, shipped_settings, cap_base=100000, analyst_max_round_trip_cost=D(ceiling)
+    )
+    await analyst_idea(s, weeks=weeks)
+    thesis_book = book(s, exams=exams)
+    plan = await thesis_book.survey(ExecutionMode.LIVE)
+    assert (only(plan).action, codes(plan)) == ("wait", ["not_proven"]), plan.render()
+    assert only(plan).reason.endswith(f"real money waits for {why}")
+    assert only(plan).ledger  # its own checks passed: the idea ledger grades it all the same
+    # Paper, where it earns them, asks for none.
+    paper = await thesis_book.survey(ExecutionMode.PAPER)
+    assert only(paper).action == "enter", paper.render()
+
+
+async def test_an_idea_of_the_analyst_nobody_can_trace_to_a_model_waits(
+    make: Any, shipped_settings: ObliskConfig
+) -> None:
+    s = await small_account(make, shipped_settings, cap_base=100000)
+    await idea(s, symbol="FCX", source=ThesisSource.ANALYST)
+    plan = await book(s, exams=passed_exam).survey(ExecutionMode.LIVE)
+    assert codes(plan) == ["not_proven"]
+    assert only(plan).reason.endswith("no recorded call of a model wrote it")
+
+
+async def test_the_owner_s_ideas_ask_for_none_of_the_analyst_s_conditions(
+    make: Any, shipped_settings: ObliskConfig
+) -> None:
+    s = await small_account(make, shipped_settings, cap_base=100000)
+    await idea(s, symbol="FCX")
+    plan = await book(s, exams=unread_exams).survey(ExecutionMode.LIVE)
+    assert only(plan).action == "enter", plan.render()
+
+
+class _Reserve:
+    """The reserve's funding, which can always raise what is asked of it."""
+
+    def __init__(self) -> None:
+        self.asked: list[Decimal] = []
+
+    async def funding_pending(self, *_: Any) -> Decimal:
+        return D(0)
+
+    async def plan_funding(self, _mode: Any, _view: Any, need: Decimal, **_kw: Any) -> FundingPlan:
+        self.asked.append(need)
+        return FundingPlan(need)
+
+
+async def test_the_reserve_sells_nothing_for_an_idea_real_money_may_not_buy(
+    make: Any, shipped_settings: ObliskConfig
+) -> None:
+    """The one sale a cycle is left for the owner's idea behind it."""
+    s = await small_account(make, shipped_settings, cap_base=100000)
+    s.broker.cash = {"EUR": (D(3000), None)}
+    s.broker.nav = D(100000)
+    await analyst_idea(s)
+    await idea(s)
+    reserve = _Reserve()
+    plan = await book(s, exams=list, funding=reserve).survey(ExecutionMode.LIVE)
+    first, second = plan.decisions
+    assert [f.code.value for f in first.findings] == ["no_cash", "not_proven"], plan.render()
+    assert (first.action, second.action) == ("wait", "fund"), plan.render()
+    assert len(reserve.asked) == 1
+
+
+async def test_an_idea_of_the_analyst_already_held_leaves_whatever_its_conditions(
+    make: Any, shipped_settings: ObliskConfig
+) -> None:
+    s = await small_account(make, shipped_settings, cap_base=100000)
+    stored = await analyst_idea(s, symbol="SPPW")
+
+    def held(store: Store) -> None:
+        at = NEW_YORK - timedelta(minutes=30)
+        thesis_repo.approve(
+            store,
+            stored.thesis_id,
+            mode=ExecutionMode.LIVE,
+            size_base=D(1250),
+            at=at,
+            actor="test",
+            detail="approved",
+        )
+        ideas_rig.filled(
+            store,
+            thesis_id=stored.thesis_id,
+            mode=ExecutionMode.LIVE,
+            side=OrderSide.BUY,
+            at=at,
+            price="45",
+            conid=SPPW,
+        )
+        thesis_repo.move(
+            store, stored.thesis_id, ThesisState.ACTIVE, at=at, actor="test", detail="bought"
+        )
+        repo.assign_holding(
+            store,
+            HoldingAssignment(
+                conid=SPPW,
+                owner=Sleeve.SATELLITE,
+                assigned_by="test",
+                assigned_at=at,
+                reason="entry",
+            ),
+        )
+
+    await s.rig.store(held)
+    s.broker.positions[SPPW] = (D(10), "EUR")
+    s.broker.marks[SPPW] = D(45)
+    thesis_book = book(s, exams=unread_exams)
+    kept = await thesis_book.survey(ExecutionMode.LIVE)
+    assert (only(kept).action, only(kept).held) == ("hold", D(10)), kept.render()
+    walked(s, SPPW, "60.5")
+    leaves = await thesis_book.survey(ExecutionMode.LIVE)
+    assert (only(leaves).action, only(leaves).reason) == ("exit", "target"), leaves.render()
 
 
 # ── a stock on the SEC's listings (D195) ──
