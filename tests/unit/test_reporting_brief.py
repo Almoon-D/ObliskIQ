@@ -345,10 +345,18 @@ def test_a_busy_day_says_what_was_traded_and_what_to_look_at(
 def test_a_day_with_nothing_read_says_so(shipped_settings: ObliskConfig) -> None:
     told = day(Digest(day=AT.date(), at=AT, kill_on=False))
     assert told.subject.endswith("todo en orden")
-    assert "No se ha podido saber cuánto vale la cartera." in told.body
+    assert "No se ha podido saber cuánto vale la cartera del bot." in told.body
     assert "Modo" not in told.body
-    whole = day(digest(shipped_settings, plan=None))
-    assert "La cuenta vale 1.000,00 €." in whole.body
+
+
+def test_the_whole_account_is_not_taken_for_the_book_the_bot_manages(
+    shipped_settings: ObliskConfig,
+) -> None:
+    lines = day(digest(shipped_settings, plan=None)).body.splitlines()
+    assert lines[:2] == [
+        "No se ha podido saber cuánto vale la cartera del bot.",
+        "La cuenta entera de IBKR vale 1.000,00 €.",
+    ]
 
 
 def _state(status: str) -> BreakerState:

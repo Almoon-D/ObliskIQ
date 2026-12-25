@@ -335,7 +335,9 @@ def test_a_closed_thesis_is_graded_against_what_it_wrote() -> None:
     idea = approved(state=ThesisState.ACTIVE, opened_at=NOW)
     later = NOW + timedelta(days=30)
     fills = [fill("BUY", "2", "44"), fill("BUY", "2", "46", n=2), fill("SELL", "4", "39.6", later)]
-    graded = grade(idea, fills, exit_reason="invalidation", at=later)
+    # Graded three days after its last sale: the days held end at the sale.
+    seen = later + timedelta(days=3)
+    graded = grade(idea, fills, exit_reason="invalidation", at=seen)
     assert (graded.quantity, graded.entry_price, graded.exit_price) == (D(4), D(45), D("39.6"))
     assert not graded.reached
     assert graded.payoff == D("39.6") / D(45) - 1

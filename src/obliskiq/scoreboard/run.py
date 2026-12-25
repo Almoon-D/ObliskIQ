@@ -25,9 +25,21 @@ from ..capital.allocation import (
 from ..capital.twr import Reading, account_flows
 from ..capital.viability import Viability, first_idea
 from ..config.schema import ObliskConfig
-from ..domain.orders import ExecutionMode, IntentRole, IntentState, OrderSide
+from ..decision.breakers import book_flows, book_of, flow_timing, restated
+from ..decision.vehicle_inputs import market_inputs
+from ..domain.enums import AssetClass
+from ..domain.orders import (
+    ExecutionMode,
+    Fill,
+    IntentRole,
+    IntentState,
+    OrderSide,
+    PretradeClearance,
+)
 from ..domain.thesis import ThesisState, View
 from ..engines.fx.rates import BaseRates
+from ..engines.thesis.friction import USD
+from ..execution.capped_book import book_fills, is_shadow_family
 from ..quant.costs import CostBook
 from ..quant.costs import OrderTerms as CostTerms
 from ..research.prereg import ForwardBookSpec, ScoreboardSpec
@@ -44,6 +56,7 @@ from ..store import scoreboard as repo
 from ..store import session_events as session_repo
 from ..store import theses as thesis_repo
 from ..store import thesis_options as link_repo
+from ..store.breakers import Book
 from ..store.db import Store
 from ..store.scoreboard import PANEL_LAYER, AllocationEvent, Call, Direction, LayerEvent
 from .calibration import CalibrationState, calibration_state
@@ -106,7 +119,9 @@ class StoreMarks:
     def currency(self, conid: int) -> str | None:
         if conid not in self._currency:
             found = repos.get_instrument(self._store, conid, as_of=self._as_of)
-            self._currency[conid] = None if found is None else found.currency
+            option = None if found is not None else link_repo.held_terms(self._store, conid)
+            described = found or option
+            self._currency[conid] = None if described is None else described.currency
         return self._currency[conid]
 
     def rate(self, currency: str, on: date) -> Decimal | None:
@@ -130,6 +145,16 @@ class StoreMarks:
     def mark(self, conid: int, on: date) -> float | None:
         found = self.price(conid, on)
         return None if found is None else float(found)
+
+
+def store_marks(store: Store, settings: ObliskConfig, *, as_of: date) -> StoreMarks:
+    """The marks a report reads: at most ``scoreboard.max_mark_age_days`` old."""
+    return StoreMarks(
+        store,
+        base=settings.account.base_currency,
+        max_age_days=settings.scoreboard.max_mark_age_days,
+        as_of=as_of,
+    )
 
 
 # ── calls ──
@@ -360,18 +385,77 @@ def _record_share(
 # ── the promotion gate's evidence ──
 
 
+class ModelledCost:
+    """What the cost model expects of a fill's spread and slippage, with all it is told of the
+    instrument when the order is decided: a fund's size, what the instrument trades a day and an
+    option's contract multiplier. Told nothing, the model takes its dearest tier, and no fill
+    would look dear beside it."""
+
+    def __init__(self, store: Store, settings: ObliskConfig) -> None:
+        self._store = store
+        self._settings = settings
+        self._costs = CostBook.from_config(settings)
+        self._sessions = settings.thesis.liquidity.sessions
+
+    def fraction(self, fill: Fill, venue: str, clearance: PretradeClearance) -> Decimal | None:
+        """Spread and slippage as a fraction of the fill's value; ``None`` where the model has
+        no figure."""
+        if clearance.currency is None:
+            return None
+        on = fill.executed_at.date()
+        option = clearance.asset_class is AssetClass.OPTION
+        held = link_repo.held_terms(self._store, fill.conid) if option else None
+        if option and held is None:
+            return None  # an option nobody describes: its contract multiplier is not known
+        underlying = (
+            None
+            if held is None
+            else repos.get_instrument(self._store, held.underlying_conid, as_of=on)
+        )
+        declared = self._settings.universe.pinned(fill.conid)
+        market = market_inputs(self._store, [fill.conid], as_of=on, sessions=self._sessions)
+        daily = None if fill.conid not in market else market[fill.conid].average_daily_value
+        leg = self._costs.leg_cost(
+            CostTerms(
+                venue=venue,
+                asset_class=clearance.asset_class,
+                currency=clearance.currency,
+                quantity=fill.quantity,
+                price=fill.price,
+            ),
+            side="buy" if fill.side is OrderSide.BUY else "sell",
+            on=on,
+            market_cap_usd=None if declared is None else declared.attributes.fund_size_usd,
+            daily_value_usd=self._in_usd(daily, clearance.currency, on),
+            average_daily_value=daily,
+            underlying_symbol=None if underlying is None else underlying.symbol,
+            multiplier=None if held is None else held.multiplier,
+        )
+        if leg.spread_cost is None or leg.slippage_cost is None or not leg.notional:
+            return None
+        return (leg.spread_cost + leg.slippage_cost) / leg.notional
+
+    def _in_usd(self, amount: Decimal | None, currency: str, on: date) -> Decimal | None:
+        marks = store_marks(self._store, self._settings, as_of=on)
+        own, dollar = marks.rate(currency, on), marks.rate(USD, on)
+        return None if amount is None or own is None or dollar is None else amount * own / dollar
+
+
 def executions(
     store: Store, settings: ObliskConfig, *, mode: ExecutionMode, since: datetime | None
 ) -> list[Execution]:
     """The bot's broker fills in ``mode`` (since ``since``) with what TCA measures them against:
     the arrival quote of their placement's clearance and the cost model's spread and slippage for
-    the leg."""
-    costs = CostBook.from_config(settings)
+    the leg. A protective stop shadow placed at the broker (DECISIONS D204) is the broker's
+    execution like any other, whichever mode the account trades in."""
+    modelled = ModelledCost(store, settings)
     found: list[Execution] = []
     for item in order_repo.intent_fills(store):
         fill = item.fill
         intent_id = item.intent_id
-        if item.mode is not mode or fill.simulated or intent_id is None:
+        if fill.simulated or intent_id is None:
+            continue
+        if item.mode is not mode and not is_shadow_family(item.mode):
             continue
         if since is not None and fill.executed_at < since:
             continue
@@ -381,21 +465,7 @@ def executions(
         intent = stored.intent
         clearance = order_repo.placement_clearance(store, intent_id)
         quote = None if clearance is None else clearance.quote
-        modelled: Decimal | None = None
-        if clearance is not None and clearance.currency is not None:
-            leg = costs.leg_cost(
-                CostTerms(
-                    venue=intent.terms.venue,
-                    asset_class=clearance.asset_class,
-                    currency=clearance.currency,
-                    quantity=fill.quantity,
-                    price=fill.price,
-                ),
-                side="buy" if fill.side is OrderSide.BUY else "sell",
-                on=fill.executed_at.date(),
-            )
-            if leg.spread_cost is not None and leg.slippage_cost is not None and leg.notional:
-                modelled = (leg.spread_cost + leg.slippage_cost) / leg.notional
+        held = link_repo.held_terms(store, fill.conid)
         found.append(
             Execution(
                 executed_at=fill.executed_at,
@@ -408,9 +478,12 @@ def executions(
                 side=fill.side,
                 quantity=fill.quantity,
                 price=fill.price,
+                multiplier=Decimal(1) if held is None else held.multiplier,
                 commission=fill.commission,
                 arrival=None if quote is None else quote.reference(),
-                modelled=modelled,
+                modelled=None
+                if clearance is None
+                else modelled.fraction(fill, intent.terms.venue, clearance),
             )
         )
     return found
@@ -484,31 +557,42 @@ def promotion_evidence(
 
 
 @dataclass(frozen=True, slots=True)
+class BookView:
+    """One of the bot's books, the simulated one or the broker's: its growth over the period, the
+    references' over its own days and each sleeve's profit at its end (``sleeves`` is why not,
+    when it cannot be computed)."""
+
+    book: Book
+    growth: Series
+    references: tuple[Series, ...]
+    sleeves: list[SleevePnl] | str
+
+
+@dataclass(frozen=True, slots=True)
 class PerformanceView:
-    """The account's growth and the references' over a period, and each sleeve's profit at its
-    end (``sleeves`` is why not, when it cannot be computed)."""
+    """The account's growth and the references' over a period, and each book of the bot's that
+    has traded: what one made is never added to what the other did (DECISIONS D223, D230)."""
 
     since: date
     as_of: date
     account: Series
     references: tuple[Series, ...]
-    sleeves: list[SleevePnl] | str
+    books: tuple[BookView, ...]
+
+    def book(self, mode: ExecutionMode) -> BookView | None:
+        """The book ``mode`` runs; ``None`` while it has not traded."""
+        return next((view for view in self.books if view.book == book_of(mode)), None)
 
 
 def performance(
     store: Store, settings: ObliskConfig, *, since: date, as_of: date
 ) -> PerformanceView:
     """The account's time-weighted growth from ``since`` to ``as_of``, the configured references
-    over the same NAV days, and each sleeve's profit on ``as_of``."""
+    over the same NAV days, and each book's growth and its sleeves' profit on ``as_of``."""
     readings = [
         Reading(r.as_of, r.nav_base) for r in nav_repo.nav_series(store, since=since, as_of=as_of)
     ]
-    marks = StoreMarks(
-        store,
-        base=settings.account.base_currency,
-        max_age_days=settings.scoreboard.max_mark_age_days,
-        as_of=as_of,
-    )
+    marks = store_marks(store, settings, as_of=as_of)
     flows = account_flows(
         capital_repo.cash_flows(store, as_of=as_of),
         base=settings.account.base_currency,
@@ -519,29 +603,61 @@ def performance(
         if isinstance(flows, str)
         else nav_index(readings, flows, timing=settings.capital.twr.flow_timing)
     )
-    days = [r.on for r in readings]
-    references = tuple(
-        reference_index(
-            reference.name,
-            {member.conid: member.weight for member in reference.members},
-            days,
-            marks.price,
+
+    def references(days: Sequence[date]) -> tuple[Series, ...]:
+        return tuple(
+            reference_index(
+                reference.name,
+                {member.conid: member.weight for member in reference.members},
+                days,
+                marks.price,
+            )
+            for reference in settings.scoreboard.references
         )
-        for reference in settings.scoreboard.references
+
+    fills = order_repo.intent_fills(store)
+    books = []
+    for mode in (ExecutionMode.PAPER, ExecutionMode.SHADOW):  # one mode of each book
+        # A conversion changes the currency of the book's cash: no sleeve holds what it bought.
+        traded = [f for f in book_fills(fills, mode) if f.role is not IntentRole.CONVERSION]
+        if not any(f.fill.executed_at.date() <= as_of for f in traded):
+            continue
+        sleeves = sleeve_pnl(
+            traded,
+            currency=marks.currency,
+            multiplier=lambda conid: _multiplier(store, conid),
+            rate=marks.rate,
+            price=marks.price,
+            on=as_of,
+        )
+        growth = book_growth(store, settings, book_of(mode), since=since, as_of=as_of)
+        measured = references([point.on for point in growth.points])
+        books.append(BookView(book_of(mode), growth, measured, sleeves))
+    return PerformanceView(
+        since, as_of, account, references([r.on for r in readings]), tuple(books)
     )
-    sleeves = sleeve_pnl(
-        order_repo.intent_fills(store),
-        currency=marks.currency,
-        multiplier=lambda conid: _multiplier(store, conid),
-        rate=marks.rate,
-        price=marks.price,
-        on=as_of,
+
+
+def book_growth(
+    store: Store, settings: ObliskConfig, book: Book, *, since: date, as_of: date
+) -> Series:
+    """The managed book's growth index over its daily closes from ``since`` to ``as_of``, the
+    owner's flows neutralised as the breakers neutralise them."""
+    name = f"{book} book"
+    closes = restated(
+        store, settings, breaker_repo.readings(store, book, as_of=as_of, closes_only=True)
     )
-    return PerformanceView(since, as_of, account, references, sleeves)
+    if isinstance(closes, str):
+        return Series(name, (), closes)
+    flows = book_flows(store, settings, as_of=as_of)
+    if isinstance(flows, str):
+        return Series(name, (), flows)
+    readings = [Reading(close.as_of, close.managed) for close in closes if close.as_of >= since]
+    return nav_index(readings, flows, name=name, timing=flow_timing(settings))
 
 
 def _multiplier(store: Store, conid: int) -> Decimal:
     """An option's contract multiplier from the thesis options it was chosen for; one for
     anything else."""
-    found = link_repo.option_multiplier(store, conid)
-    return Decimal(1) if found is None else found
+    found = link_repo.held_terms(store, conid)
+    return Decimal(1) if found is None else found.multiplier

@@ -20,6 +20,25 @@ call. Orders still go in the regular session only.
 - No false "the stop did not sell" message before the open, and one is sent when a deep fall leaves a stop
   behind after its last reprice. Before, there was silence.
 
+## [1.21.2] - 2026-12-25
+
+The bot's sums worked out again apart from its code; the faults found, each with a test that reproduces it
+(D230). No IBKR call and no change of the store.
+
+### Fixed
+
+- The weekly and monthly reports show the simulated book and the broker's apart, each with its growth, the
+  references over its own days and its profit by sleeve. They no longer stop at a conversion or an option.
+- The weekly message in Telegram gives the growth of the bot's book, not that of the whole paper account; the
+  daily one and `/status` name the whole account as such.
+- Growth over less than a year is shown as it is, not as a yearly figure.
+- A conversion's commission is taken from the book's euros and counted in euros by the tax record.
+- A simulated purchase pays its market's transaction tax (Spain, France, the United Kingdom, Hong Kong).
+- Execution costs are compared with what the cost model expects of that fund, share or option, and count the
+  stops placed in shadow; an option's fill no longer stops the weekly report.
+- After a restart the lots bought on one day are sold in the order they were bought.
+- The alert of a protective stop that could not be put back ends once its shares have been sold.
+
 ## [1.21.1] - 2026-12-25
 
 A share that split its stock no longer looks cheap on the analyst's sheet (D229). No IBKR call and no change

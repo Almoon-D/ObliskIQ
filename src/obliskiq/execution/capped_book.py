@@ -21,7 +21,7 @@ from decimal import Decimal
 
 from ..config.schema import ObliskConfig
 from ..domain.capital import CashFlow, ReservationState
-from ..domain.orders import ExecutionMode, IntentRole
+from ..domain.orders import ExecutionMode, IntentRole, OrderSide
 from ..store import capital as capital_repo
 from ..store import orders as repo
 from ..store.db import Store
@@ -100,11 +100,13 @@ class CappedBook:
             fill = entry.fill
             while flows and flows[0].on <= fill.executed_at.date():
                 _receive(cash, flows.popleft())
-            moved = fill_cash(fill, directory=self._directory, pairs=self._pairs)
+            moved = fill_cash(fill, directory=self._directory, pairs=self._pairs, base=self._base)
             if moved is None:
                 return f"fill {fill.execution_id} on conid {fill.conid} cannot be priced in cash"
-            if pair_of(fill.conid, self._pairs) is not None:
-                moved = self._own_part(entry, moved, cash)
+            pair = pair_of(fill.conid, self._pairs)
+            if pair is not None:
+                sold = pair.quote if fill.side is OrderSide.BUY else pair.base
+                moved = self._own_part(entry, moved, sold, cash)
             for currency, amount in moved.items():
                 cash[currency] = cash.get(currency, ZERO) + amount
         for flow in flows:
@@ -112,15 +114,19 @@ class CappedBook:
         return cash
 
     def _own_part(
-        self, entry: IntentFill, moved: dict[str, Decimal], cash: Mapping[str, Decimal]
+        self,
+        entry: IntentFill,
+        moved: dict[str, Decimal],
+        sold: str,
+        cash: Mapping[str, Decimal],
     ) -> dict[str, Decimal]:
-        """What of a conversion's fill moved the book's money, given the ``cash`` it held then."""
+        """What of a conversion's fill, which ``sold`` a currency, moved the book's money, its
+        commission in proportion, given the ``cash`` it held then."""
         if is_test_conversion(entry):
             return {}
-        sold, amount = min(moved.items(), key=lambda move: move[1])
         if sold == self._base:
             return moved
-        spent, held = -amount, max(ZERO, cash.get(sold, ZERO))
+        spent, held = -moved[sold], max(ZERO, cash.get(sold, ZERO))
         if held >= spent:
             return moved
         return {

@@ -198,24 +198,25 @@ async def test_a_conversion_and_its_repatriation_keep_currency_lots(
 ) -> None:
     book = book_of(shipped_settings, worker, clock)
     assert book.policy.currency_lots
-    out = fill(EURUSD, SELL, "100", "1.10", date(2026, 5, 4), "2")  # 100 EUR for 110 USD
-    back = fill(EURUSD, BUY, "100", "1.05", date(2026, 7, 1), "2")  # 105 USD for 100 EUR
+    # The commission of 2 dollars is charged in euros, at each conversion's price.
+    out = fill(EURUSD, SELL, "100", "1.25", date(2026, 5, 4), "2")  # 100 EUR for 125 USD
+    back = fill(EURUSD, BUY, "100", "1.00", date(2026, 7, 1), "2")  # 100 USD for 100 EUR
     await record(worker, out)
     await book.catch_up()
     (dollars,) = (await book.engine()).lots()
     assert dollars.security == "CCY:USD"
-    assert (dollars.quantity, dollars.cost) == (D(110), D(102))  # 100 EUR and its commission
+    assert (dollars.quantity, dollars.cost) == (D(125), D("101.6"))  # 100 EUR and its commission
     await record(worker, back)
     await book.catch_up()
     (left,) = (await book.engine()).lots()
-    assert left.quantity == D(5)
+    assert left.quantity == D(25)
     (gain,) = await worker.run(
         lots_repo.realisations_between, since=date(2026, 7, 1), until=date(2026, 7, 1)
     )
     assert gain.security == "CCY:USD"
-    assert gain.quantity == D(105)
+    assert gain.quantity == D(100)
     assert gain.proceeds == D(98)  # 100 EUR received less the commission
-    assert gain.cost == D(102) * D(105) / D(110)
+    assert gain.cost == D("81.28")
 
 
 async def test_a_dollar_buy_pays_out_currency_lots_at_the_trade_dates_rate(

@@ -575,7 +575,7 @@ class Reconciler:
         for fill in fills:
             if not came_after(fill, since, same_second=same_second):
                 continue
-            moved = fill_cash(fill, directory=self._directory, pairs=self._pairs)
+            moved = fill_cash(fill, directory=self._directory, pairs=self._pairs, base=self._base)
             if moved is None:
                 return None
             for currency, amount in moved.items():

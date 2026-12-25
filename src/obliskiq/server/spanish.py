@@ -122,7 +122,8 @@ def status(found: dict[str, Any], zone: ZoneInfo) -> str:
         lines += filter(None, [brief.reconciled(ReconcileStatus(run["status"]))])
     nav = found["nav"]
     if nav is not None:
-        lines.append(f"La cuenta vale {money(Decimal(str(nav['value'])), nav['currency'])}.")
+        whole = money(Decimal(str(nav["value"])), nav["currency"])
+        lines.append(f"La cuenta entera de IBKR vale {whole}.")
     lines.append(
         f"Órdenes abiertas: {found['open_intents']}. Preguntas para ti: {found['open_questions']}."
     )

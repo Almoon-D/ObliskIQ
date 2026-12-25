@@ -5,9 +5,12 @@ the order's side (the ask for a buy, the bid for a sell), the order fills there 
 reaches it, and not before: a patient limit inside the spread rests unfilled, as it would unless
 the market came to it (DECISIONS D103). Without that side of the quote, the price is the quote's
 reference moved against the order by the cost model's spread and slippage per unit, and the
-order fills only when that price is inside its limit (D52). Either way the commission is the cost
-model's, and a sell stop-limit first needs the reference at or below its stop. Shadow, paper and
-live therefore charge the same commissions, because they call the same functions.
+order fills only when that price is inside its limit (D52). Either way the fill carries the cost
+model's commission and, with it, the transaction tax of a market that charges one (Spain, France,
+the United Kingdom, Hong Kong): the book pays both, and the thesis book's record is graded after
+both (research/preregistrations/thesis-book.md; DECISIONS D230). A sell stop-limit first needs the
+reference at or below its stop. Shadow, paper and live therefore charge the same commissions,
+because they call the same functions.
 
 Nothing is invented: a quote without a reference price, a leg the cost model cannot price (an
 unknown schedule, tax or friction tier), a buy stop-limit or a currency conversion is not filled,
@@ -100,6 +103,7 @@ class ShadowFiller:
         if cost.total is None or cost.spread_cost is None or cost.slippage_cost is None:
             gaps = ", ".join(gap.value for gap in cost.gaps) or "a component without a price"
             return _none(f"the cost model cannot price this leg ({gaps})", cost)
+        charged = cost.total - cost.spread_cost - cost.slippage_cost  # the commission and the tax
         buying = terms.side is OrderSide.BUY
         limit = price_policy.limit
         touch = quote.ask if buying else quote.bid
@@ -119,7 +123,7 @@ class ShadowFiller:
             side=terms.side,
             quantity=quantity,
             price=price,
-            commission=cost.commission.amount,
+            commission=charged,
             executed_at=at,
             simulated=True,
         )

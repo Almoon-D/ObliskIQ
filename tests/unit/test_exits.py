@@ -516,3 +516,36 @@ async def test_a_replacement_the_broker_never_got_is_sent_again_and_its_alert_en
     assert [r.state for r in await resizes(rig, exit_intent)] == [StopResizeState.RESTORED]
     assert rig.alerts[before:] == []
     assert len(rig.broker.live()) == 1
+
+
+async def test_the_alert_of_a_lost_stop_ends_once_its_shares_are_sold(rig: Any) -> None:
+    """The restore fails, and another exit sells every share: there is nothing to protect, so
+    the settle says so and stops alerting (DECISIONS D230)."""
+    first = await full_exit_then_cancel(rig)
+    rig.broker.reject_next = "the stop price is invalid"
+    (failed,) = await rig.coordinator.settle()
+    assert failed.state is StopResizeState.RESTORE_FAILED
+    rig.clock.advance(60)
+    rig.broker.trade_clock = rig.clock
+    second = await exit_of(rig, "10")
+    result = await rig.coordinator.place_exit(second.intent.intent_id)
+    assert result.placement is not None
+    rig.broker.fill(result.placement.order_id)
+    await rig.store(repo.upsert_fills, await rig.client.trades())
+    before = len(rig.alerts)
+    rig.clock.advance(60)
+    (closed,) = await rig.coordinator.settle()
+    assert (closed.state, closed.detail) == (
+        StopResizeState.CLOSED, "another order sold what the stop protected",
+    )  # fmt: skip
+    assert await rig.coordinator.settle() == []
+    assert len(rig.alerts) == before
+    assert [r.state for r in await resizes(rig, first)] == [StopResizeState.CLOSED]
+
+
+async def test_an_empty_position_read_alone_closes_no_lost_stop(rig: Any) -> None:
+    await full_exit_then_cancel(rig)
+    rig.broker.positions.clear()  # nothing on record sold them
+    rig.clock.advance(60)
+    (failed,) = await rig.coordinator.settle()
+    assert failed.state is StopResizeState.RESTORE_FAILED

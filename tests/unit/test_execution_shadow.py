@@ -65,6 +65,22 @@ def test_a_patient_limit_inside_the_spread_rests(filler: ShadowFiller) -> None:
     assert "does not reach the touch 100.1" in outcome.reason
 
 
+def test_a_buy_pays_the_transaction_tax_of_its_market(filler: ShadowFiller) -> None:
+    """Spain taxes 0.2 % of a purchase and nothing of a sale: the simulated book pays it with the
+    commission, as the thesis book's pre-registration grades its fills."""
+    order = {"venue": "XMAD", "currency": "EUR", "issuer_country": "ES"}
+    bought = _simulate(filler, terms(limit="100.5"), **order)
+    assert bought.fill is not None
+    assert bought.cost is not None
+    assert bought.cost.commission.amount is not None
+    assert bought.cost.tax.amount == bought.fill.quantity * Decimal(100) * Decimal("0.002")
+    assert bought.fill.commission == bought.cost.commission.amount + bought.cost.tax.amount
+    sold = _simulate(filler, terms(side=OrderSide.SELL, limit="99.5"), **order)
+    assert sold.fill is not None
+    assert sold.cost is not None
+    assert sold.fill.commission == sold.cost.commission.amount
+
+
 def test_a_sell_fills_at_the_bid_once_its_limit_reaches_it(filler: ShadowFiller) -> None:
     outcome = _simulate(filler, terms(side=OrderSide.SELL, limit="99.5"))
     assert outcome.fill is not None

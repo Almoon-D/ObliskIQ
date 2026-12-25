@@ -54,6 +54,7 @@ from ..grid.views import equity_grid, macro_board
 from ..orchestration.health import read_heartbeat
 from ..orchestration.pause import clear_pause, read_pause, set_pause
 from ..reporting.board import read_board, read_patterns
+from ..reporting.scoreboard import BOOKS
 from ..research.patterns import REGISTRY_PATH
 from ..scoreboard.run import performance
 from ..store import capital as capital_repo
@@ -437,8 +438,8 @@ class Cockpit:
         return _json({"as_of": view.as_of, "session": view.session, "cells": rows, **note})
 
     async def scoreboard(self) -> dict[str, Any]:
-        """The account's time-weighted growth beside the references, each layer's live share and
-        latest looks."""
+        """The whole account's time-weighted growth and that of each of the bot's books beside the
+        references, each book's profit by sleeve, each layer's live share and latest looks."""
         settings = self._settings
         day = self._now().date()
         since = day - timedelta(days=settings.runtime.status_report_days)
@@ -455,7 +456,15 @@ class Cockpit:
                     {"name": r.name, "growth": r.growth, "reason": r.reason}
                     for r in view.references
                 ],
-                "sleeves": view.sleeves,
+                "books": [
+                    {
+                        "book": BOOKS[book.book],
+                        "growth": book.growth.growth,
+                        "reason": book.growth.reason,
+                        "sleeves": book.sleeves,
+                    }
+                    for book in view.books
+                ],
                 "live_shares": shares,
                 "looks": recent,
                 **note,

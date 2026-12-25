@@ -39,6 +39,7 @@ def grade(thesis: Thesis, fills: Sequence[Fill], *, exit_reason: str, at: dateti
         raise ValueError(f"{thesis.ref} has no closed position to grade")
     quantity, entry = _average(buys)
     _, exit_price = _average(sells)
+    last_sale = max(fill.executed_at for fill in sells)
     return ThesisGrade(
         thesis_id=thesis.thesis_id,
         graded_at=at,
@@ -52,7 +53,7 @@ def grade(thesis: Thesis, fills: Sequence[Fill], *, exit_reason: str, at: dateti
         reached=exit_reason == TARGET or exit_price >= thesis.target,
         payoff=exit_price / entry - 1,
         stated_payoff=thesis.target / entry - 1,
-        days_held=max(0, (at.date() - thesis.opened_at.date()).days),
+        days_held=max(0, (last_sale.date() - thesis.opened_at.date()).days),
         horizon_days=max(0, (thesis.horizon - thesis.opened_at.date()).days),
     )
 
