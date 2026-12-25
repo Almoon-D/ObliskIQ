@@ -206,7 +206,7 @@ def upsert_bars(store: Store, bars: Sequence[Bar]) -> int:
     return len(bars)
 
 
-def replace_bars(store: Store, conid: int, bars: Sequence[Bar]) -> int:
+def supersede_bars(store: Store, conid: int, bars: Sequence[Bar]) -> int:
     """Put ``bars``, a whole history of ``conid``, in place of the one held; returns how many.
 
     One transaction: a reader sees the old history or the new one, never a mix of the two."""

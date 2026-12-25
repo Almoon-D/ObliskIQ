@@ -228,7 +228,7 @@ class Backfill:
             "a history was restated and read again", extra={"target": target.symbol, "ratio": ratio}
         )
         if not dry_run:
-            await self._worker.run(repos.replace_bars, target.conid, bars)
+            await self._worker.run(repos.supersede_bars, target.conid, bars)
         collection.succeeded(
             target.symbol,
             len(bars),
