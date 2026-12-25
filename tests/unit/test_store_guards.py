@@ -158,6 +158,9 @@ STATE_READS = {
     # gate) and the clearance that placed one intent (its arrival quote, for TCA).
     "mode_changes",
     "placement_clearance",
+    # D228: what an intent traded, from its fills and its orders' last report (both above): a
+    # bound could only hide a fill, and the order that follows would buy it again.
+    "traded_quantity",
 }
 
 #: Names that write in ``store/orders.py``.

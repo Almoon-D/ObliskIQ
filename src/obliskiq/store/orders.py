@@ -55,7 +55,7 @@ from .mappers import read_stamp, stamp_text
 
 _INTENT_COLUMNS = (
     "intent_id, coid, sleeve, thesis_id, role, terms, reason, mode, approval_required, "
-    "created_at, expires_at, parent_id, protective_id, protective_spec, state"
+    "created_at, expires_at, parent_id, protective_id, protective_spec, price_cap, state"
 )
 
 
@@ -142,6 +142,7 @@ def _intent_from_row(row: sqlite3.Row) -> StoredIntent:
             protective=None
             if row["protective_spec"] is None
             else ProtectiveSpec.model_validate_json(row["protective_spec"]),
+            price_cap=_decimal(row["price_cap"], "intents", "price_cap"),
             state=IntentState(row["state"]),
         )
 
@@ -188,7 +189,7 @@ def insert_intent(store: Store, intent: OrderIntent, *, coid: str, at: datetime)
     with store.transaction():
         store.execute(
             f"INSERT INTO intents ({_INTENT_COLUMNS}, conid, side, updated_at) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 str(intent.intent_id),
                 coid,
@@ -204,6 +205,7 @@ def insert_intent(store: Store, intent: OrderIntent, *, coid: str, at: datetime)
                 None if intent.parent_id is None else str(intent.parent_id),
                 None if intent.protective_id is None else str(intent.protective_id),
                 None if intent.protective is None else intent.protective.model_dump_json(),
+                _text(intent.price_cap),
                 intent.state.value,
                 intent.terms.conid,
                 intent.terms.side.value,
@@ -640,6 +642,16 @@ def fills_by_coid(store: Store, coids: Iterable[str]) -> dict[str, list[Fill]]:
     for row in rows:
         found.setdefault(row["coid"], []).append(_fill_from_row(row))
     return found
+
+
+def traded_quantity(store: Store, intent_id: UUID, coid: str) -> Decimal:
+    """What an intent has traded: the larger of its recorded fills and its orders' last report,
+    since IBKR's list of trades may lag its orders."""
+    fills = fills_by_coid(store, [coid]).get(coid, [])
+    recorded = sum((fill.quantity for fill in fills), Decimal(0))
+    orders = broker_orders_for_intent(store, intent_id)
+    reported = sum((order.filled_quantity or Decimal(0) for order in orders), Decimal(0))
+    return max(recorded, reported)
 
 
 def fills_for_conid(store: Store, conid: int, *, since: datetime, as_of: datetime) -> list[Fill]:

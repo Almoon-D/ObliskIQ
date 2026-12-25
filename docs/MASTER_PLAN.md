@@ -754,7 +754,8 @@ decision only when its activation condition holds (§2).
   market-wide halts and exceptional closures; structured feeds for single-stock halts,
   which block that instrument only), decide when a venue is tradable. Orders go only in
   the regular phase, inside `[open + offset, close − offset]` local, outside auctions,
-  lunch breaks and incidents. IBKR's trading schedule for the contract is a cross-check:
+  lunch breaks and incidents. A protective stop, which trades nothing when it is placed, is
+  placed from the session's open to its close (DECISIONS D228). IBKR's trading schedule for the contract is a cross-check:
   a disagreement alerts and is logged, and blocks only date-critical orders (below).
   Never UTC constants.
 - **Date-critical instruments.** For an option, the last tradable session is the last
@@ -784,6 +785,8 @@ decision only when its activation condition holds (§2).
   it through the Web API (listed per contract by `/iserver/contract/{conid}/algos`;
   verified live per venue); otherwise a patient limit at the reference mid ± ticks,
   repriced toward the touch a few times, then cancelled and retried at the next window.
+  A thesis's shares are never bought above its entry limit, nor beyond the collar's base above
+  the last price whose gain-to-loss the gate passes (DECISIONS D228).
   The collar widens with `σ × √(quote delay)`.
 - **Reply policy.** Only whitelisted message ids are confirmed. `o354` (no market data) is
   confirmed only when the asset class's quote policy accepts delayed quotes, a fresh
@@ -796,7 +799,8 @@ decision only when its activation condition holds (§2).
   cleared and placed as one package, closing the window between a fill and its stop. A
   stop-limit becomes a limit when it triggers and does not fill through a gap: its limit
   offset follows the instrument's volatility and gap distribution, and a triggered stop
-  that has not filled is repriced toward the bid in steps, each through the gate. A limit deep enough to act
+  that has not filled is repriced toward the bid in steps, each through the gate, and alerted
+  if they do not reach it. A limit deep enough to act
   as a market order is the owner's decision, off by default (DECISIONS D67). A stop the broker
   never acknowledged protects nothing: it is looked up and sent again (DECISIONS D223).
 - **Kill switch.** Cancels working entry orders and blocks new risk; keeps protective exits.

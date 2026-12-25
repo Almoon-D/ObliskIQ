@@ -88,7 +88,15 @@ from ..domain.thesis import (
 from ..engines.thesis.book import Slot, rank_score
 from ..engines.thesis.exits import OVERRIDE, exit_due
 from ..engines.thesis.friction import Listing, RoundTrip, RoundTripPricer
-from ..engines.thesis.gate import Finding, GateFacts, Reason, ThesisGate, Trip, describe
+from ..engines.thesis.gate import (
+    Finding,
+    GateFacts,
+    Reason,
+    ThesisGate,
+    Trip,
+    describe,
+    highest_entry,
+)
 from ..engines.thesis.grading import grade
 from ..errors import CalendarError, ObliskError
 from ..execution.account import CashRead, QuoteRead
@@ -953,6 +961,12 @@ class ThesisRebalancer:
 
         return spec
 
+    def _most(self, thesis: Thesis) -> Decimal:
+        """The most an entry may pay: where the gate would stop passing the idea, plus what the
+        collar lets an order pay through its reference."""
+        through = Decimal(repr(self._settings.execution.collar.base_fraction))
+        return highest_entry(thesis, self._settings.thesis.min_gain_to_loss, through)
+
     async def _trade(
         self, thesis: Thesis, decision: ThesisDecision, plan: ThesisPlan
     ) -> OrderIntent | None:
@@ -978,6 +992,8 @@ class ThesisRebalancer:
             thesis_id=thesis.ref,
             # An option carries no stop: its loss is its premium.
             protective=self._stop(thesis) if entering and not as_option else None,
+            # The idea's prices are its instrument's: they cap no option's premium.
+            price_cap=self._most(thesis) if entering and not as_option else None,
         )
         what = "entry" if entering else f"exit ({decision.reason})"
         if isinstance(intent, str):

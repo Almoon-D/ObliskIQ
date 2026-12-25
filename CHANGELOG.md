@@ -5,6 +5,21 @@ All notable changes to ObliskIQ are recorded here. The format follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Every version below 1.0.0 is a
 pre-release; the release workflow publishes each version's section as its release notes.
 
+## [1.21.3] - 2026-12-25
+
+Five faults in how orders are priced and protected, found by checking when and how they go (D228). No IBKR
+call. Orders still go in the regular session only.
+
+### Fixed
+
+- A share that fills in the last minutes of the order window gets its protective stop before the close. It
+  could stay without one until 30 minutes after the next open. The same for a sale that did not complete.
+- An idea is never bought above its own entry limit, nor well above the price where its gain stops paying its
+  risk: the order used to follow the price for hours.
+- An order that partly filled while it was being cancelled is retried for what is left, not for the whole.
+- No false "the stop did not sell" message before the open, and one is sent when a deep fall leaves a stop
+  behind after its last reprice. Before, there was silence.
+
 ## [1.21.2] - 2026-12-25
 
 The bot's sums worked out again apart from its code; the faults found, each with a test that reproduces it

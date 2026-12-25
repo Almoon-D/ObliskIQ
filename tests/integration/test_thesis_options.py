@@ -256,6 +256,7 @@ async def test_a_bearish_owner_idea_goes_from_idea_add_to_a_shadow_put_its_exit_
         IntentRole.ENTRY,
     )
     assert (entry.terms.quantity, entry.protective) == (D(1), None)  # the loss is the premium
+    assert entry.price_cap is None  # the idea's prices are the share's, not the option's
     assert entry.terms.price.kind != "market"
     await work(s)
     assert s.broker.placements == []  # shadow: nothing reached the broker

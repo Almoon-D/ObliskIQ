@@ -97,6 +97,60 @@ def test_an_intent_round_trips_with_its_first_event(store: Store) -> None:
     assert repo.intent_by_coid(store, "nope") is None
 
 
+def test_an_entry_keeps_the_price_cap_it_was_stored_with(store: Store) -> None:
+    intent = _stored(store, price_cap=Decimal("101.2500"))
+    stored = repo.get_intent(store, intent.intent_id)
+    assert stored is not None
+    assert str(stored.intent.price_cap) == "101.2500"
+    with pytest.raises(sqlite3.IntegrityError, match="price cap never changes"):
+        store.execute("UPDATE intents SET price_cap = NULL")
+    leaving = _stored(store, role=IntentRole.EXIT, reason="target")
+    store.execute("DROP TRIGGER intents_price_cap_fixed")
+    with pytest.raises(sqlite3.IntegrityError, match="CHECK"):
+        store.execute(
+            "UPDATE intents SET price_cap = '5' WHERE intent_id = ?", (str(leaving.intent_id),)
+        )
+
+
+def test_what_traded_is_the_larger_of_the_fills_and_the_orders_report(store: Store) -> None:
+    intent = _stored(store)
+    coid = str(intent.intent_id)
+
+    def traded() -> Decimal:
+        return repo.traded_quantity(store, intent.intent_id, coid)
+
+    assert traded() == 0
+    order = BrokerOrder(
+        order_id="1",
+        coid=coid,
+        conid=intent.conid,
+        side=OrderSide.BUY,
+        sec_type="STK",
+        order_type="LMT",
+        status="Cancelled",
+        total_quantity=Decimal(10),
+        filled_quantity=Decimal(4),
+        remaining_quantity=Decimal(0),
+        average_price=None,
+        tif="DAY",
+        observed_at=NOW,
+    )
+    repo.upsert_broker_orders(store, [order])
+    assert traded() == 4  # the trades do not list them yet
+    fill = Fill(
+        execution_id="e1",
+        coid=coid,
+        conid=intent.conid,
+        side=OrderSide.BUY,
+        quantity=Decimal(6),
+        price=Decimal(100),
+        commission=None,
+        executed_at=NOW,
+    )
+    repo.upsert_fills(store, [fill])
+    assert traded() == 6  # nor the order's last report what filled since
+
+
 def test_a_repeated_intent_or_coid_is_refused(store: Store) -> None:
     intent = _stored(store)
     with pytest.raises(StoreError):

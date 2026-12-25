@@ -84,7 +84,7 @@ SHAPE = {
         "intent_id:TEXT*, coid:TEXT!, sleeve:TEXT!, thesis_id:TEXT, role:TEXT!, conid:INTEGER!, "
         "side:TEXT!, terms:TEXT!, reason:TEXT!, mode:TEXT!, approval_required:INTEGER!, "
         "created_at:TEXT!, expires_at:TEXT!, parent_id:TEXT, protective_id:TEXT, state:TEXT!, "
-        "updated_at:TEXT!, protective_spec:TEXT"
+        "updated_at:TEXT!, protective_spec:TEXT, price_cap:TEXT"
     ),
     "killswitch": "change_id:INTEGER*, at:TEXT!, state:TEXT!, actor:TEXT!, reason:TEXT!",
     "mode_audit": (
