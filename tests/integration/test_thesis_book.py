@@ -136,6 +136,14 @@ def quote(s: ServiceRig, conid: int, last: str) -> None:
     )
 
 
+def walked(s: ServiceRig, conid: int, last: str) -> None:
+    """The price goes to ``last`` through today's trades: far as it is, no split does that."""
+    before = float(s.broker.quotes[conid]["31"])
+    prices = sorted((before, float(last)))
+    s.broker.day_bar(conid, s.clock.now().date(), low=prices[0], high=prices[1])  # type: ignore[attr-defined]
+    quote(s, conid, last)
+
+
 async def started(make: Any, shipped_settings: ObliskConfig, **kw: Any) -> ServiceRig:
     paper = kw.pop("paper", False)
     s: ServiceRig = await make(settings=sized(shipped_settings, **kw), paper=paper)
@@ -817,7 +825,7 @@ async def test_an_entry_on_paper_is_funded_placed_and_protected_and_leaves_witho
     assert (await state(s)).state is ThesisState.ACTIVE
     # The stop is missing when the target is reached: the exit goes all the same.
     stop.status = "Cancelled"
-    quote(s, SPPW, "60.5")
+    walked(s, SPPW, "60.5")
     plan = await cycle(s)
     assert (only(plan).action, only(plan).reason) == ("exit", "target")
     sells = [body for body in stock_orders(s, SPPW) if body["side"] == "SELL"]
@@ -844,7 +852,7 @@ async def test_an_exit_goes_on_while_the_book_cannot_be_valued_and_nothing_is_en
         if a.owner is Sleeve.CORE and s.broker.positions[a.conid][0] > 0
     ]
     s.broker.positions[other] = (D(0), "EUR")  # gone, with no trade the bot knows
-    quote(s, SPPW, "60.5")
+    walked(s, SPPW, "60.5")
     await idea(s, symbol="FCX")
     plan = await cycle(s)
     left, waits = plan.decisions
@@ -1348,7 +1356,7 @@ async def test_a_screen_stock_goes_from_an_analyst_draft_to_a_shadow_fill_and_an
     assert s.broker.placements == []  # shadow: nothing reached the broker
     plan = await cycle(s)
     assert only(plan).action == "hold", plan.render()
-    quote(s, ACME_CONID, "70.5")
+    walked(s, ACME_CONID, "70.5")
     plan = await cycle(s)
     assert (only(plan).action, only(plan).reason) == ("exit", "target")
     await work(s)
