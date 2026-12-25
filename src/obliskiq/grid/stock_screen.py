@@ -15,10 +15,13 @@ its most traded one.
 the last close), quality (gross profit over assets) and the trend of the name's industry (the
 12-1 return, ``trend_months`` back skipping the last ``skip_months``, of the names of its SIC
 division, equally weighted). A fundamental is the newest value read whose period ended within
-``stocks.fundamentals.max_age_days``. A name's return is its sessions' chained changes over the
-window, from a bar held before it; a name that left the listings counts to its last bar, so the
-industry is not of survivors only; a name whose chain breaks counts for nothing. A name lacking
-any input is ranked on none of them and counted on one line.
+``stocks.fundamentals.max_age_days``. Earnings per share are filed on the shares of that day and
+the close is quoted on today's, so every split since they were known restates them
+(:func:`split_ratios`; an earlier one is in them already, since accounts are filed on the new
+shares; DECISIONS D229). A name's return is its sessions' chained changes over the window, from a
+bar held before it; a name that left the listings counts to its last bar, so the industry is not
+of survivors only; a name whose chain breaks counts for nothing. A name lacking any input is
+ranked on none of them and counted on one line.
 
 **Maturity.** While the store holds no bar from before the window's start, the industry trend is
 ``immature`` and so is the whole view: no ranking. A name's first read loads the window's history
@@ -38,7 +41,9 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from decimal import ROUND_FLOOR, Decimal
 from enum import StrEnum
+from itertools import pairwise
 from typing import Final
+from zoneinfo import ZoneInfo
 
 from ..config.schema import ObliskConfig
 from ..domain.enums import AssetClass
@@ -161,6 +166,22 @@ def window_return(bars: Sequence[HeldBar]) -> float | None:
             return None
         growth *= 1 + bar.change
     return growth - 1
+
+
+def split_ratios(bars: Sequence[HeldBar], *, min_move: float) -> list[tuple[date, float]]:
+    """The splits a name's stored bars show, by session: the new share's price over the old one's
+    (0.1 for ten new shares for one). A stored close is quoted on the shares of its day and a
+    stored change is a total return, so between two bars the closes move by the return alone; where
+    they differ by at least ``min_move`` either way the shares changed (a split, a reverse split,
+    a spin-off). Less is a dividend."""
+    found = []
+    for before, bar in pairwise(bars):
+        if bar.change is None or before.close <= 0:
+            continue
+        ratio = bar.close / (before.close * (1 + bar.change))
+        if max(ratio, 1 / ratio) >= 1 + min_move:
+            found.append((bar.session, ratio))
+    return found
 
 
 class _Screen:
@@ -339,12 +360,24 @@ class _Screen:
                     listing,
                     last,
                     division.code,
-                    earnings_yield=eps.value / last.close,
+                    earnings_yield=self._per_share(eps, listing.ticker) / last.close,
                     gross_profitability=profit.value / assets.value,
                     industry_trend=trend,
                 )
             )
         return complete
+
+    def _per_share(self, fact: StockFact, ticker: str) -> float:
+        """A value per share on today's shares: times every split after the day it was known."""
+        zone = ZoneInfo(self._settings.sources.stocks.bars.timezone)
+        known = fact.known_at.astimezone(zone).date()
+        value = fact.value
+        for session, ratio in split_ratios(
+            self._bars.get(ticker, ()), min_move=float(self._config.split_min_move)
+        ):
+            if session > known:
+                value *= ratio
+        return value
 
     @staticmethod
     def _rank(inputs: Sequence[_Ranked]) -> list[ScreenLine]:
