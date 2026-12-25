@@ -5,7 +5,7 @@ All notable changes to ObliskIQ are recorded here. The format follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Every version below 1.0.0 is a
 pre-release; the release workflow publishes each version's section as its release notes.
 
-## [1.21.1] - 2026-12-25
+## [1.21.3] - 2026-12-25
 
 Five faults in how orders are priced and protected, found by checking when and how they go (D228). No IBKR
 call. Orders still go in the regular session only.
@@ -19,6 +19,16 @@ call. Orders still go in the regular session only.
 - An order that partly filled while it was being cancelled is retried for what is left, not for the whole.
 - No false "the stop did not sell" message before the open, and one is sent when a deep fall leaves a stop
   behind after its last reprice. Before, there was silence.
+
+## [1.21.1] - 2026-12-25
+
+A share that split its stock no longer looks cheap on the analyst's sheet (D229). No IBKR call and no change
+of the store.
+
+### Fixed
+
+- The stock screen restates earnings per share by every split since they were filed, read from the stored
+  bars. A company that split ten for one had looked ten times cheaper than it was until its next annual report.
 
 ## [1.21.0] - 2026-12-24
 
