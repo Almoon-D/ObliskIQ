@@ -16,6 +16,7 @@ import respx
 from alarm_rig import alarmed
 from fake_market import FakeMarket
 from order_rig import OPTION, STOCK, US_ETF, Rig, build_rig
+from service_rig import RecordingNotifier
 from thesis_rig import instrument, thesis
 
 from obliskiq.calendars.service import Calendars
@@ -24,9 +25,12 @@ from obliskiq.decision.share_guard import ShareGuard, jumped, traded_there
 from obliskiq.domain.enums import AssetClass, InstrumentRole
 from obliskiq.domain.instrument import Instrument
 from obliskiq.domain.market import Bar
-from obliskiq.domain.share_change import JUMP, UNEXPLAINED, ShareDoubt
+from obliskiq.domain.share_change import JUMP, UNEXPLAINED, ShareChange, ShareDoubt
 from obliskiq.domain.thesis import ThesisState
 from obliskiq.errors import CalendarError
+from obliskiq.orchestration.share_guard import ShareRound
+from obliskiq.reporting.alerts import AlertBook
+from obliskiq.reporting.reporter import Reporter
 from obliskiq.store import repos
 from obliskiq.store import share_changes as repo
 from obliskiq.store import theses as thesis_repo
@@ -43,6 +47,7 @@ class GuardRig:
     rig: Rig
     market: FakeMarket
     guard: ShareGuard
+    reporter: Reporter | None = None
 
     async def closes(self, conid: int, closes: list[float], last: date = MONDAY) -> None:
         """What the store holds, and what IBKR serves until a test changes it."""
@@ -364,3 +369,71 @@ async def test_with_nothing_to_look_at_it_asks_ibkr_nothing(
     await rig.look("10")
     assert len(rig.market.requests) == asked
     assert await rig.rig.store(repo.open_doubts) == {}
+
+
+# ── what the owner hears ──
+
+
+@pytest.fixture
+def notifier() -> RecordingNotifier:
+    return RecordingNotifier()
+
+
+def round_of(rig: GuardRig, notifier: RecordingNotifier, tmp_path: Path) -> ShareRound:
+    reporter = Reporter(notifier, AlertBook(tmp_path / "alerts.json"), language="es")
+    made = ShareRound(
+        rig.rig.settings, guard=rig.guard, worker=rig.rig.worker, reporter=reporter,
+        now=rig.rig.clock,
+    )  # fmt: skip
+    rig.reporter = reporter
+    return made
+
+
+async def beat(rig: GuardRig, made: ShareRound) -> None:
+    await made.run(tell="heartbeat")
+    assert rig.reporter is not None
+    await rig.reporter.end_round("heartbeat")
+
+
+async def test_the_owner_hears_once_and_only_of_what_matters(
+    rig: GuardRig, notifier: RecordingNotifier, tmp_path: Path
+) -> None:
+    at = rig.rig.clock()
+    for conid, days in ((STOCK, 0), (US_ETF, 0), (STOCK, 60)):  # an idea's, nobody's, an old one
+        then = at - timedelta(days=days)
+        change = ShareChange(
+            conid=conid, new_shares=10 if days == 0 else 2, old_shares=1, last_session=then.date(),
+            effective_at=then, recorded_at=then, price_after=D(10), recorded_by="t", detail="t",
+        )  # fmt: skip
+        await rig.rig.store(repo.insert_change, change)
+    for conid in (STOCK, US_ETF):
+        doubt = ShareDoubt(
+            conid=conid, kind=UNEXPLAINED, opened_at=at, session=MONDAY, close=D(100), detail="d"
+        )
+        await rig.rig.store(repo.open_doubt, doubt)
+    made = round_of(rig, notifier, tmp_path)
+    await made.run()  # a cycle's look tells nothing: the heartbeat does
+    assert notifier.sent == []
+    await beat(rig, made)
+    await beat(rig, made)
+    (split,) = notifier.heard("ObliskIQ alert: shares.split")
+    assert split is not None
+    assert split.subject.endswith("Una acción se ha dividido (split)")
+    assert "10 acciones por cada 1 de antes" in split.body
+    (asked,) = notifier.heard("ObliskIQ alert: shares.doubt")
+    assert asked is not None
+    assert asked.subject.endswith("IBKR ha rehecho los precios pasados de un valor")
+
+
+async def test_what_cannot_be_told_stops_nothing(
+    rig: GuardRig, notifier: RecordingNotifier, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:  # fmt: skip
+    made = round_of(rig, notifier, tmp_path)
+
+    async def fails(*_: Any, **__: Any) -> None:
+        raise OSError("the store is busy")
+
+    monkeypatch.setattr(made, "_tell", fails)
+    await made.run(tell="heartbeat")
+    assert "the splits could not be told" in caplog.text

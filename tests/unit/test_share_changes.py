@@ -344,6 +344,10 @@ def test_a_split_restates_bars_fills_and_levels_together(
     bought(store, shipped_settings, "7", "100")
     first = an_idea(store)
     ended = an_idea(store)
+    elsewhere = an_idea(
+        store, instrument=instrument(symbol="STK2", conid=CONID + 1, listing_exchange="NYSE",
+                                     currency="USD"),
+    )  # fmt: skip
     thesis_repo.move(store, ended, ThesisState.WITHDRAWN, at=BOUGHT, actor="test", detail="x")
     served = bars([9.8, 9.9, 10.1, 10.0])
     learned = take(store, found_in(store, shipped_settings, served), served)
@@ -366,7 +370,8 @@ def test_a_split_restates_bars_fills_and_levels_together(
     assert old.invalidation == D(90)  # it ended on the old shares
     said = [entry.detail for entry in thesis_repo.log_entries(store, first)]
     assert "its target is now 15 and its invalidation 9" in said[-1]
-    assert "split" not in str(thesis_repo.log_entries(store, ended)[-1].detail)
+    for untouched in (ended, elsewhere):
+        assert "shares changed" not in str(thesis_repo.log_entries(store, untouched)[-1].detail)
 
 
 def test_the_same_split_is_taken_once(store: Store, shipped_settings: ObliskConfig) -> None:
@@ -537,3 +542,13 @@ def test_a_split_matters_to_what_is_held_and_to_open_ideas(
     orders_repo.upsert_fills(store, [a_fill("7", "100", LEARNED, side="SELL", n=9)])
     an_idea(store)
     assert watched(store, at=LEARNED) == {CONID}
+
+
+def test_a_row_that_cannot_be_read_is_a_store_error(store: Store) -> None:
+    store.execute(
+        "INSERT INTO share_doubts (conid, kind, opened_at, session, close, detail) "
+        "VALUES (?, 'jump', '2026-10-12T13:30:00Z', '2026-10-09', '1x', 'x')",
+        (CONID,),
+    )
+    with pytest.raises(StoreError, match="a share_doubts row cannot be read"):
+        repo.open_doubts(store)

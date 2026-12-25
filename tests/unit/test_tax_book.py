@@ -894,6 +894,7 @@ async def test_a_loss_waiting_for_its_two_months_follows_the_new_shares(
         fill(IBGM, SELL, "10", "80", date(2026, 3, 2)),
     )
     await book.catch_up()
+    await split(worker, 7, 1, date(2026, 3, 9), conid=EXV1)  # another security's changes nothing
     await split(worker, 10, 1, date(2026, 3, 10))
     await record(worker, fill(IBGM, BUY, "50", "8.5", date(2026, 3, 20)))
     await book.catch_up()

@@ -317,6 +317,8 @@ async def test_the_owner_settles_what_the_bot_cannot_tell(
     status, said = await command("settle", str(SPPW), "8:7", "--confirm")
     assert status == EXIT_INVALID
     assert "nothing waits for the owner's word" in said
+    status, said = await command("settle", "999999", "8:7", "--confirm")
+    assert (status, "nothing says where conid 999999 trades" in said) == (EXIT_INVALID, True)
 
     # A figure of no split the bot knows: it asks, and holds.
     await tuesday(s, D("0.63"), restated=True)
