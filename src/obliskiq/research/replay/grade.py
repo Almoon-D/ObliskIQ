@@ -412,7 +412,12 @@ class Grader:
             history = self._histories.get(item.symbol)
             if history is None:
                 return GradedCall(as_call, iso_week(item.sheet), None, "no close at Yahoo"), None
-            bars = history.bars(item.call_id, after=item.sheet, until=until)
+            bars = history.bars(
+                item.call_id,
+                after=item.sheet,
+                until=until,
+                min_split=float(self._settings.sources.stocks.screen.split_min_move),
+            )
             currency = USD
         else:
             declared = self._instruments.get(item.symbol)

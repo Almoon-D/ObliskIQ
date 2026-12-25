@@ -268,7 +268,10 @@ daily limit was not met in some 100. The limits are a project's, for each model 
 names its quota (`GenerateRequestsPerDayPerProjectPerModel-FreeTier`) and its value. A paid-only model
 (`gemini-3.1-pro-preview`) answers a 429 with a limit of 0 on that plan, so it tells the plan of a
 key at no cost: Google bills no 4xx. A request refused as malformed counts against the day all the
-same. What is sent on the free plan may be used to improve Google's products.
+same, and so does one refused for "high demand" (HTTP 503): on 2026-12-25 `gemini-helium` refused the day
+after 7 answers and 9 of those. Five of six calls sent within three seconds of the last answer got one, so
+they are better spaced. The day's count is loose: a few calls past it are answered. What is sent on the free
+plan may be used to improve Google's products.
 
 Anthropic [DOC 2026-11-27]: the Messages API (`POST https://api.anthropic.com/v1/messages`,
 headers `x-api-key` and `anthropic-version`, current version `2026-10-21`). That version rejects

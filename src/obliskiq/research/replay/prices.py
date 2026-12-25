@@ -32,9 +32,11 @@ from typing import Final
 import exchange_calendars as xc
 
 from ...domain.market import Bar
+from ...grid.stock_screen import split_ratios
 from ...store.db import Store
 from ...store.replay import StoredCohort, stock_bar_rows
 from ...store.replay import names as replay_names
+from ...store.stocks import HeldBar
 from .sources import universe_at
 
 NO_TICKER: Final = "no ticker in the SEC's records"
@@ -63,7 +65,8 @@ class Sessions:
 
 @dataclass(frozen=True, slots=True)
 class History:
-    """One name's sessions, closes and log returns from the session before (``nan``: unknown)."""
+    """One name's sessions, closes as quoted each day and log total returns from the session before
+    (``nan``: unknown)."""
 
     sessions: tuple[date, ...]
     closes: tuple[float, ...]
@@ -91,23 +94,39 @@ class History:
             total += self.log_changes[i]
         return math.exp(total)
 
-    def bars(self, conid: int, *, after: date, until: date) -> tuple[Bar, ...]:
-        """Its closes after ``after`` up to ``until``, as bars (the ledger's path reads them)."""
+    def bars(self, conid: int, *, after: date, until: date, min_split: float) -> tuple[Bar, ...]:
+        """Its closes after ``after`` up to ``until``, as bars (the ledger's path reads them), on
+        the shares of ``after``: a call's levels are, and a stored close is quoted on its own
+        day's. ``min_split`` is the screen's ``split_min_move``."""
         first = bisect.bisect_right(self.sessions, after)
         last = bisect.bisect_right(self.sessions, until)
-        return tuple(
-            Bar(
-                conid=conid,
-                session_date=self.sessions[i],
-                open=None,
-                high=None,
-                low=None,
-                close=self.closes[i],
-                volume=None,
-                source="replay",
+        held = [
+            HeldBar(str(conid), session, close, None, None if math.isnan(log) else math.expm1(log))
+            for session, close, log in zip(
+                self.sessions[max(first - 1, 0) : last],
+                self.closes[max(first - 1, 0) : last],
+                self.log_changes[max(first - 1, 0) : last],
+                strict=True,
             )
-            for i in range(first, last)
-        )
+        ]
+        splits = dict(split_ratios(held, min_move=min_split))
+        found: list[Bar] = []
+        restated = 1.0
+        for session, close in zip(self.sessions[first:last], self.closes[first:last], strict=True):
+            restated /= splits.get(session, 1.0)
+            found.append(
+                Bar(
+                    conid=conid,
+                    session_date=session,
+                    open=None,
+                    high=None,
+                    low=None,
+                    close=close * restated,
+                    volume=None,
+                    source="replay",
+                )
+            )
+        return tuple(found)
 
 
 def stock_histories(store: Store) -> dict[str, History]:

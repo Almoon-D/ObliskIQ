@@ -6,6 +6,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 import csv
 import json
+import math
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
@@ -28,6 +29,7 @@ from obliskiq.data.stocks.listings import (
     parse_listings,
     parse_sic,
 )
+from obliskiq.data.stocks.parse import as_quoted
 from obliskiq.domain.stocks import StockBar, StockFact, StockListing
 from obliskiq.errors import StoreError, UpstreamError
 from obliskiq.grid.stock_screen import (
@@ -358,6 +360,46 @@ def test_a_split_is_not_a_move_and_the_running_day_is_not_kept() -> None:
     assert first_read[0].change is None
     assert first_read[1].change is not None
     assert yahoo_sessions(Frame.from_fixture("yahoo_twtr_empty.csv"), "TWTR") == ()
+
+
+def test_a_bar_is_as_quoted_on_its_day_not_as_a_later_split_restates_it() -> None:
+    """NVDA split ten for one on 2024-06-10. Yahoo's answer of the 14th states the 7th at 120.89,
+    which nobody saw: it closed at 1,208.88 (DECISIONS D226)."""
+    answer = yahoo_sessions(Frame.from_fixture("yahoo_nvda_split.csv"), "NVDA")
+    assert [bar.split for bar in answer if bar.split != 1] == [10]
+    bars = {
+        bar.session: bar
+        for bar in chain(answer, symbol="NVDA", after=None, until=date(2024, 6, 13), known_at=DAY1)
+    }
+    before, split = bars[date(2024, 6, 7)], bars[date(2024, 6, 10)]
+    assert before.close == pytest.approx(1208.8800048828125)
+    assert before.volume == pytest.approx(41_238_600)
+    assert (split.close, split.volume) == (121.79000091552734, 313434100)
+    assert split.change == pytest.approx(121.4437026977539 / 120.54428100585938 - 1)
+    # A split after `until` is undone too: on the 7th nobody knew of it.
+    (last,) = [
+        bar
+        for bar in chain(answer, symbol="NVDA", after=None, until=date(2024, 6, 7), known_at=DAY1)
+        if bar.session == date(2024, 6, 7)
+    ]
+    assert last == before
+
+
+def test_the_splits_after_a_bar_multiply_and_one_without_a_price_is_the_next_bar_s() -> None:
+    def row(close: float, split: float) -> dict[str, Any]:
+        return {"Close": close, "Adj Close": close, "Dividends": 0, "Stock Splits": split}
+
+    frame = Frame(
+        [
+            ("2024-01-02", row(3.0, 0)),
+            ("2024-01-03", row(3.0, 2)),  # two for one
+            ("2024-01-04", row(math.nan, 0.1)),  # one for ten, on a session with no price
+            ("2024-01-05", row(3.0, math.nan)),
+        ]
+    )
+    quoted = as_quoted(yahoo_sessions(frame, "X"))
+    assert [bar.close for bar in quoted] == pytest.approx([0.6, 0.3, 3.0])
+    assert [bar.volume for bar in quoted] == [None] * 3
 
 
 def test_the_names_never_read_go_first_then_the_least_recently_read() -> None:

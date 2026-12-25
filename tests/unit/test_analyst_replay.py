@@ -370,6 +370,21 @@ def test_a_history_s_return_or_why_it_has_none() -> None:
     assert "is unknown" in str(unknown.growth(date(2025, 3, 4), date(2025, 3, 5), max_age_days=7))
 
 
+def test_a_call_s_path_is_on_the_shares_of_its_sheet() -> None:
+    """Closes are stored as quoted: after a ten for one split a target of 1,300 set before it is
+    met at 131, and the return is the days' own."""
+    days = tuple(date(2025, 3, 3) + timedelta(days=i) for i in range(4))
+    up = math.log(1.01)
+    found = History(days, (1200.0, 1212.0, 122.412, 123.63612), (math.nan, up, up, up))
+    path = found.bars(7, after=days[0], until=days[3], min_split=0.15)
+    assert [bar.close for bar in path] == pytest.approx([1212.0, 1224.12, 1236.3612])
+    assert found.growth(days[0], days[3], max_age_days=7) == pytest.approx(1.01**3)
+    assert [bar.close for bar in found.bars(7, after=days[2], until=days[3], min_split=0.15)] == [
+        123.63612  # on the shares of a sheet after the split nothing is restated
+    ]
+    assert found.bars(7, after=date(2025, 2, 1), until=days[0], min_split=0.15)[0].close == 1200.0
+
+
 def test_a_name_without_a_ticker_or_prices_is_counted_not_evaluable(replay_store: Store) -> None:
     replay_repo.save_filings(
         replay_store,
@@ -643,12 +658,15 @@ class Frame:
         return [(Stamp(day), row) for day, row in self._rows]
 
 
+NO_ACTION = {"Dividends": 0.0, "Stock Splits": 0.0}
+
+
 def yahoo(symbol: str, start: date, end: date) -> Frame:
     days = [start + timedelta(days=i) for i in range((end - start).days + 1)]
     sessions = [day for day in days if day.weekday() < 5]
     return Frame(
         [
-            (day, {"Close": 100.0 + i, "Adj Close": 100.0 + i, "Dividends": 0.0, "Volume": 1e6})
+            (day, {"Close": 100.0 + i, "Adj Close": 100.0 + i, "Volume": 1e6, **NO_ACTION})
             for i, day in enumerate(sessions)
         ]
     )

@@ -5,6 +5,18 @@ All notable changes to ObliskIQ are recorded here. The format follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Every version below 1.0.0 is a
 pre-release; the release workflow publishes each version's section as its release notes.
 
+## [1.21.4] - 2026-12-25
+
+A share's past price is the one quoted that day, not the one a later split makes of it (D226). No IBKR call
+and no change of the store.
+
+### Fixed
+
+- Yahoo restates past prices for every later split. The first read of a share, and the past sheets of the
+  analyst's exam (H19) and replay (H15), kept them so: a sheet showed what nobody could know on its date, and
+  a cheap share could pass the commission floor on a price it only had later. The splits are now undone.
+- The replay judges a call's target and exit on the shares of the day it was made.
+
 ## [1.21.2] - 2026-12-25
 
 The bot's sums worked out again apart from its code; the faults found, each with a test that reproduces it

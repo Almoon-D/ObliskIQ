@@ -315,13 +315,15 @@ def test_yahoo_bars_keep_the_close_the_adjusted_close_and_the_dividend():
 
 
 def test_a_yahoo_frame_without_prices_or_columns_is_refused():
-    row = {"Close": "1", "Adj Close": "1", "Dividends": "0"}
+    row = {"Close": "1", "Adj Close": "1", "Dividends": "0", "Stock Splits": "0"}
     gap = Frame([("2024-01-02", {**row, "Close": math.nan}), ("2024-01-03", row)])
     assert [bar.session for bar in yahoo_bars(gap, "X")] == [date(2024, 1, 3)]
     with pytest.raises(DataSourceError, match="lacks a column"):
         yahoo_bars(Frame([("2024-01-02", {"Close": "1"})]), "X")
     with pytest.raises(DataSourceError, match="is not a price"):
         yahoo_bars(Frame([("2024-01-02", {**row, "Close": "0"})]), "X")
+    with pytest.raises(DataSourceError, match="is not a split"):
+        yahoo_bars(Frame([("2024-01-02", {**row, "Stock Splits": "-2"})]), "X")
     with pytest.raises(DataSourceError, match="no prices"):
         yahoo_bars(Frame([]), "X")
 

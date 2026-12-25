@@ -149,6 +149,18 @@ Session 4c (D61). Entries before Session 13 are in `docs/archive/ROADMAP_LOG.md`
 
 ## Session log
 
+### Session 37 — The exam's prices, as quoted each day (2026-12-25, v1.21.4)
+
+- **Landed (D226):** a past close is stored as quoted on its day, with the splits after it undone, in the
+  replay's store and in a name's first read by the live collector. A replayed call's path follows its shares.
+- **The exam (H19):** the registration stands. Its closes were loaded and its names drawn again before any
+  sheet was asked: 754 of the 13,920 lines show other earnings over price, 407 are other companies.
+- **Asked so far:** nothing that counts. The memory questions come from the same draw and are asked again.
+  Google's refusals for load (HTTP 503) spend the free day's 20 calls to Gemini Helium too, so its calls are
+  spaced; the end moves to about 5 January.
+- **Live findings (`docs/knowledge/macro-sources.md`):** those refusals. No IBKR call.
+- **Next:** the run from the cloud, day by day, then its verdict.
+
 ### The bot's sums, worked out again (2026-12-25, v1.21.2)
 
 - **Checked apart from the code, and equal:** time-weighted returns with flows, falls, the Student t and
