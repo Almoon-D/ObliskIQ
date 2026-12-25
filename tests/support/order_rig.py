@@ -465,6 +465,7 @@ class Rig:
         sleeve: Sleeve = Sleeve.CORE,
         approval_required: bool = False,
         state: IntentState = IntentState.STAGED,
+        ttl: timedelta = timedelta(hours=6),
     ) -> StoredIntent:
         """A stored intent on a test instrument: a buy is an entry, a sell an exit."""
         buying = side is OrderSide.BUY
@@ -485,6 +486,7 @@ class Rig:
             approval_required=approval_required,
             state=state,
             protective=protective,
+            ttl=ttl,
         )
 
     async def hold(self, conid: int, quantity: str, *, owner: Any = Sleeve.CORE) -> None:
@@ -543,6 +545,7 @@ class Rig:
         protective: ProtectiveSpec | None = None,
         mode: ExecutionMode = ExecutionMode.PAPER,
         ttl: timedelta = timedelta(hours=6),
+        price_cap: Decimal | None = None,
     ) -> StoredIntent:
         """A stored intent, moved along the legal path to ``state``."""
         chosen = order_terms if order_terms is not None else terms()
@@ -557,6 +560,7 @@ class Rig:
             created_at=self.clock(),
             expires_at=self.clock() + ttl,
             protective=protective,
+            price_cap=price_cap,
         )
         stored = await self.book.add(intent)
         path = [IntentState.APPROVED, IntentState.STAGED, IntentState.SUBMITTED]

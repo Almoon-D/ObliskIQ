@@ -69,6 +69,20 @@ recorded rate is taken once the day's rate is recorded, or marked incomplete whe
 without one. Currency the account held before the bot's first fill has no lots: spending it
 is noted and its result not computed.
 
+## A tax-favoured account the bot does not use
+
+The **Cuenta Financia Europa** (Real Decreto-ley 29/2026, in force since 8 October 2026, upheld by the
+Congress's standing committee on 12 November) `[secondary ✓ 2026-12-25]`: the BOE did not answer from the
+cloud, and BOE-A-2026-20823 is to be read before anyone acts on this.
+
+- Trades inside create no gain until money leaves; dividends are taxed as usual. On what has stayed five
+  years, the first EUR 10,000 of gains is exempt, once in a lifetime, and 20 % of the rest.
+- One account a person, up to EUR 150,000 paid in, in cash.
+- It takes shares of companies of the European Economic Area, and funds with at least 70 % there and on a
+  register the CNMV has until about 8 February 2027 to open. So no world fund and no US share.
+- It cannot be opened yet: a ministerial order on what entities report has no date. No broker with an API
+  is known to offer it. VERIFY-LIVE(the account in the BOE's text, and who offers it).
+
 ## What is not modelled
 
 - Dividends, interest and withholding on the live path: the live lots take fills; income enters

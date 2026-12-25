@@ -72,6 +72,27 @@ def test_the_shadow_book_s_growth_is_before_tax_and_says_its_span(
     assert "the bar 50% a year over 3 years" in lines[1]
 
 
+def test_a_short_record_is_not_turned_into_a_yearly_figure(
+    store: Store, shipped_settings: ObliskConfig
+) -> None:
+    close(store, "shadow", TODAY - timedelta(days=9), "1000")
+    close(store, "shadow", TODAY, "1060")
+    found = hunt_reading(store, shipped_settings, ExecutionMode.SHADOW, as_of=TODAY, policy=None)
+    assert found.growth == D("0.06")  # compounded over a year, nine such days read +964 %
+    assert "growth +6.0% in all over the record so far, 9 days (before tax)" in found.lines()[1]
+
+
+def test_a_record_of_years_is_compounded_a_year(
+    store: Store, shipped_settings: ObliskConfig
+) -> None:
+    close(store, "shadow", TODAY - timedelta(days=731), "1000")
+    close(store, "shadow", TODAY, "1210")
+    found = hunt_reading(store, shipped_settings, ExecutionMode.SHADOW, as_of=TODAY, policy=None)
+    assert found.growth is not None
+    assert abs(found.growth - D("0.10")) < D("0.001")
+    assert "growth +10.0% a year over the record so far, 731 days" in found.lines()[1]
+
+
 def test_a_later_close_is_not_read(store: Store, shipped_settings: ObliskConfig) -> None:
     close(store, "shadow", TODAY - timedelta(days=10), "100000")
     close(store, "shadow", TODAY, "100000")

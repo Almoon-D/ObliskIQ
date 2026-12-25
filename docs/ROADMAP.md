@@ -42,6 +42,31 @@ cannot be read as registered (D213), and it gives Gemini 3.8 Flash a cutoff four
 | Cannot tell | anything between the other two: nothing is concluded against the analyst | the cheapest segment alone goes on being graded forward; the paid ones stop; one new registration at most, on company text |
 | Stop | an edge of θ is ruled out (upper bound below it), or it is remembering | the analyst takes no slot and spends nothing; the book takes the owner's ideas; the rest is the reserve, and the owner is told a plain index fund is the alternative |
 
+**The steps, fixed on 2026-12-25 before any answer was read** (D227). In all three, no real money goes to an
+idea of the analyst before the second exam, and the question of the reserve below stands.
+
+- **Go on.** (1) The model that passed becomes the trading segment on paper, if the owner agrees. (2) The same
+  exam again, word for word, for that model alone, on the 29 Mondays from 2026-11-23 to 2027-06-07:
+  registered in its own file before its first call, free, four calls a week, read about 8 July 2027.
+  Beside it, the fifth the model likes best against the world index fund, in euros and after costs.
+  (3) Session 38, then a short session that trades the top of the model's ranking, held about thirteen weeks.
+  (4) Real money is put to the owner when the second exam reads "go on", that fifth beat the fund over both
+  exams, and `capital viability` opens a normal idea at his size. If the first estimate reaches θ he is told
+  then, with the advice to wait for the second.
+- **Cannot tell.** (1) The cheapest segment goes on, on the free plan. (2) One exam on company text at most: the
+  days after a filing, small companies apart, from the first price one could trade at. It is registered by
+  31 January 2027, and only if, before any call, it would see an edge that pays four times in five.
+  Otherwise, as in "stop". (3) Session 38 waits.
+- **Stop.** (1) The analyst's model calls are switched off. (2) Sessions 38 and 20a are not run and H15 is not
+  registered again: only safety faults and maintenance. (3) The bot goes on, on paper, with the owner's ideas.
+  (4) The owner is told to buy the index fund by hand each month: that needs no bot. It reopens on a new
+  fact, such as a cheaper way to trade or a hypothesis that meets D154.
+- **The end of the search:** if no model has passed twice by 31 July 2027, "stop" applies. The owner may move it.
+
+**The owner's question: what real money waits in.** With the reserve in A and ideas at 20 %, the account trails the
+index fund by 1.5 to 2.7 points a year even if the analyst passes (`research/reports/index-hurdle.md`).
+Recommended: the index fund itself. Until he rules, A stays.
+
 **Not now:** new markets (until "go on"), new kinds of product, paid data, more AI roles, another
 review of the plan before the first verdict. The mandate is not widened (D186).
 
@@ -113,6 +138,7 @@ Session 4c (D61). Entries before Session 13 are in `docs/archive/ROADMAP_LOG.md`
 | Has the bot filled an order? | Yes, on paper: EXV1, XDWD, FCX and conversions from euros to dollars. No record shows an idea of the analyst going the whole way | Session log, 2026-12-01 to 2026-12-08 |
 | Can a small live account invest? | Not at EUR 1,000. A normal idea opens from about EUR 14,000 in a large US share when the money is converted each way, from about 5,000 to 7,000 when the dollars are held, and from 16,000 to 17,000 in a German or Spanish one. A small company does from about EUR 14,000 to 19,000 when its quote is 0.2 to 0.4 % wide, and never without a quote to trust. Below that real money refuses; paper goes on and notes it | D216, D224, `capital viability` |
 | Does any signal beat its benchmark after costs and tax? | None tested does: country momentum and its stop insufficient, no total-risk scaling sufficient | `research/pattern_registry.yaml` |
+| Can the live account beat a cheap index fund? | Not as it is set, with ideas at 20 % and the reserve in A: it trails by 1.5 to 2.7 points a year even if the analyst passes H19 at θ. With the fund itself as the reserve, it would lead by 0.2 to 1.4 points: EUR 150 a year on 14,000. Computed, not measured | D227, `research/reports/index-hurdle.md` |
 | What does the reserve earn? | A, since D194: 3.22 % a year median after tax in Session 4c, largest fall 11 % (D50: 6.49 % and 20 %; equities held 7.13 %) | `research/reports/core-allocation.md` |
 | Can the account reach the 50 % bar? | Unknown, and unlikely on the record of others: no unlevered whole-account record sustains it. Only the thesis book could; it holds all investable capital by the owner's ruling once promoted, and its record decides whether it keeps it (D185) | `docs/DECISIONS.md` |
 | Does the analyst know something simple rules do not? | Unknown: no answer has been read. H19 would see an edge that pays for its trading 95 times in 100. Whether it ranks better than each rule could not be told (D213) | `research/preregistrations/analyst-adds-recent.md` |
@@ -136,6 +162,47 @@ Session 4c (D61). Entries before Session 13 are in `docs/archive/ROADMAP_LOG.md`
   listings, the store's size (about 0.1 GB a year of stock bars).
 - **Deferred (Follow-ups):** splits of a held share, 24 macro series nobody reads, a company's renames.
 - **Live findings:** none on IBKR. **VERIFY-LIVE:** IBKR's daily history after a split.
+
+### How and when orders go (2026-12-25, v1.21.3)
+
+- **Landed (D228):** five faults, each reproduced in a test before its fix. No stop overnight after a fill, or
+  an exit given up, in the order window's last minutes; entries repriced above what their idea may pay; a
+  successor that bought again what had filled as its cancel crossed it; a gapped-stop alert before the open;
+  and silence once a gapped stop's reprices were spent.
+- **Asked and left as it is:** no orders before the open, after the close or at the auctions; no other hour for
+  the decision cycles; the depth of the stop's limit; the algo rules stay off.
+- **Explored, not evidence** (Yahoo bars of US shares listed today, by throwaway scripts): 414 shares over 720
+  days, no hour better to buy than another (10:30 to 15:30 in New York, -1.6 basis points, t -0.5); acting an
+  hour after a move of 5 % or more outside hours gained nothing significant before costs on large shares (at
+  most 0.5 %, t 1.9) and lost 0.6 to 1.3 % on the rises of small ones; 310 shares over ten years, 5 % of stops
+  at -10 % opened past their limit.
+
+### The bot's sums, worked out again (2026-12-25, v1.21.2)
+
+- **Checked apart from the code, and equal:** time-weighted returns with flows, falls, the Student t and
+  normal tables, Newey-West, rank correlation, Benjamini-Hochberg, Brier, risk weights against an optimiser,
+  commissions, frictions and transaction taxes by hand, sizes at 1,000 EUR, and 400 random histories of Spanish
+  lots with the two-month rule.
+- **Landed (D230), each fault reproduced in a test before its fix:** the reports added the simulated book to the
+  broker's, stopped at a conversion or an option, and gave the whole paper account's growth as the bot's; the
+  weekly report failed once an option had filled; execution costs were compared with the dearest tier; a
+  conversion's commission and a simulated purchase's transaction tax were missing; the lots of one day changed
+  order after a restart; a lost stop whose shares were sold alerted for ever; days were shown as a yearly rate.
+- **Effect on the machine:** no migration and no command. The paper book's cash stays as it was (its one own
+  conversion moved none of its money); simulated fills already made keep the charges they had.
+- **Live findings:** none; no IBKR call. **VERIFY-LIVE:** one item (the queue).
+
+### Challenge of the strategy (2026-12-25)
+
+- **Asked by the owner:** to challenge everything. This is the strategy's part; the order timing, the data and
+  the calculations have threads of their own. Documents and an exploration only: no version, no code of the bot.
+- **Computed (D227, `research/reports/index-hurdle.md`):** what the ideas must earn for the live account to match
+  an index fund. As it is set, twice the edge the exam looks for.
+- **Fixed:** the steps after each reading of H19, before any answer was read; the end of the search, 31 July 2027.
+- **Read outside:** language-model traders with real money show no edge in 2026; the evidence for them is in
+  news, small companies and one or two days. Spain has a new tax account (`docs/knowledge/tax-es.md`).
+- **Put to the owner:** what real money waits in. **Live findings:** none; no IBKR call and no model call.
+- **Next:** H19's verdict, in the first days of January.
 
 ### The data, audited: splits in the screen (2026-12-25, v1.21.1)
 
@@ -1047,8 +1114,10 @@ settles it.
 
 | Item | Added | Settled by |
 |---|---|---|
+| A protective stop sent between the order window's end and the close, the closing auction included, is accepted and rests, in New York and on Xetra (`VERIFY-LIVE(a stop placed in the last minutes of a session)`, D228) | 2026-12-25 | the first entry that fills in its window's last minutes on paper |
 | The off-hours alarm's prices: that SPY (ARCA) before 15:30 and after 22:00 in Madrid, and XDWD in Xetra's session, come with a bid, an ask and an `_updated` that moves, so `alarm status` reads calm and not blind; the paper login's delay against `max_quote_age_minutes`; and that the day's close is served soon after it (`VERIFY-LIVE(quotes outside the regular session)`, D225) | 2026-12-24 | two days of `alarm status` on the machine, once the owner turns it on |
 | The spreads the universe shows in its session, and how many quotes the gate trusts: a thin fund whose quote changes less than once a minute may read as stale and keep the assumed cost (D224) | 2026-12-24 | `capital spreads` on the machine with v1.20.0, the service stopped, on Monday 28 December: once from 10:00 to 17:00 in Madrid for Xetra, once from 16:30 to 21:30 for New York |
+| How IBKR reports a purchase's transaction tax (Spain, France, the United Kingdom): inside the trade's `commission` or as a cash line of its own, which above the 5 EUR tolerance would read as unexplained and freeze buys (`VERIFY-LIVE(a fill's transaction tax)`, D230) | 2026-12-25 | the first real purchase of a Spanish, French or British share |
 | Which plan (fixed or tiered) and which account type (cash or margin) IBKR has the live account on, and whether AutoFX applies to it (D216) | 36 | the owner, in Client Portal, before live-small |
 | No protective stop on the machine is one IBKR never got: with v1.20.1 the first cycles send no "Protección repuesta" message, or send it once and the stop shows at IBKR (D223) | 2026-12-24 | the first hour after the update of 28 December |
 | `tax rebuild` on the machine's store gives the figures of the session log (gains of 2026 about -5.98, the FCX lot of 1 December back, no `CCY:USD` lot), and trades placed by hand afterwards send no message (D222) | 2026-12-24 | the owner's word after the paper market test ends on 29 December |
@@ -1171,9 +1240,6 @@ settles it.
 
 ## Follow-ups
 
-- **Splits of a held share (D231):** the bars are put right, and the collection's run record holds the ratio. A
-  thesis's levels, its entry price and the simulated book's quantity stay on the old shares, so its exit could
-  sell for a fall that did not happen. The guard adds a stored row in `Backfill._restated` with its reader.
 - **Macro series nobody reads:** the BIS policy rates (12), credit gaps (4) and effective exchange rates (4),
   Japan's monetary base and dollar rate, and the Fed's excess bond premium and spread. Put the policy rates on
   the analyst's sheet or stop collecting them.
@@ -1182,12 +1248,27 @@ settles it.
   instead of the `GrossProfit` tag (the SEC's frames of 2025 and 2026): the difference would rank a third more.
 - **Stock listings:** a company's name, exchange and SIC are kept as first read; a rename or a move to another
   exchange is not seen. The laptop's store has no backup (`deploy/backup.sh` is for the server).
+- **Splits before a name's first read (D229):** the bars of the live store's first reads, in November 2026, are
+  on the shares of that day, so the screen does not see the splits before it. Seven profitable names over the
+  floors at 24 December (SNDK and CVNA among them), none in the sheet's 20 lines; each ends with the company's
+  next annual report. A second read would need a migration.
+- **Orders (D228):** a fill first seen after the close still waits for the next open to get its stop; placing it
+  while the venue is closed needs IBKR to be seen accepting it there, venue by venue. The commission a reprice
+  after a partial fill pays (`docs/knowledge/ibkr-orders.md`) is read from the first real fills. The algo rules
+  and limit-on-close orders are worth a paper test only once an order is large enough for the spread to
+  outweigh IBKR's minimum commission.
+- **The reserve on the live account (D227):** if the owner rules for the index fund, `equity reference` in
+  `core.variants` buys once and holds: check that deposits and what a closed idea returns go back into the
+  fund, let live differ from paper, and make D193's brake read the ideas alone. For D50, the last two.
+- **Spain's new tax account (D227):** in February 2027, read BOE-A-2026-20823, the ministerial order and the
+  CNMV's register, and whether a broker with an API offers it. Until then it is the owner's own matter.
 - **The off-hours alarm (D225):** it does not see the Asian night: no broad fund on Tokyo or Hong Kong is
   pinned to stand for the market there. A split or a large dividend of a holding reads as a fall: it stops the
   buys of that holding until the close and says so; the events' calendar could excuse it.
-- **Profit per sleeve (D223):** the weekly and monthly report's profit of each sleeve adds the simulated fills
-  to the broker's (`scoreboard/performance.py`), so on a store that has run in shadow and on paper it is of
-  neither book. It moves no money; the report should say one line per book.
+- **A split of a held share (D230):** nothing tells it from a crash. The thesis's levels stay at the old price,
+  so its exit would sell for an invalidation that did not happen, and the simulated book would read a loss.
+  Reconciliation sees the broker's new quantity and freezes buys, not exits. The bars are put right and the
+  ratio is known where they are (`Backfill._restated`, D231): the guard stores it there, with its reader.
 - **Tax on a real account (D222):** under a cap, the monthly report's "Realised tax" is the account's, the
   owner's own trades included, not the book's. What the taxpayer holds at other brokers counts for FIFO and
   the two-month rule and is not read (`holdings external` has no lots). A live start on a store that holds
@@ -1203,9 +1284,10 @@ settles it.
 - **The book's cash (D211):** a recorded flow counts in both the simulated and the broker's book,
   so a dividend of a holding only one of them has also reaches the other. Flows per book need a
   migration and an owner-facing choice.
-- **What a conversion and a test cost the book (D220):** a conversion's commission (about USD 2) is not
-  taken from the capped book's cash (`execution/fill_cash.py`), so the book reads that much too high. The
-  shares the owner's round trips buy and sell do count in it: about EUR 12 of commissions on 2026-12-07.
+- **What a test costs the book (D220):** the shares the owner's round trips buy and sell count in it: about
+  EUR 12 of commissions on 2026-12-07.
+- **Dividends and prices in pence (D230):** the live tax ledger takes fills only, so dividends and interest are
+  not in its year; and a London line quoted in pence would be read as pounds (none is pinned).
 - **Retired sessions (D212):** a line below that names Session 15, 16, 24 or 26 waits for nothing;
   it is read only if a new hypothesis brings that work back.
 - **Slippage (D224):** it is still assumed, on every round trip. The account's own fills measure it at

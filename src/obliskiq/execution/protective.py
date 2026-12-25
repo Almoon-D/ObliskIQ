@@ -13,11 +13,13 @@ protects the position whether or not the bot is running.
   :meth:`ProtectiveManager.verify` (every heartbeat) make the working stops cover the position less
   the exits working beside it: a stop is placed, resized up or down, or cancelled. Each placement
   and resize is cleared by the pre-trade gate as an order that reduces risk (I2, I3), so it goes
-  through with the kill switch on; tradability is not waived. A stop the heartbeat finds missing or
-  short is re-placed and the owner alerted; a stop larger than the position is cut, because a
-  stop that triggers beyond the position would sell short. A stop placed for an intent the broker
-  does not list yet counts as covering (the gate counts it too, until the broker lists it or its
-  intent ends), so a listing lag never doubles a stop.
+  through with the kill switch on. Tradability is not waived: a stop is placed from the session's
+  open to its close, the minutes outside the order window included, so an entry that fills as the
+  window ends is not left without one overnight (D228). A stop the heartbeat finds missing or
+  short is re-placed and the owner alerted; a stop larger than the position is cut, because a stop
+  that triggers beyond the position would sell short. A stop placed for an intent the broker does
+  not list yet counts as covering (the gate counts it too, until the broker lists it or its intent
+  ends), so a listing lag never doubles a stop.
 * **Roll-ups.** :meth:`ProtectiveManager.roll_up` raises every working stop of a position (never
   lowers one), with its limit at the spec's offset below the new stop.
 * **Gaps.** A stop-limit becomes a limit when it triggers, and a gap through its limit leaves it
@@ -25,7 +27,9 @@ protects the position whether or not the bot is running.
   ``gap.step_fraction`` of the reference every ``gap.step_interval_minutes``, at most
   ``gap.max_steps`` times, each a modify the gate clears as reducing risk and holds to the collar.
   A limit beyond the collar is the owner's emergency limit, off by default; when it is off, a gap
-  past the collar is alerted and the stop rests where the collar allows. Never a market order.
+  past the collar is alerted and the stop rests where the collar allows. One still unfilled once
+  its steps are spent is alerted too. Outside the order window nothing is repriced or alerted: a
+  price before the open has triggered nothing. Never a market order.
 * **Partial exits** go through :class:`~obliskiq.execution.exits.ExitCoordinator`, which cuts the
   stop first and restores it if the exit ends unfilled (I5).
 
@@ -578,13 +582,16 @@ class ProtectiveManager:
     # ── gaps ──
 
     async def reprice_gaps(self) -> list[str]:
-        """Reprice every triggered stop a gap left unfilled one step toward the bid."""
+        """Reprice every triggered stop a gap left unfilled one step toward the bid, each inside
+        its venue's order window."""
         working = await self._worker.run(repo.intents_in_states, BROKER_STATES)
         done = []
         for stored in working:
             intent = stored.intent
             price = intent.terms.price
             if intent.role is not IntentRole.PROTECTIVE or price.kind != "stop_limit":
+                continue
+            if self._gate.between_windows(intent.conid):
                 continue
             outcome = await self._gap_step(stored, price)
             if outcome is not None:
@@ -606,6 +613,8 @@ class ProtectiveManager:
         if steps and self._now() - steps[-1].at < self._step_interval:
             return None
         if len(steps) >= self._max_steps:
+            spent = f"all {self._max_steps} reprices are spent"
+            self._gapped(intent, price, bid, spent, case="spent")
             return None
         orders = await self._worker.run(repo.broker_orders_for_intent, intent.intent_id)
         live = [order for order in orders if is_live(order)]
@@ -627,13 +636,25 @@ class ProtectiveManager:
         failure = await self._modify(intent, live[-1].order_id, terms, detail=detail)
         if failure is None:
             return f"{intent.intent_id}: {detail}"
+        self._gapped(intent, price, bid, failure)
+        return None
+
+    def _gapped(
+        self,
+        intent: OrderIntent,
+        price: StopLimitPrice,
+        bid: Decimal,
+        why: str,
+        *,
+        case: str = "",
+    ) -> None:
         self._raise(
             intent.intent_id,
             f"a triggered stop at {price.stop} rests unfilled at {price.limit} with the bid at "
-            f"{bid}; it cannot be repriced further: {failure}",
+            f"{bid}; it cannot be repriced further: {why}",
             kind=OrderAlertKind.STOP_GAPPED,
+            case=case,
         )
-        return None
 
     # ── alerts ──
 

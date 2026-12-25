@@ -26,6 +26,7 @@ from obliskiq.domain.orders import (
 )
 from obliskiq.execution.boundary import OrderAlertKind
 from obliskiq.execution.capped_book import CappedBook
+from obliskiq.execution.fill_cash import conversion_fee, fill_cash
 from obliskiq.execution.pretrade import PretradeRefusal
 from obliskiq.ibkr.orders import PlacementStatus
 from obliskiq.store import capital as capital_repo
@@ -323,6 +324,38 @@ async def test_a_conversion_home_counts_up_to_the_dollars_the_book_held(rig: Any
         ("funds 1 buy(s) in USD", "SELL", EURUSD, "100", "1.25", None),
     )
     assert await own_cash(rig) == {"EUR": D(1900), "USD": D(125)}
+
+
+async def test_a_conversions_commission_leaves_the_base_currency(rig: Any) -> None:
+    """IBKR reports it in dollars and charges it in euros: 100 euros sold at 1.08560 for a
+    commission of 2.00 took 101.80 from the paper account (1 December 2026)."""
+    await recorded(
+        rig,
+        ("funds 1 buy(s) in USD", "SELL", EURUSD, "100", "1.25", "2.0"),
+        (HOME, "BUY", EURUSD, "200", "1.25", "2.0"),  # 250 dollars, 125 of them the book's
+    )
+    assert await own_cash(rig) == {"EUR": D(1000) - D("101.6") + D("99.2"), "USD": D(0)}
+
+
+@pytest.mark.parametrize(
+    ("quantity", "price", "commission", "euros"),
+    [("100", "1.08560", "2.00", "-101.80"), ("2500", "1.08655", "2.01", "-2501.80")],
+)
+def test_the_paper_accounts_own_conversions_are_priced_as_ibkr_charged_them(
+    rig: Any, quantity: str, price: str, commission: str, euros: str
+) -> None:
+    """What IBKR took for the two conversions docs/knowledge/ibkr-orders.md records."""
+    (pair,) = rig.settings.execution.currency.pairs
+    fill = Fill(
+        execution_id="x", coid=None, conid=EURUSD, side=OrderSide.SELL, quantity=D(quantity),
+        price=D(price), commission=D(commission), executed_at=rig.clock(),
+    )  # fmt: skip
+    moved = fill_cash(fill, directory=rig.directory, pairs=[pair], base="EUR")
+    assert moved is not None
+    assert abs(moved["EUR"] - D(euros)) <= D("0.05")
+    assert moved["USD"] == D(quantity) * D(price)
+    # In an account kept in the pair's quote currency the commission is already in its own.
+    assert conversion_fee(fill, pair, "USD") == D(commission)
 
 
 async def test_a_flow_dated_after_a_conversion_does_not_make_it_the_books(rig: Any) -> None:

@@ -113,7 +113,9 @@ couldn't be submitted`, while a 300 EUR conversion from the portal's Convert tic
 an odd lot and the Currency/Forex permission is on [OBS 2026-12-01 CP paper]. With `quantity`,
 a SELL of EUR.USD (`fxQty` 100, `quantity` 100, limit 1.08352) filled at once: one trade of 100
 at 1.08560 (size in the base, price the rate), commission 2.00 USD, EUR -101.80 and USD +108.56,
-no reply message [OBS 2026-12-01 CP paper]. A BUY filled the same way on 2026-12-07 (below).
+no reply message [OBS 2026-12-01 CP paper]. So the commission is reported in the pair's quote
+currency and taken from the account's base: 2.00 USD is 1.84 EUR at that price against the 1.80
+taken, and 2.01 USD 1.85 against 1.80 on 2026-12-07. A BUY filled the same way on 2026-12-07 (below).
 VERIFY-LIVE(the 399 warning as a reply or a notice).
 
 ## Attached orders
@@ -131,6 +133,26 @@ whether its status is readable by id (the status endpoint answers 503 for an ord
 cached information), is not documented. The heartbeat reads an unlisted stop's status after the
 grace period and counts one it cannot read as missing. VERIFY-LIVE(a GTC stop in a later
 session's live orders and status).
+
+## Outside the regular session
+
+- **A stop does not trigger there.** IBKR's "Stock Stop Order Disclosure" (IBKR Ireland, document 4783,
+  updated 2021-01-20, as served by the broker Lynx): a simulated stop or stop-limit on a US share is triggered
+  only while its primary exchange is open, in regular hours (9:30 to 16:00 in New York), with a valid bid and
+  ask, by a last sale at or through the stop that is inside the consolidated quote or at most 0.5 % outside it,
+  unless the customer asks otherwise. No execution is guaranteed. [DOC 2026-12-25]
+- **On paper, one US share, SMART:** a limit with `outsideRTH: true` was placed, modified and cancelled outside
+  hours; buys before the open never filled and a sale after the close filled in 90 s; market orders were
+  refused; a stop-limit was accepted and did not trigger, with or without the flag, on quotes that did not
+  move. [OBS 2026-12-24 CP paper]
+- **What it costs.** The average quoted spread of very liquid US shares is 58.1 basis points after the close
+  against 8.4 in the session; at an earnings announcement it goes from 5 to 60, and to 30 after 10 to 20 minutes.
+  Prices adjust within seconds, and trading after the news at real spreads, or 5 to 10 s late, has earned nothing
+  significant since 2016 (Christensen, Timmermann and Veliyev, arXiv 2601.08962). [DOC 2026-12-25]
+- **A modified order counts as a new one** for the commission minimum on some venues, and so does one that
+  rests overnight (IBKR's commissions page, read through a search result: the page itself answered 403). A
+  reprice after a partial fill may pay the minimum again. [DOC 2026-12-25]
+- ObliskIQ sends nothing outside the session (`outsideRTH: false`; DECISIONS D228).
 
 ## Warnings and replies
 

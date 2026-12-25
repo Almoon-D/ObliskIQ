@@ -96,7 +96,8 @@ async def test_phase_one_converts_buys_protects_and_measures_the_lag(rig: Any) -
     found = steps(report)
     assert report.ok, report.render()
     assert "SELL conid 12087792 fxQty 100" in found["(a) conversion whatif"].detail
-    assert "EUR -100.00" in found["(a) both balances"].detail
+    # A hundred euros and the commission of one dollar, taken in euros as IBKR does.
+    assert "EUR -100.86" in found["(a) both balances"].detail
     assert "USD +116.45" in found["(a) both balances"].detail
     assert "not probed" in found["(c) attached orders"].detail
     assert "placed 1 at 100.1, stop 90.09" in found["(b) buy"].detail

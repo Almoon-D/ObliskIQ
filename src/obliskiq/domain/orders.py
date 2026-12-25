@@ -253,6 +253,8 @@ class OrderIntent(DomainModel):
     protective_id: IntentId | None = None
     #: The protective stop an entry's fills get, or a protective stop's own rule.
     protective: ProtectiveSpec | None = None
+    #: The most an entry may pay, whatever it is repriced to; ``None``: the collar alone.
+    price_cap: PositiveAmount | None = None
     state: IntentState = IntentState.PROPOSED
 
     @model_validator(mode="after")
@@ -265,6 +267,8 @@ class OrderIntent(DomainModel):
             raise ValueError("an intent cannot link to itself")
         if self.protective is not None and self.role not in _SPEC_ROLES:
             raise ValueError("only an entry or a protective stop carries a protective spec")
+        if self.price_cap is not None and self.role is not IntentRole.ENTRY:
+            raise ValueError("only an entry carries a price cap")
         return self
 
     @property

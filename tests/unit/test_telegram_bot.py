@@ -244,7 +244,7 @@ async def test_the_owner_reads_every_answer_in_spanish(
     status = await heard(bot, "/status")
     assert "El bot está en marcha (última señal, el 16/11/2026 a las 22:30)." in status
     assert "La cuenta y las notas del bot no cuadran" in status
-    assert "La cuenta vale 1.000,00 €." in status
+    assert "La cuenta entera de IBKR vale 1.000,00 €." in status
     assert await heard(bot, "/positions") == (
         "Todavía no hay datos: el bot los escribe cada día después de su resumen."
     )

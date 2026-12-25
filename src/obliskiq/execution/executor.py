@@ -21,8 +21,9 @@ Each :meth:`Executor.cycle`:
 6. **Reprice or cancel.** A working entry or exit at a patient limit is repriced toward the touch
    every ``pricing.reprice_interval_minutes``, each a modify the gate clears for its new terms;
    after the last reprice, or when its venue's window ends before the next reprice would, it is
-   cancelled — still inside the window, so a cancelled exit's stops are restored there (I5) — and
-   retried at the next tradable window by a successor intent priced afresh. An entry's reprice is
+   cancelled (a cancelled exit's stops are restored in the same regular session, I5) and
+   retried at the next tradable window by a successor intent priced afresh, for what the first
+   left, never above the entry's price cap (D228). An entry's reprice is
    refused while the kill switch is on; a stop is never touched here. In shadow mode an unfilled
    simulated order is repriced on the same clock (its terms change; nothing is sent) and given up
    the same way (DECISIONS D103).
@@ -123,6 +124,7 @@ PERMANENT_REFUSALS: Final = frozenset(
         Reason.HOLDING_OTHER_SLEEVE,
         Reason.WRITTEN_OPTION,
         Reason.ORDER_NOTIONAL_CAP,
+        Reason.PRICE_CAP,
     }
 )
 
@@ -468,7 +470,13 @@ class Executor:
                 report.add(intent.intent_id, "not repriced", "no quote")
                 continue
             step = self._pricer.reprice(
-                intent.side, price.limit, quote.evidence, sigma=quote.sigma, rules=rules, done=done
+                intent.side,
+                price.limit,
+                quote.evidence,
+                sigma=quote.sigma,
+                rules=rules,
+                done=done,
+                cap=intent.price_cap,
             )
             if step.price is None:
                 report.add(intent.intent_id, "not repriced", step.detail)
@@ -491,7 +499,7 @@ class Executor:
             return
         now = self._now()
         if self._closing(intent.conid, instrument.listing_exchange, now):
-            # Given up while the window is still open, so an exit's stop is restored in it.
+            # Given up before the session ends, so an exit's stop is restored in it.
             await self._give_up(stored, report, "its venue's window is ending")
             return
         history = await self._book.history(intent.intent_id)
@@ -520,7 +528,13 @@ class Executor:
             report.add(intent.intent_id, "not repriced", "no quote")
             return
         step = self._pricer.reprice(
-            intent.side, price.limit, quote.evidence, sigma=quote.sigma, rules=rules, done=done
+            intent.side,
+            price.limit,
+            quote.evidence,
+            sigma=quote.sigma,
+            rules=rules,
+            done=done,
+            cap=intent.price_cap,
         )
         if step.price is None:
             report.add(intent.intent_id, "not repriced", step.detail)
@@ -603,8 +617,8 @@ class Executor:
         except (CalendarError, ObliskError) as exc:
             report.add(intent.intent_id, "not retried", str(exc))
             return
-        fills = await self._worker.run(repo.fills_for_intent, intent.intent_id)
-        remaining = quantity - sum((fill.quantity for fill in fills), ZERO)
+        traded = await self._worker.run(repo.traded_quantity, intent.intent_id, stored.coid)
+        remaining = quantity - traded
         if quote is None or remaining <= 0:
             return
         priced = self._pricer.initial(
@@ -615,6 +629,7 @@ class Executor:
             rules=rules,
             algos=algos,
             venue=venue,
+            cap=intent.price_cap,
         )
         if priced.price is None:
             report.add(intent.intent_id, "not retried", priced.detail)
@@ -632,6 +647,7 @@ class Executor:
             thesis_id=intent.thesis_id,
             parent_id=intent.intent_id,
             protective=intent.protective,
+            price_cap=intent.price_cap,
         )
         await self._book.add(successor)
         decision = await self._worker.run(repo.approval_for, intent.intent_id)

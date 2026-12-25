@@ -64,7 +64,8 @@ references are scored under the same
 rule, in the base currency: a global accumulating UCITS equity ETF bought and held,
 and a global 60/40. They are yardsticks and a possible outcome, not the destination. The owner's
 bar is 50 % a year, read as the compound growth of the last three years (D153, D185, D193):
-every report shows it beside the bar, with the current year's. It is not a forecast and no
+every report shows it beside the bar, with the current year's; a record shorter than a year is
+shown as it is, never as a yearly rate (D230). It is not a forecast and no
 design makes it a floor: no unlevered record sustains that figure on a whole account, and
 nothing raises risk because a year fell short. A loss brake does the opposite: new theses
 enter smaller, then not at all, as the account falls from its peak (§5.11). No
@@ -753,7 +754,8 @@ decision only when its activation condition holds (§2).
   market-wide halts and exceptional closures; structured feeds for single-stock halts,
   which block that instrument only), decide when a venue is tradable. Orders go only in
   the regular phase, inside `[open + offset, close − offset]` local, outside auctions,
-  lunch breaks and incidents. IBKR's trading schedule for the contract is a cross-check:
+  lunch breaks and incidents. A protective stop, which trades nothing when it is placed, is
+  placed from the session's open to its close (DECISIONS D228). IBKR's trading schedule for the contract is a cross-check:
   a disagreement alerts and is logged, and blocks only date-critical orders (below).
   Never UTC constants.
 - **Date-critical instruments.** For an option, the last tradable session is the last
@@ -783,6 +785,8 @@ decision only when its activation condition holds (§2).
   it through the Web API (listed per contract by `/iserver/contract/{conid}/algos`;
   verified live per venue); otherwise a patient limit at the reference mid ± ticks,
   repriced toward the touch a few times, then cancelled and retried at the next window.
+  A thesis's shares are never bought above its entry limit, nor beyond the collar's base above
+  the last price whose gain-to-loss the gate passes (DECISIONS D228).
   The collar widens with `σ × √(quote delay)`.
 - **Reply policy.** Only whitelisted message ids are confirmed. `o354` (no market data) is
   confirmed only when the asset class's quote policy accepts delayed quotes, a fresh
@@ -795,7 +799,8 @@ decision only when its activation condition holds (§2).
   cleared and placed as one package, closing the window between a fill and its stop. A
   stop-limit becomes a limit when it triggers and does not fill through a gap: its limit
   offset follows the instrument's volatility and gap distribution, and a triggered stop
-  that has not filled is repriced toward the bid in steps, each through the gate. A limit deep enough to act
+  that has not filled is repriced toward the bid in steps, each through the gate, and alerted
+  if they do not reach it. A limit deep enough to act
   as a market order is the owner's decision, off by default (DECISIONS D67). A stop the broker
   never acknowledged protects nothing: it is looked up and sent again (DECISIONS D223).
 - **Kill switch.** Cancels working entry orders and blocks new risk; keeps protective exits.
@@ -858,8 +863,10 @@ idempotent intents.
   much the account holds. A negative book cash buys nothing and alerts the owner until a sale or
   a deposit brings it back; sells go on. The owner says of each unexplained cash change whether it
   is the book's. A conversion counts in the book only as far as its money was the book's: what
-  else it converted, and the conversions of the owner's tests, are the account's (D220). The connectivity tests he runs by hand on paper are not the book's decisions, so
-  neither this limit nor the loss brake holds them.
+  else it converted, and the conversions of the owner's tests, are the account's (D220). Its
+  commission leaves the base currency, in the same proportion (D230). The connectivity tests he
+  runs by hand on paper are not the book's decisions, so neither this limit nor the loss brake
+  holds them.
 - **Owner commands** (CLI, Telegram, MCP; natural language through CommandParser, always
   confirmed): *deposit* ("I added 1,237.57 € to your cash") raises managed capital and
   deploys it toward targets, optionally in tranches; *withdrawal with a date* ("in 15
@@ -887,7 +894,9 @@ idempotent intents.
   where the date allows (for example, selling after year-end defers the tax by a year).
   Without an answer by the decision deadline, the withdrawal wins and the plan executes.
 - **Unexplained cash changes** at the broker freeze new buys and alert until classified.
-- **Performance** is time-weighted, so flows never look like profit or loss.
+- **Performance** is time-weighted, so flows never look like profit or loss. A report shows the
+  simulated book and the broker's apart, each beside the references over its own days, and names
+  the whole account as such: under the cap it is not what the bot made (D230).
 
 ### 5.16 Jurisdiction and tax profiles
 

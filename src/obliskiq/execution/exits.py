@@ -15,8 +15,9 @@ this order:
    :meth:`ExitCoordinator.settle` — the stop is brought back to cover what the exit did not
    sell: modified back up, or, when it was cancelled, placed again as a new protective intent.
    Either write passes the gate again. A restore that fails stays ``restore_failed``, alerts the
-   owner and is tried again at the next settle, until it works or a stop placed since covers it
-   (``execution/protective.py`` repairs the position's cover in the same cycle).
+   owner and is tried again at the next settle, until it works, a stop placed since covers it
+   (``execution/protective.py`` repairs the position's cover in the same cycle) or other orders
+   have sold what it protected.
 
 A downgrade can come between a cut and its restore (downgrades are automatic and never wait),
 and the write boundary then refuses the restore: the owner is alerted at once and the restore
@@ -53,6 +54,7 @@ from ..store.orders import StoredIntent
 from ..store.worker import StoreWorker
 from ..util.timeutil import utc_now
 from .boundary import OrderAlert, OrderAlertHook, OrderAlertKind, WriteBoundary, raise_alert
+from .exposure import store_position
 from .intents import new_intent
 from .pretrade import PretradeGate, PretradeRefusal
 from .state import BROKER_STATES, IntentBook
@@ -300,7 +302,7 @@ class ExitCoordinator:
             return await self._mark(resize_id, StopResizeState.CLOSED, "the exit filled")
         if state not in _ENDED_UNFILLED:
             return None  # still working, or its outcome is not known yet
-        sold = await self._sold(resize.exit_intent_id, coid)
+        sold = await self._worker.run(repo.traded_quantity, resize.exit_intent_id, coid)
         original = resize.original_terms.quantity or ZERO
         wanted = original - sold
         if wanted <= 0:
@@ -317,17 +319,25 @@ class ExitCoordinator:
             return await self._mark(
                 resize_id, StopResizeState.RESTORED, f"restored to {wanted} after the exit ended"
             )
+        if await self._sold_out(resize, sold):
+            return await self._mark(
+                resize_id, StopResizeState.CLOSED, "another order sold what the stop protected"
+            )
         detail = f"the stop could not be restored to {wanted}: {failure}"
         self._alert_restore(resize, detail)
         return await self._mark(resize_id, StopResizeState.RESTORE_FAILED, detail)
 
-    async def _sold(self, exit_intent_id: UUID, coid: str) -> Decimal:
-        """What the exit sold: the larger of its recorded fills and its orders' last report."""
-        fills = await self._worker.run(repo.fills_by_coid, [coid])
-        recorded = sum((fill.quantity for fill in fills.get(coid, [])), ZERO)
-        orders = await self._worker.run(repo.broker_orders_for_intent, exit_intent_id)
-        reported = sum((order.filled_quantity or ZERO for order in orders), ZERO)
-        return max(recorded, reported)
+    async def _sold_out(self, resize: StopResize, sold: Decimal) -> bool:
+        """Whether the instrument is no longer held because other orders sold it since the cut:
+        the positions read since show none of it, and sales beyond the ``sold`` of the resize's
+        own exit are on record. An empty read alone is no proof."""
+        conid, since, now = resize.original_terms.conid, resize.created_at, self._now()
+        reads = await self._worker.run(repo.position_reads, since=since, as_of=now)
+        recorded = await self._worker.run(repo.fills_for_conid, conid, since=since, as_of=now)
+        fills = [fill for fill in recorded if not fill.simulated]
+        held = store_position(reads, fills, conid)
+        sales = sum((fill.quantity for fill in fills if fill.side is OrderSide.SELL), ZERO)
+        return held is not None and held <= ZERO and sales > sold
 
     async def _placed_since(self, resize: StopResize) -> Decimal:
         """What the instrument's stops made since the cut and working at the broker may sell: a

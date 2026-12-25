@@ -7,11 +7,12 @@ growth shown beside it is the managed book's own, from its daily closes (``manag
 breakers' readings, corrected as they correct them for a flow changed since), the owner's flows
 neutralised as the time-weighted return neutralises them: compounded a year over the last three
 years, or over the record so far while it is shorter, with its length said; and the current
-year's, so far. **After tax**: each year's tax on the realised
-gains (the tax lots' ledger, settled or provisional) is taken from the book at that year's last
-close. The shadow book keeps no tax lots (its fills are simulated), so its growth is before tax
-and says so. It is a bar, not a forecast: nothing in the machine raises risk because a year
-fell short (D193).
+year's, so far. A record shorter than a year is shown as it is and never as a yearly figure, which
+would raise a few days' move to a power (DECISIONS D230). **After tax**: each year's tax on the
+realised gains (the tax lots' ledger, settled or provisional) is taken from the book at that
+year's last close. The shadow book keeps no tax lots (its fills are simulated), so its growth is
+before tax and says so. It is a bar, not a forecast: nothing in the machine raises risk because a
+year fell short (D193).
 
 SPDX-License-Identifier: AGPL-3.0-or-later
 """
@@ -52,7 +53,8 @@ NOT_A_FORECAST: Final = "bar, not forecast"
 class HuntReading:
     """The hunt on one day, in the base currency: the hunting share, what the thesis book holds
     or has approved (at the sizes it was approved at), what waits in the reserve (the rest of
-    the managed book), and the growth beside the bar (``None`` with ``note`` saying why)."""
+    the managed book), and the growth beside the bar (``None`` with ``note`` saying why): a year's,
+    or the whole span's while that is shorter than a year."""
 
     mode: ExecutionMode
     share: Decimal
@@ -83,8 +85,9 @@ class HuntReading:
             else f"the record so far, {self.span_days} days"
         )
         this_year = "n/a" if self.year is None else f"{self.year:+.1%}"
+        rate = "in all" if years < 1 else "a year"
         lines.append(
-            f"growth {self.growth:+.1%} a year over {span} ({taxed}), this year {this_year}; "
+            f"growth {self.growth:+.1%} {rate} over {span} ({taxed}), this year {this_year}; "
             f"the bar {BAR_GROWTH:.0%} a year over {BAR_YEARS} years: {NOT_A_FORECAST}"
             + (f" ({self.note})" if self.note else "")
         )
@@ -150,7 +153,8 @@ def hunt_reading(
     taxed, note = _after_tax(store, book, policy, window, index)
     span = (window[-1].as_of - window[0].as_of).days
     last = index[window[-1].as_of]
-    growth = last ** (YEAR_DAYS / Decimal(span)) - ONE if span > 0 and last > ZERO else None
+    years = Decimal(span) / YEAR_DAYS
+    growth = None if last <= ZERO else (last if years < 1 else last ** (1 / years)) - ONE
     year_start = max((day for day in index if day.year < as_of.year), default=window[0].as_of)
     year = last / index[year_start] - ONE
     return measured(growth, span, year, taxed, note)

@@ -151,7 +151,8 @@ def build_server(cockpit: Cockpit, **settings: Any) -> FastMCP:
 
     @mcp.tool(annotations=READ_ONLY)
     async def get_scoreboard() -> dict[str, Any]:
-        """Time-weighted growth beside the references, each layer's live share and its looks."""
+        """Time-weighted growth of the bot's books and of the whole account beside the references,
+        each layer's live share and its looks."""
         return await call("get_scoreboard", cockpit.scoreboard)
 
     @mcp.tool(annotations=READ_ONLY)

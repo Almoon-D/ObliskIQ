@@ -98,6 +98,7 @@ def grade_option(
         raise ValueError(f"{thesis.ref} has no closed option position to grade")
     quantity, premium = average(buys)
     _, received = average(sells)
+    last_sale = max(fill.executed_at for fill in sells)
     target = thesis.target
     strike = Decimal(repr(chosen.strike))
     intrinsic = max(ZERO, target - strike if chosen.is_call else strike - target)
@@ -115,7 +116,7 @@ def grade_option(
         reached=exit_reason == TARGET,
         payoff=received / premium - 1,
         stated_payoff=intrinsic / premium - 1,
-        days_held=max(0, (at.date() - thesis.opened_at.date()).days),
+        days_held=max(0, (last_sale.date() - thesis.opened_at.date()).days),
         horizon_days=max(0, (thesis.horizon - thesis.opened_at.date()).days),
     )
 

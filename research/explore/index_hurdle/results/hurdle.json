@@ -1,0 +1,757 @@
+{
+ "theta": 0.011,
+ "cash_after_tax": 0.0065,
+ "round_trip": [
+  {
+   "account": 5000,
+   "share": 0.2,
+   "idea_eur": 125.0,
+   "converting": 0.064,
+   "dollars_held": 0.024
+  },
+  {
+   "account": 5000,
+   "share": 0.5,
+   "idea_eur": 312.5,
+   "converting": 0.024,
+   "dollars_held": 0.010666666666666666
+  },
+  {
+   "account": 5000,
+   "share": 0.95,
+   "idea_eur": 593.75,
+   "converting": 0.014,
+   "dollars_held": 0.007333333333333333
+  },
+  {
+   "account": 14000,
+   "share": 0.2,
+   "idea_eur": 350.0,
+   "converting": 0.024,
+   "dollars_held": 0.010666666666666666
+  },
+  {
+   "account": 14000,
+   "share": 0.5,
+   "idea_eur": 875.0,
+   "converting": 0.010666666666666666,
+   "dollars_held": 0.006222222222222222
+  },
+  {
+   "account": 14000,
+   "share": 0.95,
+   "idea_eur": 1662.5,
+   "converting": 0.007333333333333333,
+   "dollars_held": 0.005111111111111111
+  },
+  {
+   "account": 50000,
+   "share": 0.2,
+   "idea_eur": 1250.0,
+   "converting": 0.008615384615384615,
+   "dollars_held": 0.005538461538461538
+  },
+  {
+   "account": 50000,
+   "share": 0.5,
+   "idea_eur": 3125.0,
+   "converting": 0.005764705882352941,
+   "dollars_held": 0.004588235294117647
+  },
+  {
+   "account": 50000,
+   "share": 0.95,
+   "idea_eur": 5937.5,
+   "converting": 0.004923076923076923,
+   "dollars_held": 0.0043076923076923075
+  },
+  {
+   "account": 100000,
+   "share": 0.2,
+   "idea_eur": 2500.0,
+   "converting": 0.006222222222222222,
+   "dollars_held": 0.004740740740740741
+  },
+  {
+   "account": 100000,
+   "share": 0.5,
+   "idea_eur": 6250.0,
+   "converting": 0.0048823529411764705,
+   "dollars_held": 0.004294117647058823
+  },
+  {
+   "account": 100000,
+   "share": 0.95,
+   "idea_eur": 11875.0,
+   "converting": 0.004461538461538461,
+   "dollars_held": 0.004153846153846154
+  }
+ ],
+ "account_over_index": [
+  {
+   "reserve": "A (today)",
+   "share": 0.2,
+   "round_trip": 0.02,
+   "held": "13 weeks",
+   "edge_0.000": -0.0464,
+   "edge_0.005": -0.0365,
+   "edge_0.011": -0.0245,
+   "edge_0.022": -0.0026,
+   "edge_needed": 0.0233
+  },
+  {
+   "reserve": "A (today)",
+   "share": 0.2,
+   "round_trip": 0.02,
+   "held": "10/20 levels",
+   "edge_0.000": -0.058,
+   "edge_0.005": -0.0481,
+   "edge_0.011": -0.0361,
+   "edge_0.022": -0.0142,
+   "edge_needed": 0.0291
+  },
+  {
+   "reserve": "A (today)",
+   "share": 0.2,
+   "round_trip": 0.006,
+   "held": "13 weeks",
+   "edge_0.000": -0.0379,
+   "edge_0.005": -0.0279,
+   "edge_0.011": -0.016,
+   "edge_0.022": 0.0059,
+   "edge_needed": 0.019
+  },
+  {
+   "reserve": "A (today)",
+   "share": 0.2,
+   "round_trip": 0.006,
+   "held": "10/20 levels",
+   "edge_0.000": -0.0413,
+   "edge_0.005": -0.0314,
+   "edge_0.011": -0.0194,
+   "edge_0.022": 0.0025,
+   "edge_needed": 0.0208
+  },
+  {
+   "reserve": "A (today)",
+   "share": 0.5,
+   "round_trip": 0.02,
+   "held": "13 weeks",
+   "edge_0.000": -0.0582,
+   "edge_0.005": -0.0333,
+   "edge_0.011": -0.0035,
+   "edge_0.022": 0.0513,
+   "edge_needed": 0.0117
+  },
+  {
+   "reserve": "A (today)",
+   "share": 0.5,
+   "round_trip": 0.02,
+   "held": "10/20 levels",
+   "edge_0.000": -0.0872,
+   "edge_0.005": -0.0623,
+   "edge_0.011": -0.0325,
+   "edge_0.022": 0.0223,
+   "edge_needed": 0.0175
+  },
+  {
+   "reserve": "A (today)",
+   "share": 0.5,
+   "round_trip": 0.006,
+   "held": "13 weeks",
+   "edge_0.000": -0.0368,
+   "edge_0.005": -0.0119,
+   "edge_0.011": 0.018,
+   "edge_0.022": 0.0727,
+   "edge_needed": 0.0074
+  },
+  {
+   "reserve": "A (today)",
+   "share": 0.5,
+   "round_trip": 0.006,
+   "held": "10/20 levels",
+   "edge_0.000": -0.0455,
+   "edge_0.005": -0.0206,
+   "edge_0.011": 0.0093,
+   "edge_0.022": 0.064,
+   "edge_needed": 0.0091
+  },
+  {
+   "reserve": "A (today)",
+   "share": 0.95,
+   "round_trip": 0.02,
+   "held": "13 weeks",
+   "edge_0.000": -0.082,
+   "edge_0.005": -0.0347,
+   "edge_0.011": 0.022,
+   "edge_0.022": 0.126,
+   "edge_needed": 0.0087
+  },
+  {
+   "reserve": "A (today)",
+   "share": 0.95,
+   "round_trip": 0.02,
+   "held": "10/20 levels",
+   "edge_0.000": -0.1371,
+   "edge_0.005": -0.0898,
+   "edge_0.011": -0.033,
+   "edge_0.022": 0.071,
+   "edge_needed": 0.0145
+  },
+  {
+   "reserve": "A (today)",
+   "share": 0.95,
+   "round_trip": 0.006,
+   "held": "13 weeks",
+   "edge_0.000": -0.0413,
+   "edge_0.005": 0.006,
+   "edge_0.011": 0.0628,
+   "edge_0.022": 0.1668,
+   "edge_needed": 0.0044
+  },
+  {
+   "reserve": "A (today)",
+   "share": 0.95,
+   "round_trip": 0.006,
+   "held": "10/20 levels",
+   "edge_0.000": -0.0578,
+   "edge_0.005": -0.0105,
+   "edge_0.011": 0.0462,
+   "edge_0.022": 0.1503,
+   "edge_needed": 0.0061
+  },
+  {
+   "reserve": "D50",
+   "share": 0.2,
+   "round_trip": 0.02,
+   "held": "13 weeks",
+   "edge_0.000": -0.0219,
+   "edge_0.005": -0.012,
+   "edge_0.011": -0.0,
+   "edge_0.022": 0.0219,
+   "edge_needed": 0.011
+  },
+  {
+   "reserve": "D50",
+   "share": 0.2,
+   "round_trip": 0.02,
+   "held": "10/20 levels",
+   "edge_0.000": -0.0335,
+   "edge_0.005": -0.0235,
+   "edge_0.011": -0.0116,
+   "edge_0.022": 0.0103,
+   "edge_needed": 0.0168
+  },
+  {
+   "reserve": "D50",
+   "share": 0.2,
+   "round_trip": 0.006,
+   "held": "13 weeks",
+   "edge_0.000": -0.0133,
+   "edge_0.005": -0.0034,
+   "edge_0.011": 0.0086,
+   "edge_0.022": 0.0305,
+   "edge_needed": 0.0067
+  },
+  {
+   "reserve": "D50",
+   "share": 0.2,
+   "round_trip": 0.006,
+   "held": "10/20 levels",
+   "edge_0.000": -0.0168,
+   "edge_0.005": -0.0069,
+   "edge_0.011": 0.0051,
+   "edge_0.022": 0.027,
+   "edge_needed": 0.0084
+  },
+  {
+   "reserve": "D50",
+   "share": 0.5,
+   "round_trip": 0.02,
+   "held": "13 weeks",
+   "edge_0.000": -0.0435,
+   "edge_0.005": -0.0186,
+   "edge_0.011": 0.0112,
+   "edge_0.022": 0.066,
+   "edge_needed": 0.0087
+  },
+  {
+   "reserve": "D50",
+   "share": 0.5,
+   "round_trip": 0.02,
+   "held": "10/20 levels",
+   "edge_0.000": -0.0725,
+   "edge_0.005": -0.0476,
+   "edge_0.011": -0.0177,
+   "edge_0.022": 0.037,
+   "edge_needed": 0.0146
+  },
+  {
+   "reserve": "D50",
+   "share": 0.5,
+   "round_trip": 0.006,
+   "held": "13 weeks",
+   "edge_0.000": -0.0221,
+   "edge_0.005": 0.0028,
+   "edge_0.011": 0.0327,
+   "edge_0.022": 0.0874,
+   "edge_needed": 0.0044
+  },
+  {
+   "reserve": "D50",
+   "share": 0.5,
+   "round_trip": 0.006,
+   "held": "10/20 levels",
+   "edge_0.000": -0.0308,
+   "edge_0.005": -0.0059,
+   "edge_0.011": 0.024,
+   "edge_0.022": 0.0787,
+   "edge_needed": 0.0062
+  },
+  {
+   "reserve": "D50",
+   "share": 0.95,
+   "round_trip": 0.02,
+   "held": "13 weeks",
+   "edge_0.000": -0.082,
+   "edge_0.005": -0.0347,
+   "edge_0.011": 0.022,
+   "edge_0.022": 0.126,
+   "edge_needed": 0.0087
+  },
+  {
+   "reserve": "D50",
+   "share": 0.95,
+   "round_trip": 0.02,
+   "held": "10/20 levels",
+   "edge_0.000": -0.1371,
+   "edge_0.005": -0.0898,
+   "edge_0.011": -0.033,
+   "edge_0.022": 0.071,
+   "edge_needed": 0.0145
+  },
+  {
+   "reserve": "D50",
+   "share": 0.95,
+   "round_trip": 0.006,
+   "held": "13 weeks",
+   "edge_0.000": -0.0413,
+   "edge_0.005": 0.006,
+   "edge_0.011": 0.0628,
+   "edge_0.022": 0.1668,
+   "edge_needed": 0.0044
+  },
+  {
+   "reserve": "D50",
+   "share": 0.95,
+   "round_trip": 0.006,
+   "held": "10/20 levels",
+   "edge_0.000": -0.0578,
+   "edge_0.005": -0.0105,
+   "edge_0.011": 0.0462,
+   "edge_0.022": 0.1503,
+   "edge_needed": 0.0061
+  },
+  {
+   "reserve": "index fund",
+   "share": 0.2,
+   "round_trip": 0.02,
+   "held": "13 weeks",
+   "edge_0.000": -0.0171,
+   "edge_0.005": -0.0072,
+   "edge_0.011": 0.0048,
+   "edge_0.022": 0.0267,
+   "edge_needed": 0.0086
+  },
+  {
+   "reserve": "index fund",
+   "share": 0.2,
+   "round_trip": 0.02,
+   "held": "10/20 levels",
+   "edge_0.000": -0.0287,
+   "edge_0.005": -0.0187,
+   "edge_0.011": -0.0068,
+   "edge_0.022": 0.0151,
+   "edge_needed": 0.0144
+  },
+  {
+   "reserve": "index fund",
+   "share": 0.2,
+   "round_trip": 0.006,
+   "held": "13 weeks",
+   "edge_0.000": -0.0085,
+   "edge_0.005": 0.0014,
+   "edge_0.011": 0.0134,
+   "edge_0.022": 0.0353,
+   "edge_needed": 0.0043
+  },
+  {
+   "reserve": "index fund",
+   "share": 0.2,
+   "round_trip": 0.006,
+   "held": "10/20 levels",
+   "edge_0.000": -0.012,
+   "edge_0.005": -0.0021,
+   "edge_0.011": 0.0099,
+   "edge_0.022": 0.0318,
+   "edge_needed": 0.006
+  },
+  {
+   "reserve": "index fund",
+   "share": 0.5,
+   "round_trip": 0.02,
+   "held": "13 weeks",
+   "edge_0.000": -0.0406,
+   "edge_0.005": -0.0157,
+   "edge_0.011": 0.0141,
+   "edge_0.022": 0.0689,
+   "edge_needed": 0.0082
+  },
+  {
+   "reserve": "index fund",
+   "share": 0.5,
+   "round_trip": 0.02,
+   "held": "10/20 levels",
+   "edge_0.000": -0.0696,
+   "edge_0.005": -0.0447,
+   "edge_0.011": -0.0149,
+   "edge_0.022": 0.0399,
+   "edge_needed": 0.014
+  },
+  {
+   "reserve": "index fund",
+   "share": 0.5,
+   "round_trip": 0.006,
+   "held": "13 weeks",
+   "edge_0.000": -0.0192,
+   "edge_0.005": 0.0057,
+   "edge_0.011": 0.0356,
+   "edge_0.022": 0.0903,
+   "edge_needed": 0.0039
+  },
+  {
+   "reserve": "index fund",
+   "share": 0.5,
+   "round_trip": 0.006,
+   "held": "10/20 levels",
+   "edge_0.000": -0.0279,
+   "edge_0.005": -0.003,
+   "edge_0.011": 0.0269,
+   "edge_0.022": 0.0816,
+   "edge_needed": 0.0056
+  },
+  {
+   "reserve": "index fund",
+   "share": 0.95,
+   "round_trip": 0.02,
+   "held": "13 weeks",
+   "edge_0.000": -0.082,
+   "edge_0.005": -0.0347,
+   "edge_0.011": 0.022,
+   "edge_0.022": 0.126,
+   "edge_needed": 0.0087
+  },
+  {
+   "reserve": "index fund",
+   "share": 0.95,
+   "round_trip": 0.02,
+   "held": "10/20 levels",
+   "edge_0.000": -0.1371,
+   "edge_0.005": -0.0898,
+   "edge_0.011": -0.033,
+   "edge_0.022": 0.071,
+   "edge_needed": 0.0145
+  },
+  {
+   "reserve": "index fund",
+   "share": 0.95,
+   "round_trip": 0.006,
+   "held": "13 weeks",
+   "edge_0.000": -0.0413,
+   "edge_0.005": 0.006,
+   "edge_0.011": 0.0628,
+   "edge_0.022": 0.1668,
+   "edge_needed": 0.0044
+  },
+  {
+   "reserve": "index fund",
+   "share": 0.95,
+   "round_trip": 0.006,
+   "held": "10/20 levels",
+   "edge_0.000": -0.0578,
+   "edge_0.005": -0.0105,
+   "edge_0.011": 0.0462,
+   "edge_0.022": 0.1503,
+   "edge_needed": 0.0061
+  }
+ ],
+ "ahead_of_the_index": [
+  {
+   "edge": 0.0,
+   "share": 0.2,
+   "round_trip": 0.02,
+   "after_1y": 0.33,
+   "after_3y": 0.22,
+   "after_5y": 0.16,
+   "after_10y": 0.08
+  },
+  {
+   "edge": 0.0,
+   "share": 0.2,
+   "round_trip": 0.006,
+   "after_1y": 0.41,
+   "after_3y": 0.35,
+   "after_5y": 0.31,
+   "after_10y": 0.24
+  },
+  {
+   "edge": 0.0,
+   "share": 0.5,
+   "round_trip": 0.02,
+   "after_1y": 0.33,
+   "after_3y": 0.23,
+   "after_5y": 0.17,
+   "after_10y": 0.09
+  },
+  {
+   "edge": 0.0,
+   "share": 0.5,
+   "round_trip": 0.006,
+   "after_1y": 0.42,
+   "after_3y": 0.36,
+   "after_5y": 0.33,
+   "after_10y": 0.26
+  },
+  {
+   "edge": 0.011,
+   "share": 0.2,
+   "round_trip": 0.02,
+   "after_1y": 0.55,
+   "after_3y": 0.59,
+   "after_5y": 0.61,
+   "after_10y": 0.65
+  },
+  {
+   "edge": 0.011,
+   "share": 0.2,
+   "round_trip": 0.006,
+   "after_1y": 0.64,
+   "after_3y": 0.73,
+   "after_5y": 0.78,
+   "after_10y": 0.87
+  },
+  {
+   "edge": 0.011,
+   "share": 0.5,
+   "round_trip": 0.02,
+   "after_1y": 0.56,
+   "after_3y": 0.6,
+   "after_5y": 0.63,
+   "after_10y": 0.68
+  },
+  {
+   "edge": 0.011,
+   "share": 0.5,
+   "round_trip": 0.006,
+   "after_1y": 0.65,
+   "after_3y": 0.74,
+   "after_5y": 0.8,
+   "after_10y": 0.88
+  }
+ ],
+ "by_account": [
+  {
+   "account": 5000,
+   "reserve": "A (today)",
+   "edge": 0.0,
+   "a_year": -0.0489,
+   "eur_a_year": -244
+  },
+  {
+   "account": 5000,
+   "reserve": "A (today)",
+   "edge": 0.011,
+   "a_year": -0.027,
+   "eur_a_year": -135
+  },
+  {
+   "account": 5000,
+   "reserve": "index fund",
+   "edge": 0.0,
+   "a_year": -0.0196,
+   "eur_a_year": -98
+  },
+  {
+   "account": 5000,
+   "reserve": "index fund",
+   "edge": 0.011,
+   "a_year": 0.0023,
+   "eur_a_year": 12
+  },
+  {
+   "account": 14000,
+   "reserve": "A (today)",
+   "edge": 0.0,
+   "a_year": -0.0407,
+   "eur_a_year": -570
+  },
+  {
+   "account": 14000,
+   "reserve": "A (today)",
+   "edge": 0.011,
+   "a_year": -0.0188,
+   "eur_a_year": -263
+  },
+  {
+   "account": 14000,
+   "reserve": "index fund",
+   "edge": 0.0,
+   "a_year": -0.0114,
+   "eur_a_year": -160
+  },
+  {
+   "account": 14000,
+   "reserve": "index fund",
+   "edge": 0.011,
+   "a_year": 0.0105,
+   "eur_a_year": 147
+  },
+  {
+   "account": 50000,
+   "reserve": "A (today)",
+   "edge": 0.0,
+   "a_year": -0.0376,
+   "eur_a_year": -1879
+  },
+  {
+   "account": 50000,
+   "reserve": "A (today)",
+   "edge": 0.011,
+   "a_year": -0.0157,
+   "eur_a_year": -784
+  },
+  {
+   "account": 50000,
+   "reserve": "index fund",
+   "edge": 0.0,
+   "a_year": -0.0083,
+   "eur_a_year": -413
+  },
+  {
+   "account": 50000,
+   "reserve": "index fund",
+   "edge": 0.011,
+   "a_year": 0.0136,
+   "eur_a_year": 682
+  },
+  {
+   "account": 100000,
+   "reserve": "A (today)",
+   "edge": 0.0,
+   "a_year": -0.0371,
+   "eur_a_year": -3709
+  },
+  {
+   "account": 100000,
+   "reserve": "A (today)",
+   "edge": 0.011,
+   "a_year": -0.0152,
+   "eur_a_year": -1519
+  },
+  {
+   "account": 100000,
+   "reserve": "index fund",
+   "edge": 0.0,
+   "a_year": -0.0078,
+   "eur_a_year": -776
+  },
+  {
+   "account": 100000,
+   "reserve": "index fund",
+   "edge": 0.011,
+   "a_year": 0.0141,
+   "eur_a_year": 1414
+  }
+ ],
+ "if_the_gap_halves": [
+  {
+   "share": 0.2,
+   "round_trip": 0.02,
+   "edge_theta": -0.0099
+  },
+  {
+   "share": 0.2,
+   "round_trip": 0.006,
+   "edge_theta": -0.0013
+  },
+  {
+   "share": 0.5,
+   "round_trip": 0.02,
+   "edge_theta": 0.0053
+  },
+  {
+   "share": 0.5,
+   "round_trip": 0.006,
+   "edge_theta": 0.0268
+  },
+  {
+   "share": 0.95,
+   "round_trip": 0.02,
+   "edge_theta": 0.022
+  },
+  {
+   "share": 0.95,
+   "round_trip": 0.006,
+   "edge_theta": 0.0628
+  }
+ ],
+ "after_go_on": [
+  {
+   "opinion": "sceptical",
+   "exams": 1,
+   "chance_of_go_on": 0.072,
+   "edge_reaches_theta": 0.4
+  },
+  {
+   "opinion": "sceptical",
+   "exams": 2,
+   "chance_of_go_on": 0.042,
+   "edge_reaches_theta": 0.67
+  },
+  {
+   "opinion": "hopeful",
+   "exams": 1,
+   "chance_of_go_on": 0.216,
+   "edge_reaches_theta": 0.54
+  },
+  {
+   "opinion": "hopeful",
+   "exams": 2,
+   "chance_of_go_on": 0.154,
+   "edge_reaches_theta": 0.73
+  }
+ ],
+ "tax_account": [
+  {
+   "amount": 14000,
+   "gain": 18300,
+   "tax_outside": 3723,
+   "tax_inside": 1274,
+   "a_year": 0.0082
+  },
+  {
+   "amount": 50000,
+   "gain": 65356,
+   "tax_outside": 13912,
+   "tax_inside": 9180,
+   "a_year": 0.0046
+  },
+  {
+   "amount": 100000,
+   "gain": 130712,
+   "tax_outside": 28944,
+   "tax_inside": 21091,
+   "a_year": 0.0038
+  }
+ ]
+}
