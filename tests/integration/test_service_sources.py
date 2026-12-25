@@ -118,8 +118,8 @@ async def test_each_source_runs_at_its_moment_as_a_run_record(
     assert "gamma-api.polymarket.com" in web.asked
     # After the news feeds the EventExtractor runs: without its key it is skipped, and says so.
     assert "source:rss.5" in ran
-    (extract,) = await s.rig.store(run_repo.runs_for, command="extract", session_date=MONDAY)
-    assert extract.status == "skipped"
+    extracts = await s.rig.store(run_repo.runs_for, command="extract", session_date=MONDAY)
+    assert {extract.status for extract in extracts} == {"skipped"}
     assert "generativelanguage" not in " ".join(web.asked)
 
 

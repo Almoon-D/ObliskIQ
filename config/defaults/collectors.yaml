@@ -39,6 +39,10 @@ collectors:
   backfill:
     window_years: 2
     overlap_days: 5
+    # Every close of the overlap this far from the held one means IBKR restated the history (a
+    # split), and the whole window is read again. A corrected close is a fraction of this; the
+    # smallest split moves the price several times as much.
+    restated_min_move: 0.02
 
   # Realised volatility for the strike band: the standard deviation of daily log returns over a
   # tenor of sessions, annualised on trading_days_per_year (the 252 of lite's `T/252`).

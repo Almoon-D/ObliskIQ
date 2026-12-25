@@ -17,7 +17,7 @@ never from the object a caller holds.
    :class:`EligibilityPolicy` (the mandatory close for an option on an ineligible ETP); approval;
    the calendars' act-now view at this instant (``Calendars.tradability``; an option also inside
    ``common_windows`` with its underlying's venue, and date-critical inside its mandatory-close
-   window).
+   window; a protective stop from the session's open to its close, D228).
 2. *Broker reads*: positions, live orders (a complete snapshot), trades, the quote policy and the
    collar (a protective stop: its intent's protective spec instead), and, for an order that adds
    risk, the ledger and a whatif.
@@ -52,8 +52,11 @@ stop-limit is checked against its intent's protective spec instead of the collar
 rests below the collar's band and its limit within the spec's offset below it. A modify of a stop
 the market has reached (the reference at or below its stop) reprices a working limit: its limit is
 held to the sell collar, or, when the owner enabled the emergency limit, to that fraction
-below the bid (DECISIONS D67). A refused option close for want of a real-time quote alerts the
-owner: an option left to expiry may be exercised.
+below the bid (DECISIONS D67); a new limit waits for the order window. A refused option close for
+want of a real-time quote alerts the owner: an option left to expiry may be exercised.
+
+**The price cap.** A buy whose intent carries a ``price_cap`` (the most its idea lets it pay) is
+refused above it, on placement and on every modify (DECISIONS D228).
 
 **The clearance** carries the effect, the quotes it was checked against and the collar's sigma
 (the reply policy decides IBKR's no-market-data warning from them), the order's notional, and
@@ -82,6 +85,7 @@ from enum import StrEnum
 from uuid import UUID
 
 from ..calendars.service import Calendars
+from ..calendars.status import BlockReason
 from ..config.schema import ObliskConfig
 from ..config.schema_execution import NavPriced
 from ..domain.enums import AssetClass
@@ -136,6 +140,9 @@ _EPOCH = datetime.min.replace(tzinfo=UTC)
 #: The window the daily caps add up: the last 24 hours, not a calendar day.
 CAP_WINDOW = timedelta(days=1)
 
+#: What blocks a venue that is only closed, or outside its order window: nothing is wrong.
+_BETWEEN_WINDOWS = frozenset({BlockReason.OUTSIDE_WINDOW, BlockReason.NOT_A_SESSION})
+
 
 class Reason(StrEnum):
     """Every way the gate refuses, one code each."""
@@ -166,6 +173,7 @@ class Reason(StrEnum):
     QUOTE_POLICY = "quote_policy"
     INSTRUMENT_HALTED = "instrument_halted"
     COLLAR = "collar"
+    PRICE_CAP = "price_cap"
     PROTECTIVE_SPEC = "protective_spec"
     HOLDING_UNMANAGED = "holding_unmanaged"
     HOLDING_UNASSIGNED = "holding_unassigned"
@@ -384,6 +392,20 @@ class PretradeGate:
         )
         return answer if isinstance(answer, PretradeRefusal) else None
 
+    def between_windows(self, conid: int) -> bool:
+        """Whether the instrument's venue is only closed, or outside its order window, now: what
+        needs the window waits for it. A venue blocked otherwise, or that nothing can judge, is
+        not: the write is tried, and refused in words."""
+        instrument = self._directory.describe(conid)
+        if instrument is None:
+            return False
+        try:
+            venue = self._calendars.venue_for_ibkr(instrument.listing_exchange)
+            status = self._calendars.tradability(venue, self._now(), conid=conid)
+        except CalendarError:
+            return False
+        return status.reason in _BETWEEN_WINDOWS
+
     # ── the evaluation ──
 
     async def _evaluate(
@@ -491,6 +513,9 @@ class PretradeGate:
                 )
         if self._now() >= intent.expires_at:
             fail(Reason.INTENT_EXPIRED, "the intent has expired")
+        cap, limit = intent.price_cap, request.terms.price.limit
+        if cap is not None and limit > cap:
+            fail(Reason.PRICE_CAP, f"the limit {limit} is above {cap}, the most its idea may pay")
         return failures
 
     async def _local(self, request: _Request) -> _Found:
@@ -521,7 +546,12 @@ class PretradeGate:
                 found.fail(Reason.INELIGIBLE, verdict.reason)
             mandatory_close = verdict.mandatory_close
             await self._approval_check(intent, found)
-        self._calendar_checks(instrument, found, mandatory_close=mandatory_close and adds)
+        self._calendar_checks(
+            instrument,
+            found,
+            mandatory_close=mandatory_close and adds,
+            resting=not adds and terms.price.kind == "stop_limit",
+        )
         return found
 
     async def _guards(self, request: _Request, found: _Found) -> None:
@@ -588,9 +618,10 @@ class PretradeGate:
             )
 
     def _calendar_checks(
-        self, instrument: TradedInstrument, found: _Found, *, mandatory_close: bool
+        self, instrument: TradedInstrument, found: _Found, *, mandatory_close: bool, resting: bool
     ) -> None:
-        """The act-now view at this instant; an option date-critical inside its window."""
+        """The act-now view at this instant; an option date-critical inside its window.
+        ``resting``: a protective stop, which may be placed from the session's open to its close."""
         calendars = self._calendars
         at = self._now()
         try:
@@ -617,7 +648,9 @@ class PretradeGate:
                 ]
             blocked = False
             for mic, conid, critical in legs:
-                status = calendars.tradability(mic, at, conid=conid, date_critical=critical)
+                status = calendars.tradability(
+                    mic, at, conid=conid, date_critical=critical, resting=resting
+                )
                 if status.reason is not None:
                     blocked = True
                     found.fail(
@@ -823,6 +856,11 @@ class PretradeGate:
             and reference is not None
             and reference <= price.stop
         ):
+            if price != request.intent.terms.price and self.between_windows(terms.conid):
+                found.fail(
+                    Reason.VENUE_NOT_TRADABLE,
+                    "a triggered stop is repriced inside its venue's order window only",
+                )
             self._triggered(terms, price.limit, quote, sigma, found)
             return
         collar = self._quotes.within_collar(terms, quote, sigma=sigma)

@@ -984,6 +984,29 @@ async def test_reason_book_cash(rig: Any) -> None:
     await cleared(rig, stored)
 
 
+async def test_reason_price_cap(rig: Any) -> None:
+    """The most an idea may pay, on placement and on every reprice."""
+    dear = await rig.intent(terms(quantity="10", limit="100"), price_cap=Decimal("99.99"))
+    answer = await refused(rig, dear, Reason.PRICE_CAP)
+    assert "the most its idea may pay" in answer.reason
+    stored = await rig.intent(terms(quantity="10", limit="100"), price_cap=Decimal(100))
+    placed = await rig.boundary.place(stored.intent.intent_id, await cleared(rig, stored))
+    assert placed.status is PlacementStatus.PLACED
+
+    async def repriced(limit: str) -> Any:
+        return await rig.gate.clear(
+            stored.intent,
+            action=ClearanceAction.MODIFY,
+            order_id=placed.order_id,
+            terms=terms(quantity="10", limit=limit),
+        )
+
+    above = await repriced("100.01")
+    assert isinstance(above, PretradeRefusal)
+    assert above.codes == ("price_cap",)
+    assert isinstance(await repriced("99.98"), PretradeClearance)
+
+
 def test_every_reason_code_has_its_test() -> None:
     missing = [code.value for code in Reason if f"test_reason_{code.value}" not in globals()]
     assert missing == []

@@ -23,13 +23,15 @@ from market_rig import AFTER_CLOSE, ASML, EMIM, IBGM, SPX, SPY, MarketRig, build
 
 from obliskiq.calendars.service import Calendars
 from obliskiq.config import ObliskConfig
+from obliskiq.config.schema_collectors import CollectStep
 from obliskiq.data.market import universe as universe_module
-from obliskiq.data.market.backfill import session_bars, years_before
+from obliskiq.data.market.backfill import restated_by, session_bars, years_before
 from obliskiq.data.market.chains import maturity, option_exchange
 from obliskiq.data.market.curves import annualised_roll
 from obliskiq.data.market.plumbing import Collection, PermanentCollectionError
 from obliskiq.data.market.targets import declared_targets, root_targets
 from obliskiq.domain.enums import OptionRight
+from obliskiq.domain.market import Bar
 from obliskiq.domain.universe import CandidateResolution
 from obliskiq.ibkr.models import HistoryBar
 from obliskiq.orchestration.runlog import DEGRADED, ERROR, OK, PARTIAL, SKIPPED
@@ -245,6 +247,61 @@ async def test_a_held_history_is_extended_at_the_newest_end_with_an_overlap_only
     assert (await rig.store(repos.latest_bar_date, EMIM, as_of=SESSION + timedelta(days=1))) == (
         SESSION + timedelta(days=1)
     )
+
+
+async def split(rig: MarketRig) -> list[float]:
+    """600 closes held, then, the next day, a history restated by a split of ten for one."""
+    await seeded(rig, EMIM)
+    before = [40.0 + i * 0.01 for i in range(600)]
+    rig.market.bars(EMIM, before, last=SESSION)
+    await rig.collector.backfill.run([target(rig, EMIM)])
+    rig.now.at = AFTER_CLOSE + timedelta(days=1)
+    return [close / 10 for close in (*before, 46.0)]
+
+
+async def test_a_history_restated_by_a_split_is_read_again_whole(rig: MarketRig) -> None:
+    after = await split(rig)
+    rig.market.bars(EMIM, after, last=SESSION + timedelta(days=1))
+    dry = await rig.collector.backfill.run([target(rig, EMIM)], dry_run=True)
+    assert "restated the closes by 0.1 " in dry.outcomes[0].reason
+    held = await rig.store(repos.bar_series, EMIM, as_of=SESSION + timedelta(days=1))
+    assert held[-1].close > 40  # a dry run changes nothing
+    collection = await rig.collector.backfill.run([target(rig, EMIM)])
+    (outcome,) = collection.outcomes
+    assert (outcome.ok, outcome.degraded) == (True, True)
+    assert "restated the closes by 0.1 " in outcome.reason
+    held = await rig.store(repos.bar_series, EMIM, as_of=SESSION + timedelta(days=1))
+    assert held[-1].session_date == SESSION + timedelta(days=1)
+    assert max(bar.close for bar in held) < 5  # no bar is left on the old shares
+    assert outcome.rows == len(held)
+    again = await rig.collector.backfill.run([target(rig, EMIM)])
+    assert not again.outcomes[0].degraded
+
+
+async def test_a_restated_history_that_starts_later_leaves_the_held_one(rig: MarketRig) -> None:
+    after = await split(rig)
+    rig.market.bars(EMIM, after[-60:], last=SESSION + timedelta(days=1))
+    before = await rig.store(repos.bar_series, EMIM, as_of=SESSION + timedelta(days=1))
+    (outcome,) = (await rig.collector.backfill.run([target(rig, EMIM)])).outcomes
+    assert not outcome.ok
+    assert "the held bars are kept as they were" in outcome.reason
+    held = await rig.store(repos.bar_series, EMIM, as_of=SESSION + timedelta(days=1))
+    assert held == before
+
+
+def test_one_corrected_close_is_not_a_restated_history() -> None:
+    def bars(*closes: float) -> list[Bar]:
+        return [
+            Bar(conid=1, session_date=SESSION - timedelta(days=n), open=None, high=None, low=None,
+                close=close, volume=None, source="cp")
+            for n, close in enumerate(closes)
+        ][::-1]  # fmt: skip
+
+    held = bars(40.0, 41.0, 42.0)
+    assert restated_by(held, bars(40.0, 41.0, 45.0), min_move=0.02) is None
+    assert restated_by(held, bars(4.0, 4.1, 4.2), min_move=0.02) == pytest.approx(0.1)
+    assert restated_by([], bars(4.0), min_move=0.02) is None
+    assert restated_by(bars(0.0), bars(4.0), min_move=0.02) is None
 
 
 async def test_a_refused_history_fails_the_target_and_the_others_still_run(rig: MarketRig) -> None:
@@ -514,6 +571,28 @@ async def test_a_rerun_of_the_same_session_replaces_its_rows(rig: MarketRig) -> 
     assert (
         len(await rig.store(run_repo.runs_for, command="collect:XAMS", session_date=SESSION)) == 2
     )
+
+
+async def test_a_quote_taken_in_an_open_session_never_replaces_the_last_close(
+    rig: MarketRig,
+) -> None:
+    await seeded(rig, ASML)
+    rig.market.bars(ASML, [800.0 * (1.01 if i % 2 else 0.99) for i in range(40)], last=SESSION)
+    rig.market.quote(ASML, bid="799", ask="801", last="800")
+    european_chain(rig)
+    quotes: tuple[CollectStep, ...] = ("snapshots", "chains")
+    await rig.collector.run("collect", SESSION, venues=XAMS, steps=quotes)
+    kept = await rig.store(repos.chain_row_count, as_of=SESSION)
+    assert kept > 0
+    noon = datetime(2026, 10, 22, 10, 0, tzinfo=UTC)
+    rig.now.at = noon
+    rig.market.quote(ASML, bid="899", ask="901", last="900")
+    record = await rig.collector.run("collect", noon.date(), venues=XAMS, steps=quotes)
+    assert [o.status for o in record.outcomes] == [ERROR, ERROR]
+    assert all("session is running" in o.reason for o in record.outcomes)
+    (held,) = await rig.store(repos.snapshots, ASML, as_of=noon.date())
+    assert (held.snapshot_date, held.last) == (SESSION, 800.0)
+    assert await rig.store(repos.chain_row_count, as_of=SESSION) == kept
 
 
 async def test_an_outage_fails_every_step_and_writes_nothing(rig: MarketRig) -> None:

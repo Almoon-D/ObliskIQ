@@ -10,6 +10,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 import uuid
 from datetime import datetime
+from decimal import Decimal
 
 from ..config.schema import ObliskConfig
 from ..domain.orders import (
@@ -46,6 +47,7 @@ def new_intent(
     parent_id: uuid.UUID | None = None,
     protective_id: uuid.UUID | None = None,
     protective: ProtectiveSpec | None = None,
+    price_cap: Decimal | None = None,
 ) -> OrderIntent:
     """A proposed intent with a fresh uuid7, refused when it breaks lite's discipline."""
     discipline = settings.discipline
@@ -76,4 +78,5 @@ def new_intent(
         parent_id=parent_id,
         protective_id=protective_id,
         protective=protective,
+        price_cap=price_cap,
     )

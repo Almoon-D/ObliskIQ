@@ -193,6 +193,19 @@ def symbol_ciks(store: Store, *, as_of: date) -> dict[str, int]:
     return {row["ticker"]: row["cik"] for row in rows}
 
 
+def handed_over(store: Store, *, as_of: date) -> dict[str, date]:
+    """The tickers more than one company has had by the end of ``as_of``, with the day the last to
+    take it was first seen under it: the bars before that day are another company's."""
+    rows = store.execute(
+        "SELECT ticker, MAX(known_at) AS taken FROM stock_names WHERE known_at < ? "
+        "GROUP BY ticker HAVING COUNT(*) > 1",
+        (cutoff_text(as_of),),
+    ).fetchall()
+    return {
+        row["ticker"]: read_stamp(row["taken"], "stock_names", "known_at").date() for row in rows
+    }
+
+
 # ── companies ──
 
 

@@ -266,6 +266,18 @@ def gain_to_loss(thesis: Thesis, price: Decimal) -> Decimal | None:
     return abs(thesis.target - price) / abs(price - thesis.invalidation)
 
 
+def highest_entry(thesis: Thesis, min_gain_to_loss: Decimal, through: Decimal) -> Decimal:
+    """The most the thesis's own instrument may be bought at, however long its order works.
+
+    The gate passes a price while the target's gain is ``min_gain_to_loss`` times the
+    invalidation's loss. The order pays the spread on top of the price judged: at most
+    ``through`` (the collar's own reach) of the last price that passes, and never more than the
+    idea's entry limit."""
+    last = (thesis.target + min_gain_to_loss * thesis.invalidation) / (ONE + min_gain_to_loss)
+    reach = last * (ONE + through)
+    return reach if thesis.entry_max is None else min(reach, thesis.entry_max)
+
+
 def _cap(
     found: list[Finding],
     code: Reason,

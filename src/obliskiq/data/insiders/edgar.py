@@ -1,15 +1,17 @@
 """Form 4 filings of the US stock candidates, collected forward from EDGAR's daily index.
 
-Each run reads the day's form index (``form.YYYYMMDD.idx``) for every day since the last one read
-(at most ``lookback_days`` back), keeps the Form 4 lines of the issuers it follows, and fetches each
-new filing's full submission once (the accession is the key; a filing held is never fetched
-again). The issuers followed are the stock candidates of ``insiders.country`` (holdings lines) and
-the universe's shares listed on ``insiders.venues``, mapped to their CIKs through the SEC's ticker
-file. Every SEC request carries ``SEC_USER_AGENT`` and keeps to its fair-access pace.
+Each run reads the day's form index (``form.YYYYMMDD.idx``) for every day of the last
+``lookback_days`` not read whole yet (:func:`days_to_read`), keeps the Form 4 lines of the issuers
+it follows, and fetches each new filing's full submission once (the accession is the key; a filing
+held is never fetched again). The issuers followed are the stock candidates of
+``insiders.country`` (holdings lines) and the universe's shares listed on ``insiders.venues``,
+mapped to their CIKs through the SEC's ticker file. Every SEC request carries ``SEC_USER_AGENT`` and
+keeps to its fair-access pace.
 
-A day whose index is absent (a weekend, a holiday, today before EDGAR posts it) is not a failure;
-a past day is recorded as read with nothing, today's is asked again on the next run. A filing that
-does not parse fails alone, with its day degraded.
+A day is read whole when its index was read after the day ended and every filing it lists answered;
+until then the next run asks it again, for what is not held. A day whose index is absent (a weekend,
+a holiday, one EDGAR has not posted yet) is not a failure: two days on it is recorded as closed. A
+filing that does not parse fails alone, with its day degraded, and is not asked again.
 
 SPDX-License-Identifier: AGPL-3.0-or-later
 """
@@ -26,7 +28,6 @@ import httpx
 
 from ...config.schema import ObliskConfig
 from ...domain.enums import AssetClass
-from ...domain.sources import InsiderFiling
 from ...domain.universe import Holding
 from ...errors import UpstreamError
 from ...store import sources as source_repo
@@ -48,6 +49,8 @@ STORAGE_DENIAL = "<Code>AccessDenied</Code>"
 INDEX_PREFIX = "index:"
 #: Weekday numbers of Saturday and Sunday: EDGAR posts no index for them.
 WEEKEND = frozenset({5, 6})
+#: An index still absent this long after its day was never posted: EDGAR was closed.
+POSTED_BY = timedelta(days=1)
 #: Months in a quarter, for the index's QTRn folder.
 MONTHS_PER_QUARTER = 3
 #: One line of a form index: form type, company, CIK, date filed, file name.
@@ -129,6 +132,14 @@ def index_url(template: str, day: date) -> str:
     return template.format(year=day.year, quarter=quarter, day=day.strftime("%Y%m%d"))
 
 
+def days_to_read(read: Iterable[str], *, today: date, lookback_days: int) -> list[date]:
+    """The weekdays of the last ``lookback_days``, today's included, that no target of ``read``
+    names, oldest first: a day that failed, or that no run reached, is asked until it answers."""
+    held = set(read)
+    days = (today - timedelta(days=back) for back in range(lookback_days, -1, -1))
+    return [d for d in days if d.weekday() not in WEEKEND and f"{INDEX_PREFIX}{d}" not in held]
+
+
 class Form4Collector:
     """Reads the daily indexes and stores the new Form 4 filings of the issuers followed."""
 
@@ -178,7 +189,8 @@ class Form4Collector:
             )
             return collection
         today = self._now().astimezone(self._zone).date()
-        for day in await self._days(today):
+        read = await self._worker.run(source_repo.succeeded_targets, SOURCE, INDEX_PREFIX)
+        for day in days_to_read(read, today=today, lookback_days=self._config.lookback_days):
             try:
                 await self._pacer.retry(
                     day.isoformat(),
@@ -203,14 +215,6 @@ class Form4Collector:
             if (cik := by_ticker.get(normalised_ticker(ticker))) is not None
         }
 
-    async def _days(self, today: date) -> list[date]:
-        done = await self._worker.run(source_repo.succeeded_targets, SOURCE, INDEX_PREFIX)
-        floor = today - timedelta(days=self._config.lookback_days)
-        newest = max((date.fromisoformat(t.removeprefix(INDEX_PREFIX)) for t in done), default=None)
-        start = floor if newest is None else max(floor, newest + timedelta(days=1))
-        days = [start + timedelta(days=n) for n in range((today - start).days + 1)]
-        return [day for day in days if day.weekday() not in WEEKEND]
-
     async def _day(
         self,
         day: date,
@@ -222,8 +226,8 @@ class Form4Collector:
         target = f"{INDEX_PREFIX}{day}"
         response = await self._get(index_url(self._config.daily_index_url_template, day))
         if absent(response):
-            if day < today and not dry_run:
-                await self._record(target, rows=0, detail="no index: EDGAR was closed")
+            if day < today - POSTED_BY and not dry_run:
+                await self._record(target, ok=True, rows=0, detail="no index: EDGAR was closed")
             return
         if response.status_code != HTTP_OK:
             raise UpstreamError(f"the index of {day} answered HTTP {response.status_code}")
@@ -232,7 +236,9 @@ class Form4Collector:
             for line in parse_index(response.text)
             if line.form in self._config.forms and line.cik in ciks
         ]
-        saved, failed = 0, []
+        saved = 0
+        unanswered: list[str] = []
+        unread: list[str] = []
         seen: set[str] = set()
         for line in lines:
             accession = line.accession
@@ -242,38 +248,39 @@ class Form4Collector:
             if await self._worker.run(source_repo.has_insider_filing, accession):
                 continue
             try:
-                filing = await self._filing(line)
-            except Exception as exc:  # one filing never stops its day
-                failed.append(f"{accession}: {failure_text(exc)}")
+                submission = await self._submission(line)
+            except Exception as exc:  # one filing never stops its day; asked again
+                unanswered.append(f"{accession}: {failure_text(exc)}")
+                continue
+            try:
+                filing = parse_submission(submission, zone=self._zone, collected_at=self._now())
+            except Exception as exc:  # it would read the same tomorrow
+                unread.append(f"{accession}: {failure_text(exc)}")
                 continue
             if filing.issuer_cik not in ciks:
                 continue  # listed under a followed owner's CIK, about another issuer
             if not dry_run:
                 await self._worker.run(source_repo.save_insider_filing, filing)
             saved += 1
+        reason = "; ".join([*unanswered, *unread])
         if not dry_run:
-            await self._record(target, rows=saved, detail="; ".join(failed) or None)
-        collection.succeeded(
-            target,
-            saved,
-            degraded=bool(failed),
-            reason="; ".join(failed),
-            listed=len(seen),
-        )
+            whole = day < today and not unanswered
+            await self._record(target, ok=whole, rows=saved, detail=reason or None)
+        collection.succeeded(target, saved, degraded=bool(reason), reason=reason, listed=len(seen))
 
-    async def _filing(self, line: IndexLine) -> InsiderFiling:
+    async def _submission(self, line: IndexLine) -> str:
         response = await self._get(f"{self._config.archive_url}/{line.path}")
         if response.status_code != HTTP_OK:
             raise UpstreamError(f"{line.path} answered HTTP {response.status_code}")
-        return parse_submission(response.text, zone=self._zone, collected_at=self._now())
+        return response.text
 
-    async def _record(self, target: str, *, rows: int, detail: str | None) -> None:
+    async def _record(self, target: str, *, ok: bool, rows: int, detail: str | None) -> None:
         await self._worker.run(
             source_repo.record_target,
             SOURCE,
             target,
             at=self._now(),
-            ok=True,
+            ok=ok,
             rows=rows,
             detail=detail,
         )

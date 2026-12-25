@@ -27,6 +27,10 @@ COMPUTE = "compute"
 ANALYST = "analyst"
 #: Kinds whose run-log command carries the job's name.
 NAMED_KINDS = frozenset({CYCLE, COLLECT, SOURCE})
+#: Kinds whose newest run is worth making however late it is, in the order late ones are made:
+#: they read what is published and what is stored, so one run covers those missed before it, and
+#: the views are built on it. A cycle or a digest belongs to its moment.
+LATE_KINDS = (SOURCE, COLLECT, COMPUTE, ANALYST)
 
 #: How many days around a moment are searched for the next job: a long weekend and a holiday
 #: on every anchor venue at once still find one.
@@ -48,6 +52,12 @@ class Job:
         """The run log's name for it: ``cycle:<name>``, ``collect:<MIC>``,
         ``source:<source>.<n>``, ``digest``, ``compute`` or ``analyst``."""
         return f"{self.kind}:{self.name}" if self.kind in NAMED_KINDS else self.kind
+
+    @property
+    def subject(self) -> str:
+        """What the run is of: a source's moments of the day are one subject, a run of any of
+        them reading what the ones before it would have."""
+        return f"{SOURCE}:{self.name.rpartition('.')[0]}" if self.kind == SOURCE else self.command
 
 
 @dataclass(frozen=True, slots=True)
@@ -186,6 +196,11 @@ def jobs_between(
         ]
         day += timedelta(days=1)
     return sorted(found)
+
+
+def late_order(job: Job) -> tuple[int, datetime]:
+    """Late runs by kind (what is read before what is built on it), each kind in time order."""
+    return LATE_KINDS.index(job.kind), job.at
 
 
 def next_job(

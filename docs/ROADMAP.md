@@ -141,7 +141,7 @@ Session 4c (D61). Entries before Session 13 are in `docs/archive/ROADMAP_LOG.md`
 | Can the live account beat a cheap index fund? | Not as it is set, with ideas at 20 % and the reserve in A: it trails by 1.5 to 2.7 points a year even if the analyst passes H19 at θ. With the fund itself as the reserve, it would lead by 0.2 to 1.4 points: EUR 150 a year on 14,000. Computed, not measured | D227, `research/reports/index-hurdle.md` |
 | What does the reserve earn? | A, since D194: 3.22 % a year median after tax in Session 4c, largest fall 11 % (D50: 6.49 % and 20 %; equities held 7.13 %) | `research/reports/core-allocation.md` |
 | Can the account reach the 50 % bar? | Unknown, and unlikely on the record of others: no unlevered whole-account record sustains it. Only the thesis book could; it holds all investable capital by the owner's ruling once promoted, and its record decides whether it keeps it (D185) | `docs/DECISIONS.md` |
-| Does the analyst know something simple rules do not? | Unknown: no answer has been read. H19 would see an edge that pays for its trading 95 times in 100. Whether it ranks better than each rule could not be told (D213) | `research/preregistrations/analyst-adds-recent.md` |
+| Does the analyst know something simple rules do not? | Unknown: no answer has been read. H19 would see an edge that pays for its trading 94 times in 100. Whether it ranks better than each rule could not be told (D213) | `research/preregistrations/analyst-adds-recent.md` |
 | Do the analyst's or the owner's ideas beat the market? | Unknown: none has been graded. The thesis book grades what trades under H13's locked rule; the idea ledger grades every idea that passes its checks under H14, per segment, source and event, and needs about two years a segment for a verdict (`scoreboard ledger`) | `research/preregistrations/thesis-book.md` |
 | What would the Hunter earn? | Unknown: no stock-level test has run; the literature supports less than θ net of decay, costs and tax for every candidate | `research/reports/hunter-feasibility.md` |
 | Can the Hunter's test decide? | Not as registered: the literature supports −0.8 % to +0.8 % a year net for H12 against θ = 2 %, so a sufficient outcome has probability at most 0.009, and no later test reaches 0.05 | `research/reports/hunter-feasibility.md`, D162 |
@@ -149,7 +149,7 @@ Session 4c (D61). Entries before Session 13 are in `docs/archive/ROADMAP_LOG.md`
 
 ## Session log
 
-### Session 37 — The exam's prices, as quoted each day (2026-12-25, v1.21.4)
+### Session 37 — The exam's prices, as quoted each day (2026-12-25, v1.22.1)
 
 - **Landed (D226):** a past close is stored as quoted on its day, with the splits after it undone, in the
   replay's store and in a name's first read by the live collector. A replayed call's path follows its shares.
@@ -160,6 +160,34 @@ Session 4c (D61). Entries before Session 13 are in `docs/archive/ROADMAP_LOG.md`
   spaced; the end moves to about 5 January.
 - **Live findings (`docs/knowledge/macro-sources.md`):** those refusals. No IBKR call.
 - **Next:** the run from the cloud, day by day, then its verdict.
+
+### The data, audited: gaps, stale values and mixed histories (2026-12-25, v1.22.0)
+
+- **Landed (D231):** late runs of what a machine off at night missed; a job due while the start catches up is
+  run (it was lost); a history restated by a split is read again; no running session's quote is kept as a close.
+- **Landed, the SEC's daily index:** each of the last 30 weekdays not yet read is read; one success used to close
+  every day before it, and a filing that could not be read was asked for on every run.
+- **Landed, the analyst's sheet:** prediction markets that closed or went unread leave it; Polymarket's Fed, ECB
+  and inflation events follow their series (four of the eight listed by hand were over); the screen counts the
+  names without a recent close and drops the bars a ticker had under another company. Yahoo: 1,200 names a run.
+- **Checked, no fault:** the macro series' release dates, `as_of` bounds, time zones, names that leave the
+  listings, the store's size (about 0.1 GB a year of stock bars).
+- **Deferred (Follow-ups):** splits of a held share, 24 macro series nobody reads, a company's renames.
+- **Live findings:** none on IBKR. **VERIFY-LIVE:** IBKR's daily history after a split.
+
+### How and when orders go (2026-12-25, v1.21.3)
+
+- **Landed (D228):** five faults, each reproduced in a test before its fix. No stop overnight after a fill, or
+  an exit given up, in the order window's last minutes; entries repriced above what their idea may pay; a
+  successor that bought again what had filled as its cancel crossed it; a gapped-stop alert before the open;
+  and silence once a gapped stop's reprices were spent.
+- **Asked and left as it is:** no orders before the open, after the close or at the auctions; no other hour for
+  the decision cycles; the depth of the stop's limit; the algo rules stay off.
+- **Explored, not evidence** (Yahoo bars of US shares listed today, by throwaway scripts): 414 shares over 720
+  days, no hour better to buy than another (10:30 to 15:30 in New York, -1.6 basis points, t -0.5); acting an
+  hour after a move of 5 % or more outside hours gained nothing significant before costs on large shares (at
+  most 0.5 %, t 1.9) and lost 0.6 to 1.3 % on the rises of small ones; 310 shares over ten years, 5 % of stops
+  at -10 % opened past their limit.
 
 ### The bot's sums, worked out again (2026-12-25, v1.21.2)
 
@@ -1098,6 +1126,7 @@ settles it.
 
 | Item | Added | Settled by |
 |---|---|---|
+| A protective stop sent between the order window's end and the close, the closing auction included, is accepted and rests, in New York and on Xetra (`VERIFY-LIVE(a stop placed in the last minutes of a session)`, D228) | 2026-12-25 | the first entry that fills in its window's last minutes on paper |
 | The off-hours alarm's prices: that SPY (ARCA) before 15:30 and after 22:00 in Madrid, and XDWD in Xetra's session, come with a bid, an ask and an `_updated` that moves, so `alarm status` reads calm and not blind; the paper login's delay against `max_quote_age_minutes`; and that the day's close is served soon after it (`VERIFY-LIVE(quotes outside the regular session)`, D225) | 2026-12-24 | two days of `alarm status` on the machine, once the owner turns it on |
 | The spreads the universe shows in its session, and how many quotes the gate trusts: a thin fund whose quote changes less than once a minute may read as stale and keep the assumed cost (D224) | 2026-12-24 | `capital spreads` on the machine with v1.20.0, the service stopped, on Monday 28 December: once from 10:00 to 17:00 in Madrid for Xetra, once from 16:30 to 21:30 for New York |
 | How IBKR reports a purchase's transaction tax (Spain, France, the United Kingdom): inside the trade's `commission` or as a cash line of its own, which above the 5 EUR tolerance would read as unexplained and freeze buys (`VERIFY-LIVE(a fill's transaction tax)`, D230) | 2026-12-25 | the first real purchase of a Spanish, French or British share |
@@ -1217,23 +1246,41 @@ settles it.
 | `sec_filings` on the machine: the daily index's rows, an 8-K header's items and a 424B4's cover and lock-up read as the fixtures were, inside the SEC's pace (`VERIFY-LIVE(the SEC's filings in service)`, D200) | 34 | the owner's first `sources run sec_filings` |
 | A free results-date or index-change source reachable from the machine (Nasdaq's calendar, Yahoo's): until one is found both are `no_source` lines (`VERIFY-LIVE(a free results-date source)`) | 34 | a session after the events' first week |
 | The weekly forecast panel's first live cohort: the model answers 40 ids a call inside the schema, the coverage reaches 60 %, and the cost per week against the budget (`VERIFY-LIVE(the panel's first cohort)`, D174) | 18a | the first week of `serve` with the analyst's key |
-| The stock bars' first pass: Yahoo answers a 400-day first read for 400 names a run inside the pacing, and the screen's status turns `ok` after the pass (`stocks.bars.first_read_days`, D190; Yahoo was not reachable from the cloud session that set it, and limits the rate after about 2,300 names, 2026-12-23) | challenge of 2026-11-25 | the owner's first `sources run stock_bars` |
+| The stock bars' first pass: Yahoo answers a 400-day first read for 1,200 names a run inside the pacing, and the screen's status turns `ok` after the pass (`stocks.bars.first_read_days`, D190; Yahoo was not reachable from the cloud session that set it, and limits the rate after about 2,300 names, 2026-12-23) | challenge of 2026-11-25 | the owner's first `sources run stock_bars` |
 | The reserve's paper cycle under variant A: each of the nine roles resolves to a pinned fund IBKR confirms, and the roles below the minimum trade under the cap say why (D194; RUNBOOK part D) | owner rulings of 2026-11-25 | the reserve's paper cycle |
+| IBKR's daily history after a split of a collected instrument: the closes served again are on the new shares (IBKR's article says so for its trade history; unread on the Web API), the run says `restated` and the whole history is replaced (D231) | the data audit | the first split of a collected instrument |
 
 ## Follow-ups
 
+- **Macro series nobody reads:** the BIS policy rates (12), credit gaps (4) and effective exchange rates (4),
+  Japan's monetary base and dollar rate, and the Fed's excess bond premium and spread. Put the policy rates on
+  the analyst's sheet or stop collecting them.
+- **The screen's inputs:** on the exam's store, 1,238 of the 3,773 names over the floors have all three; 2,405
+  lack a gross profit, 994 of them financial companies, which have none. About 400 state a revenue and its cost
+  instead of the `GrossProfit` tag (the SEC's frames of 2025 and 2026): the difference would rank a third more.
+- **Stock listings:** a company's name, exchange and SIC are kept as first read; a rename or a move to another
+  exchange is not seen. The laptop's store has no backup (`deploy/backup.sh` is for the server).
+- **Splits before a name's first read (D229):** the bars of the live store's first reads, in November 2026, are
+  on the shares of that day, so the screen does not see the splits before it. Seven profitable names over the
+  floors at 24 December (SNDK and CVNA among them), none in the sheet's 20 lines; each ends with the company's
+  next annual report. A second read would need a migration.
+- **Orders (D228):** a fill first seen after the close still waits for the next open to get its stop; placing it
+  while the venue is closed needs IBKR to be seen accepting it there, venue by venue. The commission a reprice
+  after a partial fill pays (`docs/knowledge/ibkr-orders.md`) is read from the first real fills. The algo rules
+  and limit-on-close orders are worth a paper test only once an order is large enough for the spread to
+  outweigh IBKR's minimum commission.
 - **The reserve on the live account (D227):** if the owner rules for the index fund, `equity reference` in
   `core.variants` buys once and holds: check that deposits and what a closed idea returns go back into the
   fund, let live differ from paper, and make D193's brake read the ideas alone. For D50, the last two.
 - **Spain's new tax account (D227):** in February 2027, read BOE-A-2026-20823, the ministerial order and the
   CNMV's register, and whether a broker with an API offers it. Until then it is the owner's own matter.
-
 - **The off-hours alarm (D225):** it does not see the Asian night: no broad fund on Tokyo or Hong Kong is
   pinned to stand for the market there. A split or a large dividend of a holding reads as a fall: it stops the
   buys of that holding until the close and says so; the events' calendar could excuse it.
 - **A split of a held share (D230):** nothing tells it from a crash. The thesis's levels stay at the old price,
   so its exit would sell for an invalidation that did not happen, and the simulated book would read a loss.
-  Reconciliation sees the broker's new quantity and freezes buys, not exits. It needs a source of splits.
+  Reconciliation sees the broker's new quantity and freezes buys, not exits. The bars are put right and the
+  ratio is known where they are (`Backfill._restated`, D231): the guard stores it there, with its reader.
 - **Tax on a real account (D222):** under a cap, the monthly report's "Realised tax" is the account's, the
   owner's own trades included, not the book's. What the taxpayer holds at other brokers counts for FIFO and
   the two-month rule and is not read (`holdings external` has no lots). A live start on a store that holds

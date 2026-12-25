@@ -341,6 +341,28 @@ def test_the_act_now_view_says_why_each_instant_is_blocked(
     assert saturday.reason is BlockReason.NOT_A_SESSION
 
 
+def test_a_resting_stop_is_judged_from_the_open_to_the_close_less_the_incidents(
+    build_calendars: Callable[..., Calendars],
+) -> None:
+    calendars = build_calendars(("XNYS", "XETR"), incidents=IncidentBook((halt(),)))
+
+    def resting(mic: str, day: int, hour: int, minute: int) -> BlockReason | None:
+        at = datetime(2026, 10, day, hour, minute, tzinfo=UTC)
+        return calendars.tradability(mic, at, resting=True).reason
+
+    assert resting("XNYS", 9, 13, 29) is BlockReason.OUTSIDE_WINDOW  # before the open
+    assert resting("XNYS", 9, 13, 30) is None  # inside the first half hour, no order goes
+    assert resting("XNYS", 9, 19, 59) is None  # the closing auction gathers its orders
+    assert resting("XNYS", 9, 20, 0) is BlockReason.OUTSIDE_WINDOW
+    assert resting("XNYS", 9, 15, 30) is BlockReason.INCIDENT_OVERLAP
+    assert resting("XNYS", 10, 15, 0) is BlockReason.NOT_A_SESSION
+    window = calendars.tradability(
+        "XETR", datetime(2026, 10, 9, 7, 5, tzinfo=UTC), resting=True
+    ).window
+    assert window is not None
+    assert window.start == datetime(2026, 10, 9, 7, 0, tzinfo=UTC)
+
+
 def test_an_incident_covering_the_whole_day_leaves_nothing_partial(
     build_calendars: Callable[..., Calendars],
 ) -> None:

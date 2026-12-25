@@ -83,15 +83,13 @@ def test_a_source_is_run_by_name_and_a_dry_run_writes_nothing(
         router.get(GAMMA).mock(
             side_effect=lambda request: Response(
                 200,
-                json=december
-                if request.url.params.get("slug") == "fed-decision-in-december-20260729232808632"
-                else [],
+                json=december if request.url.params.get("series_slug") == "fomc" else [],
             )
         )
         status, out = _run("sources", "run", "polymarket", "--dry-run")
-    assert status == 2  # degraded: the other curated events listed no open market
+    assert status == 2  # degraded: the other curated targets listed no open market
     assert "polymarket: degraded (3 rows)" in out
-    assert "event:us-recession-by-end-of-2026: degraded" in out
+    assert "event:how-many-fed-rate-cuts-in-2027: degraded" in out
     assert "run: degraded" in out
     settings = load_config(config_dir).settings
     with open_store(settings, data_dir) as store:

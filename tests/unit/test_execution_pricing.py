@@ -6,6 +6,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 from datetime import UTC, datetime
 from decimal import Decimal
+from typing import Any
 
 import pytest
 from order_rig import INSTRUMENTS, STOCK
@@ -215,6 +216,65 @@ def test_a_reprice_that_would_not_move_toward_the_touch_is_none(pricer: Pricer) 
         OrderSide.BUY, Decimal("99"), quote(), sigma=None, rules=rules((500.0, 0.01)), done=0
     )
     assert no_tick.price is None
+
+
+@pytest.mark.parametrize(
+    ("cap", "limit"), [(None, "99.99"), ("120", "99.99"), ("99.956", "99.95"), ("90", "90.00")]
+)
+def test_a_buy_starts_at_the_cap_when_it_is_below_the_patient_limit(
+    pricer: Pricer, cap: str | None, limit: str
+) -> None:
+    priced = pricer.initial(
+        INSTRUMENTS[STOCK],
+        OrderSide.BUY,
+        quote(),
+        sigma=None,
+        rules=CENTS,
+        algos=(),
+        venue="XNYS",
+        cap=None if cap is None else Decimal(cap),
+    )
+    assert priced.price == LimitPrice(limit=Decimal(limit))
+
+
+def test_an_algo_is_capped_by_the_idea_when_that_is_lower_than_the_collar(
+    shipped_settings: ObliskConfig,
+) -> None:
+    pricer = Pricer(with_algos(shipped_settings, enabled=True))
+
+    def first(cap: str) -> Any:
+        return pricer.initial(
+            INSTRUMENTS[STOCK],
+            OrderSide.BUY,
+            quote(),
+            sigma=None,
+            rules=CENTS,
+            algos=ADAPTIVE,
+            venue="XNYS",
+            cap=Decimal(cap),
+        ).price
+
+    assert isinstance(first("100.2"), AlgoLimitPrice)
+    assert first("100.2").limit == Decimal("100.20")
+    assert first("200").limit == Decimal("100.50")  # the collar still holds
+    assert first("0.004") is None  # below one tick: no price at all
+
+
+def test_a_reprice_stops_at_the_cap_and_rests_there(pricer: Pricer) -> None:
+    def step(current: str, cap: str) -> Any:
+        return pricer.reprice(
+            OrderSide.BUY,
+            Decimal(current),
+            quote(),
+            sigma=None,
+            rules=CENTS,
+            done=2,
+            cap=Decimal(cap),
+        ).price
+
+    assert step("99.99", "100.05") == LimitPrice(limit=Decimal("100.05"))
+    assert step("100.05", "100.05") is None
+    assert step("99.99", "100.30") == LimitPrice(limit=Decimal("100.10"))  # the touch
 
 
 def test_ticks_round_both_ways_and_follow_the_graded_rules() -> None:

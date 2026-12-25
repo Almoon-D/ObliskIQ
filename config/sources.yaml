@@ -880,8 +880,9 @@ sources:
     timezone: America/New_York
     # SEC's fair-access limit is ten requests a second.
     request_spacing_seconds: 0.15
-    # A first run, or one after a gap, reads at most this many days back.
-    lookback_days: 10
+    # Every day of the last this many not read whole yet is asked for, so a day that failed, or
+    # that found the service off, is not lost: the window the cluster inputs look back over.
+    lookback_days: 30
     # The cluster inputs: open-market purchases (code P) by officers and directors over the
     # trailing window of filing dates.
     purchase_code: P
@@ -889,9 +890,11 @@ sources:
 
   # ── filings (the fact sheet's events; MASTER_PLAN §5.5; DECISIONS D189, D200) ──
   filings:
-    # Each run reads the daily form index of every day since the last one read (at most this
-    # many days back), through insiders' index template, archive, time zone and pace.
-    lookback_days: 10
+    # Each run reads the daily form index of every day of the last this many not read whole yet,
+    # through insiders' index template, archive, time zone and pace: the window of the fact
+    # sheet's events (llm.analyst.fact_sheet.events_window_days). The first run asks for one
+    # header a filing over all of it, about half an hour.
+    lookback_days: 30
     # Forms whose header states item numbers, kept for the companies of the newest listing
     # snapshot; each kept item is an event of its kind. An item not named here is not an event.
     item_forms: ["8-K"]
@@ -935,17 +938,16 @@ sources:
   events:
     polymarket:
       gamma_url: https://gamma-api.polymarket.com
-      # Curated events (macro-relevant, each a set of binary markets), by Gamma event slug,
-      # read 2026-10-23. An event that ends drops out; its replacement is a reviewed edit.
+      # Curated series, by Gamma series slug, read 2026-12-25: the Fed's and the ECB's decisions
+      # and the US inflation prints. The next event of each to end is read, so the meeting after
+      # takes the place of the one that is over with no edit.
+      curated_series: [fomc, ecb-interest-rates, us-annual-inflation, us-monthly-inflation]
+      # Curated events that belong to no series, or lie further ahead than its next one, by Gamma
+      # event slug, read 2026-12-25. An event that ends drops out; its replacement is a reviewed
+      # edit.
       curated_events:
-        - fed-decision-in-october-20260617190323537
-        - fed-decision-in-december-20260729232808632
-        - fed-decision-in-january-20260729233815502
-        - how-many-fed-rate-cuts-in-2026
-        - ecb-interest-rates-december-2026
-        - us-recession-by-end-of-2026
+        - how-many-fed-rate-cuts-in-2027
         - us-recession-by-end-of-2027-20260807185409760
-        - october-inflation-us-monthly
       # Tag discovery: open events under these tags are recorded as candidates for curation.
       discovery_tags: [fed-rates, macro-indicators, recession, tariffs, geopolitics]
       discovery_limit: 20
@@ -1145,8 +1147,11 @@ sources:
       # filing). A judgement: a fiscal year and a half.
       max_age_days: 550
     bars:
-      # Names read per run, least recently read first; one Yahoo request each.
-      max_symbols_per_run: 400
+      # Names read per run, least recently read first; one Yahoo request each. Four runs a day
+      # read every listed name in about a day, and one run a day (a machine that is on for part of
+      # it) within the age past which the screen leaves a name out. Yahoo refused a reader after
+      # about 2,300 names in twelve minutes (2026-12-23); a run asks for half as many in fifteen.
+      max_symbols_per_run: 1200
       # Seconds between two requests (Yahoo throttles silently past about 100 symbols in 20
       # seconds, docs/knowledge/research-sources.md).
       request_spacing_seconds: 0.3

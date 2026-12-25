@@ -4748,6 +4748,22 @@ close); refusing delayed quotes (orders already rest on them, and paper reads th
 Rejected: borrowed exposure through options, factor funds, odd-lot tenders (the report); moving θ or H19's
 readings; editing D194 without the owner. The 50 % bar is his and stands (D193).
 
+## How and when orders go (2026-12-25)
+
+### D228 · Orders keep to the regular session; a stop is placed until the close and an entry stops at its idea's price (§5.5, §5.12; amends D58, D67, D99)
+
+- **Asked:** the owner, whether orders should go before the open, after the close or at the auctions. **No:**
+  IBKR triggers no stop there, the spread is about seven times wider and prices adjust to news in seconds
+  (`docs/knowledge/ibkr-orders.md`). Exploratory bars of 414 US shares showed no better hour to buy.
+- **Stops** are placed, resized and put back from the session's open to its close: an entry filled, or an exit
+  given up, in the order window's last minutes was left without one overnight. A gapped stop is repriced or
+  alerted in the order window alone, and alerted once its steps are spent.
+- **The price cap:** an idea's shares are never bought above its entry limit, nor more than the collar's 0.5 %
+  above the last price that pays `thesis.min_gain_to_loss`: the gate judged one moment, the order chased on.
+- **A successor** leaves out what its order's status reports as filled, whether or not the trades list it.
+- **Rejected:** stops placed while a venue is closed (seen accepted on paper for one US share only); a deeper
+  stop limit (after 795 gaps past it, waiting for the close cost nothing on average); auction orders.
+
 ## The data, audited (2026-12-25)
 
 ### D229 · Earnings per share are restated by the splits since they were filed (§5.5; amends D180)
@@ -4781,6 +4797,22 @@ out every name with a recent split (it loses the companies that rose most).
 
 Rejected: correcting past simulated fills (a record is not rewritten); renumbering which of a day's lots takes a
 deferred loss (the locked studies ran on that order, and the law sets none within a day).
+
+## The data, audited: what a night off missed (2026-12-25)
+
+### D231 · What a machine that is off at night missed is read when it is on again (§5.14)
+
+- **Found:** collections, the compute step and the analyst run after New York's close, and a job more than two
+  hours late was recorded as missed: a machine off at night had no analyst's ideas and no fresh prices.
+- **Decision:** of each source, venue collection, compute step and analyst run, the newest one missed in five
+  days is made late, one at a time, with no decision cycle due within 45 minutes. A cycle or a digest belongs
+  to its moment and is still missed. A late analyst reads the sheet of the day it runs.
+- **A late collection takes the bars only.** IBKR serves bars by date; quotes, chains and curves are the
+  moment's. So a collection run by hand takes none from a venue whose session is running either.
+- **A split restates history.** When every close IBKR serves again differs from the held one by 2 % or more, the
+  whole history is read again and replaced at once; if it now starts later, the held one stays and it says so.
+
+Rejected: making every missed run (one covers the others); a table of splits (nothing reads it yet, D150).
 
 ## The exam's prices (2026-12-25)
 

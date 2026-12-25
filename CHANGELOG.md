@@ -5,7 +5,7 @@ All notable changes to ObliskIQ are recorded here. The format follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Every version below 1.0.0 is a
 pre-release; the release workflow publishes each version's section as its release notes.
 
-## [1.21.4] - 2026-12-25
+## [1.22.1] - 2026-12-25
 
 A share's past price is the one quoted that day, not the one a later split makes of it (D226). No IBKR call
 and no change of the store.
@@ -16,6 +16,41 @@ and no change of the store.
   analyst's exam (H19) and replay (H15), kept them so: a sheet showed what nobody could know on its date, and
   a cheap share could pass the commission floor on a price it only had later. The splits are now undone.
 - The replay judges a call's target and exit on the shares of the day it was made.
+
+## [1.22.0] - 2026-12-25
+
+What a machine that is off at night missed is read when it is on again, and faults found by auditing the bot's
+data are fixed (D231). No IBKR call and no change of the store.
+
+### Added
+
+- Late runs: the newest missed run of each source, collection, compute step and of the analyst is made once the
+  service is on, clear of the decision cycles (`runtime.late_run_days`, `runtime.late_run_clear_minutes`).
+
+### Fixed
+
+- A job that fell due while the service was still catching up at its start was lost without a word.
+- Days of the SEC's index that failed, or passed with the machine off, are read later.
+- After a split, IBKR's older bars stayed on the old shares and read as a crash; the history is read again whole.
+- A collection run by hand during a session replaced the last close's quotes with the moment's.
+- Prediction markets already over stayed on the analyst's sheet, first; the ones watched follow the next meeting.
+- Prices of the listed stocks are read about once a day, not every four, and the sheet says how many are old.
+- A ticker that passes to another company no longer brings the old one's prices with it.
+
+## [1.21.3] - 2026-12-25
+
+Five faults in how orders are priced and protected, found by checking when and how they go (D228). No IBKR
+call. Orders still go in the regular session only.
+
+### Fixed
+
+- A share that fills in the last minutes of the order window gets its protective stop before the close. It
+  could stay without one until 30 minutes after the next open. The same for a sale that did not complete.
+- An idea is never bought above its own entry limit, nor well above the price where its gain stops paying its
+  risk: the order used to follow the price for hours.
+- An order that partly filled while it was being cancelled is retried for what is left, not for the whole.
+- No false "the stop did not sell" message before the open, and one is sent when a deep fall leaves a stop
+  behind after its last reprice. Before, there was silence.
 
 ## [1.21.2] - 2026-12-25
 

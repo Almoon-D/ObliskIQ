@@ -470,7 +470,7 @@ async def test_the_new_filings_of_followed_issuers_are_stored_once(
             return httpx.Response(200, text=award)
         if url == f"{ARCHIVE}/{broken}":
             return httpx.Response(200, text="not a submission")
-        return httpx.Response(500)  # pragma: no cover - nothing else is asked
+        return httpx.Response(404)  # Wednesday's index: no filing that day
 
     async with httpx.AsyncClient() as client:
         with respx.mock as router:
@@ -491,12 +491,16 @@ async def test_the_new_filings_of_followed_issuers_are_stored_once(
     again = sent[asked:]
     assert again == [TICKERS, INDEX.format(day="20261002")]
     assert second.status == "skipped"
+    # The filing that does not parse is not asked again: its day is read whole.
+    assert "index:2026-10-01" in source_repo.succeeded_targets(store, "sec_edgar", "index:")
 
 
 async def test_a_past_day_without_an_index_is_read_as_closed(
     shipped_settings: ObliskConfig, store_worker: StoreWorker, store: Store
 ) -> None:
-    monday = datetime(2026, 10, 13, 23, 0, tzinfo=UTC)  # Columbus Day, the 12th, has no index
+    # Columbus Day, the 12th, has no index. On the 13th it may still be posted; on the 14th it is
+    # taken as closed.
+    tuesday, wednesday = (datetime(2026, 10, day, 23, 0, tzinfo=UTC) for day in (13, 14))
 
     def answer(request: httpx.Request) -> httpx.Response:
         url = str(request.url)
@@ -509,7 +513,9 @@ async def test_a_past_day_without_an_index_is_read_as_closed(
     async with httpx.AsyncClient() as client:
         with respx.mock as router:
             router.route().mock(side_effect=answer)
-            await collector(shipped_settings, store_worker, client, now=monday).run()
+            await collector(shipped_settings, store_worker, client, now=tuesday).run()
+            assert source_repo.succeeded_targets(store, "sec_edgar", "index:") == ()
+            await collector(shipped_settings, store_worker, client, now=wednesday).run()
     done = source_repo.succeeded_targets(store, "sec_edgar", "index:")
     assert done == ("index:2026-10-12",)  # the 11th is a Sunday, never asked
 

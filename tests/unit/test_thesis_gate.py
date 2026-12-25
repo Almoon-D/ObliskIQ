@@ -21,6 +21,7 @@ from obliskiq.engines.thesis.gate import (
     ThesisGate,
     describe,
     gain_to_loss,
+    highest_entry,
     screen,
     view_findings,
 )
@@ -295,6 +296,21 @@ def test_the_gain_to_loss_ratio_is_measured_at_the_price() -> None:
     assert gain_to_loss(idea, D(45)) == D(3)
     assert gain_to_loss(idea, D(40)) is None
     assert gain_to_loss(idea, D(60)) is None
+
+
+def test_the_most_an_entry_pays_is_the_last_price_the_gate_passes_and_its_spread(
+    gate: ThesisGate,
+) -> None:
+    idea = thesis(target=D(70))
+    last = highest_entry(idea, D(2), D(0))
+    assert last == D(50)  # 20 to gain, 10 to lose
+    assert gate.evaluate(idea, facts(reference=last)).passed
+    above = gate.evaluate(idea, facts(reference=last + D("0.01")))
+    assert codes(above.findings) == ["gain_to_loss"]
+    assert highest_entry(idea, D(2), D("0.005")) == D("50.25")
+    # The idea's own entry limit is never passed, by the spread either.
+    assert highest_entry(thesis(target=D(70), entry_max=D(48)), D(2), D("0.005")) == D(48)
+    assert highest_entry(thesis(target=D(70), entry_max=D(55)), D(2), D("0.005")) == D("50.25")
 
 
 # ── the thesis's own exits ──
