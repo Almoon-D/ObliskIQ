@@ -24,12 +24,17 @@ the rest are recorded ``outside`` and move nothing.
   and disposed of when it goes out (a conversion back, a payment for a purchase) at its base value
   that day; the difference is a gain or a loss. Currency paid out of a balance the book holds no
   lots for (cash the account had before the bot) is noted, never invented.
+* **A split** (``store/share_changes.py``) puts the lots on the new shares, in its place among the
+  fills: it is no sale, so no lot's cost or date moves. The fraction of a share a reverse split
+  leaves stays in the lots: what the broker pays for it is not in its fills. When one is learned
+  after a trade of the new shares was taken as one of the old, the record is worked out again from
+  its fills, and the store says so.
 * **What the book cannot account for** — an instrument without tax facts, a day without a rate, a
   sale of units it holds no lots for (an unmanaged holding) — is recorded ``incomplete`` with why,
   and the security's lots are then incomplete: the hooks report it rather than answer from them.
 
-:meth:`TaxBook.rebuild` works a paper account's whole record out again from its fills. A real
-account's is never rewritten.
+:meth:`TaxBook.rebuild` works a paper account's whole record out again from its fills, for the
+owner. A real account's is worked out again for nothing but a split learned late.
 
 The decision hooks (``tax_cost``, ``wash_sale_conflict``, ``harvestable_losses`` and the trial of
 several sales) are served from these lots through :class:`TaxHooks`. Years settle once the year is
@@ -43,11 +48,13 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from decimal import Decimal
+from typing import Final
 
 from ..config.schema import ObliskConfig
 from ..config.schema_universe import UniverseConfig
 from ..domain.enums import AssetClass
 from ..domain.orders import Fill, OrderSide
+from ..domain.share_change import ShareChange, fill_since, whole
 from ..domain.tax import (
     ProposedTrade,
     Realisation,
@@ -68,6 +75,7 @@ from ..logging_setup import get_logger
 from ..store import fx as fx_repo
 from ..store import lots as lots_repo
 from ..store import orders as orders_repo
+from ..store import share_changes as change_repo
 from ..store import theses as thesis_repo
 from ..store.db import Store
 from ..store.fx import FxRate
@@ -94,6 +102,8 @@ _KINDS = {
 
 #: The earliest stamp: every fill is after it.
 _EPOCH = datetime.min.replace(tzinfo=UTC)
+#: Who works the record out again after a split learned late.
+TAX_BOOK_ACTOR: Final = "the tax book"
 
 
 @dataclass(frozen=True, slots=True)
@@ -197,7 +207,8 @@ class TaxHooks:
 
     def complete(self, conid: int, units: Decimal) -> bool:
         """Whether the lots account for ``units`` of ``conid`` (and none of its fills was
-        incomplete): only then do the hooks answer for it."""
+        incomplete), the fraction of a share a split left aside: only then do the hooks answer for
+        it."""
         key = security_key(conid)
         if key in self._incomplete:
             return False
@@ -205,7 +216,8 @@ class TaxHooks:
             self._engine.identity(key)
         except TaxError:
             return False
-        return self._engine.quantity(key) == units
+        held = self._engine.quantity(key)
+        return units in (held, whole(held))
 
     def lots(self, conid: int) -> tuple[TaxLot, ...]:
         return self._engine.lots(security_key(conid))
@@ -367,17 +379,40 @@ class TaxBook:
         return await self._worker.run(fx_repo.record_rates, rates) if rates else 0
 
     async def catch_up(self) -> CatchUp:
-        """Take every fill not taken yet, oldest first; settle the years that are over."""
+        """Take every fill and every split not taken yet, oldest first; settle the years that are
+        over."""
         outcome = CatchUp()
+        late = await self._worker.run(_split_late)
+        if late:
+            why = f"{', '.join(late)} split before a trade the lots took as one of its old shares"
+            await self._again(actor=TAX_BOOK_ACTOR, reason=why, save=True)
+            outcome.notes.append(f"the record was worked out again: {why}")
         engine = await self.engine()
         taken = await self._worker.run(lots_repo.taken_fills)
+        split = set(await self._worker.run(lots_repo.taken_changes))
         fills = [
             fill
             for fill in await self._worker.run(_all_fills)
             if not fill.simulated and fill.execution_id not in taken
         ]
+        changes = await self._worker.run(_all_changes)
         own = await self._own_fills()
-        for fill in fills:
+        for event in _in_order(fills, [c for c in changes if c.change_id not in split]):
+            if isinstance(event, ShareChange):
+                assert event.change_id is not None  # read from the store
+                engine = self._split(engine, event)
+                await self._worker.run(
+                    lots_repo.record_taken_change,
+                    event.change_id,
+                    state=self._state(engine),
+                    at=self._now(),
+                )
+                split.add(event.change_id)
+                outcome.notes.append(f"conid {event.conid}'s lots are on its new shares")
+                continue
+            # One the broker listed after the lots went on the new shares goes in on those.
+            mine = [c for c in changes if c.change_id in split and c.conid == event.conid]
+            fill = fill_since(event, mine)
             made = await self._take(engine, fill, own)
             if isinstance(made, str):
                 outcome.waiting = made
@@ -405,6 +440,9 @@ class TaxBook:
         whose record a return may already rest on."""
         if not self._paper:
             raise TaxError("only a paper account's tax record can be worked out again")
+        return await self._again(actor=actor, reason=reason, save=save)
+
+    async def _again(self, *, actor: str, reason: str, save: bool) -> Rebuild:
         before = await self._worker.run(lots_repo.load_tax_state)
         taken = await self._worker.run(lots_repo.taken_fills)
         await self._read_pinned_shares()
@@ -412,10 +450,15 @@ class TaxBook:
         engine = LotEngine(self._policy, ())
         waiting: str | None = None
         made: list[_Taken] = []
-        for fill in await self._worker.run(_all_fills):
-            if fill.simulated:
+        split: list[int] = []
+        fills = [fill for fill in await self._worker.run(_all_fills) if not fill.simulated]
+        for event in _in_order(fills, await self._worker.run(_all_changes)):
+            if isinstance(event, ShareChange):
+                assert event.change_id is not None  # read from the store
+                engine = self._split(engine, event)
+                split.append(event.change_id)
                 continue
-            one = await self._take(engine, fill, own)
+            one = await self._take(engine, event, own)
             if isinstance(one, str):
                 waiting = one  # the next heartbeat takes it and what came after it
                 break
@@ -426,6 +469,7 @@ class TaxBook:
             await self._worker.run(
                 lots_repo.record_tax_rebuild,
                 [(one.fill, one.realisations) for one in made],
+                changes=split,
                 state=after,
                 at=self._now(),
                 actor=actor,
@@ -438,6 +482,15 @@ class TaxBook:
             outcomes_after=Counter(one.fill.outcome for one in made),
             waiting=waiting,
         )
+
+    @staticmethod
+    def _split(engine: LotEngine, change: ShareChange) -> LotEngine:
+        """``engine`` with the lots of the security on its new shares."""
+        after = engine.copy()
+        after.change_shares(
+            security_key(change.conid), new=change.new_shares, old=change.old_shares
+        )
+        return after
 
     async def _own_fills(self) -> frozenset[str] | None:
         """The executions that count on a paper account; ``None`` on a real one, where all do."""
@@ -613,3 +666,39 @@ def _book_executions(store: Store) -> frozenset[str]:
 def _all_fills(store: Store) -> list[Fill]:
     """Every recorded fill, oldest first."""
     return orders_repo.fills_between(store, since=_EPOCH, as_of=datetime.max.replace(tzinfo=UTC))
+
+
+def _all_changes(store: Store) -> list[ShareChange]:
+    """Every recorded split."""
+    return [change for found in change_repo.changes(store).values() for change in found]
+
+
+def _split_late(store: Store) -> list[str]:
+    """The securities whose split the lots are not on yet, though they took a trade of its new
+    shares."""
+    done = lots_repo.taken_changes(store)
+    ahead = [change for change in _all_changes(store) if change.change_id not in done]
+    if not ahead:
+        return []
+    taken = lots_repo.taken_fills(store)
+    traded = [
+        fill
+        for fill in _all_fills(store)
+        if (one := taken.get(fill.execution_id)) is not None and one.outcome != "outside"
+    ]
+    return [
+        f"conid {change.conid}"
+        for change in ahead
+        if any(f.conid == change.conid and f.executed_at >= change.effective_at for f in traded)
+    ]
+
+
+def _in_order(fills: Sequence[Fill], changes: Sequence[ShareChange]) -> list[Fill | ShareChange]:
+    """The fills, oldest first, with each split before the first fill on the new shares."""
+    ahead = sorted(changes, key=lambda change: (change.effective_at, change.change_id or 0))
+    events: list[Fill | ShareChange] = []
+    for fill in fills:
+        while ahead and ahead[0].effective_at <= fill.executed_at:
+            events.append(ahead.pop(0))
+        events.append(fill)
+    return [*events, *ahead]

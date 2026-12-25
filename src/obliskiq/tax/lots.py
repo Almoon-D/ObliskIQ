@@ -31,6 +31,7 @@ from datetime import date
 from decimal import Decimal
 from typing import Final, Literal
 
+from ..domain.share_change import SHARE_PLACES
 from ..domain.tax import (
     IncomeEvent,
     OpenLossWindow,
@@ -280,6 +281,22 @@ class LotEngine:
             self._sequence = max(self._sequence, number)
 
     # ── events ──
+
+    def change_shares(self, security: str, *, new: int, old: int) -> None:
+        """Put the lots and the open loss windows of ``security`` on its new shares, ``new`` for
+        every ``old`` one: a split is no sale, so what they cost and the losses they carry stay.
+        The lots add up to the holding on the new shares, a fraction of a share included."""
+        held = shown = ZERO
+        for lot in self._lots.get(security, []):
+            held += lot.quantity
+            target = (held * new / old).quantize(SHARE_PLACES)
+            lot.quantity = target - shown
+            lot.replacement_units = min(lot.replacement_units * new / old, lot.quantity)
+            shown = target
+        for window in self._windows:
+            if window.security == security:
+                window.units = window.units * new / old
+                window.loss_per_unit = window.loss_per_unit * old / new
 
     def acquire(self, security: str, *, on: date, quantity: Decimal, cost: Decimal) -> TaxLot:
         """Open a lot of ``quantity`` units costing ``cost`` in all."""

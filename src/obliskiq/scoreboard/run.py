@@ -451,7 +451,7 @@ def executions(
     modelled = ModelledCost(store, settings)
     found: list[Execution] = []
     for item in order_repo.intent_fills(store):
-        fill = item.fill
+        fill = item.as_traded
         intent_id = item.intent_id
         if fill.simulated or intent_id is None:
             continue

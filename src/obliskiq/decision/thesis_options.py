@@ -474,11 +474,14 @@ class ThesisOptions:
     # ── the twins ──
 
     async def twins(self, read: BookRead, plan: ThesisPlan) -> list[TwinClose]:
-        """The open twins that reached one of their thesis's exits on the underlying's price."""
+        """The open twins that reached one of their thesis's exits on the underlying's price; none
+        on an underlying that may have split."""
         closing: list[TwinClose] = []
         for chosen in await self._worker.run(link_repo.open_twins):
             thesis = await self._worker.run(thesis_repo.get_thesis, chosen.thesis_id)
             if thesis is None or thesis.mode is not plan.mode:
+                continue
+            if chosen.underlying_conid in read.doubts:
                 continue
             reference = await self._reference(chosen.underlying_conid, read)
             due = exit_due(thesis, reference, read.today)

@@ -17,9 +17,12 @@ run reads and plans, and writes nothing: no NAV row, no run record, no question,
 order. The owner hears a run summary when a cycle did something or something failed, and every
 question the planner asks.
 
+**The split guard** (``orchestration/share_guard.py``) looks first in both the heartbeat and the
+cycle, where it runs before the reconciliation: what is compared, decided and sent is on the
+shares of today.
+
 **The off-hours alarm** (``orchestration/market_alarm.py``), when the owner has turned it on, looks
-first in both the cycle and the heartbeat: what it stops is stopped before anything is decided or
-sent.
+next in both: what it stops is stopped before anything is decided or sent.
 
 **The heartbeat** (every ``runtime.heartbeat_seconds``): the executor's cycle over the intents
 already made, so reprices keep their pace, a staged intent goes out as its venue opens, a fill
@@ -87,6 +90,7 @@ from .nav import NavCollector, NavOutcome
 from .parts import CapitalParts
 from .runlog import DEGRADED, ERROR, OK, PARTIAL, SKIPPED, RunRecord, StepOutcome
 from .scoreboard_jobs import ScoreboardJobs
+from .share_guard import ShareRound
 
 log = get_logger("orchestration.jobs")
 
@@ -140,10 +144,12 @@ class Jobs:
         ping_url: SecretStr | None = None,
         scoreboard: ScoreboardJobs | None = None,
         alarm: AlarmRound | None = None,
+        shares: ShareRound,
     ) -> None:
         self._settings = settings
         self._scoreboard = scoreboard
         self._alarm = alarm
+        self._shares = shares
         self._path = path
         self._rebalancer = rebalancer
         self._thesis = thesis
@@ -196,6 +202,7 @@ class Jobs:
             mode = await path.modes.current()
             result.nav = await record.step("nav", lambda: self._read_nav(dry_run), _judge_nav)
             if not dry_run:
+                await self._shares.run()
                 await self._reconcile()
                 if self._alarm is not None:
                     await self._alarm.run()
@@ -463,6 +470,7 @@ class Jobs:
         path = self._path
         at = self._now()
         problems: list[str] = []
+        await self._shares.run(tell=HEARTBEAT)
         if self._alarm is not None:
             await self._alarm.run(blind_to=HEARTBEAT)
         try:

@@ -39,6 +39,7 @@ from obliskiq.domain.orders import (
     Sleeve,
     TimeInForce,
 )
+from obliskiq.domain.share_change import ShareChange
 from obliskiq.research.prereg import (
     ForwardBookPrereg,
     ForwardBookSpec,
@@ -74,6 +75,7 @@ from obliskiq.store.fx import FxRate
 from obliskiq.store.nav import NavReading
 from obliskiq.store.scoreboard import AllocationEvent, Call, Drill, LayerEvent, LayerMonth, Look
 from obliskiq.store.session_events import SessionEvent
+from obliskiq.store.share_changes import insert_change
 
 D = Decimal
 REFERENCE = 163606916
@@ -785,3 +787,25 @@ def test_performance_says_why_when_a_flow_has_no_rate(
     view = performance(store, shipped_settings, since=date(2026, 10, 1), as_of=date(2026, 11, 2))
     assert view.account.reason is not None
     assert "GBP" in view.account.reason
+
+
+def test_an_execution_is_measured_on_the_shares_it_traded(
+    store: Store, shipped_settings: ObliskConfig
+) -> None:
+    """A split since changes neither its price beside its own quote nor the count: the fraction of
+    a share it left was paid in cash and is no execution."""
+    start = datetime(2026, 3, 2, 10, tzinfo=UTC)
+    _intent(store, mode=ExecutionMode.PAPER, at=start, quote=_quote(start))
+    (before,) = executions(store, shipped_settings, mode=ExecutionMode.PAPER, since=None)
+    after = start + timedelta(days=2)
+    insert_change(
+        store,
+        ShareChange(
+            conid=STOCK, new_shares=1, old_shares=3, last_session=after.date(),
+            effective_at=after, recorded_at=after, price_after=D(300), recorded_by="test",
+            detail="test",
+        ),
+    )  # fmt: skip
+    entries = order_repo.intent_fills(store)
+    assert [entry.intent_id is None for entry in entries] == [False, True]
+    assert executions(store, shipped_settings, mode=ExecutionMode.PAPER, since=None) == [before]

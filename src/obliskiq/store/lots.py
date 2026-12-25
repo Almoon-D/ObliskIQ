@@ -181,6 +181,27 @@ def record_taken_fill(
         _insert_taken(store, taken, realisations)
 
 
+def record_taken_change(store: Store, change_id: int, *, state: TaxState, at: datetime) -> None:
+    """Record that the lots are on the new shares of a recorded change, with the new state, in one
+    transaction. A change taken before is refused."""
+    with store.transaction():
+        _save_state(store, state, saved_at=at)
+        _insert_taken_change(store, change_id, at)
+
+
+def _insert_taken_change(store: Store, change_id: int, at: datetime) -> None:
+    store.execute(
+        "INSERT INTO tax_share_changes (change_id, taken_at) VALUES (?, ?)",
+        (change_id, stamp_text(at)),
+    )
+
+
+def taken_changes(store: Store) -> frozenset[int]:
+    """The changes of shares the lots are on already."""
+    rows = store.execute("SELECT change_id FROM tax_share_changes").fetchall()
+    return frozenset(row["change_id"] for row in rows)
+
+
 def _insert_taken(store: Store, taken: TakenFill, realisations: Sequence[Realisation]) -> None:
     store.execute(
         "INSERT INTO tax_fills (execution_id, outcome, detail, taken_at) VALUES (?, ?, ?, ?)",
@@ -212,13 +233,14 @@ def record_tax_rebuild(
     store: Store,
     fills: Sequence[tuple[TakenFill, Sequence[Realisation]]],
     *,
+    changes: Sequence[int],
     state: TaxState,
     at: datetime,
     actor: str,
     reason: str,
 ) -> None:
-    """Replace the whole record with one worked out again: the state, what became of every fill
-    and the realisations they made, in one transaction."""
+    """Replace the whole record with one worked out again: the state, what became of every fill,
+    the realisations they made and the ``changes`` of shares it took, in one transaction."""
     with store.transaction():
         store.execute(
             "INSERT INTO tax_rebuilds (at, actor, reason, realisations_through) "
@@ -228,6 +250,9 @@ def record_tax_rebuild(
         store.execute("DELETE FROM tax_fills")
         for taken, realisations in fills:
             _insert_taken(store, taken, realisations)
+        store.execute("DELETE FROM tax_share_changes")
+        for change_id in changes:
+            _insert_taken_change(store, change_id, at)
         _save_state(store, state, saved_at=at)
 
 

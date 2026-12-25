@@ -20,6 +20,9 @@ still open, in order of arrival:
    (``engines/thesis/exits.py``); one whose position is gone (the protective stop filled, its
    exit filled, the reservation planner sold it) is **closed** and graded.
 
+A thesis whose security may have split (``decision/share_guard.py``) is left as it stands, its
+exits too, until it is known: its levels and the price may be of different shares (D232).
+
 A thesis may be held as a long option instead of its instrument (``thesis_options.py``): one
 that says ``option``, or whose levels describe a fall, is a long call or put when the options
 sleeve's gates pass and nothing otherwise; one that says ``auto`` is the option when they pass
@@ -124,6 +127,7 @@ from ..store.db import Store
 from ..store.h13 import BookCapital, record_book_capital
 from ..store.ledger import IdeaCall
 from ..store.live_checks import LiveCheck, record_live_check
+from ..store.share_changes import open_doubts
 from ..store.worker import StoreWorker
 from ..util.timeutil import utc_now
 from .book_cash import BookCash
@@ -256,8 +260,10 @@ class ThesisRebalancer:
             plan.entries_blocked = frozen
         elif breakers.brake is not None and breakers.brake.braking:
             plan.entries_reduced = breakers.brake.reason
-        if breakers.alarm is not None:
-            plan.held = breakers.alarm.securities
+        doubts = {
+            conid: doubt.detail for conid, doubt in (await self._worker.run(open_doubts)).items()
+        }
+        plan.held = doubts if breakers.alarm is None else breakers.alarm.securities | doubts
         allocation = await allocation_now(self._worker, self._settings, view.investable, mode)
         # H13's record: a book seen halfway through an order has no value to record (D219); the
         # breakers then block the entries, and the exits go on.
@@ -292,6 +298,7 @@ class ThesisRebalancer:
             rates=await self._rates(theses, cash),
             free=await self._cash.free_currency(mode, buys, cash) if live else {},
             live_capital=None if live else await self._live_capital(view.investable),
+            doubts=doubts,
         )
         slots = {t.thesis_id: _slot(t) for t in theses if t.state in SLOT_STATES}
         spent = ZERO
@@ -417,6 +424,12 @@ class ThesisRebalancer:
             if read.today > thesis.enter_by:
                 return ThesisDecision(thesis, EXPIRE, "its entry window ended before it resolved")
             return ThesisDecision(thesis, RESOLVE, "its stock candidate is not pinned yet")
+        if conid in read.doubts:
+            held, _, _ = self._position(thesis, read)
+            findings = (Finding(Reason.ENTRIES_BLOCKED, read.doubts[conid]),)
+            if thesis.state is ThesisState.ACTIVE or held > ZERO:
+                return ThesisDecision(thesis, HOLD, read.doubts[conid], held=held)
+            return ThesisDecision(thesis, WAIT, describe(findings), findings)
         described = self._directory.describe(conid)
         value = await self._capital.valuer.unit(conid, read.cash)
         reference = (

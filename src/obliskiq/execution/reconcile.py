@@ -68,6 +68,7 @@ from ..logging_setup import get_logger
 from ..store import capital as capital_repo
 from ..store import orders as repo
 from ..store.orders import AccountRead, StoredIntent
+from ..store.share_changes import changes as share_changes
 from ..store.worker import StoreWorker
 from ..util.timeutil import utc_now
 from .account import AccountReader, CashRead, PositionsRead
@@ -387,9 +388,10 @@ class Reconciler:
         conids = {p.conid for p in positions.positions} | {row.conid for row in anchor.rows}
         # A fill whose position the broker does not show yet: neither read lists its conid.
         conids |= {fill.conid for fill in fills} - {pair.conid for pair in self._pairs}
+        changed = await self._worker.run(share_changes)
         for conid in sorted(conids):
             own = [fill for fill in fills if fill.conid == conid]
-            expected = expected_units(anchor.rows, own, conid, since=since)
+            expected = expected_units(anchor.rows, own, conid, since=since, changed=changed)
             held = positions.quantity(conid)
             if held in expected:
                 continue

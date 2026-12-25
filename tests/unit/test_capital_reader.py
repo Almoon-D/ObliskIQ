@@ -32,9 +32,11 @@ from obliskiq.domain.orders import (
     ReconcileStatus,
     Sleeve,
 )
+from obliskiq.domain.share_change import ShareDoubt
 from obliskiq.execution.instruments import UniverseDirectory
 from obliskiq.store import capital as capital_repo
 from obliskiq.store import orders as repo
+from obliskiq.store.share_changes import open_doubt
 
 D = Decimal
 NOW = datetime(2026, 10, 21, 8, 0, tzinfo=UTC)
@@ -425,3 +427,17 @@ async def test_a_book_set_apart_plans_no_trade_of_the_reserve_and_no_withdrawal(
     assert APART in str(reserve.breakers.buys_refused)
     withdrawal = await capital_parts(rig).planner.survey(PAPER)
     assert APART in str(withdrawal.blocked)
+
+
+async def test_a_holding_that_may_have_split_sets_the_book_apart(rig: Any) -> None:
+    """Its units are of the old shares and its price perhaps of the new: no value of the book."""
+    await bought(rig, EMIM, "2", "46", mode=SHADOW)
+    assert (await read(rig, SHADOW)).apart is None
+    doubt = ShareDoubt(
+        conid=EMIM, kind="jump", opened_at=NOW, session=NOW.date(),
+        close=D(46), detail="it may have split",
+    )  # fmt: skip
+    await rig.store(open_doubt, doubt.model_copy(update={"conid": IBGM}))
+    assert (await read(rig, SHADOW)).apart is None  # one the book does not hold
+    await rig.store(open_doubt, doubt)
+    assert (await read(rig, SHADOW)).apart == "it may have split"

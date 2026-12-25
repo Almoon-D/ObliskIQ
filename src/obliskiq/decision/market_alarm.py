@@ -15,7 +15,7 @@ it. Prices alone: no headline reaches it.
 the ask is that far down; there is none when even the bid is not. Between the two (a wide book),
 and wherever the quote is missing, one-sided, crossed, halted, frozen, old or standing still, or
 the close it is measured from is not known, the security is ``blind``: that is reported as such,
-starts no hold and ends none.
+starts no hold and ends none. So is one that may have split (``decision/share_guard.py``).
 
 **A fall is confirmed by a second look**, minutes later, that proves it again on a quote that has
 moved. Until then an index's fall already holds new buys and cancels nothing; only a price that
@@ -68,6 +68,7 @@ from ..store.market_alarm import (
     MarketFall,
     Watched,
 )
+from ..store.share_changes import Changes, changes, open_doubts
 from ..store.worker import StoreWorker
 from ..util.timeutil import utc_now
 
@@ -302,6 +303,8 @@ class MarketAlarm:
         self._now = now
         #: The closes read, each good until the next one.
         self._references: dict[int, Reference] = {}
+        #: The splits known when they were read.
+        self._changed: Changes = {}
         #: The closes refused: when to ask again, and why.
         self._refused: dict[int, tuple[datetime, str]] = {}
         #: The last look's read, which may outlast the look.
@@ -313,7 +316,17 @@ class MarketAlarm:
         at = self._now()
         before = {reading.conid: reading for reading in await self._worker.run(repo.readings)}
         items = await self._items(mode, before.values())
-        venues = {item.conid: self._trading(item, at) for item in items}
+        doubts = await self._worker.run(open_doubts)
+        venues = {
+            item.conid: Judged(BLIND, doubts[item.conid].detail)
+            if item.conid in doubts
+            else self._trading(item, at)
+            for item in items
+        }
+        changed = await self._worker.run(changes)
+        for conid in [c for c in self._references if changed.get(c) != self._changed.get(c)]:
+            del self._references[conid]  # a close read before the split
+        self._changed = changed
         trading = [(i, v) for i in items if isinstance(v := venues[i.conid], _Trading)]
         reads = await self._bounded(trading, at)
         readings, falls = [], []

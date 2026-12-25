@@ -68,12 +68,14 @@ from ..domain.orders import (
     OrderSide,
     ReconcileRun,
 )
+from ..domain.share_change import written_before
 from ..errors import CalendarError, ObliskError
 from ..ibkr.models import Algo, ContractRules
 from ..ibkr.orders import OrderClient, PlacementStatus, is_live
 from ..logging_setup import get_logger
 from ..store import orders as repo
 from ..store.orders import StoredIntent
+from ..store.share_changes import changes as share_changes
 from ..store.worker import StoreWorker
 from ..util.timeutil import utc_now
 from .account import AccountReader
@@ -110,6 +112,7 @@ PERMANENT_REFUSALS: Final = frozenset(
         Reason.INTENT_UNKNOWN,
         Reason.INTENT_STATE,
         Reason.INTENT_EXPIRED,
+        Reason.SHARES_CHANGED,
         Reason.TERMS_MISMATCH,
         Reason.CONVERSION_PAIR,
         Reason.PAPER_GUARD,
@@ -300,8 +303,15 @@ class Executor:
         now = self._now()
         before = (IntentState.PROPOSED, IntentState.APPROVED, IntentState.STAGED)
         candidates = await self._worker.run(repo.intents_in_states, (*before, *BROKER_STATES))
+        changed = await self._worker.run(share_changes)
         for stored in candidates:
             intent = stored.intent
+            change = written_before(intent.created_at, changed.get(intent.conid, ()))
+            if intent.state in before and change is not None:
+                why = f"it is of the shares before a split ({change.terms})"
+                await self._book.advance(intent.intent_id, IntentState.REJECTED, why)
+                report.add(intent.intent_id, "rejected", why)
+                continue
             if intent.expires_at > now or intent.role is IntentRole.PROTECTIVE:
                 continue
             if intent.state in before or intent.mode is ExecutionMode.SHADOW:
@@ -598,6 +608,9 @@ class Executor:
             if held is not None:
                 report.add(intent.intent_id, "frozen", held)
                 continue
+            changed = (await self._worker.run(share_changes)).get(intent.conid, ())
+            if written_before(intent.created_at, changed) is not None:
+                continue  # its quantity and prices are of the shares before a split
             await self._successor(stored, report)
 
     async def _successor(self, stored: StoredIntent, report: CycleReport) -> None:
