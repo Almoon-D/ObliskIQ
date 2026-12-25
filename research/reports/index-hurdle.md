@@ -35,6 +35,36 @@ D194 chose A because the reserve's "job is now to hold what the next thesis will
 paper, where ideas may take everything. On the live account they may take a fifth, so most of the reserve
 is never spent: it is the portfolio.
 
+## What the bar of 50 % a year asks
+
+The owner's bar (D185, D193, D232), with 95 % of the account in ideas, a round trip of 0.6 to 1 % and the
+index fund as the reserve (`research/explore/index_hurdle/bar.py`):
+
+| Edge a pick over 20 sessions, before costs | Growth a year, after costs and tax | Years that reach 50 % |
+|---|---|---|
+| none | 2 to 3 % | 5 to 6 in 100 |
+| 1.1 %: a pass at θ, holding the fifth the model likes best | 13 to 14 % | 12 to 13 |
+| 1.95 %: the same pass, holding its best eight names | 23 to 24 % | 20 to 22 |
+| 4 % | 49 to 50 % | 49 to 51 |
+
+- **The best eight** are worth 1.8 times the best fifth if the ranking is as good at its end as along it. Nobody
+  has measured that. If it holds, the bar needs 2.2 to 2.3 % on H19's scale, twice θ; if not, 4 %.
+- **At 20 % in ideas** the bar would need 17 % a pick every 20 sessions. The ceiling alone ruled it out.
+- **Borrowing is no way round.** At its best multiple, two to three times the account, the index makes 12 to
+  14 % a year before tax, and falls past anything seen here on the way.
+- **Who came close without it** (secondary sources, read 2026-12-25): Gotham Capital, 50 % a year from 1985 to
+  1994 before its fees and 30 to 34 % after them, on a few special situations and some options; Buffett's
+  partnership, 29.5 % before fees and about 24 % after, from 1957 to 1969.
+
+**How much of the account a proof earns.** The share that grows the account most, after taking off what small US
+companies trailed the world fund by, on the two opinions of the next section:
+
+| After | Round trip 0.6 % | 1 % | 2 % |
+|---|---|---|---|
+| no exam passed | 0 | 0 | 0 |
+| one "go on" | 0.95 | 0.66 to 0.95 | 0 to 0.27 |
+| two | 0.95 | 0.95 | 0.58 to 0.69 |
+
 ## Three gaps between passing the exam and beating the fund
 
 1. **Another yardstick.** H19 measures a model's picks against the other US companies asked, not against a
@@ -65,7 +95,7 @@ is never spent: it is the portfolio.
 
 | Route | For | Against | Verdict |
 |---|---|---|---|
-| The index fund as the reserve | removes a drag of 2.9 points a year on the account, surer than any edge found here | its largest fall was 49 %; D193's brake would stop new ideas in every ordinary fall | the owner's choice, recommended |
+| The index fund as the reserve | removes a drag of 2.9 points a year on the account, surer than any edge found here | its largest fall was 49 %; D193's brake would stop new ideas in every ordinary fall | not taken: D50 grows as much, as far as a test can tell, and fell by 20 % at most (D232) |
 | Spain's new tax account (Cuenta Financia Europa, `docs/knowledge/tax-es.md`) | no tax on trades inside; after five years the first EUR 10,000 of gains is free. Worth 0.8 points a year on EUR 14,000 over ten years, 0.4 on 100,000, if Europe grows like the world | at least 70 % in the European Economic Area, so no world fund and no US share; cannot be opened yet; no broker with an API known to offer it | look again in February 2027 |
 | Reading company news within a day or two | the best evidence there is for a language model | needs fast news, small companies and cheap trades; the exam does not cover it | the one new exam a "cannot tell" allows |
 | Lending the ranking instead of trading it (Numerai Signals) | free, scored by others on live returns after removing known factors: H19's question asked by a stranger | pays only against a stake in its own cryptocurrency, which can be burned; reveals the signal; it changes format on 2027-01-01 | after a "go on", without a stake, if the owner wants it |
@@ -81,7 +111,9 @@ for ten years or until retirement. It depends on the owner's income, which the p
 ## What follows
 
 The actions for each reading of H19 are fixed in `docs/ROADMAP.md`, "What the first verdict decides",
-before any answer is read. The reserve of real money is put to the owner.
+before any answer is read. The owner ruled on the rest the same day (D232): growth first, then risk. The
+reserve goes back to D50, and the ideas' share of real money follows the table above: one half after a first
+pass, all of it after a second.
 
 ## What this cannot say
 
@@ -90,4 +122,5 @@ before any answer is read. The reserve of real money is put to the owner.
   is held. Both favour the ideas.
 - Costs are the model's, not measured (`capital spreads` is due on the machine on 28 December).
 - The size of the owner's account is not known. Nothing above assumes one.
+- The table of shares rests on two opinions of how common an edge is. They are assumptions.
 - Papers were read as preprints, some in part; the tax account in secondary sources, not the BOE.

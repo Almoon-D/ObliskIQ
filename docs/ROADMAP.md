@@ -27,7 +27,11 @@ session in a thread of its own:
    cloud (docs/RUNBOOK.md, "The analyst's exam"), and its verdict is due in the first days of January.
 5. **The first verdict decides** (below).
 6. **Session 38, an analyst's stock reaches paper unaided.**
-7. **Session 20a, the order path's mutants**, when real money is near.
+7. **Session 40, growth first:** the reserve back to D50, the loss brake on the ideas alone, the live
+   ceiling for ideas at one half (D232). It needs no verdict and can start now.
+8. **Session 41, an exam on company text:** special situations in small companies, registered by 31 January 2027
+   (D232). It asks no model before H19 has finished with the free key.
+9. **Session 20a, the order path's mutants**, when real money is near.
 
 H15's second run waits: by its own power table it cannot see the effect it looks for, its leak control
 cannot be read as registered (D213), and it gives Gemini 3.8 Flash a cutoff fourteen months too early
@@ -39,42 +43,44 @@ cannot be read as registered (D213), and it gives Gemini 3.8 Flash a cutoff four
 | Reading | When | What follows |
 |---|---|---|
 | Go on | it knows something the simple facts do not (lower bound above zero), an edge of θ is not ruled out, and it is not remembering | proposed to the owner as the trading segment; the live share is put to the owner again only if the estimate reaches θ |
-| Cannot tell | anything between the other two: nothing is concluded against the analyst | the cheapest segment alone goes on being graded forward; the paid ones stop; one new registration at most, on company text |
+| Cannot tell | anything between the other two: nothing is concluded against the analyst | the cheapest segment alone goes on being graded forward; the paid ones stop; Session 41's exam is the only new one |
 | Stop | an edge of θ is ruled out (upper bound below it), or it is remembering | the analyst takes no slot and spends nothing; the book takes the owner's ideas; the rest is the reserve, and the owner is told a plain index fund is the alternative |
 
-**The steps, fixed on 2026-12-25 before any answer was read** (D227). In all three, no real money goes to an
-idea of the analyst before the second exam, and the question of the reserve below stands.
+**The steps, fixed on 2026-12-25 before any answer was read** (D227, amended by D232 the same day). Real money
+goes to an idea of the analyst only after an exam it passed, and on the owner's order.
 
 - **Go on.** (1) The model that passed becomes the trading segment on paper, if the owner agrees. (2) The same
   exam again, word for word, for that model alone, on the 29 Mondays from 2026-11-23 to 2027-06-07:
   registered in its own file before its first call, free, four calls a week, read about 8 July 2027.
   Beside it, the fifth the model likes best against the world index fund, in euros and after costs.
   (3) Session 38, then a short session that trades the top of the model's ranking, held about thirteen weeks.
-  (4) Real money is put to the owner when the second exam reads "go on", that fifth beat the fund over both
-  exams, and `capital viability` opens a normal idea at his size. If the first estimate reaches θ he is told
-  then, with the advice to wait for the second.
-- **Cannot tell.** (1) The cheapest segment goes on, on the free plan. (2) One exam on company text at most: the
-  days after a filing, small companies apart, from the first price one could trade at. It is registered by
-  31 January 2027, and only if, before any call, it would see an edge that pays four times in five.
-  Otherwise, as in "stop". (3) Session 38 waits.
+  (4) Real money, up to half of the account, is put to the owner once the first estimate reaches θ, the model's
+  ranking has traded eight weeks on paper without a fault (L2), and `capital viability` opens a normal idea at
+  his size for a round trip of 1 % or less. (5) All of it, when the second exam reads "go on" and that fifth
+  beat the fund over both: H13's ceiling is locked at one half, so this needs a registration of its own.
+- **Cannot tell.** (1) The cheapest segment goes on, on the free plan. (2) Session 41's exam decides; if it
+  cannot be registered, as in "stop". (3) Session 38 waits.
 - **Stop.** (1) The analyst's model calls are switched off. (2) Sessions 38 and 20a are not run and H15 is not
-  registered again: only safety faults and maintenance. (3) The bot goes on, on paper, with the owner's ideas.
-  (4) The owner is told to buy the index fund by hand each month: that needs no bot. It reopens on a new
-  fact, such as a cheaper way to trade or a hypothesis that meets D154.
+  registered again: only safety faults, maintenance and Session 41's exam. (3) The bot goes on, on paper, with
+  the owner's ideas. (4) The owner is told that, until something passes, the index fund by hand each month is
+  the better home for his savings. It reopens on a new fact, or on a hypothesis that meets D154.
 - **The end of the search:** if no model has passed twice by 31 July 2027, "stop" applies. The owner may move it.
 
-**The owner's question: what real money waits in.** With the reserve in A and ideas at 20 %, the account trails the
-index fund by 1.5 to 2.7 points a year even if the analyst passes (`research/reports/index-hurdle.md`).
-Recommended: the index fund itself. Until he rules, A stays.
+**What H19 says of the 50 % bar** (fixed on 2026-12-25 too, D232). With all the account in ideas, the bar
+needs 4 % a pick over 20 sessions before costs. A book of eight holds the top of the ranking, which is worth
+up to 1.8 times the fifth the exam reads. So on the exam's scale: an upper bound under 2.2 % means this analyst
+cannot reach the bar, and the owner is told so in those words; an estimate of 4 % or more says it can. In
+between it is open. A pass at θ alone makes the account grow by about 14 to 24 % a year.
 
 **Not now:** new markets (until "go on"), new kinds of product, paid data, more AI roles, another
 review of the plan before the first verdict. The mandate is not widened (D186).
 
 **The 50 % bar, as the evidence stands.** It is read over three years (D193). The reserve
-earned about 3 % a year after tax in its test. No tested signal adds to it. Only the thesis book
-can reach 50 %, and nothing yet shows that it does; no unlevered record has sustained it on a
-whole account. With the live account's 20 % for ideas and the reserve at 3 %, the ideas would
-have to earn about 240 % a year.
+earned about 3 % a year after tax in its test (6.5 % once Session 40 returns it to D50). No tested signal adds
+to it. Only the thesis book can reach 50 %, and nothing yet shows that it does. The closest record known is
+Gotham Capital's: 50 % a year from 1985 to 1994 before its fees and about 34 % after them, on a few special
+situations at a time and some options (secondary sources, 2026-12-25). None is known that kept 50 % after
+fees without borrowing.
 
 ## Sessions
 
@@ -121,6 +127,8 @@ have to earn about 240 % a year.
 | 36 | What a small account can trade | the smallest capital at which an idea is viable, costs on the live gate, the live share shown after its ceilings, Madrid's commission | done (no IBKR call) | v1.15.0 |
 | 37 | What the analyst adds to simple facts | H17 pre-registered first (H16 could not tell, D213); what the models' answers hold beyond the facts they are shown | built; being asked on the free plan as H19 (D221) | v1.19.0 |
 | 38 | An analyst's stock reaches paper unaided | the ISIN from a free official source, cross-checked by the broker; the whole chain tested once | after 37, unless it reads stop | |
+| 40 | Growth first | the reserve runs D50, the loss brake reads the ideas alone, the live ceiling for ideas is one half | next: it waits for nothing (D232) | |
+| 41 | An exam on company text | special situations in small companies: how many, what the exam would see, and its registration | next; no model is asked before H19 ends (D232) | |
 | 39 | Fund costs and alert noise | what is still right in PRs 104 and 113 | done (no IBKR call; two Xetra pins are the owner's) | v1.14.0 |
 | 15 | Event sleeve (the Asymmetry Hunter) | components, measured independence, lifecycle, triggers | retired (D212): Session 34's events reach the thesis book and H14 grades them | |
 | 16 | LLM layer | provider and model registry, evaluation set, budget, structured outputs, six roles | retired (D212): 28, 33 and 35 built what it was for | |
@@ -138,7 +146,7 @@ Session 4c (D61). Entries before Session 13 are in `docs/archive/ROADMAP_LOG.md`
 | Has the bot filled an order? | Yes, on paper: EXV1, XDWD, FCX and conversions from euros to dollars. No record shows an idea of the analyst going the whole way | Session log, 2026-12-01 to 2026-12-08 |
 | Can a small live account invest? | Not at EUR 1,000. A normal idea opens from about EUR 14,000 in a large US share when the money is converted each way, from about 5,000 to 7,000 when the dollars are held, and from 16,000 to 17,000 in a German or Spanish one. A small company does from about EUR 14,000 to 19,000 when its quote is 0.2 to 0.4 % wide, and never without a quote to trust. Below that real money refuses; paper goes on and notes it | D216, D224, `capital viability` |
 | Does any signal beat its benchmark after costs and tax? | None tested does: country momentum and its stop insufficient, no total-risk scaling sufficient | `research/pattern_registry.yaml` |
-| Can the live account beat a cheap index fund? | Not as it is set, with ideas at 20 % and the reserve in A: it trails by 1.5 to 2.7 points a year even if the analyst passes H19 at θ. With the fund itself as the reserve, it would lead by 0.2 to 1.4 points: EUR 150 a year on 14,000. Computed, not measured | D227, `research/reports/index-hurdle.md` |
+| Can the live account beat a cheap index fund? | Not as it is set, with ideas at 20 % and the reserve in A: it trails by 1.5 to 2.7 points a year even if the analyst passes H19 at θ. With the fund itself as the reserve, it would lead by 0.2 to 1.4 points: EUR 150 a year on 14,000. Session 40 changes both the share and the reserve. Computed, not measured | D227, D232, `research/reports/index-hurdle.md` |
 | What does the reserve earn? | A, since D194: 3.22 % a year median after tax in Session 4c, largest fall 11 % (D50: 6.49 % and 20 %; equities held 7.13 %) | `research/reports/core-allocation.md` |
 | Can the account reach the 50 % bar? | Unknown, and unlikely on the record of others: no unlevered whole-account record sustains it. Only the thesis book could; it holds all investable capital by the owner's ruling once promoted, and its record decides whether it keeps it (D185) | `docs/DECISIONS.md` |
 | Does the analyst know something simple rules do not? | Unknown: no answer has been read. H19 would see an edge that pays for its trading 94 times in 100. Whether it ranks better than each rule could not be told (D213) | `research/preregistrations/analyst-adds-recent.md` |
@@ -148,6 +156,17 @@ Session 4c (D61). Entries before Session 13 are in `docs/archive/ROADMAP_LOG.md`
 | Would paid or free data let the Hunter run? | No. The constraint is the effect the literature supports, not the data; no free source keeps delisted names in the US, Japan, the UK or Germany, and a survivor-only test is never run. Free data is used forward only, as an untested screen for the thesis book | D180, `docs/knowledge/research-sources.md` |
 
 ## Session log
+
+### Growth before risk (2026-12-25)
+
+- **Ruled by the owner (D232):** growth first, then risk, for the whole portfolio; 50 % a year is the least he
+  asks. Where money waits is not his question to answer. Documents and an exploration only: no version.
+- **Changed:** the reserve goes back to D50, the loss brake will read the ideas alone, and the live ceiling of
+  20 % for ideas gives way to one half after a first pass and all after a second. Session 40 builds it.
+- **Computed** (`research/explore/index_hurdle/bar.py`): the bar needs 4 % a pick every 20 sessions with all the
+  account in ideas; a pass at θ is worth 14 to 24 % a year; the share of the account each pass earns.
+- **Fixed before any answer of H19 was read:** what its reading says of the bar.
+- **Added:** Sessions 40 and 41. **Live findings:** none; no IBKR call and no model call.
 
 ### Session 37 — The exam's prices, as quoted each day (2026-12-25, v1.22.1)
 
@@ -1269,9 +1288,6 @@ settles it.
   after a partial fill pays (`docs/knowledge/ibkr-orders.md`) is read from the first real fills. The algo rules
   and limit-on-close orders are worth a paper test only once an order is large enough for the spread to
   outweigh IBKR's minimum commission.
-- **The reserve on the live account (D227):** if the owner rules for the index fund, `equity reference` in
-  `core.variants` buys once and holds: check that deposits and what a closed idea returns go back into the
-  fund, let live differ from paper, and make D193's brake read the ideas alone. For D50, the last two.
 - **Spain's new tax account (D227):** in February 2027, read BOE-A-2026-20823, the ministerial order and the
   CNMV's register, and whether a broker with an API offers it. Until then it is the owner's own matter.
 - **The off-hours alarm (D225):** it does not see the Asian night: no broad fund on Tokyo or Hong Kong is
