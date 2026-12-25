@@ -176,15 +176,28 @@ class FirstIdea:
     detail: str
 
 
-def first_idea(settings: ObliskConfig, shares: LiveShares, viability: Viability) -> FirstIdea:
-    """The entry criterion of live-small (MASTER_PLAN §5.19): the capital the owner names for the
-    live account (``capital.cap_base``) opens a normal idea in at least one of the configured
-    examples, its money converted each way."""
-    capital = settings.capital
-    if capital.mode != "cap" or capital.cap_base is None:
+def analyst_settings(settings: ObliskConfig) -> ObliskConfig:
+    """``settings`` with the round trip a normal idea may cost before the analyst's ideas enter
+    real money (``thesis.analyst_max_round_trip_cost``) in place of a single trade's limit."""
+    ceiling = settings.thesis.analyst_max_round_trip_cost
+    thesis = settings.thesis.model_copy(update={"max_round_trip_cost": ceiling})
+    return settings.model_copy(update={"thesis": thesis})
+
+
+def named_capital(settings: ObliskConfig) -> Decimal | None:
+    """The capital the owner names for the live account (``capital.cap_base``)."""
+    return settings.capital.cap_base if settings.capital.mode == "cap" else None
+
+
+def first_idea(
+    settings: ObliskConfig, shares: LiveShares, viability: Viability, *, named: Decimal | None
+) -> FirstIdea:
+    """The entry criterion of live-small (MASTER_PLAN §5.19): a live account of ``named`` opens a
+    normal idea in at least one of the configured examples, its money converted each way."""
+    if named is None:
         return FirstIdea(None, "no capital is named for the live account (capital.mode is not cap)")
-    named, base = capital.cap_base, settings.account.base_currency
-    examples = capital.viability.examples
+    base = settings.account.base_currency
+    examples = settings.capital.viability.examples
     found = {
         example.name: viability.ideas(
             named, ExecutionMode.LIVE_SMALL, shares, example_listing(example), name=example.name

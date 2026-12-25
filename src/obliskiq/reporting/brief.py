@@ -425,6 +425,12 @@ def scoreboard(inputs: ReportInputs, *, kind: str) -> Told:
             f"Siguiente paso, {_MODE_NAMES[verdict.target]}: "
             + ("ya cumple todo." if verdict.passed else f"todavía no (le falta: {missing}).")
         )
+    if inputs.analyst is not None:
+        short = sum(1 for criterion in inputs.analyst.criteria if criterion.passed is not True)
+        lines.append(
+            "Ideas de la IA con dinero real: "
+            + ("ya cumplen todo." if not short else f"todavía no (les falta: {short}).")
+        )
     breaches = sum(1 for look in inputs.looks if look.breached)
     if breaches:
         lines.append(f"Resultados que se alejan de lo esperado: {breaches}.")

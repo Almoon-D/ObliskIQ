@@ -210,3 +210,6 @@ class BookRead:
     #: The securities whose price may be of other shares than the levels it would be judged by
     #: (``decision/share_guard.py``), by conid, and why: nothing is decided on them.
     doubts: Mapping[int, str] = field(default_factory=dict)
+    #: The analyst's ideas real money may not enter yet, by thesis, and why (``capital/entry.py``);
+    #: empty in shadow and paper.
+    unproven: Mapping[int, str] = field(default_factory=dict)

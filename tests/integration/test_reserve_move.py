@@ -180,12 +180,11 @@ async def test_a_small_book_keeps_the_world_fund_it_holds(
     move = make_rebalancer(rig, sized(shipped_settings, "D50", "1000"))
     trades: list[Any] = []
     for _ in range(3):
-        plan, done = await book.cycle(move)
+        _, done = await book.cycle(move)
         trades += done
     assert sold(trades) == {"X57E": 2, "XMME": 1, "XUTD": 3, "TIUP": 1}
     # The world fund it held is the one it buys more of: nothing is sold to change funds.
-    assert book.held() == {"XDWD": 7}
-    assert (plan.portfolio and plan.portfolio.trigger, done) == (Trigger.HOLD, [])
+    assert (book.held(), done) == ({"XDWD": 7}, [])
 
 
 async def test_while_the_market_trends_down_three_quarters_wait_in_the_money_fund(

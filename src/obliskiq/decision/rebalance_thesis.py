@@ -36,6 +36,11 @@ gate passes with too little free cash is approved and the reserve sells for it (
 and live a share outside the universe file reaches no broker without its ISIN (``no_isin``;
 ``obliskiq idea isin``, D195).
 
+**Real money for the analyst's ideas.** On the live account an idea of the analyst enters, or
+enters again, only while its model has a recorded pass, its weeks of paper and a round trip its
+size can pay (``capital/entry.py``, D232); until then it waits, with what is missing, and its exits
+go on. The owner's ideas ask for none of it.
+
 Entries and exits are intents priced by ``IntentMaker`` and carried by the executor through the
 pre-trade gate, a funding conversion first for a foreign currency, as the core's are. An entry
 carries its protective stop: a stop-limit at the invalidation (``execution/protective.py``), which
@@ -63,6 +68,7 @@ from ..capital.allocation import (
     live_allocation,
     recorded_shares,
 )
+from ..capital.entry import ExamSource, analyst_entry, missing
 from ..capital.managed import CapitalReader
 from ..capital.planner import ReservationPlanner
 from ..capital.viability import IdeaSize, Viability
@@ -86,6 +92,7 @@ from ..domain.thesis import (
     Expression,
     LogKind,
     Thesis,
+    ThesisSource,
     ThesisState,
 )
 from ..engines.thesis.book import Slot, rank_score
@@ -177,6 +184,7 @@ class ThesisRebalancer:
         eligibility: EligibilityPolicy,
         secdef: Secdef,
         breakers: Breakers,
+        exams: ExamSource,
         funding: ReservationPlanner | None = None,
         now: Callable[[], datetime] = utc_now,
     ) -> None:
@@ -192,6 +200,7 @@ class ThesisRebalancer:
         self._eligibility = eligibility
         self._secdef = secdef
         self._breakers = breakers
+        self._exams = exams
         self._now = now
         self._reconcile_age = timedelta(seconds=settings.execution.reconcile.max_age_seconds)
         self._gate = ThesisGate(settings.thesis)
@@ -299,12 +308,13 @@ class ThesisRebalancer:
             free=await self._cash.free_currency(mode, buys, cash) if live else {},
             live_capital=None if live else await self._live_capital(view.investable),
             doubts=doubts,
+            unproven=await self._unproven(theses, view.investable, at) if live else {},
         )
         slots = {t.thesis_id: _slot(t) for t in theses if t.state in SLOT_STATES}
         spent = ZERO
         for thesis in await self._offer_order(theses, read):
             others = tuple(slot for owner, slot in slots.items() if owner != thesis.thesis_id)
-            decision = await self._decide(thesis, read, others, spent, plan)
+            decision = _proven(await self._decide(thesis, read, others, spent, plan), read)
             plan.decisions.append(decision)
             if decision.action in (ENTER, FUND) and decision.size_base is not None:
                 spent += decision.size_base
@@ -322,6 +332,38 @@ class ThesisRebalancer:
             rate = await self._capital.valuer.rate(currency, cash)
             if rate is not None:
                 found[currency] = rate
+        return found
+
+    async def _unproven(
+        self, theses: Sequence[Thesis], investable: Decimal, at: datetime
+    ) -> dict[int, str]:
+        """The analyst's ideas still to enter that miss a condition of the live account."""
+        waiting = [
+            t.thesis_id
+            for t in theses
+            if t.source is ThesisSource.ANALYST and t.state is not ThesisState.ACTIVE
+        ]
+        if not waiting:
+            return {}
+        models = await self._worker.run(analyst_repo.thesis_models)
+        conditions = await self._worker.run(
+            analyst_entry,
+            self._settings,
+            {models[thesis_id] for thesis_id in waiting if thesis_id in models},
+            exams=self._exams,
+            capital=investable,
+            now=at,
+        )
+        found: dict[int, str] = {}
+        for thesis_id in waiting:
+            model = models.get(thesis_id)
+            why = (
+                "no recorded call of a model wrote it"
+                if model is None
+                else missing(conditions[model])
+            )
+            if why is not None:
+                found[thesis_id] = why
         return found
 
     async def _live_capital(self, investable: Decimal) -> Decimal:
@@ -1091,6 +1133,18 @@ def _held_back(thesis: Thesis, read: BookRead) -> str | None:
     if found is not None:
         return f"its analyst segment is no longer traded on the account: {found}"
     return None
+
+
+def _proven(decision: ThesisDecision, read: BookRead) -> ThesisDecision:
+    """``decision``, with an entry of the analyst's that real money may not make yet turned into a
+    wait: the one place every entry passes, as shares or as an option, funded by a sale or not."""
+    why = read.unproven.get(decision.thesis.thesis_id)
+    if why is None or decision.action not in (ENTER, FUND):
+        return decision
+    waits = (Finding(Reason.NOT_PROVEN, f"real money waits for {why}"),)
+    return ThesisDecision(
+        decision.thesis, WAIT, describe(waits), waits, ledger=decision.ledger, rate=decision.rate
+    )
 
 
 def _sized_as(thesis: Thesis, read: BookRead) -> Conviction | None:

@@ -22,7 +22,7 @@ from ..capital.allocation import (
     live_allocation,
     recorded_shares,
 )
-from ..capital.viability import IdeaSize, Viability, example_listing
+from ..capital.viability import IdeaSize, Viability, analyst_settings, example_listing
 from ..config.schema import ObliskConfig
 from ..config.schema_runtime import ViabilityExample
 from ..decision.breakers import book_of, restated
@@ -164,7 +164,9 @@ def _viability(loaded: Loaded, out: TextIO) -> int:
             + (" (their share before any record)" if THESIS_BOOK not in recorded else "")
             + f", split into {settings.thesis.max_positions} normal ideas. The smallest trade is "
             f"{settings.trading.min_trade.absolute_base or 0} {base}, and buying and selling may "
-            f"cost at most {settings.thesis.max_round_trip_cost:.1%} of the position.",
+            f"cost at most {settings.thesis.max_round_trip_cost:.1%} of the position. The "
+            "analyst's ideas also wait until a normal one costs at most "
+            f"{settings.thesis.analyst_max_round_trip_cost:.1%} at the account's size.",
             *(f"{r.currency} rate: {r.reason}" for r in readings.values()),
             "",
         ]
@@ -177,11 +179,21 @@ def _viability(loaded: Loaded, out: TextIO) -> int:
             lines += ["", f"{size} {base}:"]
             lines += _account(viability, size, live, examples, every=False)
         width = max(len(example.name) for example in examples)
-        lines += ["", "The smallest account at which a normal idea opens:"]
-        lines += [
-            f"  {example.name:<{width}}  {_smallest(viability, live, example, base)}"
-            for example in examples
-        ]
+        strict = Viability(analyst_settings(settings), rate_to_base=rates.to_base, on=today)
+        for title, judge in (
+            ("The smallest account at which a normal idea opens:", viability),
+            (
+                "The smallest account whose normal idea costs at most "
+                f"{settings.thesis.analyst_max_round_trip_cost:.1%} (the analyst's ideas need it "
+                "in one of these):",
+                strict,
+            ),
+        ):
+            lines += ["", title]
+            lines += [
+                f"  {example.name:<{width}}  {_smallest(judge, live, example, base)}"
+                for example in examples
+            ]
         lines += [
             "",
             "Commissions are IBKR's published ones; spread and slippage are assumptions, except "

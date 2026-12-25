@@ -24,7 +24,7 @@ from ..capital.allocation import (
 )
 from ..capital.marks import StoreMarks, store_marks
 from ..capital.twr import Reading, account_flows
-from ..capital.viability import Viability, first_idea
+from ..capital.viability import Viability, first_idea, named_capital
 from ..config.schema import ObliskConfig
 from ..decision.breakers import book_flows, book_of, flow_timing, restated
 from ..decision.vehicle_inputs import market_inputs
@@ -493,6 +493,7 @@ def promotion_evidence(
                 rate_to_base=BaseRates(store, settings, as_of=now.date()).to_base,
                 on=now.date(),
             ),
+            named=named_capital(settings),
         ),
         hard_breaker_tripped=breaker_repo.tripped(store, "broker") is not None,
     )

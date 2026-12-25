@@ -21,6 +21,7 @@ from decimal import Decimal
 from typing import Final
 
 from ..capital.allocation import LIVE_MODES, THESIS_BOOK
+from ..capital.entry import AnalystEntry, missing
 from ..domain.orders import ExecutionMode
 from ..domain.tax import TaxYearSummary
 from ..quant.inference import MeanEstimate
@@ -75,6 +76,8 @@ class ReportInputs:
     #: the thesis book's live share after every ceiling.
     live_checks: Sequence[LiveCheck] = ()
     thesis_live_share: Decimal | None = None
+    #: What the analyst's ideas need before real money buys them.
+    analyst: AnalystEntry | None = None
 
 
 def _pct(value: float | Decimal | None, places: int = 2) -> str:
@@ -229,11 +232,27 @@ def _spreads(checks: Sequence[LiveCheck]) -> str:
 
 
 def _with_real_money(inputs: ReportInputs) -> list[str]:
+    share, analyst = inputs.thesis_live_share, inputs.analyst
+    lines = []
+    if share is not None:
+        lines.append(f"- ideas may hold up to {share:.0%} of the account")
+    if analyst is not None:
+        why = missing(analyst.criteria)
+        lines.append(
+            f"- the analyst's ({analyst.segment}, {analyst.model_id}) may enter: "
+            + ("yes" if why is None else f"no, it needs {why}")
+        )
+        lines += [f"  - {c.name}: {c.detail}" for c in analyst.criteria]
+    return [*lines, *_checked(inputs)]
+
+
+def _checked(inputs: ReportInputs) -> list[str]:
+    """What real money would have done with the ideas that were opened."""
     checks = inputs.live_checks
     if inputs.mode in LIVE_MODES:
-        return ["The account is the live one: the gate refuses a trade too small or too dear."]
+        return ["- the account is the live one: the gate refuses a trade too small or too dear"]
     if not checks:
-        return ["No idea held as shares has been opened since this is recorded."]
+        return ["- no idea held as shares has been opened since this is recorded"]
     lines = [f"- since it is recorded: {_refusals(checks)}"]
     if any(check.spread_basis is not None for check in checks):
         lines.append(f"- their spreads: {_spreads(checks)}")

@@ -235,6 +235,15 @@ def thesis_segments(store: Store) -> dict[int, str]:
     }
 
 
+def thesis_models(store: Store) -> dict[int, str]:
+    """The model that wrote each analyst thesis, by its provider's id."""
+    rows = store.execute(
+        "SELECT d.thesis_id, c.model_id FROM analyst_drafts d "
+        "JOIN analyst_calls c ON c.call_id = d.call_id WHERE d.thesis_id IS NOT NULL"
+    ).fetchall()
+    return {int(row["thesis_id"]): str(row["model_id"]) for row in rows}
+
+
 def thesis_segment_names(store: Store) -> dict[int, str | None]:
     """The configured segment that proposed each analyst thesis (``None`` before segments)."""
     rows = store.execute(

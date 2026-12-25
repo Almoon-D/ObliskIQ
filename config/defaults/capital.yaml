@@ -22,11 +22,11 @@ capital:
     option_premium: "0.05"
     cash_floor: "0.05"
   # The most of investable capital the satellite, and so the thesis book, may hold on the live
-  # account, whatever share its record has earned it. At most 0.50, H13's locked ceiling. The
-  # reserve gives up what the book commits (D196), so nothing else is set aside beside it.
-  # QUOTED. A judgement (DECISIONS D212, D216): real money gives ideas a fifth until the record
-  # earns the owner's ruling for more.
-  satellite_ceiling: "0.20"
+  # account, whatever share its record has earned it: 0.50, H13's locked ceiling, which a value
+  # above it cannot pass. The reserve gives up what the book commits (D196), so nothing else is
+  # set aside beside it. The analyst's own ideas enter real money only on the three conditions of
+  # capital/entry.py. QUOTED (DECISIONS D232).
+  satellite_ceiling: "0.50"
 
   # What `obliskiq capital viability` shows, and what the entry into live-small asks: that the
   # account can open one normal idea in one of the examples within thesis.max_round_trip_cost.
