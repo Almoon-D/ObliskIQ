@@ -10,7 +10,10 @@ Two views of a day, because the two questions differ. :meth:`Calendars.venue_sta
 **planning** view: any incident overlapping the session blocks the day (``partial`` says
 whether tradable time remains), which is what an exit scheduled against an expiry needs.
 :meth:`Calendars.tradability` is the **act-now** view: incident intervals are subtracted
-exactly, so trading resumes after a halt. A pre-trade check calls the second.
+exactly, so trading resumes after a halt. A pre-trade check calls the second. A protective stop,
+which rests at the broker until its price is reached, is judged there on the whole session, from
+the open to the close: the order offsets and the auctions keep an order from trading in a
+session's worst minutes, and placing a stop trades nothing (DECISIONS D228).
 
 Cross-check sources (IBKR's trading schedule, Session 3) never replace the calendar. A
 disagreement is logged and alerted once; it blocks only queries marked ``date_critical``
@@ -114,6 +117,9 @@ class _DayView:
     base: tuple[Span, ...]
     final: tuple[Span, ...]
     times: SessionTimes | None
+    #: The session from its open to its close, and less the incidents: when a stop is placed.
+    session: tuple[Span, ...] = ()
+    resting: tuple[Span, ...] = ()
 
 
 def _shift_years(day: date, years: int) -> date:
@@ -480,9 +486,16 @@ class Calendars:
         return to_windows(self._day_view(mic, day, conid, False).final)
 
     def tradability(
-        self, mic: str, at: datetime, *, conid: int | None = None, date_critical: bool = False
+        self,
+        mic: str,
+        at: datetime,
+        *,
+        conid: int | None = None,
+        date_critical: bool = False,
+        resting: bool = False,
     ) -> Tradability:
-        """The act-now view: may an order go to this venue at this instant?"""
+        """The act-now view: may an order go to this venue at this instant? ``resting``: one that
+        only rests until its stop is reached, judged on the session from its open to its close."""
         runtime = self._runtimes.get(mic)
         if runtime is None:
             return Tradability(
@@ -493,14 +506,15 @@ class Calendars:
         reason = view.status.reason
         if reason is not None and reason is not BlockReason.INCIDENT_OVERLAP:
             return Tradability(mic, at, reason, view.status.detail)
-        if contains(view.final, at):
+        whole, clear = (view.session, view.resting) if resting else (view.base, view.final)
+        if contains(clear, at):
             if date_critical and view.status.disagreements:
                 return Tradability(
                     mic, at, BlockReason.SOURCE_DISAGREEMENT, _disagreement_detail(view)
                 )
-            window = next(w for w in to_windows(view.final) if w.contains(at))
+            window = next(w for w in to_windows(clear) if w.contains(at))
             return Tradability(mic, at, None, "", window)
-        if contains(view.base, at):
+        if contains(whole, at):
             return Tradability(mic, at, BlockReason.INCIDENT_OVERLAP, view.status.detail)
         return Tradability(mic, at, BlockReason.OUTSIDE_WINDOW, "outside the tradable window")
 
@@ -550,7 +564,9 @@ class Calendars:
             )
 
         affecting = self._incidents.affecting(mic, conid, self._grace)
-        final = tuple(subtract(base, [span for _, span in affecting]))
+        halted = [span for _, span in affecting]
+        session = [(times.open, times.close)]
+        final = tuple(subtract(base, halted))
         touching = tuple(
             incident for incident, span in affecting if overlaps([span], times.open, times.close)
         )
@@ -575,7 +591,9 @@ class Calendars:
             )
         else:
             status = VenueStatus(mic, day, None, disagreements=disagreements)
-        return _DayView(status, base, final, times)
+        return _DayView(
+            status, base, final, times, tuple(session), tuple(subtract(session, halted))
+        )
 
     @staticmethod
     def _blocked(

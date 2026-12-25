@@ -12,6 +12,8 @@
   touch or the collar, which widens with sigma times the root of the delay for a delayed quote.
   Each reprice is a modify the pre-trade gate clears afresh (the executor sends it); after the
   last one the order is cancelled and retried at the next tradable window.
+* **The cap.** An entry whose idea says the most it may pay is never priced above it, by an algo,
+  a patient limit or a reprice: at the cap the order rests until its window ends (DECISIONS D228).
 * **Never a plain market order**: every price this module returns carries a limit.
 * **Venues.** Orders route SMART (DECISIONS D97); the cost model is given the instrument's listing
   venue (:func:`cost_venue`), never ``SMART``.
@@ -55,6 +57,11 @@ def to_tick(price: Decimal, tick: Decimal, *, up: bool) -> Decimal:
     """``price`` on a whole tick: rounded up, or down."""
     rounding = ROUND_CEILING if up else ROUND_FLOOR
     return (price / tick).to_integral_value(rounding=rounding) * tick
+
+
+def _capped(limit: Decimal, cap: Decimal | None, tick: Decimal) -> Decimal:
+    """A buy's ``limit``, never above ``cap`` on a whole tick."""
+    return limit if cap is None else min(limit, to_tick(cap, tick, up=False))
 
 
 def cost_venue(instrument: TradedInstrument, calendars: Calendars) -> str:
@@ -113,8 +120,10 @@ class Pricer:
         rules: ContractRules,
         algos: Sequence[Algo],
         venue: str,
+        cap: Decimal | None = None,
     ) -> Priced:
-        """The first price of an order on ``instrument`` listed on ``venue`` (a MIC)."""
+        """The first price of an order on ``instrument`` listed on ``venue`` (a MIC); ``cap``: the
+        most a buy may pay."""
         band = self._band(quote, sigma)
         if isinstance(band, str):
             return Priced(None, band)
@@ -124,15 +133,21 @@ class Pricer:
         buying = side is OrderSide.BUY
         rule = self._algo(instrument, venue, algos)
         if rule is not None:
-            cap = to_tick(band.upper if buying else band.lower, tick, up=not buying)
+            edge = to_tick(band.upper if buying else band.lower, tick, up=not buying)
+            if buying:
+                edge = _capped(edge, cap, tick)
+            if edge <= 0:
+                return Priced(None, f"a cap {edge} is not a price")
             parameters = tuple(AlgoParameter(name=p.name, value=p.value) for p in rule.parameters)
             return Priced(
-                AlgoLimitPrice(strategy=rule.strategy, limit=cap, parameters=parameters),
-                f"{rule.strategy} capped at {cap}",
+                AlgoLimitPrice(strategy=rule.strategy, limit=edge, parameters=parameters),
+                f"{rule.strategy} capped at {edge}",
             )
         inside = tick * self._start_ticks
         start = band.reference - inside if buying else band.reference + inside
         limit = to_tick(start, tick, up=not buying)
+        if buying:
+            limit = _capped(limit, cap, tick)
         if limit <= 0:
             return Priced(None, f"a patient limit {limit} is not a price")
         return Priced(LimitPrice(limit=limit), f"patient limit {limit} ({inside} inside the mid)")
@@ -146,9 +161,11 @@ class Pricer:
         sigma: float | None,
         rules: ContractRules,
         done: int,
+        cap: Decimal | None = None,
     ) -> Priced:
         """The next limit toward the touch after ``done`` reprices; ``price`` ``None`` when no
-        reprice is left or the limit would not move toward the touch."""
+        reprice is left or the limit would not move toward the touch. ``cap``: the most a buy
+        may pay."""
         remaining = self._max_reprices - done
         if remaining <= 0:
             return Priced(None, f"all {self._max_reprices} reprices are spent")
@@ -163,6 +180,7 @@ class Pricer:
         step = current + (touch - current) / remaining
         if buying:
             limit = min(to_tick(step, tick, up=True), to_tick(band.upper, tick, up=False))
+            limit = _capped(limit, cap, tick)
             moved = limit > current
         else:
             limit = max(to_tick(step, tick, up=False), to_tick(band.lower, tick, up=True))

@@ -5,7 +5,7 @@ proposed intent the executor clears, funds, places and reprices: the instrument'
 a fresh quote, the contract's rules and algos, and ``Pricer.initial`` (a patient limit inside the
 mid, or an enabled algo with a limit cap), in whole units on IBKR's smart router, for the day.
 An entry buys; a sale is an exit with an allowed exit reason (``discipline``). A thesis's trade
-carries its thesis, and its entry the protective stop its fills get.
+carries its thesis, and its entry the protective stop its fills get and the most it may pay.
 
 SPDX-License-Identifier: AGPL-3.0-or-later
 """
@@ -74,9 +74,11 @@ class IntentMaker:
         mode: ExecutionMode,
         thesis_id: str | None = None,
         protective: Callable[[float | None], ProtectiveSpec] | None = None,
+        price_cap: Decimal | None = None,
     ) -> OrderIntent | str:
         """The intent, added to the book; why, when it cannot be priced now. ``protective``
-        makes an entry's stop spec from the quote's volatility."""
+        makes an entry's stop spec from the quote's volatility; ``price_cap`` is the most an
+        entry may pay."""
         instrument = self._directory.describe(conid)
         if instrument is None:
             return "no instrument describes the conid"
@@ -99,6 +101,7 @@ class IntentMaker:
             rules=rules,
             algos=algos,
             venue=venue,
+            cap=price_cap,
         )
         if priced.price is None:
             return f"it is not priced: {priced.detail}"
@@ -122,6 +125,7 @@ class IntentMaker:
             expires_at=now + self._ttl,
             thesis_id=thesis_id,
             protective=None if protective is None else protective(quote.sigma),
+            price_cap=price_cap,
         )
         await self._book.add(intent)
         return intent

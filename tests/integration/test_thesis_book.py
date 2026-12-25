@@ -265,6 +265,9 @@ async def test_an_owner_idea_goes_from_idea_add_to_a_shadow_fill_an_exit_and_its
     assert (entry.thesis_id, entry.sleeve, entry.role) == ("T1", Sleeve.SATELLITE, IntentRole.ENTRY)
     assert entry.protective is not None
     assert entry.protective.stop == D(40)  # its stop rests at the invalidation
+    assert entry.price_cap is not None
+    # The most it may pay: 46.67, where its gain is twice its loss, and 0.5 % for the spread.
+    assert entry.price_cap.quantize(D("0.01")) == D("46.90")
     status, said = await asyncio.to_thread(command, "withdraw", "T1")
     assert (status, "entry order is working" in said) == (EXIT_INVALID, True)
     await work(s)

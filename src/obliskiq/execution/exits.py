@@ -300,7 +300,7 @@ class ExitCoordinator:
             return await self._mark(resize_id, StopResizeState.CLOSED, "the exit filled")
         if state not in _ENDED_UNFILLED:
             return None  # still working, or its outcome is not known yet
-        sold = await self._sold(resize.exit_intent_id, coid)
+        sold = await self._worker.run(repo.traded_quantity, resize.exit_intent_id, coid)
         original = resize.original_terms.quantity or ZERO
         wanted = original - sold
         if wanted <= 0:
@@ -320,14 +320,6 @@ class ExitCoordinator:
         detail = f"the stop could not be restored to {wanted}: {failure}"
         self._alert_restore(resize, detail)
         return await self._mark(resize_id, StopResizeState.RESTORE_FAILED, detail)
-
-    async def _sold(self, exit_intent_id: UUID, coid: str) -> Decimal:
-        """What the exit sold: the larger of its recorded fills and its orders' last report."""
-        fills = await self._worker.run(repo.fills_by_coid, [coid])
-        recorded = sum((fill.quantity for fill in fills.get(coid, [])), ZERO)
-        orders = await self._worker.run(repo.broker_orders_for_intent, exit_intent_id)
-        reported = sum((order.filled_quantity or ZERO for order in orders), ZERO)
-        return max(recorded, reported)
 
     async def _placed_since(self, resize: StopResize) -> Decimal:
         """What the instrument's stops made since the cut and working at the broker may sell: a

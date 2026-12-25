@@ -313,6 +313,12 @@ def test_a_spec_belongs_to_an_entry_or_a_stop_and_a_run_names_what_freezes() -> 
             terms=terms(side=OrderSide.SELL, quantity="1"),
             protective=stop_spec,
         )
+    with pytest.raises(ValidationError, match="price cap"):
+        _intent(
+            role=IntentRole.EXIT,
+            terms=terms(side=OrderSide.SELL, quantity="1"),
+            price_cap=Decimal(5),
+        )
     freezing = ReconcileFinding(kind="drift", detail="d", freezes=True)
     note = ReconcileFinding(kind="note", detail="n", freezes=False)
     with pytest.raises(ValidationError, match="not green"):

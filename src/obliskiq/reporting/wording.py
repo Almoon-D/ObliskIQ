@@ -213,6 +213,12 @@ SPANISH: Final[Mapping[str, Words]] = {
         "Todavía no: la posición sigue en la cuenta.",
         "Sí, decide tú: esperar a que suba, o venderla más barata en IBKR.",
     ),
+    "order.stop_gapped:spent": Words(
+        "La protección ha saltado, pero no se ha vendido",
+        "El precio cayó de golpe por debajo del mínimo fijado, y bajarlo un poco no ha bastado.",
+        "Todavía no: la posición sigue en la cuenta.",
+        "No. Si sigue tan abajo en la próxima revisión del día, el bot la vende.",
+    ),
     # ── the account against the bot's records ──
     "order.reconciliation_drift": Words(
         "La cuenta y las notas del bot no cuadran",

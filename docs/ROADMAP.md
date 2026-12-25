@@ -123,6 +123,21 @@ Session 4c (D61). Entries before Session 13 are in `docs/archive/ROADMAP_LOG.md`
 
 ## Session log
 
+### How and when orders go (2026-12-25, v1.21.1)
+
+- **Landed (D228):** five faults, each reproduced in a test before its fix. No stop overnight after a fill, or
+  an exit given up, in the order window's last minutes; entries repriced above what their idea may pay; a
+  successor that bought again what had filled as its cancel crossed it; a gapped-stop alert before the open;
+  and silence once a gapped stop's reprices were spent.
+- **Asked and left as it is:** no orders before the open, after the close or at the auctions; no other hour for
+  the decision cycles; the depth of the stop's limit; the algo rules stay off.
+- **Explored, not evidence** (Yahoo bars of US shares listed today, by throwaway scripts): 414 shares over 720
+  days, no hour better to buy than another (10:30 to 15:30 in New York, -1.6 basis points, t -0.5); acting an
+  hour after a move of 5 % or more outside hours gained nothing significant before costs on large shares (at
+  most 0.5 %, t 1.9) and lost 0.6 to 1.3 % on the rises of small ones; 310 shares over ten years, 5 % of stops
+  at -10 % opened past their limit.
+- **Live findings:** none; no IBKR call. **VERIFY-LIVE:** one item (the queue).
+
 ### The off-hours alarm (2026-12-24, v1.21.0)
 
 - **Landed (D225), switched off:** `market_alarm.enabled` turns it on. It watches SPY, XDWD and the holdings
@@ -1023,6 +1038,7 @@ settles it.
 
 | Item | Added | Settled by |
 |---|---|---|
+| A protective stop sent between the order window's end and the close, the closing auction included, is accepted and rests, in New York and on Xetra (`VERIFY-LIVE(a stop placed in the last minutes of a session)`, D228) | 2026-12-25 | the first entry that fills in its window's last minutes on paper |
 | The off-hours alarm's prices: that SPY (ARCA) before 15:30 and after 22:00 in Madrid, and XDWD in Xetra's session, come with a bid, an ask and an `_updated` that moves, so `alarm status` reads calm and not blind; the paper login's delay against `max_quote_age_minutes`; and that the day's close is served soon after it (`VERIFY-LIVE(quotes outside the regular session)`, D225) | 2026-12-24 | two days of `alarm status` on the machine, once the owner turns it on |
 | The spreads the universe shows in its session, and how many quotes the gate trusts: a thin fund whose quote changes less than once a minute may read as stale and keep the assumed cost (D224) | 2026-12-24 | `capital spreads` on the machine with v1.20.0, the service stopped, on Monday 28 December: once from 10:00 to 17:00 in Madrid for Xetra, once from 16:30 to 21:30 for New York |
 | Which plan (fixed or tiered) and which account type (cash or margin) IBKR has the live account on, and whether AutoFX applies to it (D216) | 36 | the owner, in Client Portal, before live-small |
@@ -1146,6 +1162,11 @@ settles it.
 
 ## Follow-ups
 
+- **Orders (D228):** a fill first seen after the close still waits for the next open to get its stop; placing it
+  while the venue is closed needs IBKR to be seen accepting it there, venue by venue. The commission a reprice
+  after a partial fill pays (`docs/knowledge/ibkr-orders.md`) is read from the first real fills. The algo rules
+  and limit-on-close orders are worth a paper test only once an order is large enough for the spread to
+  outweigh IBKR's minimum commission.
 - **The off-hours alarm (D225):** it does not see the Asian night: no broad fund on Tokyo or Hong Kong is
   pinned to stand for the market there. A split or a large dividend of a holding reads as a fall: it stops the
   buys of that holding until the close and says so; the events' calendar could excuse it.

@@ -4729,3 +4729,19 @@ close); refusing delayed quotes (orders already rest on them, and paper reads th
   since the machine may be unattended. The owner may end it before; that same fall does not start it again.
 - **Rejected:** selling (thin prices, and the regular-hours stops are the plan); headlines as a trigger; an end
   by recovery (a rebound at night is not calm); index quotes (no bid and ask to prove anything with).
+
+## How and when orders go (2026-12-25)
+
+### D228 · Orders keep to the regular session; a stop is placed until the close and an entry stops at its idea's price (§5.5, §5.12; amends D58, D67, D99)
+
+- **Asked:** the owner, whether orders should go before the open, after the close or at the auctions. **No:**
+  IBKR triggers no stop there, the spread is about seven times wider and prices adjust to news in seconds
+  (`docs/knowledge/ibkr-orders.md`). Exploratory bars of 414 US shares showed no better hour to buy.
+- **Stops** are placed, resized and put back from the session's open to its close: an entry filled, or an exit
+  given up, in the order window's last minutes was left without one overnight. A gapped stop is repriced or
+  alerted in the order window alone, and alerted once its steps are spent.
+- **The price cap:** an idea's shares are never bought above its entry limit, nor more than the collar's 0.5 %
+  above the last price that pays `thesis.min_gain_to_loss`: the gate judged one moment, the order chased on.
+- **A successor** leaves out what its order's status reports as filled, whether or not the trades list it.
+- **Rejected:** stops placed while a venue is closed (seen accepted on paper for one US share only); a deeper
+  stop limit (after 795 gaps past it, waiting for the close cost nothing on average); auction orders.
