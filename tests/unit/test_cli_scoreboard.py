@@ -148,6 +148,11 @@ def test_promotion_status_and_a_drill(data_dir: Path) -> None:
     assert status == EXIT_OK
     assert "execution mode shadow; paper: not met" in out
     assert "[UNMEASURED] every daily reset re-logged unattended" in out
+    # What the analyst's ideas ask of real money, each with its state (D232).
+    assert "the ideas of the analyst (segment lite, gemini-3.1-flash-lite) are bought only" in out
+    assert "  [UNTESTED] an exam its model passed: no exam of gemini-3.1-flash-lite" in out
+    assert "  [UNTESTED] 8 weeks of its ideas on paper: none of its ideas has been held" in out
+    assert "  [NOT MET] a normal idea's round trip within 1.0% at the account's size: 1000 " in out
     status, out = _run("promotion", "status", "--to", "live")
     assert "one level at a time" in out
     status, out = _run("promotion", "drill", "kill", "passed", "--detail", "set and cleared")
@@ -166,6 +171,7 @@ def test_promotion_status_at_the_top(data_dir: Path, monkeypatch: pytest.MonkeyP
     status, out = _run("promotion", "status")
     assert status == EXIT_OK
     assert "the top of the ladder" in out
+    assert "[UNTESTED] an exam its model passed" in out
 
 
 async def test_the_verdict_handed_to_an_upgrade(

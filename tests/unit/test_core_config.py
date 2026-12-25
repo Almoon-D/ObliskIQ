@@ -115,10 +115,11 @@ def test_every_registered_portfolio_is_a_variant_with_its_constants(
 
 
 def test_the_core_runs_the_owners_choice(shipped_settings: ObliskConfig) -> None:
-    # DECISIONS D194: the reserve runs A, the static risk balance with no trend tilt.
-    assert shipped_settings.core.variant == "A"
+    # DECISIONS D147, D232: the reserve runs D50, all of it world equities with the trend tilt.
+    assert shipped_settings.core.variant == "D50"
     variant = build_variant(shipped_settings)
-    assert (variant.name, variant.tilts, variant.buy_and_hold) == ("A", False, False)
+    assert (variant.name, variant.tilts, variant.buy_and_hold) == ("D50", True, False)
+    assert {role: w for role, w in variant.weights.items() if w} == {"world_equity": Decimal(1)}
 
 
 @pytest.mark.parametrize("name", ["A", "C"])

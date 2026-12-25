@@ -12,10 +12,13 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from decimal import Decimal
+from functools import partial
 from pathlib import Path
 
 from ..calendars.service import Calendars
-from ..capital.allocation import THESIS_BOOK, live_allocation, live_shares
+from ..capital.allocation import THESIS_BOOK, first_live_shares, live_allocation
+from ..capital.entry import AnalystEntry, analyst_entry
+from ..capital.viability import named_capital
 from ..config.schema import ObliskConfig
 from ..domain.orders import ExecutionMode
 from ..domain.tax import TaxYearSummary
@@ -31,6 +34,7 @@ from ..store.h13 import H13Look, h13_looks
 from ..store.live_checks import live_checks
 from ..store.worker import StoreWorker
 from ..tax.book import TaxBook
+from .exams import exam_readings
 from .h13_run import run_h13
 from .layers import (
     Activation,
@@ -247,8 +251,10 @@ class Scoreboard:
         return found
 
     def _live_thesis_share(self, recorded: Mapping[str, Decimal]) -> Decimal:
-        """The thesis book's share of investable capital on the live account, after its ceilings."""
-        return live_allocation(self._settings, Decimal(1), live_shares(recorded)).thesis_book
+        """The thesis book's share of investable capital on the live account, after its ceilings:
+        the recorded one, or the one it would start at."""
+        shares = first_live_shares(self._settings, recorded)
+        return live_allocation(self._settings, Decimal(1), shares).thesis_book
 
     def sessions(self, first: date, last: date) -> list[date]:
         """The digest venue's trading days from ``first`` to ``last``."""
@@ -277,6 +283,22 @@ class Scoreboard:
             sessions=self.sessions,
         )
         return evaluate(goal, evidence, self._settings.promotion)
+
+    async def analyst_entry(self) -> AnalystEntry:
+        """What the ideas of the trading segment's model need before real money buys them, at the
+        capital the owner named."""
+        segment = self._settings.llm.analyst.trading_segment
+        writer = self._settings.llm.analyst.segments[segment].dossier_model
+        model_id = self._settings.llm.models[writer].model_id
+        found = await self._worker.run(
+            analyst_entry,
+            self._settings,
+            [model_id],
+            exams=partial(exam_readings, self._root),
+            capital=named_capital(self._settings),
+            now=self._now(),
+        )
+        return AnalystEntry(segment, model_id, found[model_id])
 
     async def _tax_summary(self, year: int) -> TaxYearSummary | str:
         if self._tax is None:
@@ -333,4 +355,5 @@ class Scoreboard:
             ledger=await self.ledger(as_of),
             live_checks=await self._worker.run(live_checks, mode, as_of=as_of),
             thesis_live_share=self._live_thesis_share(shares),
+            analyst=await self.analyst_entry(),
         )

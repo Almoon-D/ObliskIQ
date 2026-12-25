@@ -5,6 +5,28 @@ All notable changes to ObliskIQ are recorded here. The format follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Every version below 1.0.0 is a
 pre-release; the release workflow publishes each version's section as its release notes.
 
+## [1.24.0] - 2026-12-25
+
+Growth first, then the least risk (D232, D234): where money waits, what stops new ideas, and how much of a real
+account they may hold. No IBKR call was made to build it, and the store does not change.
+
+### Changed
+
+- The reserve holds world equities with a trend brake in place of the cautious mix. On its next decision the bot
+  sells the bond, inflation, Treasury and emerging-market funds and keeps the world fund; with a breaker tripped
+  it buys nothing until `breakers reset`.
+- The loss brake looks at the ideas alone. A fall of the market or of the reserve no longer shrinks or stops new
+  ideas; one of 10 or 20 % in the ideas themselves does.
+- With real money, ideas may hold up to half of the account, not a fifth. The smallest account that can open one
+  falls from about EUR 13,800 to about 5,500.
+
+### Added
+
+- Before real money buys an idea of the AI: an exam its model passed, eight weeks of its ideas on paper, and a
+  normal idea that costs 1 % or less to buy and sell. Until then it waits. Your own ideas ask for none.
+- `promotion status`, the weekly report and its Telegram summary show those three, and `capital viability` the
+  account they need.
+
 ## [1.23.0] - 2026-12-25
 
 A share that splits is no longer read as a crash, nor one that regroups as a profit (D233). The store gains

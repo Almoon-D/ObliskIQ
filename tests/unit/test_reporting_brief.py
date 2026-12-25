@@ -368,7 +368,8 @@ def _state(status: str) -> BreakerState:
     [
         ("tripped", None, "El freno por pérdidas está puesto"),
         ("unreadable", None, "falta un valor reciente de la cartera"),
-        ("ok", "0", "no entra en ideas nuevas"),
+        ("ok", "0", "no entra en ninguna nueva hasta que se recuperen o quites el freno"),
+        ("ok", "unreadable", "falta un precio reciente de las que tiene"),
         ("ok", "0.5", "con menos dinero"),
         ("ok", "1", None),
         ("ok", None, None),
@@ -377,9 +378,10 @@ def _state(status: str) -> BreakerState:
 def test_the_brakes_are_said_once(
     shipped_settings: ObliskConfig, status: str, brake: str | None, said: str | None
 ) -> None:
+    brakes = {None: None, "unreadable": LossBrake("unreadable", D(0), "no close")}
     report = BreakerReport(
         book="shadow", at=AT, rolling=_state(status), hard=_state("ok"), latched=None, action="a",
-        brake=None if brake is None else LossBrake("on", D(brake), "fell"),
+        brake=brakes[brake] if brake in brakes else LossBrake("on", D(str(brake)), "fell"),
     )  # fmt: skip
     told = day(digest(shipped_settings, breakers=report, venues=[], alerts={}, problems=[]))
     if said is None:

@@ -16,7 +16,7 @@ from typing import Final
 from zoneinfo import ZoneInfo
 
 from ..capital.allocation import THESIS_BOOK
-from ..decision.breakers import BreakerReport
+from ..decision.breakers import UNREADABLE, BreakerReport
 from ..domain.capital import (
     OptionEffect,
     OwnerQuestion,
@@ -351,10 +351,15 @@ def _brakes(report: BreakerReport | None) -> list[str]:
         return ["El freno por pérdidas está puesto: no compra nada nuevo."]
     if report.breaker_refusal is not None:
         return ["Compras paradas: falta un valor reciente de la cartera."]
+    if report.brake is not None and report.brake.status == UNREADABLE:
+        return ["No entra en ideas nuevas: falta un precio reciente de las que tiene."]
     if report.entry_size <= ZERO:
-        return ["Por las pérdidas, no entra en ideas nuevas."]
+        return [
+            "Por lo que han perdido las ideas, no entra en ninguna nueva hasta que se recuperen o "
+            "quites el freno."
+        ]
     if report.entry_size < ONE:
-        return ["Por las pérdidas, entra en las ideas nuevas con menos dinero."]
+        return ["Por lo que han perdido las ideas, entra en las nuevas con menos dinero."]
     return []
 
 
@@ -419,6 +424,12 @@ def scoreboard(inputs: ReportInputs, *, kind: str) -> Told:
         lines.append(
             f"Siguiente paso, {_MODE_NAMES[verdict.target]}: "
             + ("ya cumple todo." if verdict.passed else f"todavía no (le falta: {missing}).")
+        )
+    if inputs.analyst is not None:
+        short = sum(1 for criterion in inputs.analyst.criteria if criterion.passed is not True)
+        lines.append(
+            "Ideas de la IA con dinero real: "
+            + ("ya cumplen todo." if not short else f"todavía no (les falta: {short}).")
         )
     breaches = sum(1 for look in inputs.looks if look.breached)
     if breaches:

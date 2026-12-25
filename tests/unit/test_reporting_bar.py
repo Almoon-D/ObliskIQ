@@ -137,7 +137,7 @@ def test_the_live_share_is_the_recorded_one_after_every_ceiling(
         return found.lines()[0].split(":")[0]
 
     assert shown() == "hunting share 0%"  # no allocation recorded yet
-    for hour, recorded, share in ((9, "0.10", "10%"), (10, "0.50", "20%")):
+    for hour, recorded, share in ((9, "0.10", "10%"), (10, "0.50", "50%")):
         at = datetime(2026, 11, 2, hour, tzinfo=UTC)
         event = AllocationEvent(at, THESIS_BOOK, D(recorded), "allocation rule", "r")
         record_allocation(store, event)

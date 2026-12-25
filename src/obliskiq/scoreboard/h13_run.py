@@ -18,24 +18,22 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
 
+from ..capital.ideas import Side, Trade, idea_trades
+from ..capital.marks import StoreMarks
 from ..config.schema import ObliskConfig
-from ..domain.orders import ExecutionMode, OrderSide, Sleeve
 from ..domain.tax import SecurityIdentity, SecurityKind
-from ..domain.thesis import Thesis, ThesisState
+from ..domain.thesis import Thesis
 from ..jurisdiction.tax import TaxPolicy
 from ..quant.costs import CostBook
 from ..quant.costs import OrderTerms as CostTerms
 from ..research.prereg import ForwardBookSpec
 from ..store import analyst as analyst_repo
-from ..store import orders as order_repo
 from ..store import repos
 from ..store import theses as thesis_repo
-from ..store import thesis_options as link_repo
 from ..store.db import Store
 from ..store.h13 import (
     BOOK,
     CONVICTION,
-    RECORD_MODES,
     SEGMENT,
     SOURCE,
     H13Look,
@@ -51,8 +49,6 @@ from .h13 import (
     LookOutcome,
     LookRules,
     MonthX,
-    Side,
-    Trade,
     TwinInputs,
     closed_theses,
     judge,
@@ -64,14 +60,8 @@ from .h13 import (
     thesis_profits,
     twin_trades,
 )
-from .run import StoreMarks
 
 ZERO = Decimal(0)
-#: The states of a thesis that was approved: only those can have filled.
-_APPROVED = frozenset(
-    {ThesisState.APPROVED, ThesisState.ACTIVE, ThesisState.CLOSED, ThesisState.EXPIRED}
-)
-
 #: The venue a listing exchange trades on, as the calendars name it (``None``: none).
 type VenueOf = Callable[[str], str | None]
 
@@ -165,39 +155,14 @@ class Valuer:
 
 
 def read_book(store: Store, record: Record, valuer: Valuer, *, until: date) -> Book:
-    """The record's theses and their trades to the end of ``until``. A broker's record counts
-    what its protective stops sold while the bot stood in shadow, which keeps placing them
-    (DECISIONS D204, D223); the thesis's own window says whose sale it was."""
-    modes = RECORD_MODES[record]
-    shadow = record == "shadow"
-    theses = {
-        t.thesis_id: t
-        for t in thesis_repo.theses(store, as_of=until, states=_APPROVED)
-        if t.mode in modes and t.approved_at is not None and t.approved_at.date() <= until
-    }
-    fills = [
-        f
-        for f in order_repo.intent_fills(store)
-        if f.sleeve is Sleeve.SATELLITE
-        and (f.mode in modes or f.mode is ExecutionMode.SHADOW)
-        and f.fill.simulated == shadow
-        and f.fill.executed_at.date() <= until
-    ]
+    """The record's theses and their trades to the end of ``until`` (``capital/ideas.py``), with
+    the tax identity of what each was held as."""
+    ideas = idea_trades(store, record, valuer.marks, until=until)
+    valuer.multipliers.update(ideas.multipliers)
     identities: dict[str, SecurityIdentity] = {}
-    trades: list[Trade] = []
-    first_buy: dict[int, date] = {}
-    problem: str | None = None
-    for thesis_id, thesis in theses.items():
-        option = link_repo.get(store, thesis_id)
-        conid = option.option_conid if option is not None else thesis.instrument.conid
-        currency = option.currency if option is not None else thesis.instrument.currency
-        if conid is None or currency is None:
-            continue
-        key = security_key(conid)
-        multiplier = Decimal(repr(option.multiplier)) if option is not None else Decimal(1)
-        valuer.multipliers[key] = multiplier
-        if option is not None:
-            identities[key] = SecurityIdentity(
+    for thesis_id, key in ideas.securities.items():
+        found = (
+            SecurityIdentity(
                 key=key,
                 kind=SecurityKind.OPTION,
                 isin=None,
@@ -205,40 +170,19 @@ def read_book(store: Store, record: Record, valuer: Valuer, *, until: date) -> B
                 tracked_index=None,
                 listed=True,
             )
-        else:
-            found = valuer.identity(conid, thesis)
-            if found is not None:
-                identities[key] = found
-        approved = thesis.approved_at
-        closed = thesis.closed_at
-        for item in fills:
-            fill = item.fill
-            if fill.conid != conid or approved is None or fill.executed_at < approved:
-                continue
-            if closed is not None and fill.executed_at > closed:
-                continue
-            day = fill.executed_at.date()
-            if fill.side is OrderSide.BUY:
-                first_buy[thesis_id] = min(day, first_buy.get(thesis_id, day))
-            rate = valuer.marks.rate(currency, day)
-            if rate is None:
-                problem = problem or (
-                    f"no {currency} rate within its age limit for the fill of {day.isoformat()}"
-                )
-                continue
-            trades.append(
-                Trade(
-                    thesis_id=thesis_id,
-                    security=key,
-                    side="buy" if fill.side is OrderSide.BUY else "sell",
-                    on=day,
-                    quantity=fill.quantity,
-                    value=fill.quantity * fill.price * multiplier * rate,
-                    costs=(fill.commission or ZERO) * rate,
-                )
-            )
-    trades.sort(key=lambda t: (t.on, t.side != "buy", t.thesis_id))
-    return Book(record, theses, trades, identities, first_buy, problem)
+            if key in ideas.multipliers
+            else valuer.identity(int(key), ideas.theses[thesis_id])
+        )
+        if found is not None:
+            identities[key] = found
+    return Book(
+        record,
+        ideas.theses,
+        list(ideas.trades),
+        identities,
+        ideas.first_buy,
+        next(iter(ideas.unvalued.values()), None),
+    )
 
 
 def twin_inputs(

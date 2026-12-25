@@ -15,6 +15,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from datetime import date, datetime
+from functools import partial
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -53,6 +54,7 @@ from ..reporting.notifier import LogNotifier, Notifier, TelegramNotifier
 from ..reporting.record import MessageRecord
 from ..reporting.reporter import Reporter
 from ..research.patterns import REGISTRY_PATH
+from ..scoreboard.exams import exam_readings
 from ..scoreboard.service import Scoreboard
 from ..util.http import RetryPolicy
 from .analyst import AnalystJob, panel_rules
@@ -202,6 +204,7 @@ def build_thesis_book(
         eligibility=ELIGIBILITY_POLICIES.resolve(path.profile, settings),
         secdef=path.client.secdef,
         breakers=parts.breakers,
+        exams=partial(exam_readings, repository_root()),
         funding=parts.planner,
         now=now,
     )

@@ -31,12 +31,12 @@ vehicles:
     same_index: true
 
 core:
-  # The reserve: what the core engine holds with the capital the Hunter does not. A is the
-  # static risk balance: government bonds, inflation-linked bonds, gold, commodities and
-  # equities, each by its risk. Your ruling of 2026-11-25 (DECISIONS D194): capital that waits
-  # for a thesis waits in safer assets. D50, global equity with a trend brake, was your ruling
-  # of 2026-11-09 (D147), when the reserve held most of the account.
-  variant: A
+  # The reserve: what the core engine holds with the capital the Hunter does not, on paper and
+  # live. D50 is global developed equity with a trend brake: while the market trends down, up to
+  # three quarters of it wait in a money-market fund. Your choice of 2026-11-09 (DECISIONS D147),
+  # and what your rule of 2026-12-25 asks for: growth first, then the least risk (D232). A, the
+  # static risk balance, is steadier and earns less.
+  variant: D50
 
 # Keep this section last: a test appends a key to it.
 thesis:

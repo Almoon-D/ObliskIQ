@@ -39,6 +39,11 @@ thesis:
   # twice it, 2 % moves the ideas that must be right from 33 to 40 in 100; 5.9 %, a first
   # EUR 100 US position's, to 53.
   max_round_trip_cost: "0.02"
+  # What a normal idea's round trip may cost at the size of the live account before the analyst's
+  # ideas enter it at all, in at least one of capital.viability.examples; each single trade keeps
+  # the limit above. H19's θ is an edge that pays a round trip of 1 % and little more. The other
+  # two conditions are its exam and promotion.paper_weeks (capital/entry.py; DECISIONS D232).
+  analyst_max_round_trip_cost: "0.01"
   liquidity:
     # The sessions of stored daily bars the average daily traded value is taken over; with fewer
     # bars carrying a volume the liquidity is unmeasured and the idea waits. A judgement.

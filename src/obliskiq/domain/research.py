@@ -124,6 +124,25 @@ class Trial(DomainModel):
     outcome: NonEmptyText | None
 
 
+class ExamReading(DomainModel):
+    """What a locked exam of the analyst's models read of one of them (H19's three readings), as
+    ``research/pattern_registry.yaml`` records it. ``theta`` is the registration's: the effect
+    that pays for its own trading."""
+
+    exam: NonEmptyText
+    model_id: NonEmptyText
+    reading: Literal["go_on", "stop", "cannot_tell"]
+    estimate: Annotated[float, Field(allow_inf_nan=False)] | None
+    theta: Annotated[float, Field(gt=0)]
+    read_on: date
+
+    @property
+    def passed(self) -> bool:
+        """Whether the model may trade real money by it: it adds something, and the estimate
+        reaches what pays for it (DECISIONS D232)."""
+        return self.reading == "go_on" and self.estimate is not None and self.estimate >= self.theta
+
+
 class RegisteredHypothesis(DomainModel):
     """A hypothesis as ``research/pattern_registry.yaml`` records it: its lifecycle status, its
     outcome under the decision rule (``None`` until a confirmation run), and, for a layer whose

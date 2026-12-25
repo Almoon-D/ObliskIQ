@@ -41,7 +41,8 @@ RANKING_PATH: Final = Path("research") / "preregistrations" / "analyst-adds-rece
 DAYS_PER_WEEK: Final = 7
 
 
-def _check_lock(path: Path) -> None:
+def check_lock(path: Path) -> None:
+    """Raise unless the registration at ``path`` is the text its lock records."""
     lock = lock_path(path)
     try:
         payload = json.loads(lock.read_text(encoding="utf-8"))
@@ -57,7 +58,7 @@ def _check_lock(path: Path) -> None:
 
 def load_locked(path: Path) -> ScoreboardPrereg:
     """The scoreboard's pre-registration at ``path`` when its lock records exactly this text."""
-    _check_lock(path)
+    check_lock(path)
     prereg = load_any(path)
     if not isinstance(prereg, ScoreboardPrereg):
         raise PreregistrationError(f"{path.name} is not the scoreboard's rules")
@@ -66,7 +67,7 @@ def load_locked(path: Path) -> ScoreboardPrereg:
 
 def load_locked_book(path: Path) -> ForwardBookPrereg:
     """H13's pre-registration at ``path`` when its lock records exactly this text."""
-    _check_lock(path)
+    check_lock(path)
     prereg = load_any(path)
     if not isinstance(prereg, ForwardBookPrereg):
         raise PreregistrationError(f"{path.name} is not a forward book's pre-registration")
@@ -75,7 +76,7 @@ def load_locked_book(path: Path) -> ForwardBookPrereg:
 
 def load_locked_ledger(path: Path) -> IdeaLedgerPrereg:
     """H14's pre-registration at ``path`` when its lock records exactly this text."""
-    _check_lock(path)
+    check_lock(path)
     prereg = load_any(path)
     if not isinstance(prereg, IdeaLedgerPrereg):
         raise PreregistrationError(f"{path.name} is not the idea ledger's pre-registration")
@@ -84,7 +85,7 @@ def load_locked_ledger(path: Path) -> IdeaLedgerPrereg:
 
 def load_locked_replay(path: Path) -> AnalystReplayPrereg:
     """H15's pre-registration at ``path`` when its lock records exactly this text."""
-    _check_lock(path)
+    check_lock(path)
     prereg = load_any(path)
     if not isinstance(prereg, AnalystReplayPrereg):
         raise PreregistrationError(f"{path.name} is not the analyst replay's pre-registration")
@@ -93,7 +94,7 @@ def load_locked_replay(path: Path) -> AnalystReplayPrereg:
 
 def load_locked_ranking(path: Path) -> AnalystRankingPrereg:
     """H19's pre-registration at ``path`` when its lock records exactly this text."""
-    _check_lock(path)
+    check_lock(path)
     prereg = load_any(path)
     if not isinstance(prereg, AnalystRankingPrereg):
         raise PreregistrationError(f"{path.name} is not the models' exam's pre-registration")

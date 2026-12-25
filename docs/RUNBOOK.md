@@ -25,9 +25,10 @@ service works as it does is `docs/DECISIONS.md` D102–D105. Commands run from t
 
 Times follow each venue's own calendar, daylight saving and holidays included
 (`config/defaults/runtime.yaml`). The **core** runs the variant `core.variant` names
-(`config/owner.yaml` sets A, the static risk balance of bonds, gold, commodities and equities,
-which is also the expert default in `config/defaults/core.yaml`; DECISIONS D194). Each role is held in the fund
-the vehicle selector ranks first (`uv run obliskiq universe vehicles <role>` shows the ranking).
+(`config/owner.yaml` sets D50, world equities with a trend brake, on paper and live; DECISIONS D232).
+While the trend is down as little as a quarter of it stays in equities and the rest waits in a
+money-market fund. Each role is held in the fund the vehicle selector ranks first
+(`uv run obliskiq universe vehicles <role>` shows the ranking).
 The core trades when it starts, when a role leaves its outer band (the only time it sells), and
 when the book holds cash beyond its targets of at least the minimum trade. A role without a
 vehicle that may be bought keeps its weight in cash; the digest names it and says why.
@@ -120,7 +121,10 @@ uv run obliskiq scoreboard unfreeze <layer> --reason "what the investigation fou
 
 Record each drill in paper as you run it (`breaker`, `kill`, `cash_flow`): L2 needs the latest of
 each passed in paper. L2 also needs `capital.cap_base`, the capital you name for real money, to
-open one normal idea: `capital viability` says how much that takes. An upgrade to live-small or live is refused unless `promotion status`
+open one normal idea: `capital viability` says how much that takes. Below the next level, `promotion
+status` lists what an idea of the AI needs before real money buys it, each `met`, `NOT MET` or `UNTESTED`:
+an exam its model passed, eight weeks of its ideas on paper, and a normal idea that costs 1 % or less to buy
+and sell at your account's size. Until all three are met it waits; your own ideas ask for none. An upgrade to live-small or live is refused unless `promotion status`
 passes for that level and the profile is `live` (OAuth, never from a cloud session); it is still
 your command (`obliskiq mode set live-small --reason ...`).
 
@@ -195,7 +199,8 @@ To read about a message from Telegram, search the record for its title:
 | `session.competing_session` | Another login took the paper username: stop it (a Claude session, a browser). |
 | `service.downgraded` | Three cycles in a row failed; the mode is shadow. Read the run log (`status`, the digest's errors), fix the cause, then `mode set paper` again. |
 | `breaker.frozen` | The managed book fell more than 15 % beyond global equity within a month: new buys are frozen and those waiting at IBKR are cancelled while that holds; sales and stops go on, and nothing is sold for it. `status` shows the fall and the limit. Look at what fell (a holding, a price, a fill) before anything else. |
-| `breaker.hard_tripped` | The book fell more than 25 % beyond global equity from a daily close: the mode is shadow and stays there. Nothing was sold. Find the cause, then `uv run obliskiq breakers reset --reason "…" --confirm` and `mode set paper`; the hard breaker measures again from the closes after the reset. If the alert says the `FORCED_SHADOW` file holds the mode, the store could not record the change: repair the store first; the next `mode set` removes the file. |
+| `breaker.hard_tripped` | The book fell more than 25 % beyond global equity from a daily close: the mode is shadow and stays there. Nothing was sold. Find the cause, then `uv run obliskiq breakers reset --reason "…" --confirm` and `mode set paper`; the hard breaker and the loss brake measure again from the closes after the reset. If the alert says the `FORCED_SHADOW` file holds the mode, the store could not record the change: repair the store first; the next `mode set` removes the file. |
+| New ideas enter at half size, or none does (the digest and `breakers status` say so; no alert) | The ideas themselves lost 10 or 20 % from their best close: a fall of the reserve or of the market is not counted. Nothing was sold. It eases as they recover. With no idea open they cannot, so after a 20 % loss only `breakers reset` lets new ones in: look first at what went wrong with the closed ones. |
 | `breaker.unreadable` | The book's value could not be read, IBKR showed an order's shares without its trade or the reverse (it clears once both agree; a `reconciliation drift` beside it says what to do), or its last daily close is more than five days old (the service was down, or was in another mode): new buys wait until the next close is recorded at the day's last cycle. |
 | `ObliskIQ market alarm` (no alert kind) | An index or a holding fell sharply from its last close. New buys (or the buys of that holding) are stopped until the time the message gives, and end by themselves. Nothing was sold. `alarm status` shows what it read; `alarm resume` ends it before. |
 | `shares.doubt` | A price jumped as a split makes it, and IBKR's history does not say so yet: that share is neither bought nor sold until it does or its session closes. If the alert says the history was restated by no split the bot knows, look at the position in IBKR and say what happened: `splits settle` (above). |
@@ -322,13 +327,15 @@ uv run obliskiq idea withdraw T1                             # before its first 
   normal idea. Capital no thesis holds waits in the reserve; when an approved idea needs more
   cash than is free, the reserve sells for it pro rata (never a sale the two-month rule would
   defer) and the idea enters at a later cycle. On the live account the book's share is the
-  capital allocation rule's, inside the satellite ceiling and H13's (DECISIONS D196).
+  capital allocation rule's and at most half of the account (`capital.satellite_ceiling`, H13's own
+  limit; DECISIONS D232).
 - **What your account can buy.** `uv run obliskiq capital viability` (add `--capital 5000` for
   another size) says, for real money: how large an idea is, how many shares it buys, what buying
   and selling them costs, and the smallest account at which a normal idea opens. It reads the
   store alone. Real money refuses an idea whose round trip costs more than 2 % of it
   (`thesis.max_round_trip_cost`), or that nobody can price; shadow and paper trade it anyway, and
-  the weekly report says how many real money would have refused (DECISIONS D216).
+  the weekly report says how many real money would have refused (DECISIONS D216). It also shows the
+  larger account at which a normal idea costs 1 % or less, which the ideas of the AI wait for.
 - **What crossing the market costs.** `uv run obliskiq capital spreads` (or with symbols: `capital
   spreads SPPW FCX`), with the service stopped and the exchange open, shows the gap between bid and
   ask of each instrument now, or why its quote is not trusted and the assumed cost stands
@@ -483,6 +490,20 @@ The report gives each model one of three readings, fixed before any answer: go o
 tell. "Cannot tell" says nothing against a model. It proposes and never changes anything
 (ROADMAP, "What the first verdict decides"). `rank --report` writes it again at no cost.
 
+**Recording it.** The session that merges the report writes each model's reading in the exam's entry of
+`research/pattern_registry.yaml`, with the model's id as the calls were made to it and the estimate the
+report gives. The bot reads it there before real money buys an idea of that model; θ it takes from the locked
+registration, and an entry it cannot read counts as no exam at all (`scoreboard/exams.py`, DECISIONS D234).
+The figures here are only an example:
+
+```yaml
+    outcome:
+      read_on: 2027-01-05
+      models:
+        gemini-3.5-flash-lite: {reading: cannot_tell, estimate: 0.004}
+        gemini-helium: {reading: go_on, estimate: 0.031}
+```
+
 ## A listed stock's ISIN (owner, once, after the paper login works)
 
 Whether IBKR's contract info states a share's ISIN decides whether `idea isin` stays the only
@@ -588,10 +609,8 @@ book's: what is left of them stays in the account until you convert it in IBKR (
 
 ### C. What the reserve needs on the machine
 
-The reserve runs `core.variant: A`, which has no trend tilt: the daily bars below matter only
-to a variant with one (B, C, D10 to D50), where a role without them says `untilted` and is
-held whole. The research store matters to every variant, and A fills nine roles, so run step
-13 for each role the plan names, not only the two shown.
+The reserve runs `core.variant: D50`: two roles, world equities and cash. Its trend brake reads
+the daily bars below; without them it says `untilted` and holds equities whole.
 
 - **The market store's daily bars** (`engines/core/history.py`): 13 month-end closes of the
   equity vehicle and of the cash vehicle (`core.tilt`: 12-month momentum against the month
@@ -627,7 +646,7 @@ is allowed. Inside Xetra's order window (09:30 to 17:15 Madrid time), after a gr
     validate` passes.
 16. `uv run obliskiq mode set paper --reason "reserve paper cycle"`.
 17. `uv run obliskiq run-cycle --mode paper --dry-run`: the plan, nothing written or sent.
-    It shows `variant A: start`, then each role with its fund, its target and why. No role
+    It shows `variant D50: start`, then each role with its fund, its target and why. No role
     says `IBKR did not confirm`; a role that does needs its fund pinned first (the checklist's
     step 5). Under an 800-euro cap the minimum trade is 50 euros, so the plan buys
     only the roles whose target is worth at least that and at least one unit, and says why for

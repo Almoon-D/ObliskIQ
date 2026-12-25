@@ -11,6 +11,7 @@ from typing import Any
 import pytest
 from alarm_rig import SPY, alarmed, confirmed
 from fake_broker import EURUSD
+from ideas_rig import ideas_fell
 from order_rig import EUR_ETF, STOCK, spec, terms, whatif_answer
 
 from obliskiq.decision.breakers import StoredBrake
@@ -51,6 +52,12 @@ async def fell(rig: Any, *values: str, book: str = "broker") -> None:
             breaker_repo.record_reading,
             ManagedReading(book, at.date(), D(value), 1, D(100), True, at),  # type: ignore[arg-type]
         )
+
+
+async def ideas(rig: Any, share: str) -> None:
+    """The ideas, all of them in ten shares the account holds, fell ``share``."""
+    await rig.hold(STOCK, "10")
+    await rig.store(ideas_fell, ExecutionMode.PAPER, rig.clock(), share, conid=STOCK, symbol="STK1")
 
 
 async def buy(rig: Any, **kw: Any) -> Any:
@@ -209,18 +216,54 @@ async def test_a_store_that_fails_is_an_unmeasured_brake(rig: Any) -> None:
 
 
 async def test_the_loss_brake_stops_new_theses_and_leaves_the_reserve(rig: Any) -> None:
+    resting = await buy(rig, sleeve=Sleeve.SATELLITE)
+    await rig.executor.cycle()
+    assert live(rig, resting) == [True]
+    await fell(rig, "1000", "1000")  # the reserve made up for what the ideas lost
+    await ideas(rig, "0.2")
     thesis = await buy(rig, sleeve=Sleeve.SATELLITE)
     reserve = await buy(rig)
-    # The market fell as much as the book: the breakers excuse it, the loss brake does not.
-    for lag, value, reference in ((1, "1250", "100"), (0, "1000", "80")):
+    await rig.executor.cycle()
+    assert (live(rig, resting), orders_for(rig, thesis)) == ([False], [])
+    assert live(rig, reserve) == [True]
+
+
+async def test_a_market_fall_the_ideas_did_not_share_stops_no_thesis(rig: Any) -> None:
+    await ideas(rig, "0")
+    for lag, value, reference in ((1, "1250", "100"), (0, "875", "70")):
         at = rig.clock() - timedelta(days=lag)
         await rig.store(
             breaker_repo.record_reading,
             ManagedReading("broker", at.date(), D(value), 1, D(reference), True, at),
         )
+    thesis = await buy(rig, sleeve=Sleeve.SATELLITE)
     await rig.executor.cycle()
-    assert orders_for(rig, thesis) == []
+    assert live(rig, thesis) == [True]
+
+
+async def test_ideas_that_cannot_be_valued_send_no_new_thesis_and_cancel_none(rig: Any) -> None:
+    resting = await buy(rig, sleeve=Sleeve.SATELLITE)
+    await rig.executor.cycle()
+    await fell(rig, "1000", "1000")
+    await ideas(rig, "0")
+    await rig.store(lambda store: store.execute("DELETE FROM bars"))
+    waiting = await buy(rig, sleeve=Sleeve.SATELLITE)
+    reserve = await buy(rig)
+    await rig.executor.cycle()
+    assert (live(rig, resting), orders_for(rig, waiting)) == ([True], [])
     assert live(rig, reserve) == [True]
+
+
+async def test_the_ideas_measured_fall_cancels_theirs_while_the_breakers_cannot_be_read(
+    rig: Any,
+) -> None:
+    thesis = await buy(rig, sleeve=Sleeve.SATELLITE)
+    reserve = await buy(rig)
+    await rig.executor.cycle()
+    verdict = BrakeVerdict(buys="unreadable", entries="the ideas fell 20 %", measured=False)
+    assert verdict.cancels(thesis.intent)
+    assert not verdict.cancels(reserve.intent)
+    assert held_by(verdict, thesis.intent, pairs=(), base="EUR") == "unreadable"
 
 
 async def test_what_fills_before_the_cancel_arrives_is_kept_and_protected(rig: Any) -> None:

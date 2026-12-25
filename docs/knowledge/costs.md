@@ -72,11 +72,13 @@ leg, computed from them:
   has no tiered plan.
 - **Other currencies.** The Netherlands in USD: fixed minimum 4.00, tiered 1.70. London in GBP:
   fixed 3.00, tiered 1.00 plus about 0.17.
-- **What it does for a small account.** At the live account's 20 % for ideas and the 2 % ceiling
+- **What it does for a small account.** At the live account's half for ideas and the 2 % ceiling
   (`thesis.max_round_trip_cost`), and before rounding to whole shares, the smallest account that
-  opens a normal idea in a large US share goes from about EUR 13,800 to 10,800 when each leg converts its money, and from 4,600 to the
-  minimum trade's 2,000 when the dollars are held; in a large German one from 16,000 to about
-  10,000 or 11,000. The conversions' two minimums (USD 4.00 a round trip) weigh more than the plan.
+  opens a normal idea in a large US share goes from about EUR 5,500 to 4,300 when each leg converts
+  its money, and from 1,850 to the minimum trade's 800 when the dollars are held; in a large German
+  one from 6,400 to about 4,000 or 4,400. At the 1 % the analyst's ideas wait for
+  (`thesis.analyst_max_round_trip_cost`): from about 14,500 to 11,400 converting, from 4,900 to 1,750
+  with the dollars held, and from 16,000 to about 10,000 or 11,000 in the German one. The conversions' two minimums (USD 4.00 a round trip) weigh more than the plan.
 - **Recommendation.** Tiered, for an account under about EUR 100,000: its ideas are below every
   crossing above, and the reserve's larger fund orders lose about EUR 1 each. The owner chooses the
   plan in Client Portal, and the rows above must be changed with it (the cost model would otherwise

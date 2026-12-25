@@ -17,6 +17,7 @@ import pytest
 from tests.support.core_rig import seed_closes, seed_vehicle
 
 from obliskiq.capital.allocation import THESIS_BOOK, layer_key
+from obliskiq.capital.marks import StoreMarks
 from obliskiq.config import ObliskConfig
 from obliskiq.domain.capital import Deposit
 from obliskiq.domain.enums import AssetClass, MarketDataStatus
@@ -52,7 +53,6 @@ from obliskiq.scoreboard.monitor import Backtest
 from obliskiq.scoreboard.run import (
     PANEL_LAYER,
     GradeBook,
-    StoreMarks,
     all_calls,
     end_of,
     executions,
@@ -655,7 +655,7 @@ def test_the_promotion_evidence_of_a_paper_period(
     assert evidence.capped_book
     # The shipped capital opens no normal idea with real money (tests/unit/test_capital_viability).
     assert evidence.first_idea.opens is False
-    assert "1000 EUR makes a normal idea 25.00" in evidence.first_idea.detail
+    assert "1000 EUR makes a normal idea 62.50" in evidence.first_idea.detail
     assert len(evidence.session_events) == 1
     assert not evidence.hard_breaker_tripped
     assert len(evidence.drills) == 1

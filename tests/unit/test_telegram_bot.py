@@ -147,7 +147,7 @@ async def test_reads_answer_in_plain_words(
     assert "0 open thesis(es)" in await said(bot, "/theses")
     assert await said(bot, "/questions") == "no question waits for you"
     settings = await said(bot, "/settings")
-    assert "core.variant: A" in settings
+    assert "core.variant: D50" in settings
     assert "thesis.caps.position = 0.25 (only lower)" in settings
     assert "between 0 and 0.05" in settings
     assert "The service runs on other settings" in settings
@@ -268,7 +268,7 @@ async def test_the_owner_reads_every_answer_in_spanish(
     assert await heard(bot, "/theses") == "No hay ideas abiertas."
     assert await heard(bot, "/questions") == "No hay preguntas para ti."
     settings = await heard(bot, "/settings")
-    assert "• core.variant: A" in settings
+    assert "• core.variant: D50" in settings
     assert "• thesis.caps.position: 0.25 (solo bajar)" in settings
     assert "• execution.pretrade.cash_floor: " in settings
     assert "(solo subir)" in settings

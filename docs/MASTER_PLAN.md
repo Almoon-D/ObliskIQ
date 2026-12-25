@@ -43,11 +43,10 @@ A global, autonomous portfolio manager for one IBKR account that:
    (§5.19). The systematic
    stock book, a rule-based book of stocks tested by size tier, is designed in §5.5 and stays
    unbuilt while no test of it can reach a sufficient outcome (D162, D180).
-3. **Keeps the rest safe while it waits.** Capital the Hunter does not hold is the reserve: a
-   static risk balance of government bonds, inflation-linked bonds, gold, commodities and
-   equities (§5.4, DECISIONS D194). It is where capital without a thesis waits: it sells pro
-   rata to fund an approved thesis, and a hedge is a thesis on a defensive instrument or a
-   long put (D185).
+3. **Keeps the rest growing while it waits.** Capital the Hunter does not hold is the reserve:
+   world equities with a trend brake (§5.4, DECISIONS D232). It is where capital without a
+   thesis waits, not the aim: it sells pro rata to fund an approved thesis, and a hedge is a
+   thesis on a defensive instrument or a long put (D185).
 4. **Measures itself.** Every hypothesis is pre-registered and tested on point-in-time
    history with a decision rule that says sufficient, insufficient, inconclusive or not
    evaluable (§5.9); every proposal, from a detector, a pattern or an LLM, is logged and
@@ -55,7 +54,8 @@ A global, autonomous portfolio manager for one IBKR account that:
    its live results are monitored against that evidence (§5.19).
 
 **Objective.** Maximise the long-run growth of after-tax wealth: the annualised log growth of
-the account's liquidation value, net of costs (DECISIONS D60). The owner sets no drawdown limit
+the account's liquidation value, net of costs (DECISIONS D60). Growth comes first and then the
+least risk, by the owner's rule for every choice (D232). He sets no drawdown limit
 on what is held and accepts falls as deep as global equities' and deeper (§11, D147); what
 is added is limited by the loss brake (D193). Tax is simulated as it arises — realised gains through the lot engine, each
 year's tax paid at the profile's payment date — and at the horizon the remaining positions are
@@ -68,7 +68,7 @@ every report shows it beside the bar, with the current year's; a record shorter 
 shown as it is, never as a yearly rate (D230). It is not a forecast and no
 design makes it a floor: no unlevered record sustains that figure on a whole account, and
 nothing raises risk because a year fell short. A loss brake does the opposite: new theses
-enter smaller, then not at all, as the account falls from its peak (§5.11). No
+enter smaller, then not at all, as the ideas themselves fall from their peak (§5.11). No
 system knows with high certainty what markets will do: returns come from documented premia
 and from a selection edge that must be shown on data before it is funded, with costs and
 taxes treated as costs.
@@ -185,7 +185,7 @@ this file, `DECISIONS.md`, a short `ROADMAP.md` session log, knowledge files (D1
 | "With high certainty about the future, investing is easy." | Edge = calibrated probability × asymmetric payoff. | Certainty is not available; overstated edges are what ruin a Kelly-sized account. |
 | Simons as microstructure trading: market making, intraday arbitrage, order micro-blocks, multi-asset option baskets. | Rejected. Simons here is statistical discipline: validation before trust, cost-aware execution, evidence-based sizing, a hard risk engine, the scoreboard. | Not achievable on a REST API at retail size; the atomic unit of an option position at this size is one contract. |
 | A daily macro regime model setting the allocation. | Rejected. The core is regime-agnostic; its dynamic element is trend following. | The legacy classifier was wrong for a decade; trend has the stronger evidence. |
-| A core that only follows bands, no trend. | Kept as a registered variant (A), which the reserve runs since the owner's ruling of 2026-11-25 (D194): capital that waits for a thesis is not asked for growth. | Bands alone give no crash protection; an unlevered risk-balanced core with long-duration bonds fell sharply in 2022, when stocks and bonds dropped together. The after-tax backtest decides (§5.4). |
+| A core that only follows bands, no trend. | Kept as a registered variant (A), which the reserve does not run: money that waits is asked for growth too (D232). | Bands alone give no crash protection; an unlevered risk-balanced core with long-duration bonds fell sharply in 2022, when stocks and bonds dropped together. The after-tax backtest decides (§5.4). |
 | Trend as an on/off switch at the 200-day average. | Rejected. Trend is a partial, slow, hysteretic tilt with tax-aware execution. | Whipsaw and realised gains are costly, especially in Spain, where ETF switches are taxable. |
 | Adding to long options after the move confirms. | Rejected. Options are bought in one block when implied vol is cheap; exits are scaled. Pyramiding applies to shares only. | Adding later pays a higher premium for the same convexity. |
 | Kelly with probabilities shrunk toward 0.5. | Rejected. Probabilities shrink toward the **base rate** (market-implied or random-walk), and until a layer is calibrated it sizes by a fixed risk budget (§5.11). | A 3:1 target is rarely a coin flip; anchoring at 0.5 overstates the edge, while anchoring at the base rate with no evidence gives Kelly ≈ 0 and would freeze the satellite. |
@@ -199,7 +199,7 @@ this file, `DECISIONS.md`, a short `ROADMAP.md` session log, knowledge files (D1
 | Mining many patterns. | Rejected. Hypotheses come with an economic mechanism, are pre-registered, tested point-in-time out of sample with multiple-testing control, then shadow-graded live before receiving weight (§5.9). | The factor zoo (Harvey, Liu & Zhu 2016); published anomalies decay (McLean & Pontiff 2016). |
 | Social-media sentiment. | Dropped. Market-implied sentiment, positioning and graded LLM event extraction instead; VADER only as an offline fallback. | Paid or restricted APIs, noise. |
 | "The AI chooses sectors, then companies, then decides." | "LLM nominates, data disposes": the LLM may nominate; deterministic corroboration and scoring decide; rules size and gate. | Keeps the owner's original idea without letting the LLM own risk. |
-| A risk-balanced core chosen for its Sharpe ratio. | Rejected. The variants were scored after tax by the objective (§1); the reserve runs A for what it must keep, not for its Sharpe ratio or its growth (§5.4, DECISIONS D60, D194). | Without leverage, risk balance weights by risk rather than growth (two assets of 16 % and 5 % volatility at equal risk hold about 24 % equity); a variant can beat a 60/40 on Sharpe and still compound less than the equity reference. |
+| A risk-balanced core chosen for its Sharpe ratio. | Rejected. The variants were scored after tax by the objective (§1); the reserve runs D50 for its growth, and against the index held for its smaller fall (§5.4, DECISIONS D60, D232). | Without leverage, risk balance weights by risk rather than growth (two assets of 16 % and 5 % volatility at equal risk hold about 24 % equity); a variant can beat a 60/40 on Sharpe and still compound less than the equity reference. |
 | Live returns as the proof of skill ("capital follows demonstrated skill"). | Rejected. Capital follows pre-registered research outcomes; live results are monitored against them through a twin (§5.19, D65). | t ≈ IR·√years: a live record confirms a moderate edge only after a decade or more, but it can flag decay or an implementation fault much sooner. |
 | Testing each component alone before any combination. | Rejected. A few combinations with a stated mechanism are pre-registered and tested beside their components, every trial counted (§5.9, D63). | An edge may exist only conditionally; an unregistered search for combinations would multiply false discoveries. |
 | A market order to escalate a protective exit after a gap. | Rejected. Sizing by gap-adjusted loss, a stop spec that follows volatility and gaps, and a triggered stop repriced through the gate (§5.11, §5.12, D67). | AGENTS.md forbids plain market orders; a stop-limit's loss at the stop is not a maximum loss. |
@@ -227,10 +227,10 @@ this file, `DECISIONS.md`, a short `ROADMAP.md` session log, knowledge files (D1
    views: equity grid · macro board · option surface · correlations · fx · curves
           ▼                                   ▼
  RESERVE (the core engine)             HUNTER (the return engine)
- a static risk balance of bonds,       the thesis book: the analyst's and the owner's
- gold, commodities, equities; where    written ideas → one gate → up to eight positions,
- capital without a thesis waits;       shares or long options → the thesis's own exits;
- sells to fund an approved thesis      every idea graded in the ledger
+ world equities with a trend brake;    the thesis book: the analyst's and the owner's
+ where capital without a thesis        written ideas → one gate → up to eight positions,
+ waits; sells to fund an approved      shares or long options → the thesis's own exits;
+ thesis                                every idea graded in the ledger
           └──────────────┬────────────────────┘
                          ▼
  DECISION: vehicle selector · expression selector · evidence-based sizing ·
@@ -251,8 +251,8 @@ this file, `DECISIONS.md`, a short `ROADMAP.md` session log, knowledge files (D1
 |---|---|---|
 | **Company-level inefficiency** (Graham and Schloss; the early Buffett partnerships; Greenblatt) | The Hunter. Its thesis book: written ideas on single companies, from their filings, their events and the screen, graded forward (D185). Its stock book, designed and unbuilt: a diversified book of stocks of any size that are cheap for their quality, bought by their insiders, sold by forced sellers or drifting after news. | Mispricing is expected to last longest in small companies, where institutions cannot deploy and a small account can; costs are also highest there. The test reports each size tier after costs and tax, and the book goes where it passed (§5.9, D153). |
 | **Statistical discipline** (Simons; Thorp) | Validation before trust, multiple-testing control, cost-aware execution, sizing bounded by evidence, the scoreboard. | Not a strategy here; the reason the others can be trusted. |
-| **Trend following** (the CTA tradition: Dennis and the Turtles, Seykota, Harding) | The trend tilt of the registered variants B to D, which the reserve does not run (D194). | The most robust systematic effect documented across a century of markets (Moskowitz, Ooi & Pedersen 2012; Hurst, Ooi & Pedersen 2017), and the cheapest crisis protection. |
-| **Measured diversification** (Dalio) | The reserve: a static risk balance (variant A, D194). Whole-book risk: concentration, correlation clusters and stress scenarios measured on the book, never assumed (§5.11). | Small caps across markets fall together in a liquidity shock; the book must know its own exposure. |
+| **Trend following** (the CTA tradition: Dennis and the Turtles, Seykota, Harding) | The reserve's trend brake: the tilt of the variant it runs, D50 (§5.4, D232). | The most robust systematic effect documented across a century of markets (Moskowitz, Ooi & Pedersen 2012; Hurst, Ooi & Pedersen 2017), and the cheapest crisis protection. |
+| **Measured diversification** (Dalio) | Whole-book risk: concentration, correlation clusters and stress scenarios measured on the book, never assumed (§5.11). | Small caps across markets fall together in a liquidity shock; the book must know its own exposure. |
 | **Reflexivity** (Soros) | The event sleeve: dislocations, crowded positioning, policy breaks, expressed with capped loss. Deferred (§5.5). | The least systematic source, with few independent events to test; it waits for a test that can conclude. |
 
 Not pillars: permanent tail hedging (systematic put buying bleeds the variance risk premium;
@@ -296,12 +296,12 @@ cycles. All of these live in config with a source per value.
   accounts; regional equity roles for larger ones). The vehicle selector fills each role; a
   foreign role may be filled by a currency-hedged share class, if the owner rules that a
   hedge inside a UCITS fund fits the mandate (§11).
-- **The reserve.** The core engine holds the capital the Hunter does not (§5.19). It runs
-  `core.variant`, which the owner set to **A**: the static risk balance with wide bands
-  (DECISIONS D194). Session 4c measured A's median after-tax growth at 3.22 % a year with a
-  largest fall of 11 %, against 6.49 % and 20 % for D50, the equity book with a trend brake
-  the reserve ran while it held most of the account (D147). A holds bonds, which fell with
-  equities in 2022.
+- **The reserve.** The core engine holds the capital the Hunter does not (§5.19), on paper and
+  live. It runs `core.variant`, which the owner set to **D50**: global developed equity whole,
+  and while its trend is down as little as a quarter of it, the rest in a money-market fund
+  (DECISIONS D147, D232). Session 4c measured D50's median after-tax growth at 6.49 % a year
+  with a largest fall of 20 %, against 7.13 % and 49 % for the index held, a growth the test
+  cannot tell apart, and 3.22 % and 11 % for A, the static risk balance.
 - **Variants.** The engine builds every variant Session 4c registered: A static risk balance
   with wide bands; B A + the trend tilt; C a growth-tilted risk budget + the tilt; D an
   equity-dominant book with the tilt as an overlay to cash, at five equity shares (D10 to
@@ -335,7 +335,9 @@ cycles. All of these live in config with a source per value.
   Spanish rules are in §5.16.
 - **Rebalancing.** Monthly evaluation, daily drift check, wide inner/outer bands, minimum
   trade, integer shares, cash flows first, sells beyond the outer band only.
-- **Exits.** Core positions carry no stop orders: their downside control is the trend tilt.
+- **Exits.** Core positions carry no stop orders: their downside control is the trend tilt. It
+  needs thirteen month-end closes of the equity and the money-market fund; without them the
+  reserve holds equities whole and says it is untilted.
   A resting stop-limit exit protects a Hunter position when its test registered one (§5.5,
   §5.12).
 - **Validation.** Session 4c's pre-registered walk-forward test, **after tax** under the
@@ -481,8 +483,18 @@ honest test is forward: the book exists to produce that record and to trade on i
 - **Capital** follows the forward record (§5.19): shadow and paper first; on the live account
   the hunting share the owner sets (H13's exploration share; `thesis.capital_share`, all
   investable capital by his ruling, D185), kept while the graded record stays above its
-  boundary, by source; on the live account within the satellite ceiling and H13's locked
-  ceiling until a ruling changes them (D196).
+  boundary, by source; on the live account at most half of investable capital, H13's locked
+  ceiling (`capital.satellite_ceiling`, D232). More needs a registration of its own, after a
+  second exam passed.
+- **Real money for the analyst's ideas** (DECISIONS D232, D234). On the live account an idea of the
+  analyst enters, or enters again, only while three conditions hold: the last exam that decided
+  on the model that wrote it reads "go on" with an estimate that reaches θ; ideas of that model
+  were held on paper for `promotion.paper_weeks` of days; and a normal idea's round trip fits in
+  `thesis.analyst_max_round_trip_cost` (1 %) at the account's size in at least one configured
+  example. A condition not met, not tested or not readable makes the idea wait (`not_proven`):
+  the reserve sells nothing for it, the idea ledger grades it all the same, and one already held
+  leaves by its own exits. The owner's ideas ask for none of the three. `promotion status` and the
+  weekly report show each with its state.
 - **Expectation.** Nothing shows that such a book earns 50 % a year, and most lose to the
   index. An edge that large shows in about two years of graded calls; a small or absent one
   returns it to shadow at one of H13's looks.
@@ -673,10 +685,15 @@ decision only when its activation condition holds (§2).
 
 ### 5.11 Decision layer
 
-- **The loss brake** (DECISIONS D193). The managed book's own fall from its highest daily
-  close, with nothing excused by the market: from the first configured step a new thesis is
-  entered at half its size, from the second none is entered until the book recovers. It
-  sells nothing, needs no command and eases by itself; the breakers below are read first.
+- **The loss brake** (DECISIONS D193, D234). How far the ideas alone have fallen: an index of their
+  profit to date over the capital they had, valued as H13's record values them, each book its
+  own, from its highest daily close since the owner's last reset. From the first configured step
+  (10 %) a new thesis is entered at half its size, from the second (20 %) none is entered until
+  the ideas recover. A fall of the reserve is no part of it, however deep, and neither a deposit
+  nor a withdrawal moves it. It sells nothing, needs no command and eases by itself, except that
+  with no idea open nothing can recover: only the owner's reset lifts it then. Where a missing
+  price could hide a fall that brakes, no new idea is entered until there is one, and no order is
+  cancelled for it. The breakers below are read first.
 
 - **Expression selector.** A long option when the options sleeve is active (§5.6), IV
   percentile is at or below threshold, the chain is liquid, the tenor window is satisfiable, the payoff at the named target meets the
@@ -1009,7 +1026,7 @@ rule consumes it (§2).
 |---|---|
 | L0 shadow | Default after deployment. |
 | L1 paper | 10 consecutive trading days of shadow with no unhandled error, clean reconciliation, no stuck intent, every daily reset re-logged in unattended. Fully autonomous from here. |
-| L2 live-small | ≥ 8 weeks of paper: no rail violation, order success above threshold, slippage within the cost model's band, breaker, kill and cash-flow drills passed, and the capital named for the live account opens a normal idea in at least one configured example within the cost ceiling (D216). IBKR simulates paper fills, so real transaction costs are first measured at this level, with capital at the live-small cap. |
+| L2 live-small | ≥ 8 weeks of paper: no rail violation, order success above threshold, slippage within the cost model's band, breaker, kill and cash-flow drills passed, and the capital named for the live account opens a normal idea in at least one configured example within the cost ceiling (D216). The analyst's ideas need three conditions more (§5.5). IBKR simulates paper fills, so real transaction costs are first measured at this level, with capital at the live-small cap. |
 | L3 live | ≥ 3 months of live-small, an owner command and a scoreboard report. |
 
 **Capital follows evidence** (DECISIONS D65). A live record confirms a moderate edge only
@@ -1030,7 +1047,9 @@ proof. The allocation is automatic in both directions (DECISIONS D149):
   expert default is a tenth), while its paper record is not below its boundary; where the
   share is smaller, more at pre-registered looks when its realised live-account growth over
   the equity reference's clears a sequential boundary; back to shadow below one. A
-  source whose own record falls below its boundary is logged and no longer traded.
+  source whose own record falls below its boundary is logged and no longer traded. On the live
+  account the share is at most a half, and the analyst's ideas use it only once their model has a
+  recorded pass, its weeks of paper and a round trip it can pay (§5.5, D232).
 - The reserve holds whatever the Hunter does not, less the cash floor, and sells pro rata to
   fund an approved thesis (D185).
 - No step needs an owner command. The steps beyond 50 % are slow unless the edge is large,
@@ -1262,13 +1281,15 @@ subset and inserts an `Na` prompt for the remainder.
 | 37 | What the analyst adds to simple facts | H17's pre-registration first, asked as H19; what the models' answers on the replay's names hold beyond the facts they are shown (D212, D214, D221) |
 | 38 | An analyst's stock reaches paper unaided | the ISIN from a free official source, cross-checked by the broker (D212) |
 | 39 | Fund costs and alert noise | funds costed by size, alerts that close (D212) |
+| 40 | Growth first | the reserve on D50, a loss brake that reads the ideas alone, half of a live account for ideas and what the analyst's need to enter it (D232, D234) |
+| 41 | An exam on company text | special situations in small companies: how many, what the exam would see, and its registration (D232) |
 | 20a | The order path's mutants, before real money | the files that size, check, send, cancel or protect an order (D212) |
 
 They run in that order (DECISIONS D150, D156); 27, 28 and 29 follow 22 at once and beside 23,
 because the thesis book's evidence is forward only and a week it does not run is a week of
 record lost. Session 30 follows 20 and needs no bought data. Sessions 31
 to 34 give the thesis book its means (D185): 31, 32 and 33 in any order, 34 after 33. From there
-36 to 39 in order, and 20a before real money (D212). Sessions 15, 16, 24 and 26 are retired
+36 to 39 in order, then 40 and 41 (D232), and 20a before real money (D212). Sessions 15, 16, 24 and 26 are retired
 (D212). Built on a condition, not in sequence:
 
 | # | Session | Runs when |
@@ -1288,7 +1309,7 @@ on L2.
 | # | Question | Decision |
 |---|---|---|
 | 1 | Account size, minimum ticket, core lines | Any size. `trading.min_trade` supports an absolute amount, a % of managed capital, or both combined; never below the commission floor. Core granularity follows capital. |
-| 2 | Capital budgets | The thesis book may hold all investable capital while its forward record stays above its boundary; capital without a thesis waits in the reserve (D185). The systematic stock book, if a test ever funds it, takes up to 50 % on a sufficient test and steps to 100 % by the live rule of §5.19, with no owner command (D149); the reserve holds the rest, less a cash floor of 5 %. Until a test passes the reserve holds 95, since an inactive sleeve's share stays in it. Option premium at most 5 once the sleeve's activation condition holds, with lite's penalty balance. |
+| 2 | Capital budgets | The thesis book may hold all investable capital while its forward record stays above its boundary; capital without a thesis waits in the reserve (D185). With real money it holds at most a half, and the analyst's ideas only once they have passed an exam, eight weeks of paper and a round trip of 1 % or less (D232). The systematic stock book, if a test ever funds it, takes up to 50 % on a sufficient test and steps to 100 % by the live rule of §5.19, with no owner command (D149); the reserve holds the rest, less a cash floor of 5 %. Until a test passes the reserve holds 95, since an inactive sleeve's share stays in it. Option premium at most 5 once the sleeve's activation condition holds, with lite's penalty balance. |
 | 3 | Autonomy | Fully autonomous: selection, allocation and execution. The owner's command moves the bot to the live account and works the kill switch and `flatten`. He may hand the engine an idea; it never waits for one (row 22). |
 | 4 | LLM providers | Modular registry; expected a low-cost provider with a monthly budget and free Gemini as backup. |
 | 5 | Machine | Free tiers being sought; deployment is provider-agnostic. |
@@ -1302,14 +1323,14 @@ on L2.
 | 13 | Releases | Automatic on every version change; 1.0.0 at the end of the build. |
 | 14 | Objective (DECISIONS D60, D147, D153, D185) | After-tax log growth of liquidation value, tax simulated as it arises; references scored under the same rule. The bar: 50 % a year, read as the compound growth of the last three years and shown beside it; not a forecast, a gate or a floor (D193). The horizon is very long; the owner does not need the money now. |
 | 15 | Scale (D66, D150) | Capabilities that pay only at larger capital are built in Session 19a, when capital reaches them, and run by computed activation conditions. |
-| 16 | Drawdown (D147, D193, D194) | No limit on what is held. A loss brake on what is added: from a fall of 10 % of the managed book from its highest close a new thesis enters at half size, from 20 % none enters until it recovers. The reserve runs A. The peak for the breakers and the digest is taken once a day at the last cycle's managed NAV (unmanaged holdings do not count). |
+| 16 | Drawdown (D147, D193, D232) | No limit on what is held. A loss brake on what is added: from a fall of 10 % of the ideas from their highest close a new thesis enters at half size, from 20 % none enters until they recover; a fall of the market alone brakes nothing. The reserve runs D50, on paper and live. The peak for the breakers and the digest is taken once a day at the last cycle's managed NAV (unmanaged holdings do not count). |
 | 17 | Exposure caps by asset class (D88) | None set; optional configuration keys, read on look-through over the whole book. The mandate (§2) is unchanged. |
 | 18 | Adaptation (D89, D150) | A rule that times or reshapes the reserve joins it only after a pre-registered test with power of at least 0.5 finds it sufficient. Total-risk scaling was tested (Session 4e: none sufficient, D95). |
 | 19 | Swap partners on the same index (D123) | Allowed: a swap partner may track the same index as the vehicle it replaces when it comes from another issuer, which is what Spain's law requires (RIRPF art. 8); set in `config/owner.yaml`, the expert default stays a different index. |
-| 20 | The return engine (D148, D153, D185) | The Hunter's thesis book (row 22). Its systematic stock book, each signal tested by size tier, stays unbuilt while no test of it can be sufficient (D162). The event sleeve's components and the rest of the LLM layer wait for evidence. |
+| 20 | The return engine (D148, D153, D185, D232) | The Hunter's thesis book (row 22): growth first, then the least risk. The reserve is where money waits for it, not the aim. Its systematic stock book, each signal tested by size tier, stays unbuilt while no test of it can be sufficient (D162). The event sleeve's components and the rest of the LLM layer wait for evidence. |
 | 21 | Cadence (D151) | Four cycles a day at the venues' sessions; no cycle rebuilds the book; no intraday strategy. |
 | 22 | Ideas and the thesis book (D156) | The LLM analyst proposes theses on its own; the owner adds one when he has it, marked normal, high or max. All are written before they trade, pass the same gate and are graded. Any eligible instrument, a long call or put included (D157); bearish only through a defensive instrument or a put. At most eight positions, more as capital grows. Capital: the hunting share on the live account (the owner's key: all investable capital, D185), kept while the forward record stays above its boundary. |
-| 23 | A wealth manager, not a fund of ETFs (D185, D186) | The thesis book is the return engine and gets any listed stock, a ledger of every idea, models chosen by their record, events and company text. All of the account hunts; capital without a thesis waits in the reserve, and a hedge is a thesis on a safer asset or a long put. The mandate is not widened to reach a figure: no margin, no leveraged product, no certificate. |
+| 23 | A wealth manager, not a fund of ETFs (D185, D186, D232) | The bot manages a whole portfolio of assets: growth first, 50 % a year or more, and then the least risk. The thesis book is the return engine and gets any listed stock, a ledger of every idea, models chosen by their record, events and company text. All of the account hunts; capital without a thesis waits in the reserve, in what grows (D50), and he is not asked where; he may limit a product or a holding period. A hedge is a thesis on a safer asset or a long put. The mandate is not widened to reach a figure: no margin, no leveraged product, no certificate. |
 
 Open: the LLM
 provider and budget (Session 10's minimal extractor waits for a key); the machine (T1); which

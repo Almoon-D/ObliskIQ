@@ -29,12 +29,15 @@ from obliskiq.capital.viability import (
     FirstIdea,
     IdeaSize,
     Viability,
+    analyst_settings,
     example_listing,
     first_idea,
+    named_capital,
 )
 from obliskiq.cli.app import EXIT_OK, run
 from obliskiq.config import ObliskConfig, load_config
 from obliskiq.config.schema_runtime import H13_SHARE_CEILING, CapitalConfig
+from obliskiq.config.schema_thesis import ThesisBookConfig
 from obliskiq.domain.enums import AssetClass
 from obliskiq.domain.orders import ExecutionMode
 from obliskiq.domain.thesis import Conviction
@@ -85,11 +88,11 @@ def normal(
 # ── the figures of D212 ──
 
 
-def test_a_normal_idea_is_a_fortieth_of_the_account_and_too_small_at_a_thousand(
+def test_a_normal_idea_is_a_sixteenth_of_the_account_and_too_small_at_five_hundred(
     shipped_settings: ObliskConfig,
 ) -> None:
-    idea = normal(shipped_settings, 1000, us_share())
-    assert idea.size == D(25)
+    idea = normal(shipped_settings, 500, us_share())
+    assert idea.size == D("31.25")
     assert idea.refusal is not None
     assert idea.refusal.code is Reason.TOO_SMALL
     assert idea.refusal_held == idea.refusal  # holding dollars does not help: it is the size
@@ -98,11 +101,11 @@ def test_a_normal_idea_is_a_fortieth_of_the_account_and_too_small_at_a_thousand(
 @pytest.mark.parametrize(
     ("price", "opens"), [("50", True), ("25", True), ("10", True), ("40", False), ("51", False)]
 )
-def test_at_two_thousand_the_minimum_trade_passes_only_a_price_that_divides_fifty(
+def test_at_eight_hundred_the_minimum_trade_passes_only_a_price_that_divides_fifty(
     shipped_settings: ObliskConfig, price: str, opens: bool
 ) -> None:
     euro = us_share(price, venue="XETR", currency="EUR", country="DE")
-    idea = normal(shipped_settings, 2000, euro)
+    idea = normal(shipped_settings, 800, euro)
     assert idea.size == D(50)
     assert idea.refusal is not None  # its cost refuses it in every case; its size only in some
     assert (idea.refusal.code is not Reason.TOO_SMALL) is opens
@@ -129,10 +132,10 @@ def test_a_round_trip_in_a_large_us_share_costs_what_was_measured(
 def test_the_smallest_account_for_a_normal_idea(shipped_settings: ObliskConfig) -> None:
     shares = first_live_shares(shipped_settings, {})
     reader = viability(shipped_settings)
-    # About 13,800 converting each way and 4,600 with the dollars held, in shares of EUR 5.
+    # Positions of 345 converting each way and of 115 with the dollars held, in shares of EUR 5.
     each_way = reader.smallest_capital(shares, us_share())
     held = reader.smallest_capital(shares, us_share(), held=True)
-    assert (each_way, held) == (13800, 4600)
+    assert (each_way, held) == (5520, 1840)
     below = normal(shipped_settings, each_way - 1, us_share())
     assert below.refusal is not None
     assert below.refusal.code is Reason.ROUND_TRIP_COST
@@ -156,11 +159,11 @@ def test_a_small_company_opens_on_the_spread_of_its_quote_and_never_on_the_assum
         return reader.smallest_capital(shares, replace(small, spread=quoted(width)))
 
     assert reader.smallest_capital(shares, small) is None
-    assert smallest("0.002") == reader.smallest_capital(shares, us_share()) == 13800
+    assert smallest("0.002") == reader.smallest_capital(shares, us_share()) == 5520
     narrow, wide = smallest("0.0005"), smallest("0.004")
     assert narrow is not None
     assert wide is not None
-    assert narrow < 13800 < wide
+    assert narrow < 5520 < wide
     assert smallest("0.01") is None  # the spread and as much again, each way, are the ceiling
 
 
@@ -299,8 +302,8 @@ def test_the_live_share_is_the_recorded_one_else_the_one_it_starts_at_under_ever
         shares = first_live_shares(shipped_settings, recorded)
         return live_allocation(shipped_settings, D(1), shares).thesis_book
 
-    assert share({}) == D("0.20")  # the owner's 1, held by the ceiling
-    assert share({THESIS_BOOK: D("0.60")}) == D("0.20")
+    assert share({}) == D("0.50")  # the owner's 1, held by the ceiling
+    assert share({THESIS_BOOK: D("0.60")}) == D("0.50")
     assert share({THESIS_BOOK: D("0.10")}) == D("0.10")
     assert share({THESIS_BOOK: D(0)}) == D(0)  # sent back to shadow: nothing, not a first share
     # What live does reads the recorded shares alone: none recorded is none given.
@@ -338,7 +341,12 @@ def named(settings: ObliskConfig, capital: str | None, mode: str = "cap") -> Obl
 
 
 def opening(settings: ObliskConfig, rates: dict[str, Decimal] | None = None) -> FirstIdea:
-    return first_idea(settings, first_live_shares(settings, {}), viability(settings, rates))
+    return first_idea(
+        settings,
+        first_live_shares(settings, {}),
+        viability(settings, rates),
+        named=named_capital(settings),
+    )
 
 
 def test_the_capital_named_for_live_must_open_one_normal_idea(
@@ -346,11 +354,27 @@ def test_the_capital_named_for_live_must_open_one_normal_idea(
 ) -> None:
     small = opening(shipped_settings)
     assert small.opens is False
-    assert "1000 EUR makes a normal idea 25.00, which opens in none" in small.detail
-    assert "the smallest account that does holds 13819 EUR (5091 with its currency" in small.detail
-    enough = opening(named(shipped_settings, "15000"))
+    assert "1000 EUR makes a normal idea 62.50, which opens in none" in small.detail
+    assert "the smallest account that does holds 5528 EUR (2037 with its currency" in small.detail
+    enough = opening(named(shipped_settings, "6000"))
     assert enough.opens is True
-    assert "15000 EUR opens a normal idea of 375.00 in a large US share" in enough.detail
+    assert "6000 EUR opens a normal idea of 375.00 in a large US share" in enough.detail
+
+
+def test_the_analyst_s_ideas_ask_for_a_cheaper_normal_idea(shipped_settings: ObliskConfig) -> None:
+    strict = analyst_settings(shipped_settings)
+    assert strict.thesis.max_round_trip_cost == D("0.01")
+    # Enough for an idea of the owner's, whose limit is that of each single trade.
+    assert opening(named(shipped_settings, "6000")).opens is True
+    refused = opening(named(strict, "6000"))
+    assert refused.opens is False
+    assert "the smallest account that does holds 14546 EUR (4946 with its currency" in (
+        refused.detail
+    )
+    assert opening(named(strict, "15000")).opens is True
+    data = shipped_settings.thesis.model_dump(mode="json")
+    with pytest.raises(ValueError, match="analyst_max_round_trip_cost is above"):
+        ThesisBookConfig.model_validate(data | {"analyst_max_round_trip_cost": "0.021"})
 
 
 def test_an_opening_nobody_can_price_is_unmeasured(shipped_settings: ObliskConfig) -> None:
@@ -434,24 +458,28 @@ def test_the_command_shows_the_managed_book_the_ladder_and_the_smallest_account(
     seed_rate(data_dir, config_dir)
     status, said = command()
     assert status == EXIT_OK, said
-    assert "With real money, ideas get 20% of the account (their share before any record)" in said
+    assert "With real money, ideas get 50% of the account (their share before any record)" in said
+    assert "at most 2.0% of the position. The analyst's ideas also wait until a normal one" in said
     assert "1000.00 EUR, your managed book at its starting size:" in said
-    assert "a max idea, 50.00:" in said
+    assert "a max idea, 125.00:" in said
     lines = [" ".join(line.split()) for line in said.splitlines()]
     assert "20000 EUR:" in lines
     assert (
-        "a large US share at USD 100 5 shares, costing 1.6% (0.8% with its currency already "
-        "held): yes" in lines
+        "a large US share at USD 20 5528 EUR, or 2037 EUR with its currency already held" in lines
     )
     assert (
-        "a large US share at USD 20 13819 EUR, or 5091 EUR with its currency already held" in lines
+        "The smallest account whose normal idea costs at most 1.0% (the analyst's ideas need it in "
+        "one of these):" in lines
+    )
+    assert (
+        "a large US share at USD 20 14546 EUR, or 4946 EUR with its currency already held" in lines
     )
     assert "a small US company at USD 20 none, at any size" in lines
     assert (
-        "a small US company at USD 20, quoted 0.4 % wide 18182 EUR, or 6546 EUR with its currency "
+        "a small US company at USD 20, quoted 0.4 % wide 7273 EUR, or 2619 EUR with its currency "
         "already held" in lines
     )
-    assert "a large Spanish share at EUR 10 17200 EUR" in lines
+    assert "a large Spanish share at EUR 10 6880 EUR" in lines
 
 
 def test_the_command_reads_the_last_close_and_takes_a_size_of_the_owner_s(

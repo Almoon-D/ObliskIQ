@@ -58,12 +58,15 @@ class ThesisBookConfig(FrozenModel):
     caps: ThesisCapsConfig
     min_gain_to_loss: QuotedMultiple
     max_round_trip_cost: QuotedFraction
+    analyst_max_round_trip_cost: QuotedFraction
     liquidity: ThesisLiquidityConfig
     entry_window_days: PositiveInt
     defensive_roles: list[Identifier] = Field(min_length=1)
 
     @model_validator(mode="after")
-    def _distinct(self) -> Self:
+    def _consistent(self) -> Self:
         if len(set(self.defensive_roles)) != len(self.defensive_roles):
             raise ValueError("defensive_roles lists a role twice")
+        if self.analyst_max_round_trip_cost > self.max_round_trip_cost:
+            raise ValueError("analyst_max_round_trip_cost is above max_round_trip_cost")
         return self
