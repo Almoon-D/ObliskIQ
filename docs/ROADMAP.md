@@ -123,6 +123,21 @@ Session 4c (D61). Entries before Session 13 are in `docs/archive/ROADMAP_LOG.md`
 
 ## Session log
 
+### The bot's sums, worked out again (2026-12-25, v1.21.1)
+
+- **Checked apart from the code, and equal:** time-weighted returns with flows, falls, the Student t and
+  normal tables, Newey-West, rank correlation, Benjamini-Hochberg, Brier, risk weights against an optimiser,
+  commissions, frictions and transaction taxes by hand, sizes at 1,000 EUR, and 400 random histories of Spanish
+  lots with the two-month rule.
+- **Landed (D230), each fault reproduced in a test before its fix:** the reports added the simulated book to the
+  broker's, stopped at a conversion or an option, and gave the whole paper account's growth as the bot's; the
+  weekly report failed once an option had filled; execution costs were compared with the dearest tier; a
+  conversion's commission and a simulated purchase's transaction tax were missing; the lots of one day changed
+  order after a restart; a lost stop whose shares were sold alerted for ever; days were shown as a yearly rate.
+- **Effect on the machine:** no migration and no command. The paper book's cash stays as it was (its one own
+  conversion moved none of its money); simulated fills already made keep the charges they had.
+- **Live findings:** none; no IBKR call. **VERIFY-LIVE:** one item (the queue).
+
 ### The off-hours alarm (2026-12-24, v1.21.0)
 
 - **Landed (D225), switched off:** `market_alarm.enabled` turns it on. It watches SPY, XDWD and the holdings
@@ -1025,6 +1040,7 @@ settles it.
 |---|---|---|
 | The off-hours alarm's prices: that SPY (ARCA) before 15:30 and after 22:00 in Madrid, and XDWD in Xetra's session, come with a bid, an ask and an `_updated` that moves, so `alarm status` reads calm and not blind; the paper login's delay against `max_quote_age_minutes`; and that the day's close is served soon after it (`VERIFY-LIVE(quotes outside the regular session)`, D225) | 2026-12-24 | two days of `alarm status` on the machine, once the owner turns it on |
 | The spreads the universe shows in its session, and how many quotes the gate trusts: a thin fund whose quote changes less than once a minute may read as stale and keep the assumed cost (D224) | 2026-12-24 | `capital spreads` on the machine with v1.20.0, the service stopped, on Monday 28 December: once from 10:00 to 17:00 in Madrid for Xetra, once from 16:30 to 21:30 for New York |
+| How IBKR reports a purchase's transaction tax (Spain, France, the United Kingdom): inside the trade's `commission` or as a cash line of its own, which above the 5 EUR tolerance would read as unexplained and freeze buys (`VERIFY-LIVE(a fill's transaction tax)`, D230) | 2026-12-25 | the first real purchase of a Spanish, French or British share |
 | Which plan (fixed or tiered) and which account type (cash or margin) IBKR has the live account on, and whether AutoFX applies to it (D216) | 36 | the owner, in Client Portal, before live-small |
 | No protective stop on the machine is one IBKR never got: with v1.20.1 the first cycles send no "Protección repuesta" message, or send it once and the stop shows at IBKR (D223) | 2026-12-24 | the first hour after the update of 28 December |
 | `tax rebuild` on the machine's store gives the figures of the session log (gains of 2026 about -5.98, the FCX lot of 1 December back, no `CCY:USD` lot), and trades placed by hand afterwards send no message (D222) | 2026-12-24 | the owner's word after the paper market test ends on 29 December |
@@ -1149,9 +1165,9 @@ settles it.
 - **The off-hours alarm (D225):** it does not see the Asian night: no broad fund on Tokyo or Hong Kong is
   pinned to stand for the market there. A split or a large dividend of a holding reads as a fall: it stops the
   buys of that holding until the close and says so; the events' calendar could excuse it.
-- **Profit per sleeve (D223):** the weekly and monthly report's profit of each sleeve adds the simulated fills
-  to the broker's (`scoreboard/performance.py`), so on a store that has run in shadow and on paper it is of
-  neither book. It moves no money; the report should say one line per book.
+- **A split of a held share (D230):** nothing tells it from a crash. The thesis's levels stay at the old price,
+  so its exit would sell for an invalidation that did not happen, and the simulated book would read a loss.
+  Reconciliation sees the broker's new quantity and freezes buys, not exits. It needs a source of splits.
 - **Tax on a real account (D222):** under a cap, the monthly report's "Realised tax" is the account's, the
   owner's own trades included, not the book's. What the taxpayer holds at other brokers counts for FIFO and
   the two-month rule and is not read (`holdings external` has no lots). A live start on a store that holds
@@ -1167,9 +1183,10 @@ settles it.
 - **The book's cash (D211):** a recorded flow counts in both the simulated and the broker's book,
   so a dividend of a holding only one of them has also reaches the other. Flows per book need a
   migration and an owner-facing choice.
-- **What a conversion and a test cost the book (D220):** a conversion's commission (about USD 2) is not
-  taken from the capped book's cash (`execution/fill_cash.py`), so the book reads that much too high. The
-  shares the owner's round trips buy and sell do count in it: about EUR 12 of commissions on 2026-12-07.
+- **What a test costs the book (D220):** the shares the owner's round trips buy and sell count in it: about
+  EUR 12 of commissions on 2026-12-07.
+- **Dividends and prices in pence (D230):** the live tax ledger takes fills only, so dividends and interest are
+  not in its year; and a London line quoted in pence would be read as pounds (none is pinned).
 - **Retired sessions (D212):** a line below that names Session 15, 16, 24 or 26 waits for nothing;
   it is read only if a new hypothesis brings that work back.
 - **Slippage (D224):** it is still assumed, on every round trip. The account's own fills measure it at

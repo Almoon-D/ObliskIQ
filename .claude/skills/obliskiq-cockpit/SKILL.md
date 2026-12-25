@@ -38,7 +38,7 @@ empty list from a part that could not be read is never "nothing to report".
 | 4. What it aims at | `get_targets` | the core's variant, trigger and each role's target |
 | 5. What it is doing | `get_intents` | order intents and their states |
 | 6. The ideas | `get_theses` | the thesis book: open theses, record, second opinions |
-| 7. The evidence | `get_scoreboard`, `get_patterns` | growth beside the references; every hypothesis and its decision |
+| 7. The evidence | `get_scoreboard`, `get_patterns` | growth beside the references: `books` holds what the bot made, in its simulated book and at the broker, and `account` is the whole account, the owner's other money included; every hypothesis and its decision |
 | 8. The views | `get_grid_view`, `get_macro_board` | the measurement store's grid and board |
 | 9. The settings | `get_settings` | the owner's settings, what a remote change may touch and how |
 | 10. What waits for the owner | `list_questions`, `list_cash` | questions with options, costs and deadline; reservations and flows |

@@ -4729,3 +4729,21 @@ close); refusing delayed quotes (orders already rest on them, and paper reads th
   since the machine may be unattended. The owner may end it before; that same fall does not start it again.
 - **Rejected:** selling (thin prices, and the regular-hours stops are the plan); headlines as a trigger; an end
   by recovery (a rebound at night is not calm); index quotes (no bid and ask to prove anything with).
+
+## The bot's sums, worked out again (2026-12-25)
+
+### D230 · What a report shows is one book's, and a fill carries every charge it pays (§5.12, §5.15, §5.19; D153, D193, D220, D223)
+
+- **Asked:** the owner, to challenge the calculations. Worked out again apart from the code, most agree.
+- **A report is of one book.** The simulated book and the broker's each show their growth, the references over
+  their own days and their sleeves' profit. The owner's messages give the book the bot manages; the whole
+  paper account, about a million, is named as such.
+- **A conversion's commission** is reported in dollars and charged in euros: it leaves the book's euros, and the
+  tax record's cost, at the conversion's own price. **A simulated purchase** pays its market's transaction tax,
+  as H13's registration says its fills are graded.
+- **A record under a year is not annualised:** nine days at 6 % read as +964 % a year.
+- **Execution is measured against what the model expects of that instrument** (a fund's size, what a share
+  trades, an option's contract), not its dearest tier. The promotion limit (0.1 %) is unchanged and now binds.
+
+Rejected: correcting past simulated fills (a record is not rewritten); renumbering which of a day's lots takes a
+deferred loss (the locked studies ran on that order, and the law sets none within a day).
