@@ -87,6 +87,7 @@ def test_the_shipped_registry_reads_and_its_models_are_the_configured_ones(
         {"outcome": outcome(lite={"estimate": 1.0})},
         {"outcome": outcome(lite={"reading": "go_on", "estimate": 1.0, "sure": True})},
         {"outcome": outcome(lite="go_on")},
+        {"outcome": outcome(lite={"reading": "go_on", "estimate": float("inf")})},
         {"outcome": {"read_on": date(2027, 1, 5), "models": [LITE_ID]}},
         {"outcome": outcome(lite={"reading": "go_on", "estimate": 1.0}), "hypothesis": None},
     ],
@@ -101,6 +102,17 @@ def test_a_registration_changed_after_its_lock_gives_no_reading(root: Path) -> N
     path = root / RANKING_PATH
     path.write_text(path.read_text(encoding="utf-8") + "\n", encoding="utf-8")
     with pytest.raises(PreregistrationError, match="not the text its lock records"):
+        exam_readings(root)
+
+
+def test_a_registration_that_is_gone_is_an_exam_that_cannot_be_read(root: Path) -> None:
+    """Never another error: the ideas already held go on being judged by the same survey."""
+    registered(root, outcome=outcome(lite={"reading": "go_on", "estimate": 0.051}))
+    (root / RANKING_PATH).unlink()
+    with pytest.raises(PreregistrationError, match="cannot be read"):
+        exam_readings(root)
+    (root / REGISTRY_PATH).write_bytes(b"patterns: \xff\xfe")
+    with pytest.raises(RegistryError, match="cannot be read"):
         exam_readings(root)
 
 

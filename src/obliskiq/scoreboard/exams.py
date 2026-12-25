@@ -18,8 +18,6 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 from pathlib import Path
 
-from pydantic import ValidationError
-
 from ..domain.research import ExamReading
 from ..research.patterns import REGISTRY_PATH, RegistryError, registry_entries
 from .rules import load_locked_ranking
@@ -51,7 +49,7 @@ def exam_readings(root: Path | None) -> list[ExamReading]:
                 )
                 for model_id, reading in outcome["models"].items()
             ]
-        except (KeyError, TypeError, AttributeError, ValidationError) as exc:
+        except (KeyError, TypeError, AttributeError, ValueError) as exc:
             raise RegistryError(
                 f"{path}: the exam of entry {entry.get('id')} cannot be read: {exc}"
             ) from None

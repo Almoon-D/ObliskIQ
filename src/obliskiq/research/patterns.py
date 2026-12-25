@@ -30,7 +30,7 @@ def registry_entries(path: Path) -> list[dict[str, Any]]:
     """Every entry of the registry at ``path``, as it is written."""
     try:
         data: Any = yaml.safe_load(path.read_text(encoding="utf-8"))
-    except (OSError, yaml.YAMLError) as exc:
+    except (OSError, UnicodeDecodeError, yaml.YAMLError) as exc:
         raise RegistryError(f"{path} cannot be read: {exc}") from None
     patterns = data.get("patterns") if isinstance(data, dict) else None
     if not isinstance(patterns, list):

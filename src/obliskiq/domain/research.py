@@ -132,7 +132,7 @@ class ExamReading(DomainModel):
     exam: NonEmptyText
     model_id: NonEmptyText
     reading: Literal["go_on", "stop", "cannot_tell"]
-    estimate: float | None
+    estimate: Annotated[float, Field(allow_inf_nan=False)] | None
     theta: Annotated[float, Field(gt=0)]
     read_on: date
 
