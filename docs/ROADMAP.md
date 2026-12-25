@@ -1294,8 +1294,9 @@ settles it.
   that holding until the close and says so; the events' calendar could excuse it.
 - **After a split (D233):** an option on the share that split is not restated (IBKR changes its terms); do it
   with the first option on paper. What a reverse split's fraction was paid is estimated in the book at the first
-  new price, stays in the tax lots, and its cash may show as unexplained. Shares given out as a dividend: under 2 %
-  they are not seen, under 5 % only by the nightly collection, and a ratio not listed asks the owner. A merger that changes the conid is not followed: reconciliation shows it.
+  new price, stays in the tax lots, and its cash may show as unexplained. Shares given out as a dividend:
+  under 2 % they are not seen, under 5 % only by the nightly collection, and a ratio not listed asks the owner.
+  A merger that changes the conid is not followed: reconciliation shows it.
 - **Tax on a real account (D222):** under a cap, the monthly report's "Realised tax" is the account's, the
   owner's own trades included, not the book's. What the taxpayer holds at other brokers counts for FIFO and
   the two-month rule and is not read (`holdings external` has no lots). A live start on a store that holds
