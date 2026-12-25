@@ -102,9 +102,8 @@ def yahoo(symbol: str, start: date, end: date) -> Frame:
     day = start
     while day <= end:
         if day.weekday() < 5:
-            rows.append(
-                (day, {"Close": close, "Adj Close": close, "Dividends": 0.0, "Volume": 2e6})
-            )
+            row = {"Close": close, "Adj Close": close, "Volume": 2e6}
+            rows.append((day, {**row, "Dividends": 0.0, "Stock Splits": 0.0}))
             close *= 1 + drift
         day += timedelta(days=1)
     return Frame(rows)

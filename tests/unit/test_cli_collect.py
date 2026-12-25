@@ -132,7 +132,8 @@ class _Frame:
     def iterrows(self) -> Iterator[tuple[Any, dict[str, float]]]:
         for day in (date(2026, 10, 19), date(2026, 10, 20), date(2026, 10, 21)):
             stamp = datetime(day.year, day.month, day.day, tzinfo=UTC)
-            yield _Stamp(stamp), {"Close": 100.0, "Adj Close": 99.0, "Dividends": 0.0}
+            row = {"Close": 100.0, "Adj Close": 99.0, "Dividends": 0.0, "Stock Splits": 0.0}
+            yield _Stamp(stamp), row
 
 
 class _Stamp:

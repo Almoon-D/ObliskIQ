@@ -4813,3 +4813,20 @@ deferred loss (the locked studies ran on that order, and the law sets none withi
   whole history is read again and replaced at once; if it now starts later, the held one stays and it says so.
 
 Rejected: making every missed run (one covers the others); a table of splits (nothing reads it yet, D150).
+
+## The exam's prices (2026-12-25)
+
+### D226 · A past close is quoted on its own day's shares, and the exam waits for that (§5.5, §5.9; D221, D229)
+
+- **Found by the audit:** Yahoo restates past closes and volumes for every split up to the day it answers. H19's
+  sheets so divided earnings by a price nobody could know: SNDK on 2026-11-09 showed 0.67, and it was 0.08.
+- **Decision:** the splits after a session are undone where Yahoo's answer becomes bars (`as_quoted`), in the
+  replay and in the live collector's first read of a name. A replayed call's path keeps its sheet's shares.
+- **H19 is not registered again:** it says that every number is known by the sheet date; the code did not do it.
+  No sheet had been asked. Its names were drawn again: 754 of the verdict's 13,920 lines show other earnings
+  over price and 407 are other companies (shares that only a later reverse split made dear enough are gone).
+  The memory questions come from the same draw, 319 of 320 changed, and are asked again; nobody read the first.
+- **Its power** stays: an edge of θ is seen 94 times in 100 (95 before), and none reads "go on" 0.6 % of the time.
+
+Rejected: asking as it was and reporting beside the verdict how it reads without those lines (right costs a
+day, since nothing had been asked); a column of splits in the store (the bars say them, D229).
