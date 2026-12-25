@@ -4842,7 +4842,8 @@ day, since nothing had been asked); a column of splits in the store (the bars sa
   is of the old shares by the day it was made; a level or a stop, by whether it was written before the record.
 - **A price 18 % or more away** with no trade in between, and no history to explain it, may be a split: no entry,
   exit or new stop on it, and no loss brake read, until IBKR restates, the price returns or the session closes.
-  A real crash is then acted on at that close; meanwhile the stop at IBKR stands. The 18 % is a judgement.
+  A real crash is judged at that close, so the bot's own sale may wait for the next session; the stop resting at
+  IBKR stands meanwhile. The 18 % is a judgement.
 - **The owner decides** only what no known split explains. A real account's tax record is worked out again only
   where a split was learned after a trade of its new shares.
 
