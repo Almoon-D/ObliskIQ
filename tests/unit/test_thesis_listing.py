@@ -6,6 +6,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 """
 
 from datetime import UTC, date, datetime, timedelta
+from decimal import Decimal
 
 from thesis_rig import draft
 
@@ -18,12 +19,15 @@ from obliskiq.decision.thesis_intake import (
     stock_candidate,
 )
 from obliskiq.domain.enums import AssetClass
+from obliskiq.domain.share_change import ShareDoubt
 from obliskiq.domain.stocks import StockListing
 from obliskiq.domain.tax import isin_check_digit_holds
 from obliskiq.domain.thesis import ThesisInstrument, sec_key
 from obliskiq.engines.thesis.gate import Reason
 from obliskiq.store import Store
 from obliskiq.store import stocks as stocks_repo
+from obliskiq.store import theses as thesis_repo
+from obliskiq.store.share_changes import close_doubt, open_doubt
 from obliskiq.store.worker import StoreWorker
 
 TODAY = date(2026, 11, 20)
@@ -116,3 +120,40 @@ async def test_the_intake_refuses_an_unmapped_listing_and_an_isin_for_a_file_sha
     said = await intake.give_isin(stored.thesis_id, "US0378331005", actor="owner")
     assert said == "T1 names no listed stock: its instrument carries its ISIN already"
     assert await intake.give_isin(9, "US0378331005", actor="owner") == "no thesis 9"
+
+
+async def test_no_idea_is_taken_on_shares_that_may_have_split(
+    store: Store, store_worker: StoreWorker, shipped_settings: ObliskConfig
+) -> None:
+    """Its levels would be of nobody knows which shares: on a universe fund, and on a share
+    whose company another idea pinned."""
+    listed(store, ACME)
+    at = datetime(2026, 11, 20, 12, tzinfo=UTC)
+    intake = ThesisIntake(shipped_settings, worker=store_worker, now=lambda: at)
+    on_share = draft(symbol=None, listing="ACME", horizon=date(2027, 6, 30))
+    first = await intake.submit(on_share, actor="test")
+    assert not isinstance(first, list), first
+    pinned = thesis_repo.pin_instrument(
+        store, first.thesis_id, conid=4001, symbol="ACME", listing_exchange="NYSE", currency="USD",
+        at=at, actor="t",
+    )  # fmt: skip
+    fund = draft(horizon=date(2027, 6, 30))
+    before = await intake.submit(fund, actor="test")
+    assert not isinstance(before, list), before
+    for conid, asked, other in (
+        (pinned.instrument.conid, on_share, fund),
+        (before.instrument.conid, fund, on_share),
+    ):
+        assert conid is not None
+        doubt = ShareDoubt(
+            conid=conid, kind="jump", opened_at=at, session=at.date(), close=Decimal(50),
+            detail="it may have split",
+        )  # fmt: skip
+        open_doubt(store, doubt)
+        refused = await intake.submit(asked, actor="test")
+        assert isinstance(refused, list)
+        assert [(f.code, f.reason) for f in refused] == [
+            (Reason.ENTRIES_BLOCKED, "it may have split")
+        ]
+        assert not isinstance(await intake.submit(other, actor="test"), list)
+        close_doubt(store, conid, at=at, outcome="it did not")

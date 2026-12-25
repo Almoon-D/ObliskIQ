@@ -34,6 +34,7 @@ protects the position whether or not the bot is running.
   cancels a resting order at a split itself), and the next pass places one on the new shares at
   the same level. While a price jump may be a split nothing recorded yet
   (``decision/share_guard.py``), no stop is placed, cut or repriced on that security.
+  VERIFY-LIVE(a protective stop on the morning of a split).
 * **Partial exits** go through :class:`~obliskiq.execution.exits.ExitCoordinator`, which cuts the
   stop first and restores it if the exit ends unfilled (I5).
 

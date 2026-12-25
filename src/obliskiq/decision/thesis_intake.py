@@ -16,7 +16,9 @@ opens no brokerage session, so it is safe beside a running service:
    that is an option or nothing (it says ``option``, or its levels describe a fall) needs an
    instrument whose option chain is collected, which need not be one the account may buy: the
    option is judged at the order, not its underlying;
-4. the thesis is stored as a candidate. The service's next cycle resolves a stock candidate
+4. an idea on shares that may have split waits until it is known: nothing says of which shares its
+   levels are (``decision/share_guard.py``);
+5. the thesis is stored as a candidate. The service's next cycle resolves a stock candidate
    through IBKR's contract search and pins it, then judges the thesis at the gate
    (``decision/rebalance_thesis.py``).
 
@@ -32,6 +34,7 @@ from ..config.schema import ObliskConfig
 from ..data.candidates import Candidate, Quoted, candidate_cells
 from ..domain.enums import AssetClass
 from ..domain.orders import TERMINAL_STATES
+from ..domain.share_change import ShareDoubt
 from ..domain.stocks import StockListing
 from ..domain.tax import isin_check_digit_holds
 from ..domain.thesis import (
@@ -52,6 +55,7 @@ from ..store import theses as thesis_repo
 from ..store import thesis_options as link_repo
 from ..store import universe as universe_repo
 from ..store.db import Store
+from ..store.share_changes import open_doubts
 from ..store.worker import StoreWorker
 from ..util.timeutil import utc_now
 
@@ -156,6 +160,19 @@ def stock_candidate(
 
 def _refused(code: Reason, reason: str) -> list[Finding]:
     return [Finding(code, reason, permanent=True)]
+
+
+def _doubt_over(store: Store, instrument: ThesisInstrument, today: date) -> ShareDoubt | None:
+    """The doubt over the shares of ``instrument``; before it is pinned, over those an idea on the
+    same company pinned."""
+    doubts = open_doubts(store)
+    if instrument.conid is not None or not doubts:
+        return doubts.get(instrument.conid or 0)
+    pins = {
+        idea.instrument.candidate_key: idea.instrument.conid
+        for idea in thesis_repo.theses(store, as_of=today)
+    }
+    return doubts.get(pins.get(instrument.candidate_key) or 0)
 
 
 class ThesisIntake:
@@ -315,6 +332,9 @@ class ThesisIntake:
         findings = view_findings(draft.view, instrument, falls=falls)
         if findings:
             return findings
+        doubt = _doubt_over(store, instrument, today)
+        if doubt is not None:
+            return [Finding(Reason.ENTRIES_BLOCKED, doubt.detail)]
         horizon, expectation = draft.horizon, draft.expectation
         target, invalidation = draft.target, draft.invalidation
         # The screen refused a draft without any of them.

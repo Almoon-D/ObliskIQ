@@ -5,6 +5,25 @@ All notable changes to ObliskIQ are recorded here. The format follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Every version below 1.0.0 is a
 pre-release; the release workflow publishes each version's section as its release notes.
 
+## [1.23.0] - 2026-12-25
+
+A share that splits is no longer read as a crash, nor one that regroups as a profit (D232). The store gains
+three tables (migration 032). No IBKR call was made to build it.
+
+### Added
+
+- The bot looks for splits and reverse splits of what it holds, and of its open ideas, every few minutes and
+  before every decision. Once IBKR's own history shows one, purchases, levels, stops and tax lots are read on
+  the new shares, and Telegram says so.
+- A share whose price jumps by a fifth with no explanation is neither bought nor sold until there is one, or
+  until that day's close. The stop already at IBKR stays.
+- `splits list` shows them; `splits settle` is for the odd case only the owner can explain, such as a merger.
+
+### Fixed
+
+- Ten new shares for one made the bot sell the whole position as if it had crashed; one for ten, as if its target
+  had been reached; and the position was left without its protective stop.
+
 ## [1.22.1] - 2026-12-25
 
 A share's past price is the one quoted that day, not the one a later split makes of it (D226). No IBKR call
