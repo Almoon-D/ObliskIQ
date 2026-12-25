@@ -439,7 +439,8 @@ honest test is forward: the book exists to produce that record and to trade on i
 - **The exam** (DECISIONS D214, D221). On the replay's names and past dates each model says how likely
   each company is to beat the median one, and H19 reads what those answers hold beyond the facts the
   question shows: go on, stop or cannot tell, each fixed in its pre-registration. It proposes the
-  trading segment or none, and moves no capital.
+  trading segment or none, and moves no capital. H20 (D234) asks it of what a model reads in a company's
+  filing on a special situation: a spin-off, a merger paid in shares, a tender, a sale, a buyback, insiders buying.
 - **A thesis** names the instrument, what is expected and why, a target, a horizon and what
   would prove it wrong, all fixed before the first order (the lifecycle of item 5 below). An
   idea that lacks one of them is not traded.
@@ -1262,6 +1263,7 @@ subset and inserts an `Na` prompt for the remainder.
 | 37 | What the analyst adds to simple facts | H17's pre-registration first, asked as H19; what the models' answers on the replay's names hold beyond the facts they are shown (D212, D214, D221) |
 | 38 | An analyst's stock reaches paper unaided | the ISIN from a free official source, cross-checked by the broker (D212) |
 | 39 | Fund costs and alert noise | funds costed by size, alerts that close (D212) |
+| 41 | An exam on company text | special situations in the SEC's filings, small companies apart: H20's pre-registration first, then the run (D232, D234) |
 | 20a | The order path's mutants, before real money | the files that size, check, send, cancel or protect an order (D212) |
 
 They run in that order (DECISIONS D150, D156); 27, 28 and 29 follow 22 at once and beside 23,

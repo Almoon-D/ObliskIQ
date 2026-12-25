@@ -4875,3 +4875,20 @@ Rejected: the index held outright (the same growth, twice the fall); lifting the
 
 Rejected: a calendar of splits from another source (one more to fail, and late or wrong it would sell); taking the
 broker's new quantity as the ratio (a purchase by hand changes it too); editing the stored levels and fills.
+
+## An exam on company text (2026-12-25)
+
+### D234 · H20 asks a free, older model what company filings say; small companies are read alone in July (§5.5, §5.9; D154, D221, D232)
+
+- **Counted:** since March 2025, 2,664 special situations could be traded, 1,494 of them in companies under USD
+  2bn. An edge that pays for its trading is seen 90 times in 100 over all sizes, but only 61 over the small ones
+  alone; 80 with the events filed to March 2027. So: two readings, February and July, counted with H19's (k = 4).
+- **Gemma 4 31B, weaker than H19's models:** its cutoff is January 2025, and Google sells no paid plan for it.
+  Gemini Helium's, March 2026, leaves too few events: that edge would be seen half the time.
+- **The card says nothing of its later training** (a cutoff taken wrong cost H18, D221). "Go on" also needs half of
+  θ on the events filed since the weights were public: a model that only remembers passes 12 times in 100, not 80.
+- **The average event trailed the world fund** by about 2 points in thirteen weeks. Real money needs the model's
+  favourites to beat the fund, not only θ.
+
+Rejected: a verdict on small companies in February; spin-offs or bankruptcies alone (16 and 3 could be traded); a
+paid price history (the SEC's fails-to-deliver files price what Yahoo dropped).

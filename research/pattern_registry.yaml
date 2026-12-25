@@ -270,6 +270,11 @@ patterns:
     status: pre-registered
     preregistration: research/preregistrations/analyst-adds-recent.md
     lock: research/preregistrations/analyst-adds-recent.lock
+  - id: analyst-reads-events
+    hypothesis: H20
+    title: Whether a model that reads a company's filing on a special situation picks the winners
+    status: pre-registered
+    preregistration: research/preregistrations/analyst-reads-events.md
   - id: options-for-theses
     hypothesis: H8
     title: A long option against the same thesis held in its underlying

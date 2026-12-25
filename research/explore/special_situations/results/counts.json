@@ -1,0 +1,475 @@
+{
+ "read_to": "2026-12-24",
+ "events_sha256": "3b104726ab718c641c37d3f77d1ae4745026a97a3952742c3ee291fc9739a860",
+ "after_january_2025": {
+  "buyback": {
+   "events": 644,
+   "no_price_source": 3,
+   "priced": 628,
+   "tradeable": 584,
+   "tradeable_no_longer_at_yahoo": 21,
+   "tradeable_by_size": {
+    "large": 100,
+    "micro": 124,
+    "mid": 163,
+    "small": 190,
+    "unknown": 7
+   },
+   "graded_65": 486,
+   "stopped_trading_within_65": 1
+  },
+  "buyback_results": {
+   "events": 765,
+   "no_price_source": 1,
+   "priced": 756,
+   "tradeable": 740,
+   "tradeable_no_longer_at_yahoo": 37,
+   "tradeable_by_size": {
+    "large": 171,
+    "micro": 102,
+    "mid": 214,
+    "small": 243,
+    "unknown": 10
+   },
+   "graded_65": 618,
+   "stopped_trading_within_65": 6
+  },
+  "cluster": {
+   "events": 856,
+   "no_price_source": 27,
+   "priced": 811,
+   "tradeable": 746,
+   "tradeable_no_longer_at_yahoo": 47,
+   "tradeable_by_size": {
+    "large": 67,
+    "micro": 258,
+    "mid": 125,
+    "small": 228,
+    "unknown": 68
+   },
+   "graded_65": 738,
+   "stopped_trading_within_65": 8
+  },
+  "exit": {
+   "events": 13,
+   "no_price_source": 0,
+   "priced": 4,
+   "tradeable": 3,
+   "tradeable_no_longer_at_yahoo": 0,
+   "tradeable_by_size": {
+    "mid": 1,
+    "small": 2
+   },
+   "graded_65": 3,
+   "stopped_trading_within_65": 0
+  },
+  "merger": {
+   "events": 288,
+   "no_price_source": 7,
+   "priced": 257,
+   "tradeable": 236,
+   "tradeable_no_longer_at_yahoo": 13,
+   "tradeable_by_size": {
+    "large": 42,
+    "micro": 53,
+    "mid": 49,
+    "small": 67,
+    "unknown": 25
+   },
+   "graded_65": 196,
+   "stopped_trading_within_65": 2
+  },
+  "sale": {
+   "events": 279,
+   "no_price_source": 5,
+   "priced": 257,
+   "tradeable": 223,
+   "tradeable_no_longer_at_yahoo": 9,
+   "tradeable_by_size": {
+    "large": 29,
+    "micro": 83,
+    "mid": 41,
+    "small": 63,
+    "unknown": 7
+   },
+   "graded_65": 187,
+   "stopped_trading_within_65": 1
+  },
+  "spin": {
+   "events": 26,
+   "no_price_source": 6,
+   "priced": 17,
+   "tradeable": 16,
+   "tradeable_no_longer_at_yahoo": 2,
+   "tradeable_by_size": {
+    "unknown": 16
+   },
+   "graded_65": 15,
+   "stopped_trading_within_65": 1
+  },
+  "tender_own": {
+   "events": 257,
+   "no_price_source": 190,
+   "priced": 64,
+   "tradeable": 56,
+   "tradeable_no_longer_at_yahoo": 15,
+   "tradeable_by_size": {
+    "large": 11,
+    "micro": 21,
+    "mid": 4,
+    "small": 16,
+    "unknown": 4
+   },
+   "graded_65": 46,
+   "stopped_trading_within_65": 0
+  },
+  "tender_target": {
+   "events": 81,
+   "no_price_source": 5,
+   "priced": 68,
+   "tradeable": 60,
+   "tradeable_no_longer_at_yahoo": 51,
+   "tradeable_by_size": {
+    "large": 1,
+    "micro": 22,
+    "mid": 15,
+    "small": 22
+   },
+   "graded_65": 51,
+   "stopped_trading_within_65": 42
+  },
+  "all": {
+   "events": 3209,
+   "no_price_source": 244,
+   "priced": 2862,
+   "tradeable": 2664,
+   "tradeable_no_longer_at_yahoo": 195,
+   "tradeable_by_size": {
+    "large": 421,
+    "micro": 663,
+    "mid": 612,
+    "small": 831,
+    "unknown": 137
+   },
+   "graded_65": 2340,
+   "stopped_trading_within_65": 61
+  }
+ },
+ "of_them_after_march_2026": {
+  "buyback": {
+   "events": 227,
+   "no_price_source": 0,
+   "priced": 221,
+   "tradeable": 206,
+   "tradeable_no_longer_at_yahoo": 1,
+   "tradeable_by_size": {
+    "large": 36,
+    "micro": 47,
+    "mid": 51,
+    "small": 68,
+    "unknown": 4
+   },
+   "graded_65": 108,
+   "stopped_trading_within_65": 0
+  },
+  "buyback_results": {
+   "events": 252,
+   "no_price_source": 1,
+   "priced": 249,
+   "tradeable": 246,
+   "tradeable_no_longer_at_yahoo": 2,
+   "tradeable_by_size": {
+    "large": 56,
+    "micro": 35,
+    "mid": 73,
+    "small": 78,
+    "unknown": 4
+   },
+   "graded_65": 124,
+   "stopped_trading_within_65": 0
+  },
+  "cluster": {
+   "events": 240,
+   "no_price_source": 10,
+   "priced": 225,
+   "tradeable": 210,
+   "tradeable_no_longer_at_yahoo": 22,
+   "tradeable_by_size": {
+    "large": 15,
+    "micro": 85,
+    "mid": 35,
+    "small": 46,
+    "unknown": 29
+   },
+   "graded_65": 202,
+   "stopped_trading_within_65": 5
+  },
+  "exit": {
+   "events": 3,
+   "no_price_source": 0,
+   "priced": 1,
+   "tradeable": 1,
+   "tradeable_no_longer_at_yahoo": 0,
+   "tradeable_by_size": {
+    "small": 1
+   },
+   "graded_65": 1,
+   "stopped_trading_within_65": 0
+  },
+  "merger": {
+   "events": 110,
+   "no_price_source": 4,
+   "priced": 101,
+   "tradeable": 90,
+   "tradeable_no_longer_at_yahoo": 5,
+   "tradeable_by_size": {
+    "large": 18,
+    "micro": 26,
+    "mid": 16,
+    "small": 20,
+    "unknown": 10
+   },
+   "graded_65": 50,
+   "stopped_trading_within_65": 1
+  },
+  "sale": {
+   "events": 102,
+   "no_price_source": 2,
+   "priced": 97,
+   "tradeable": 82,
+   "tradeable_no_longer_at_yahoo": 1,
+   "tradeable_by_size": {
+    "large": 9,
+    "micro": 31,
+    "mid": 18,
+    "small": 22,
+    "unknown": 2
+   },
+   "graded_65": 47,
+   "stopped_trading_within_65": 1
+  },
+  "spin": {
+   "events": 11,
+   "no_price_source": 4,
+   "priced": 5,
+   "tradeable": 5,
+   "tradeable_no_longer_at_yahoo": 2,
+   "tradeable_by_size": {
+    "unknown": 5
+   },
+   "graded_65": 4,
+   "stopped_trading_within_65": 1
+  },
+  "tender_own": {
+   "events": 101,
+   "no_price_source": 75,
+   "priced": 26,
+   "tradeable": 21,
+   "tradeable_no_longer_at_yahoo": 4,
+   "tradeable_by_size": {
+    "large": 3,
+    "micro": 9,
+    "mid": 1,
+    "small": 7,
+    "unknown": 1
+   },
+   "graded_65": 11,
+   "stopped_trading_within_65": 0
+  },
+  "tender_target": {
+   "events": 23,
+   "no_price_source": 1,
+   "priced": 20,
+   "tradeable": 18,
+   "tradeable_no_longer_at_yahoo": 12,
+   "tradeable_by_size": {
+    "micro": 7,
+    "mid": 4,
+    "small": 7
+   },
+   "graded_65": 9,
+   "stopped_trading_within_65": 6
+  },
+  "all": {
+   "events": 1069,
+   "no_price_source": 97,
+   "priced": 945,
+   "tradeable": 879,
+   "tradeable_no_longer_at_yahoo": 49,
+   "tradeable_by_size": {
+    "large": 137,
+    "micro": 240,
+    "mid": 198,
+    "small": 249,
+    "unknown": 55
+   },
+   "graded_65": 556,
+   "stopped_trading_within_65": 14
+  }
+ },
+ "before_ended_by_december_2024": {
+  "buyback": {
+   "events": 467,
+   "no_price_source": 7,
+   "priced": 448,
+   "tradeable": 405,
+   "tradeable_no_longer_at_yahoo": 59,
+   "tradeable_by_size": {
+    "large": 59,
+    "micro": 107,
+    "mid": 97,
+    "small": 134,
+    "unknown": 8
+   },
+   "graded_65": 405,
+   "stopped_trading_within_65": 11
+  },
+  "buyback_results": {
+   "events": 656,
+   "no_price_source": 2,
+   "priced": 647,
+   "tradeable": 623,
+   "tradeable_no_longer_at_yahoo": 87,
+   "tradeable_by_size": {
+    "large": 139,
+    "micro": 79,
+    "mid": 193,
+    "small": 198,
+    "unknown": 14
+   },
+   "graded_65": 623,
+   "stopped_trading_within_65": 11
+  },
+  "cluster": {
+   "events": 998,
+   "no_price_source": 22,
+   "priced": 938,
+   "tradeable": 792,
+   "tradeable_no_longer_at_yahoo": 137,
+   "tradeable_by_size": {
+    "large": 37,
+    "micro": 352,
+    "mid": 110,
+    "small": 252,
+    "unknown": 41
+   },
+   "graded_65": 792,
+   "stopped_trading_within_65": 9
+  },
+  "exit": {
+   "events": 33,
+   "no_price_source": 3,
+   "priced": 5,
+   "tradeable": 3,
+   "tradeable_no_longer_at_yahoo": 2,
+   "tradeable_by_size": {
+    "micro": 1,
+    "mid": 1,
+    "small": 1
+   },
+   "graded_65": 3,
+   "stopped_trading_within_65": 1
+  },
+  "merger": {
+   "events": 291,
+   "no_price_source": 23,
+   "priced": 206,
+   "tradeable": 161,
+   "tradeable_no_longer_at_yahoo": 34,
+   "tradeable_by_size": {
+    "large": 27,
+    "micro": 44,
+    "mid": 31,
+    "small": 35,
+    "unknown": 24
+   },
+   "graded_65": 161,
+   "stopped_trading_within_65": 7
+  },
+  "sale": {
+   "events": 245,
+   "no_price_source": 5,
+   "priced": 216,
+   "tradeable": 159,
+   "tradeable_no_longer_at_yahoo": 32,
+   "tradeable_by_size": {
+    "large": 19,
+    "micro": 54,
+    "mid": 34,
+    "small": 44,
+    "unknown": 8
+   },
+   "graded_65": 159,
+   "stopped_trading_within_65": 4
+  },
+  "spin": {
+   "events": 30,
+   "no_price_source": 5,
+   "priced": 23,
+   "tradeable": 23,
+   "tradeable_no_longer_at_yahoo": 4,
+   "tradeable_by_size": {
+    "unknown": 23
+   },
+   "graded_65": 23,
+   "stopped_trading_within_65": 1
+  },
+  "tender_own": {
+   "events": 221,
+   "no_price_source": 121,
+   "priced": 87,
+   "tradeable": 71,
+   "tradeable_no_longer_at_yahoo": 22,
+   "tradeable_by_size": {
+    "large": 12,
+    "micro": 18,
+    "mid": 11,
+    "small": 20,
+    "unknown": 10
+   },
+   "graded_65": 71,
+   "stopped_trading_within_65": 0
+  },
+  "tender_target": {
+   "events": 74,
+   "no_price_source": 21,
+   "priced": 51,
+   "tradeable": 45,
+   "tradeable_no_longer_at_yahoo": 41,
+   "tradeable_by_size": {
+    "micro": 17,
+    "mid": 10,
+    "small": 17,
+    "unknown": 1
+   },
+   "graded_65": 45,
+   "stopped_trading_within_65": 37
+  },
+  "all": {
+   "events": 3015,
+   "no_price_source": 209,
+   "priced": 2621,
+   "tradeable": 2282,
+   "tradeable_no_longer_at_yahoo": 418,
+   "tradeable_by_size": {
+    "large": 293,
+    "micro": 672,
+    "mid": 487,
+    "small": 701,
+    "unknown": 129
+   },
+   "graded_65": 2282,
+   "stopped_trading_within_65": 81
+  }
+ },
+ "price_source_of_the_gone": {
+  "compared": 1958,
+  "without": 306,
+  "correlation": 0.905,
+  "median_gap": 0.03,
+  "gap_90": 0.137,
+  "mean_wait_sessions": 2.0,
+  "volume_over_finra": 2.61
+ },
+ "months": 21.7
+}
