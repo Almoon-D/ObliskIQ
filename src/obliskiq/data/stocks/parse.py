@@ -7,6 +7,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 import re
 from collections.abc import Sequence
+from dataclasses import replace
 from datetime import date, datetime
 from typing import Any, Final
 
@@ -71,14 +72,27 @@ def parse_incorporation(body: Any) -> str | None:
     return text if re.fullmatch(r"[A-Z0-9]{2}", text) else None
 
 
+def as_quoted(answer: Sequence[YahooBar]) -> list[YahooBar]:
+    """The sessions with the close and the volume of their own day. Yahoo restates both for every
+    split up to the day it answers, one nobody knew of on an earlier session (DECISIONS D226): the
+    splits after a session are undone. The adjusted close, which the changes read, stays."""
+    quoted: list[YahooBar] = []
+    later = 1.0
+    for bar in reversed(answer):
+        volume = None if bar.volume is None else bar.volume / later
+        quoted.append(replace(bar, close=bar.close * later, volume=volume))
+        later *= bar.split
+    return quoted[::-1]
+
+
 def chain(
     answer: Sequence[YahooBar], *, symbol: str, after: date | None, until: date, known_at: datetime
 ) -> list[StockBar]:
     """The sessions of an answer after ``after`` and up to ``until``, each with its change from
-    the answer's session before it."""
+    the answer's session before it, and its close and volume as quoted that day."""
     bars: list[StockBar] = []
     previous: YahooBar | None = None
-    for bar in answer:
+    for bar in as_quoted(answer):
         if bar.session > until:
             break
         if after is None or bar.session > after:

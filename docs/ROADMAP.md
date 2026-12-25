@@ -141,13 +141,25 @@ Session 4c (D61). Entries before Session 13 are in `docs/archive/ROADMAP_LOG.md`
 | Can the live account beat a cheap index fund? | Not as it is set, with ideas at 20 % and the reserve in A: it trails by 1.5 to 2.7 points a year even if the analyst passes H19 at θ. With the fund itself as the reserve, it would lead by 0.2 to 1.4 points: EUR 150 a year on 14,000. Computed, not measured | D227, `research/reports/index-hurdle.md` |
 | What does the reserve earn? | A, since D194: 3.22 % a year median after tax in Session 4c, largest fall 11 % (D50: 6.49 % and 20 %; equities held 7.13 %) | `research/reports/core-allocation.md` |
 | Can the account reach the 50 % bar? | Unknown, and unlikely on the record of others: no unlevered whole-account record sustains it. Only the thesis book could; it holds all investable capital by the owner's ruling once promoted, and its record decides whether it keeps it (D185) | `docs/DECISIONS.md` |
-| Does the analyst know something simple rules do not? | Unknown: no answer has been read. H19 would see an edge that pays for its trading 95 times in 100. Whether it ranks better than each rule could not be told (D213) | `research/preregistrations/analyst-adds-recent.md` |
+| Does the analyst know something simple rules do not? | Unknown: no answer has been read. H19 would see an edge that pays for its trading 94 times in 100. Whether it ranks better than each rule could not be told (D213) | `research/preregistrations/analyst-adds-recent.md` |
 | Do the analyst's or the owner's ideas beat the market? | Unknown: none has been graded. The thesis book grades what trades under H13's locked rule; the idea ledger grades every idea that passes its checks under H14, per segment, source and event, and needs about two years a segment for a verdict (`scoreboard ledger`) | `research/preregistrations/thesis-book.md` |
 | What would the Hunter earn? | Unknown: no stock-level test has run; the literature supports less than θ net of decay, costs and tax for every candidate | `research/reports/hunter-feasibility.md` |
 | Can the Hunter's test decide? | Not as registered: the literature supports −0.8 % to +0.8 % a year net for H12 against θ = 2 %, so a sufficient outcome has probability at most 0.009, and no later test reaches 0.05 | `research/reports/hunter-feasibility.md`, D162 |
 | Would paid or free data let the Hunter run? | No. The constraint is the effect the literature supports, not the data; no free source keeps delisted names in the US, Japan, the UK or Germany, and a survivor-only test is never run. Free data is used forward only, as an untested screen for the thesis book | D180, `docs/knowledge/research-sources.md` |
 
 ## Session log
+
+### Session 37 — The exam's prices, as quoted each day (2026-12-25, v1.22.1)
+
+- **Landed (D226):** a past close is stored as quoted on its day, with the splits after it undone, in the
+  replay's store and in a name's first read by the live collector. A replayed call's path follows its shares.
+- **The exam (H19):** the registration stands. Its closes were loaded and its names drawn again before any
+  sheet was asked: 754 of the 13,920 lines show other earnings over price, 407 are other companies.
+- **Asked so far:** nothing that counts. The memory questions come from the same draw and are asked again.
+  Google's refusals for load (HTTP 503) spend the free day's 20 calls to Gemini Helium too, so its calls are
+  spaced; the end moves to about 5 January.
+- **Live findings (`docs/knowledge/macro-sources.md`):** those refusals. No IBKR call.
+- **Next:** the run from the cloud, day by day, then its verdict.
 
 ### The data, audited: gaps, stale values and mixed histories (2026-12-25, v1.22.0)
 

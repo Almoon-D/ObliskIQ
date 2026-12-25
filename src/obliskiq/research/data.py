@@ -421,14 +421,17 @@ def _iso_date(text: str, where: str) -> date:
 
 @dataclass(frozen=True, slots=True)
 class YahooBar:
-    """One session of a Yahoo history: the close, the adjusted close, the dividend and, where
-    the frame carries it, the volume."""
+    """One session of a Yahoo history: the close, the adjusted close, the dividend, where the
+    frame carries it the volume, and how many shares one became that morning (1: no split).
+
+    The close and the volume are restated for every split up to the day Yahoo answers."""
 
     session: date
     close: float
     adj_close: float
     dividend: float
     volume: float | None = None
+    split: float = 1.0
 
 
 class _Stamp(Protocol):
@@ -450,6 +453,7 @@ YAHOO_CLOSE: Final = "Close"
 YAHOO_ADJ_CLOSE: Final = "Adj Close"
 YAHOO_DIVIDENDS: Final = "Dividends"
 YAHOO_VOLUME: Final = "Volume"
+YAHOO_SPLITS: Final = "Stock Splits"
 
 
 def _volume(row: _Row) -> float | None:
@@ -463,21 +467,29 @@ def _volume(row: _Row) -> float | None:
 
 def yahoo_sessions(frame: YahooFrame, symbol: str) -> tuple[YahooBar, ...]:
     """The priced sessions of a yfinance history frame, by session; empty when Yahoo answered
-    nothing. The stamp's own date is the session."""
+    nothing. The stamp's own date is the session. A split of a session with no price is the next
+    priced one's."""
     bars: list[YahooBar] = []
+    split = 1.0
     for stamp, row in frame.iterrows():
         try:
             close = float(row[YAHOO_CLOSE])
             adjusted = float(row[YAHOO_ADJ_CLOSE])
             dividend = float(row[YAHOO_DIVIDENDS])
+            ratio = float(row[YAHOO_SPLITS])
         except (KeyError, TypeError, ValueError) as exc:
             raise DataSourceError(f"Yahoo's history for {symbol} lacks a column: {exc}") from None
         session = stamp.date()
+        if ratio < 0:
+            raise DataSourceError(f"Yahoo's history for {symbol} on {session} is not a split")
+        if ratio > 0:  # 0, and no number, are no split
+            split *= ratio
         if math.isnan(close) or math.isnan(adjusted):  # a session with no price
             continue
         if close <= 0 or adjusted <= 0 or dividend < 0:
             raise DataSourceError(f"Yahoo's history for {symbol} on {session} is not a price")
-        bars.append(YahooBar(session, close, adjusted, dividend, _volume(row)))
+        bars.append(YahooBar(session, close, adjusted, dividend, _volume(row), split))
+        split = 1.0
     return tuple(sorted(bars, key=lambda bar: bar.session))
 
 
