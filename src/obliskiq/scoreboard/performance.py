@@ -1,16 +1,19 @@
-"""Performance: the account's time-weighted return, its attribution by sleeve, the references,
-realised and unrealised profit and the realised tax (MASTER_PLAN §5.15, §5.19).
+"""Performance: the time-weighted return of the account and of each of the bot's books, its
+attribution by sleeve, the references, realised and unrealised profit and the realised tax
+(MASTER_PLAN §5.15, §5.19).
 
 * **The NAV series** is the account's daily NAV readings chained into a time-weighted index
   (``capital.twr``: flows never look like profit), so the account and the references are compared
-  on growth, whatever the owner deposited or withdrew.
+  on growth, whatever the owner deposited or withdrew. A managed book's daily closes are chained
+  the same way: on a capped book the account's growth says little of what the bot made.
 * **The references** are bought-and-held indices of eligible vehicles whose daily closes the
   collectors store, converted to the base currency at each day's rate and rebalanced to their
   configured weights at each month end: global equity in ACWI's developed and emerging mix, and a
   global 60/40. A reference missing a price on a day is unknown from that day, never interpolated.
 * **Attribution**: each sleeve's realised profit (average cost per instrument, in the base
   currency at each fill's rate, commissions included) and unrealised profit (what it holds at the
-  day's marks less its remaining cost). What is left of the account's change after the sleeves and
+  day's marks less its remaining cost), over the fills of one book: a simulated fill and a
+  broker's never meet in one figure. What is left of the account's change after the sleeves and
   the owner's flows is the cash line's: interest, currency moves on cash, fees outside fills.
 * **Tax**: the year's realised tax from the lot engine under the active jurisdiction's policy
   (``TaxBook``), provisional while the year is open.
@@ -56,18 +59,23 @@ class Series:
 
 
 def nav_index(
-    readings: Sequence[Reading], flows: Sequence[ExternalFlow], *, timing: FlowTiming
+    readings: Sequence[Reading],
+    flows: Sequence[ExternalFlow],
+    *,
+    timing: FlowTiming,
+    name: str = "account",
 ) -> Series:
-    """The account's NAV readings as a time-weighted growth index."""
+    """Readings of a value (the account's NAV, a managed book's closes) as a time-weighted growth
+    index."""
     result = time_weighted_return(readings, flows, timing=timing)
     if not result.periods:
-        return Series("account", (), result.reason)
+        return Series(name, (), result.reason)
     value = ONE
     points = [IndexPoint(result.periods[0].start, value)]
     for period in result.periods:
         value *= 1 + period.ret
         points.append(IndexPoint(period.end, value))
-    return Series("account", tuple(points), result.reason)
+    return Series(name, tuple(points), result.reason)
 
 
 def reference_index(

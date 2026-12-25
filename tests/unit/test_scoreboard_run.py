@@ -6,9 +6,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 """
 
 import sqlite3
+from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
+from typing import Any
 from uuid import UUID, uuid7
 
 import pytest
@@ -59,12 +61,14 @@ from obliskiq.scoreboard.run import (
     run_lifecycle,
     run_month,
 )
+from obliskiq.store import breakers as breaker_repo
 from obliskiq.store import fx as fx_repo
 from obliskiq.store import nav as nav_repo
 from obliskiq.store import orders as order_repo
 from obliskiq.store import runs as run_repo
 from obliskiq.store import scoreboard as repo
 from obliskiq.store import session_events as session_repo
+from obliskiq.store.breakers import Book, ManagedReading
 from obliskiq.store.db import Store
 from obliskiq.store.fx import FxRate
 from obliskiq.store.nav import NavReading
@@ -103,6 +107,26 @@ def seed_prices(store: Store) -> None:
     seed_closes(store, STOCK, {d: 50 + 0.2 * i for i, d in enumerate(days)})
     seed_closes(store, USD_STOCK, dict.fromkeys(days, 20.0))
     fx_repo.record_rates(store, [FxRate("USD", START, D("0.9"), "test", AT)])
+
+
+def seed_references(store: Store) -> None:
+    """The prices of every reference's members, with :func:`seed_prices`'s."""
+    seed_prices(store)
+    for conid, symbol in ((280737629, "XMME"), (53507356, "DBXQ")):
+        seed_vehicle(store, conid, symbol)
+        seed_closes(store, conid, {START + timedelta(days=i): 10.0 for i in range(120)})
+
+
+def close(store: Store, book: Book, day: date, managed: str) -> None:
+    """A daily close of one of the bot's books."""
+    at = datetime(day.year, day.month, day.day, 21, tzinfo=UTC)
+    breaker_repo.record_reading(
+        store,
+        ManagedReading(
+            book=book, as_of=day, managed=D(managed), reference_conid=None, reference_unit=None,
+            is_close=True, recorded_at=at,
+        ),
+    )  # fmt: skip
 
 
 # ── the store's records ──
@@ -375,15 +399,22 @@ def _intent(
     price: str = "101",
     asset_class: AssetClass = AssetClass.ETF,
     role: IntentRole = IntentRole.ENTRY,
+    conid: int = STOCK,
+    currency: str = "EUR",
+    side: OrderSide = OrderSide.BUY,
+    quantity: int = 10,
 ) -> UUID:
     intent_id = uuid7()
+    conversion = role is IntentRole.CONVERSION
     terms = OrderTerms(
-        conid=STOCK,
-        side=OrderSide.BUY,
-        quantity=D(10),
+        conid=conid,
+        side=side,
+        quantity=None if conversion else D(quantity),
+        cash_quantity=D(quantity) if conversion else None,
         price=LimitPrice(limit=D(102)),
         tif=TimeInForce.DAY,
         venue="IBIS2",
+        conversion=conversion,
     )
     intent = OrderIntent(
         intent_id=intent_id,
@@ -410,7 +441,7 @@ def _intent(
             quote=quote,
             issued_at=at,
             expires_at=at + timedelta(minutes=5),
-            currency="EUR",
+            currency=currency,
             notional=D(1020),
             notional_base=D(1020),
         )
@@ -434,9 +465,9 @@ def _intent(
                 Fill(
                     execution_id=f"x-{intent_id}",
                     coid=coid,
-                    conid=STOCK,
-                    side=OrderSide.BUY,
-                    quantity=D(10),
+                    conid=conid,
+                    side=side,
+                    quantity=D(quantity),
                     price=D(price),
                     commission=D(1),
                     executed_at=at + timedelta(minutes=1),
@@ -486,6 +517,60 @@ def test_executions_measure_arrival_and_the_cost_model(
         store, shipped_settings, mode=ExecutionMode.PAPER, since=start + timedelta(hours=12)
     )
     assert len(later) == 2
+
+
+def _modelled(store: Store, settings: ObliskConfig, **order: Any) -> Decimal | None:
+    """The modelled cost of one more fill."""
+    at = datetime(2026, 11, 2, 9, tzinfo=UTC)
+    quote = _quote(at).model_copy(update={"conid": order["conid"]})
+    _intent(store, mode=ExecutionMode.PAPER, at=at, quote=quote, **order)
+    return executions(store, settings, mode=ExecutionMode.PAPER, since=None)[-1].modelled
+
+
+def test_a_large_fund_s_fill_is_compared_with_the_liquid_tier(
+    store: Store, shipped_settings: ObliskConfig
+) -> None:
+    seed_prices(store)
+    tiers = shipped_settings.costs.friction.equity
+    liquid = tiers.liquid_spread_fraction + tiers.liquid_slippage_fraction
+    assert _modelled(store, shipped_settings, conid=REFERENCE) == liquid
+    # A fund nobody has sized keeps the dearest tier.
+    dearest = tiers.illiquid_spread_fraction + tiers.illiquid_slippage_fraction
+    assert _modelled(store, shipped_settings, conid=STOCK) == dearest
+
+
+def test_an_option_s_fill_is_measured_on_its_contract_s_value(
+    store: Store, shipped_settings: ObliskConfig
+) -> None:
+    from options_rig import SPY
+    from tests.unit.test_thesis_options import approved_put
+
+    from obliskiq.scoreboard.tca import measure
+
+    option: dict[str, Any] = {
+        "conid": 900013, "asset_class": AssetClass.OPTION, "sleeve": Sleeve.OPTIONS,
+        "currency": "USD", "quantity": 1, "price": "2",
+    }  # fmt: skip
+    # Without its contract's terms the model says nothing, and the report is still written.
+    assert _modelled(store, shipped_settings, **option) is None
+    approved_put(store)
+    seed_vehicle(store, SPY, "SPY", currency="USD")
+    assert _modelled(store, shipped_settings, **option) is not None
+    fill = executions(store, shipped_settings, mode=ExecutionMode.PAPER, since=None)[-1]
+    assert fill.multiplier == D(100)
+    measured = measure(replace(fill, arrival=D(2)))
+    assert measured is not None
+    assert measured.realised == pytest.approx(0.005)  # the commission of 1 on a contract worth 200
+
+
+def test_a_stop_placed_in_shadow_and_filled_for_real_is_measured(
+    store: Store, shipped_settings: ObliskConfig
+) -> None:
+    at = datetime(2026, 11, 2, 9, tzinfo=UTC)
+    _intent(store, mode=ExecutionMode.SHADOW, at=at, role=IntentRole.PROTECTIVE)
+    _intent(store, mode=ExecutionMode.SHADOW, at=at, simulated=True)
+    found = executions(store, shipped_settings, mode=ExecutionMode.PAPER, since=None)
+    assert [execution.mode for execution in found] == [ExecutionMode.SHADOW]
 
 
 def test_the_promotion_evidence_of_a_paper_period(
@@ -588,10 +673,7 @@ def test_the_evidence_of_a_mode_the_audit_does_not_date(
 
 
 def test_performance_over_the_store(store: Store, shipped_settings: ObliskConfig) -> None:
-    seed_prices(store)
-    for conid, symbol in ((280737629, "XMME"), (53507356, "DBXQ")):
-        seed_vehicle(store, conid, symbol)
-        seed_closes(store, conid, {START + timedelta(days=i): 10.0 for i in range(120)})
+    seed_references(store)
     for day, value in ((START, "1000"), (date(2026, 10, 6), "1010"), (date(2026, 11, 2), "1030")):
         nav_repo.record_nav(store, NavReading(day, D(value), "EUR", "test", AT))
     _intent(store, mode=ExecutionMode.PAPER, at=datetime(2026, 10, 5, 9, tzinfo=UTC), price="50")
@@ -599,17 +681,89 @@ def test_performance_over_the_store(store: Store, shipped_settings: ObliskConfig
     assert view.account.growth == D("0.03")
     assert [r.name for r in view.references] == ["global equity", "global 60/40"]
     assert all(r.growth is not None and r.growth > 0 for r in view.references)
-    assert not isinstance(view.sleeves, str)
-    (core,) = view.sleeves
+    (book,) = view.books
+    assert book.book == "broker"
+    assert not isinstance(book.sleeves, str)
+    (core,) = book.sleeves
     assert core.sleeve is Sleeve.CORE
     assert core.realised == D(0)
     assert core.held_value == D(10) * D("55.6")
     assert core.unrealised == D(10) * D("55.6") - D(501)
 
 
-def test_performance_says_why_when_a_flow_has_no_rate(
+def test_what_a_simulated_book_made_is_never_added_to_the_broker_s(
     store: Store, shipped_settings: ObliskConfig
 ) -> None:
+    seed_references(store)
+    at = datetime(2026, 10, 5, 9, tzinfo=UTC)
+    _intent(store, mode=ExecutionMode.PAPER, at=at, price="50")
+    _intent(store, mode=ExecutionMode.SHADOW, at=at, price="40", simulated=True)
+    # A stop shadow placed at the broker and the broker filled is the broker's sale.
+    _intent(
+        store, mode=ExecutionMode.SHADOW, at=at + timedelta(days=1), price="60",
+        side=OrderSide.SELL, role=IntentRole.PROTECTIVE,
+    )  # fmt: skip
+    for book, start, end in (("broker", "1000", "1100"), ("shadow", "1000", "900")):
+        close(store, book, START, start)
+        close(store, book, date(2026, 11, 2), end)
+    view = performance(store, shipped_settings, since=date(2026, 10, 1), as_of=date(2026, 11, 2))
+    broker, shadow = (view.book(m) for m in (ExecutionMode.PAPER, ExecutionMode.SHADOW))
+    assert broker is not None
+    assert shadow is not None
+    assert (broker.growth.growth, shadow.growth.growth) == (D("0.1"), D("-0.1"))
+    assert [r.name for r in broker.references] == ["global equity", "global 60/40"]
+    assert broker.references[0].points[-1].on == date(2026, 11, 2)
+    assert not isinstance(broker.sleeves, str)
+    assert not isinstance(shadow.sleeves, str)
+    # Bought at 50 and sold at 60 for a commission each way; nothing left.
+    assert [(s.realised, s.held_value) for s in broker.sleeves] == [(D(98), D(0))]
+    assert [(s.realised, s.held_value) for s in shadow.sleeves] == [(D(0), D(556))]
+    assert shadow.sleeves[0].unrealised == D(556) - D(401)
+
+
+def test_a_conversion_and_an_option_leave_the_sleeves_computed(
+    store: Store, shipped_settings: ObliskConfig
+) -> None:
+    from tests.unit.test_thesis_options import approved_put
+
+    seed_prices(store)
+    at = datetime(2026, 10, 5, 9, tzinfo=UTC)
+    _intent(store, mode=ExecutionMode.PAPER, at=at, price="50")
+    _intent(
+        store, mode=ExecutionMode.PAPER, at=at, role=IntentRole.CONVERSION, conid=12087792,
+        side=OrderSide.SELL, price="1.1",
+    )  # fmt: skip
+    approved_put(store)
+    _intent(
+        store, mode=ExecutionMode.PAPER, at=at, conid=900013, sleeve=Sleeve.OPTIONS,
+        asset_class=AssetClass.OPTION, currency="USD", quantity=1, price="2",
+    )  # fmt: skip
+    view = performance(store, shipped_settings, since=date(2026, 10, 1), as_of=date(2026, 11, 2))
+    (book,) = view.books
+    assert not isinstance(book.sleeves, str)
+    held = {sleeve.sleeve: sleeve for sleeve in book.sleeves}
+    assert set(held) == {Sleeve.CORE, Sleeve.OPTIONS}
+    assert held[Sleeve.CORE].held_value == D(556)
+    assert held[Sleeve.OPTIONS].unmarked == (900013,)
+    assert view.book(ExecutionMode.SHADOW) is None
+
+
+def test_a_book_s_growth_says_why_when_a_flow_has_no_rate(
+    store: Store, shipped_settings: ObliskConfig
+) -> None:
+    seed_prices(store)
+    _intent(store, mode=ExecutionMode.PAPER, at=datetime(2026, 10, 5, 9, tzinfo=UTC))
+    close(store, "broker", START, "1000")
+    close(store, "broker", date(2026, 11, 2), "1100")
+    _unvalued_flow(store)
+    view = performance(store, shipped_settings, since=date(2026, 10, 1), as_of=date(2026, 11, 2))
+    (book,) = view.books
+    assert book.growth.growth is None
+    assert "GBP" in str(book.growth.reason)
+
+
+def _unvalued_flow(store: Store) -> None:
+    """A deposit in a currency no stored rate values."""
     from obliskiq.store import capital as capital_repo
 
     flow = Deposit(
@@ -622,6 +776,12 @@ def test_performance_says_why_when_a_flow_has_no_rate(
     stored = capital_repo.record_flow(store, flow)
     assert stored.flow_id is not None
     capital_repo.match_flow(store, stored.flow_id, at=AT)
+
+
+def test_performance_says_why_when_a_flow_has_no_rate(
+    store: Store, shipped_settings: ObliskConfig
+) -> None:
+    _unvalued_flow(store)
     view = performance(store, shipped_settings, since=date(2026, 10, 1), as_of=date(2026, 11, 2))
     assert view.account.reason is not None
     assert "GBP" in view.account.reason

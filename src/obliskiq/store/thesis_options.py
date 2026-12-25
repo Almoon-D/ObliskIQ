@@ -9,6 +9,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 """
 
 import sqlite3
+from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 
@@ -173,10 +174,23 @@ def pairs(store: Store, *, as_of: date) -> list[PairGrade]:
     return [pair for _, pair in sorted(found, key=lambda item: (item[0], item[1].thesis_id))]
 
 
-def option_multiplier(store: Store, option_conid: int) -> Decimal | None:
-    """The contract multiplier of an option a thesis was held as; ``None`` for any other
-    instrument."""
+@dataclass(frozen=True, slots=True)
+class HeldTerms:
+    """What a fill of an option means in money: its contract multiplier, its currency and what it
+    is written on."""
+
+    multiplier: Decimal
+    currency: str
+    underlying_conid: int
+
+
+def held_terms(store: Store, option_conid: int) -> HeldTerms | None:
+    """The terms of an option a thesis was held as; ``None`` for any other instrument."""
     row = store.execute(
-        "SELECT multiplier FROM thesis_options WHERE option_conid = ? LIMIT 1", (option_conid,)
+        f"SELECT multiplier, currency, underlying_conid FROM {_TABLE} WHERE option_conid = ? "
+        "LIMIT 1",
+        (option_conid,),
     ).fetchone()
-    return None if row is None else Decimal(str(row[0]))
+    if row is None:
+        return None
+    return HeldTerms(Decimal(str(row["multiplier"])), row["currency"], row["underlying_conid"])

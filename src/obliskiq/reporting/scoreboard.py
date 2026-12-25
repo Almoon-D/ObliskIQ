@@ -3,9 +3,10 @@ each for Telegram (MASTER_PLAN §5.19; research/preregistrations/scoreboard.md).
 
 A report states every layer's record with its count of graded calls beside its effective
 observations, its verdict only once its minimum is reached, calibration, the weekly panel, the
-account's growth beside the references and the owner's aspiration (a distance, never a forecast,
-D153), each sleeve's profit, transaction costs, what real money would have refused of the ideas
-shadow or paper opened (D216) and the promotion gate. The monthly one adds the
+growth of the whole account and of each of the bot's books beside the references and the owner's
+aspiration (a distance, never a forecast, D153), each book's profit by sleeve (D230), transaction
+costs, what real money would have refused of the ideas shadow or paper opened (D216) and the
+promotion gate. The monthly one adds the
 monitoring looks, the capital each layer was given and the year's realised tax. A part that could
 not be computed says so: an empty report must never read as a healthy one.
 
@@ -13,10 +14,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 """
 
 from collections import Counter
-from collections.abc import Sequence
-from dataclasses import dataclass
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, replace
 from datetime import date
 from decimal import Decimal
+from typing import Final
 
 from ..capital.allocation import LIVE_MODES, THESIS_BOOK
 from ..domain.orders import ExecutionMode
@@ -27,8 +29,9 @@ from ..scoreboard.grading import PanelRecord, Record
 from ..scoreboard.ledger import LedgerBook
 from ..scoreboard.performance import Series
 from ..scoreboard.promotion import Verdict
-from ..scoreboard.run import GradeBook, PerformanceView
+from ..scoreboard.run import BookView, GradeBook, PerformanceView
 from ..scoreboard.tca import TcaReport
+from ..store.breakers import Book
 from ..store.h13 import H13Look
 from ..store.live_checks import LiveCheck
 from ..store.scoreboard import AllocationEvent, Look
@@ -39,6 +42,13 @@ from .ledger import ledger_lines
 ASPIRATION = BAR_GROWTH
 #: Lines of the Telegram summary's record list before "and N more".
 SUMMARY_ROWS = 6
+
+
+#: What each of the bot's books is, in a report's words.
+BOOKS: Final[Mapping[Book, str]] = {
+    "broker": "the managed book at the broker",
+    "shadow": "the simulated book",
+}
 
 
 @dataclass(frozen=True, slots=True)
@@ -145,30 +155,38 @@ def _series(item: Series) -> str:
 
 def performance_lines(view: PerformanceView) -> list[str]:
     lines = [f"From {view.since.isoformat()} to {view.as_of.isoformat()}, time-weighted:"]
-    lines.append(f"- {_series(view.account)}")
+    lines.append(f"- the whole {_series(view.account)}")
     lines += [f"- {_series(reference)}" for reference in view.references]
-    account = view.account.growth
-    days = (
-        (view.account.points[-1].on - view.account.points[0].on).days
-        if len(view.account.points) > 1
-        else 0
-    )
-    if account is not None and days > 0:
+    if not view.books:
+        lines.append("- the bot's books: no trade yet")
+    for book in view.books:
+        lines += _book(book)
+    return lines
+
+
+def _book(view: BookView) -> list[str]:
+    """One book's growth beside the references over its own days and the owner's aspiration, and
+    its sleeves' profit since its first trade."""
+    points, growth = view.growth.points, view.growth.growth
+    lines = [f"- {_series(replace(view.growth, name=BOOKS[view.book]))}"]
+    days = (points[-1].on - points[0].on).days if points else 0
+    if growth is not None and days > 0:
+        measured = [f"{item.name} {_pct(item.growth)}" for item in view.references]
+        lines.append(f"  - over its {days} days: {', '.join(measured)}")
         aspired = (1 + ASPIRATION) ** Decimal(days / 365) - 1
         lines.append(
-            f"- the owner's aspiration of {ASPIRATION:.0%} a year would be {_pct(aspired)} over "
-            f"these days: {_pct(account - aspired)} from it (a distance, not a forecast)"
+            f"  - the owner's aspiration of {ASPIRATION:.0%} a year would be {_pct(aspired)} over "
+            f"these days: {_pct(growth - aspired)} from it (a distance, not a forecast)"
         )
     if isinstance(view.sleeves, str):
-        lines.append(f"- sleeves: not computed ({view.sleeves})")
-    else:
-        for sleeve in view.sleeves:
-            unmarked = f", {len(sleeve.unmarked)} unmarked" if sleeve.unmarked else ""
-            lines.append(
-                f"- {sleeve.sleeve.value}: realised {sleeve.realised:.2f}, unrealised "
-                f"{sleeve.unrealised:.2f}, held {sleeve.held_value:.2f}, commissions "
-                f"{sleeve.commissions:.2f}{unmarked}"
-            )
+        return [*lines, f"  - sleeves: not computed ({view.sleeves})"]
+    for sleeve in view.sleeves:
+        unmarked = f", {len(sleeve.unmarked)} unmarked" if sleeve.unmarked else ""
+        lines.append(
+            f"  - {sleeve.sleeve.value}, since it began: realised {sleeve.realised:.2f}, "
+            f"unrealised {sleeve.unrealised:.2f}, held {sleeve.held_value:.2f}, commissions "
+            f"{sleeve.commissions:.2f}{unmarked}"
+        )
     return lines
 
 
@@ -382,7 +400,8 @@ def monthly(inputs: ReportInputs) -> str:
 def summary(inputs: ReportInputs, *, kind: str) -> tuple[str, str]:
     """The Telegram summary: a subject and a few lines."""
     perf = inputs.performance
-    lines = [f"Mode {inputs.mode.value}. {_series(perf.account)}."]
+    lines = [f"Mode {inputs.mode.value}. The whole {_series(perf.account)}."]
+    lines += [f"{_series(replace(b.growth, name=BOOKS[b.book]))}." for b in perf.books]
     lines += [f"{_series(reference)}." for reference in perf.references]
     if inputs.grades is not None:
         records = list(inputs.grades.records.items())

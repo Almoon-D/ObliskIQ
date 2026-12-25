@@ -48,6 +48,8 @@ class Execution:
     commission: Decimal | None
     arrival: Decimal | None
     modelled: Decimal | None
+    #: The contract multiplier: what one unit of the price is worth.
+    multiplier: Decimal = Decimal(1)
 
 
 @dataclass(frozen=True, slots=True)
@@ -70,7 +72,7 @@ def measure(execution: Execution) -> Measured | str:
     if execution.modelled is None:
         return "the cost model has no figure for its leg"
     sign = 1 if execution.side is OrderSide.BUY else -1
-    value = execution.price * execution.quantity
+    value = execution.price * execution.quantity * execution.multiplier
     commission = float(execution.commission / value) if execution.commission and value > 0 else 0.0
     slippage = float(sign * (execution.price - execution.arrival) / execution.arrival)
     return Measured(execution, slippage + commission, float(execution.modelled) + commission)

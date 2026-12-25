@@ -23,7 +23,7 @@ from .. import __version__
 from ..config.schema import ObliskConfig
 from ..scoreboard.run import PerformanceView
 from .digest import Digest, breaker_lines, capital_lines, thesis_lines
-from .scoreboard import performance_lines
+from .scoreboard import BOOKS, performance_lines
 
 #: The board's format; a reader refuses another.
 BOARD_FORMAT = 1
@@ -102,8 +102,12 @@ def _performance(view: PerformanceView | str) -> dict[str, Any]:
         "since": view.since.isoformat(),
         "as_of": view.as_of.isoformat(),
         "series": [
-            {"name": item.name, "growth": _text(item.growth), "reason": item.reason}
-            for item in (view.account, *view.references)
+            {"name": name, "growth": _text(item.growth), "reason": item.reason}
+            for name, item in (
+                ("the whole account", view.account),
+                *((BOOKS[book.book], book.growth) for book in view.books),
+                *((reference.name, reference) for reference in view.references),
+            )
         ],
         "lines": performance_lines(view),
     }

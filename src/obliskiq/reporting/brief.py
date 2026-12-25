@@ -278,10 +278,11 @@ def _worth(found: Digest, currency: str) -> list[str]:
         lines.append(
             f"La cartera del bot vale {money(found.plan.capital.managed, currency)}{year}."
         )
-    elif found.nav is not None:
-        lines.append(f"La cuenta vale {money(found.nav.nav_base, found.nav.currency)}.")
     else:
-        lines.append("No se ha podido saber cuánto vale la cartera.")
+        lines.append("No se ha podido saber cuánto vale la cartera del bot.")
+        if found.nav is not None:
+            whole = money(found.nav.nav_base, found.nav.currency)
+            lines.append(f"La cuenta entera de IBKR vale {whole}.")
     if hunt is not None and hunt.in_reserve is not None:
         lines.append(
             f"En ideas: {money(hunt.in_theses, currency)}. En la reserva: "
@@ -394,16 +395,19 @@ def _to_look_at(found: Digest, *, zone: ZoneInfo, venues: Mapping[str, str]) -> 
 
 
 def scoreboard(inputs: ReportInputs, *, kind: str) -> Told:
-    """The week or the month: the account beside its references, and what passed its exam."""
-    growth = inputs.performance.account.growth
+    """The week or the month: the book the bot manages beside the references over the same days,
+    and what passed its exam. The whole account is not its result: on a capped book it holds money
+    the bot does not manage (DECISIONS D230)."""
+    book = inputs.performance.book(inputs.mode)
+    growth = None if book is None else book.growth.growth
     lines = [
-        "La cuenta: todavía sin datos suficientes."
+        "La cartera del bot: todavía sin datos suficientes."
         if growth is None
-        else f"La cuenta: {percent(growth)}."
+        else f"La cartera del bot: {percent(growth)}."
     ]
     compared = [
         f"{_REFERENCES.get(series.name, series.name)}, {percent(series.growth)}"
-        for series in inputs.performance.references
+        for series in (() if book is None else book.references)
         if series.growth is not None
     ]
     if compared:
