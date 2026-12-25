@@ -153,5 +153,5 @@ def performance() -> PerformanceView:
             "account", (IndexPoint(days[0], D(1)), IndexPoint(days[1], D("1.012"))), None
         ),
         references=(Series("world equity", (), "no marks"),),
-        sleeves="no fill yet",
+        books=(),
     )

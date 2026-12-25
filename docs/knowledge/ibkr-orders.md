@@ -113,7 +113,9 @@ couldn't be submitted`, while a 300 EUR conversion from the portal's Convert tic
 an odd lot and the Currency/Forex permission is on [OBS 2026-12-01 CP paper]. With `quantity`,
 a SELL of EUR.USD (`fxQty` 100, `quantity` 100, limit 1.08352) filled at once: one trade of 100
 at 1.08560 (size in the base, price the rate), commission 2.00 USD, EUR -101.80 and USD +108.56,
-no reply message [OBS 2026-12-01 CP paper]. A BUY filled the same way on 2026-12-07 (below).
+no reply message [OBS 2026-12-01 CP paper]. So the commission is reported in the pair's quote
+currency and taken from the account's base: 2.00 USD is 1.84 EUR at that price against the 1.80
+taken, and 2.01 USD 1.85 against 1.80 on 2026-12-07. A BUY filled the same way on 2026-12-07 (below).
 VERIFY-LIVE(the 399 warning as a reply or a notice).
 
 ## Attached orders

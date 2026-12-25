@@ -64,7 +64,8 @@ references are scored under the same
 rule, in the base currency: a global accumulating UCITS equity ETF bought and held,
 and a global 60/40. They are yardsticks and a possible outcome, not the destination. The owner's
 bar is 50 % a year, read as the compound growth of the last three years (D153, D185, D193):
-every report shows it beside the bar, with the current year's. It is not a forecast and no
+every report shows it beside the bar, with the current year's; a record shorter than a year is
+shown as it is, never as a yearly rate (D230). It is not a forecast and no
 design makes it a floor: no unlevered record sustains that figure on a whole account, and
 nothing raises risk because a year fell short. A loss brake does the opposite: new theses
 enter smaller, then not at all, as the account falls from its peak (§5.11). No
@@ -857,8 +858,10 @@ idempotent intents.
   much the account holds. A negative book cash buys nothing and alerts the owner until a sale or
   a deposit brings it back; sells go on. The owner says of each unexplained cash change whether it
   is the book's. A conversion counts in the book only as far as its money was the book's: what
-  else it converted, and the conversions of the owner's tests, are the account's (D220). The connectivity tests he runs by hand on paper are not the book's decisions, so
-  neither this limit nor the loss brake holds them.
+  else it converted, and the conversions of the owner's tests, are the account's (D220). Its
+  commission leaves the base currency, in the same proportion (D230). The connectivity tests he
+  runs by hand on paper are not the book's decisions, so neither this limit nor the loss brake
+  holds them.
 - **Owner commands** (CLI, Telegram, MCP; natural language through CommandParser, always
   confirmed): *deposit* ("I added 1,237.57 € to your cash") raises managed capital and
   deploys it toward targets, optionally in tranches; *withdrawal with a date* ("in 15
@@ -886,7 +889,9 @@ idempotent intents.
   where the date allows (for example, selling after year-end defers the tax by a year).
   Without an answer by the decision deadline, the withdrawal wins and the plan executes.
 - **Unexplained cash changes** at the broker freeze new buys and alert until classified.
-- **Performance** is time-weighted, so flows never look like profit or loss.
+- **Performance** is time-weighted, so flows never look like profit or loss. A report shows the
+  simulated book and the broker's apart, each beside the references over its own days, and names
+  the whole account as such: under the cap it is not what the bot made (D230).
 
 ### 5.16 Jurisdiction and tax profiles
 

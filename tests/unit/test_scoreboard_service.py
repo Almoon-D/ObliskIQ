@@ -36,7 +36,7 @@ from obliskiq.scoreboard.layers import RegistryLayer
 from obliskiq.scoreboard.performance import IndexPoint, Series, SleevePnl
 from obliskiq.scoreboard.promotion import Criterion, Verdict
 from obliskiq.scoreboard.rules import H13_PATH, RULES_PATH, load_locked
-from obliskiq.scoreboard.run import Changes, GradeBook, PerformanceView
+from obliskiq.scoreboard.run import BookView, Changes, GradeBook, PerformanceView
 from obliskiq.scoreboard.service import NEXT_LEVEL, Scoreboard, previous_month
 from obliskiq.scoreboard.tca import analyse
 from obliskiq.store import runs as run_repo
@@ -160,6 +160,11 @@ def test_a_reference_member_must_be_in_the_universe(shipped_settings: ObliskConf
 # ── the reports ──
 
 
+def grown(name: str, last: str) -> Series:
+    points = (IndexPoint(date(2026, 10, 1), D(1)), IndexPoint(date(2026, 11, 2), D(last)))
+    return Series(name, points, None)
+
+
 def inputs(**changes: Any) -> report.ReportInputs:
     from obliskiq.quant.inference import MeanEstimate
     from obliskiq.research.decide import Outcome
@@ -198,13 +203,17 @@ def inputs(**changes: Any) -> report.ReportInputs:
     view = PerformanceView(
         date(2026, 10, 1),
         date(2026, 11, 2),
-        Series(
-            "account",
-            (IndexPoint(date(2026, 10, 1), D(1)), IndexPoint(date(2026, 11, 2), D("1.02"))),
-            None,
-        ),
+        grown("account", "1.02"),
         (Series("global equity", (), "no price of 1 on 2026-10-01"),),
-        [SleevePnl(Sleeve.CORE, D(1), D(2), D(100), D("0.5"), (7,))],
+        (
+            BookView(
+                "broker",
+                grown("broker book", "1.05"),
+                (grown("global equity", "0.99"), Series("global 60/40", (), "no price")),
+                [SleevePnl(Sleeve.CORE, D(1), D(2), D(100), D("0.5"), (7,))],
+            ),
+            BookView("shadow", Series("shadow book", (), "one close"), (), "no USD rate"),
+        ),
     )
     base = report.ReportInputs(
         as_of=date(2026, 11, 2),
@@ -250,7 +259,12 @@ def test_the_weekly_report_states_counts_beside_effective_observations() -> None
     assert "pending (below the minimum" in text
     assert "uncalibrated" in text
     assert "400 graded forecasts in 10 cohorts: 9.3 effective" in text
-    assert "account: +2.00%" in text
+    assert "- the whole account: +2.00%" in text
+    assert "- the managed book at the broker: +5.00%" in text
+    assert "  - over its 32 days: global equity -1.00%, global 60/40 n/a" in text
+    assert "  - core, since it began: realised 1.00, unrealised 2.00, held 100.00" in text
+    assert "- the simulated book: n/a (one close)" in text
+    assert "  - sleeves: not computed (no USD rate)" in text
     assert "no price of 1" in text
     assert "aspiration of 50% a year" in text
     assert "a distance, not a forecast" in text
@@ -362,12 +376,10 @@ def test_the_monthly_report_states_the_share_the_account_gives() -> None:
 
 
 def test_a_report_says_what_it_could_not_compute() -> None:
-    from obliskiq.scoreboard.performance import Series
-
-    view = replace(inputs().performance, sleeves="no USD rate", account=Series("account", (), "x"))
+    view = replace(inputs().performance, books=(), account=Series("account", (), "x"))
     text = report.weekly(inputs(grades=None, grades_missing="no lock", performance=view))
     assert "Not graded: no lock." in text
-    assert "sleeves: not computed (no USD rate)" in text
+    assert "- the bot's books: no trade yet" in text
     empty = replace(inputs().grades, records={}, calibration={}, panel=None)
     text = report.weekly(inputs(grades=empty))
     assert "No layer has a call yet." in text
@@ -406,18 +418,14 @@ def test_the_owner_reads_the_week_and_the_month_in_a_few_lines() -> None:
     week = brief.scoreboard(inputs(), kind="weekly")
     assert week.subject == "Resumen de la semana hasta el 02/11/2026"
     assert week.body.splitlines() == [
-        "La cuenta: +2,0 %.",
+        "La cartera del bot: +5,0 %.",
+        "Para comparar: la bolsa mundial, -1,0 %.",
         "Exámenes de las partes del bot: 1 aprobado, 0 suspensos y 1 sin datos suficientes.",
         "Siguiente paso, dinero real con límite: todavía no (le falta: 1).",
         "Resultados que se alejan de lo esperado: 1.",
         "Con dinero real, la cartera de ideas puede usar ahora el 10 % del total.",
     ]
-    grown = Series(
-        "global equity",
-        (IndexPoint(date(2026, 10, 1), D(1)), IndexPoint(date(2026, 11, 2), D("0.99"))),
-        None,
-    )
-    view = replace(inputs().performance, account=Series("account", (), "x"), references=(grown,))
+    view = replace(inputs().performance, books=())  # what the whole account did is not its result
     passed = Verdict(ExecutionMode.PAPER, (Criterion("days", True, "10"),))
     month = brief.scoreboard(
         inputs(
@@ -428,8 +436,7 @@ def test_the_owner_reads_the_week_and_the_month_in_a_few_lines() -> None:
     )  # fmt: skip
     assert month.subject == "Resumen del mes hasta el 02/11/2026"
     assert month.body.splitlines() == [
-        "La cuenta: todavía sin datos suficientes.",
-        "Para comparar: la bolsa mundial, -1,0 %.",
+        "La cartera del bot: todavía sin datos suficientes.",
         "Hoy no se ha podido poner nota a las partes del bot.",
         "Siguiente paso, modo de prueba: ya cumple todo.",
     ]
