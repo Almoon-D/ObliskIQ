@@ -337,10 +337,11 @@ class FakeBroker:
 
     def _convert(self, order: FakeOrder, amount: Decimal, rate: Decimal) -> None:
         """A conversion of ``amount`` of the pair's base currency at ``rate`` (quote per base):
-        both balances move."""
+        both balances move, and the commission, reported in the quote currency, leaves the base."""
         base, quote = self.pairs[order.conid]
         sign = 1 if order.side == "BUY" else -1
-        for currency, change in ((base, sign * amount), (quote, -sign * amount * rate)):
+        fee = Decimal("1.00") / rate
+        for currency, change in ((base, sign * amount - fee), (quote, -sign * amount * rate)):
             cash, known = self.cash.get(currency, (Decimal(0), None))
             self.cash[currency] = (cash + change, known)
 

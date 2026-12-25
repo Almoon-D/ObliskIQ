@@ -555,6 +555,20 @@ def test_a_purchase_fills_the_oldest_open_loss_first_and_stops_when_it_is_used(e
     assert engine.open_loss_units(date(2025, 2, 1)) == D(15)
 
 
+def test_the_lots_of_one_day_keep_their_order_after_a_restart(engine, es):
+    """First in, first out within a day too: the ninth lot goes before the tenth, reloaded or
+    not."""
+    day = date(2025, 1, 2)
+    for number in range(1, 12):
+        engine.acquire("WORLD", on=day, quantity=D(1), cost=D(number))
+    engine.dispose("WORLD", on=date(2025, 1, 3), quantity=D(8), proceeds=D(400))
+    restored = LotEngine(es, [WORLD])
+    restored.restore(reversed(engine.lots()), sequence=engine.sequence)
+    assert [lot.cost for lot in restored.lots()] == [D(9), D(10), D(11)]
+    (sold,) = restored.dispose("WORLD", on=date(2025, 1, 6), quantity=D(1), proceeds=D(50))
+    assert sold.cost == D(9)
+
+
 def test_a_saved_lot_named_otherwise_keeps_the_running_number(engine, es):
     saved = engine.acquire("WORLD", on=date(2025, 1, 2), quantity=D(1), cost=D(10))
     restored = LotEngine(es, [WORLD])

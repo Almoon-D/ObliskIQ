@@ -50,6 +50,13 @@ MONTHS_PER_YEAR: Final = 12
 LOT_NUMBER_SEPARATOR: Final = "#"
 
 
+def _lot_number(lot_id: str) -> tuple[int, str]:
+    """A lot's running number, zero when its id carries none, and its id: in this order the lots
+    of one day stand as they were opened (as text the thirteenth would come before the ninth)."""
+    _, _, number = lot_id.rpartition(LOT_NUMBER_SEPARATOR)
+    return int(number) if number.isdigit() else 0, lot_id
+
+
 def add_months(day: date, months: int) -> date:
     """``day`` moved by whole calendar months; a day past the target month's end is its last."""
     index = day.year * MONTHS_PER_YEAR + day.month - 1 + months
@@ -256,7 +263,7 @@ class LotEngine:
                     window.units,
                 )
             )
-        for saved in sorted(lots, key=lambda lot: (lot.acquired_on, lot.lot_id)):
+        for saved in sorted(lots, key=lambda lot: (lot.acquired_on, *_lot_number(lot.lot_id))):
             self.identity(saved.security)
             self._lots.setdefault(saved.security, []).append(
                 _Lot(
@@ -269,9 +276,8 @@ class LotEngine:
                     saved.replacement_units,
                 )
             )
-            _, _, number = saved.lot_id.rpartition(LOT_NUMBER_SEPARATOR)
-            if number.isdigit():
-                self._sequence = max(self._sequence, int(number))
+            number, _ = _lot_number(saved.lot_id)
+            self._sequence = max(self._sequence, number)
 
     # ── events ──
 

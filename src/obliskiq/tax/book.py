@@ -60,7 +60,7 @@ from ..domain.tax import (
 from ..errors import TaxError
 from ..execution.account import CashRead
 from ..execution.capped_book import is_test_conversion
-from ..execution.fill_cash import pair_of
+from ..execution.fill_cash import conversion_fee, pair_of
 from ..execution.instruments import InstrumentDirectory
 from ..execution.modes import Profile
 from ..jurisdiction.tax import TaxPolicy
@@ -495,7 +495,6 @@ class TaxBook:
         self, engine: LotEngine, fill: Fill, rate: Decimal
     ) -> tuple[list[Realisation], list[str]]:
         on = fill.executed_at.date()
-        commission = fill.commission or ZERO
         pair = pair_of(fill.conid, self._pairs)
         realisations: list[Realisation] = []
         notes: list[str] = []
@@ -507,15 +506,14 @@ class TaxBook:
             base_paid = -moves[self._base] if self._base in moves else None
             if base_paid is None:
                 raise TaxError(f"the pair {pair.symbol} does not name the base currency")
+            base_paid += conversion_fee(fill, pair, self._base)
             for currency, amount in moves.items():
                 if currency == self._base:
                     continue
                 if amount > ZERO:
-                    self._take_in(engine, currency, amount, base_paid + commission, on)
+                    self._take_in(engine, currency, amount, base_paid, on)
                 else:
-                    realisations += self._pay_out(
-                        engine, currency, -amount, -base_paid - commission, on, notes
-                    )
+                    realisations += self._pay_out(engine, currency, -amount, -base_paid, on, notes)
             return realisations, notes
         instrument = self._directory.describe(fill.conid)
         assert instrument is not None  # _rate refused an undescribed conid already
@@ -527,6 +525,7 @@ class TaxBook:
         engine.register(identity)
         key = identity.key
         value = fill.quantity * fill.price * instrument.multiplier
+        commission = fill.commission or ZERO
         foreign = instrument.currency != self._base
         if fill.side is OrderSide.BUY:
             paid = value + commission
