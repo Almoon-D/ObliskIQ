@@ -5,6 +5,25 @@ All notable changes to ObliskIQ are recorded here. The format follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Every version below 1.0.0 is a
 pre-release; the release workflow publishes each version's section as its release notes.
 
+## [1.25.0] - 2026-12-26
+
+The exam that asks whether a free AI picks winners from what companies file (H20, D235). It is built and has asked
+nothing yet: it starts when the AI exam under way has ended, about 7 January. The store gains six tables
+(migration 033), used only by the exam's own store. No IBKR call and no model call was made to build it.
+
+### Added
+
+- `research replay read`: loads the filings and prices, reads how many free calls a day Google gives, asks one
+  filing at a time and goes on the next day where it stopped. It refuses a model that costs money.
+- Two readings, each made once and not before its day: companies of all sizes from 8 February 2027, small ones alone
+  from 7 July 2027. Each says in plain words what it does not show, and compares the AI's favourites with a world
+  index fund.
+
+### Changed
+
+- Real money follows an AI that passed this exam only if its favourites also beat the world fund. `promotion status`
+  says whether they did.
+
 ## [1.24.0] - 2026-12-25
 
 Growth first, then the least risk (D232, D234): where money waits, what stops new ideas, and how much of a real

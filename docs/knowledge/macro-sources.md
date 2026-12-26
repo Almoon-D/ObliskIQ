@@ -281,7 +281,9 @@ plan may be used to improve Google's products.
 gives them free of charge on the free plan and "not available" on the paid one. The model card and the technical
 report (arXiv 2607.02770) state a cutoff of **January 2025** for the pre-training data and none for the rest; the
 weights are public since 2026-03-31. The API takes a system instruction and a thinking level of `high` or
-`minimal`. No page read gives its daily limit, and none was measured: H20's step 2 does.
+`minimal`; its context is 256K tokens, and its thoughts, when shown, come between `<|channel>thought` and
+`<channel|>` before the answer. No page read gives its daily limit, and none was measured: `research replay read
+--allowance` does.
 
 Anthropic [DOC 2026-11-27]: the Messages API (`POST https://api.anthropic.com/v1/messages`,
 headers `x-api-key` and `anthropic-version`, current version `2026-10-21`). That version rejects
