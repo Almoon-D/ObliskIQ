@@ -79,6 +79,17 @@ def test_a_target_s_last_success_survives_a_failure_but_is_not_reported_as_fresh
     assert source_repo.succeeded_targets(store, "sec_edgar", "index:") == ("index:2026-10-01",)
 
 
+def test_what_a_target_s_last_attempt_read_is_known_only_if_it_succeeded(store: Store) -> None:
+    def attempt(ok: bool, rows: int) -> None:
+        source_repo.record_target(store, "sec", "files", at=NOW, ok=ok, rows=rows, detail=None)
+
+    assert source_repo.target_rows(store, "sec", "files") is None
+    attempt(True, 12)
+    assert source_repo.target_rows(store, "sec", "files") == 12
+    attempt(False, 0)
+    assert source_repo.target_rows(store, "sec", "files") is None
+
+
 # ── as-of bounds ──
 
 

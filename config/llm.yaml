@@ -81,6 +81,21 @@ llm:
       # Its card: March 2026, and in some domains less up to date.
       training_cutoff: 2026-03
       cutoff_source: stated
+    # Google's open model, free of charge and sold on no paid plan. No segment runs on it: it is examined
+    # by H20 (DECISIONS D235), which refuses to ask it once it has a price.
+    gemma_4_31b:
+      provider: gemini
+      model_id: gemma-4-31b-it
+      context_window_tokens: 256000
+      input_usd_per_million: 0
+      output_usd_per_million: 0
+      prices_read: 2026-12-25
+      later_prices: null
+      # Its thinking level, high or minimal; H20 registers high.
+      effort: high
+      # Its card: January 2025 for the pre-training data; it says nothing of the later training.
+      training_cutoff: 2025-01
+      cutoff_source: stated
     # Anthropic's most capable widely released model; it always thinks, at the effort given.
     claude_fable:
       provider: anthropic
@@ -258,7 +273,8 @@ llm:
     asked_excess_range_pct: 25
   replay:
     # The analyst replayed after its models' training cutoff (H15, DECISIONS D191), and the exam of
-    # what its models add to simple facts (H19, D221). The most both may spend in all, in US
+    # what its models add to simple facts (H19, D221); the one on companies' filings (H20, D235) is
+    # free or is not run, whatever this says. The most they may spend in all, in US
     # dollars: the owner's setting. A run whose worst case (every call at its full output
     # allowance, and in H15's replay retried once) would pass it is refused; zero refuses every
     # run. The commands print the worst case and what the calls made so far cost (docs/RUNBOOK.md).
@@ -284,6 +300,25 @@ llm:
     history_days: 430
     # A probe's answer is one probability and nothing else.
     probe_max_output_tokens: 256
-    # Calls the provider may refuse in a row before the exam (H19) stops, to be resumed later: a
+    # Calls the provider may refuse in a row before an exam (H19, H20) stops, to be resumed later: a
     # quota spent refuses them all, a busy moment only some. A judgement.
     max_failures_in_a_row: 5
+    # The exam on companies' filings (H20, DECISIONS D235): its public files, kept in this folder of the
+    # data directory (about 4 GB), and the pace of its questions.
+    reading:
+      files_dir: reading
+      form_index_url_template: https://www.sec.gov/Archives/edgar/full-index/{year}/QTR{quarter}/master.gz
+      # Every company's filings, about 1.5 GB, written anew each night.
+      submissions_zip_url: https://www.sec.gov/Archives/edgar/daily-index/bulkdata/submissions.zip
+      # The files of shares that were not delivered, twice a month: a close of shares that are gone.
+      fails_page_url: https://www.sec.gov/data-research/sec-markets-data/fails-deliver-data
+      # Officers' and directors' trades, a file a quarter, out about a week after it ends.
+      insiders_page_url: https://www.sec.gov/data-research/sec-markets-data/insider-transactions-data-sets
+      search_url: https://efts.sec.gov/LATEST/search-index
+      volume_url_template: https://cdn.finra.org/equity/regsho/daily/CNMSshvol{day}.txt
+      # Gemini's own protocol: its refusals name the free plan's quota and its size.
+      allowance_url_template: https://generativelanguage.googleapis.com/v1beta/models/{model_id}:generateContent
+      # Fifteen calls a minute is the pace Google's free plan gives models of this size.
+      seconds_between_calls: 4
+      # A long filing read at the highest thinking level. A judgement.
+      request_timeout_seconds: 900

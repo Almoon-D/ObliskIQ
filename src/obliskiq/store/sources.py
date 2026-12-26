@@ -191,6 +191,15 @@ def target_succeeded_at(store: Store, source: str, target: str) -> datetime | No
     return read_optional_stamp(row["last_success_at"], "source_targets", "last_success_at")
 
 
+def target_rows(store: Store, source: str, target: str) -> int | None:
+    """What a target's last attempt read, if it succeeded; ``None`` otherwise."""
+    row = store.execute(
+        "SELECT last_rows FROM source_targets WHERE source = ? AND target = ? AND last_ok = 1",
+        (source, target),
+    ).fetchone()
+    return None if row is None else int(row["last_rows"])
+
+
 def succeeded_targets(store: Store, source: str, prefix: str) -> tuple[str, ...]:
     """The targets of a source, named with ``prefix``, whose last attempt succeeded."""
     rows = store.execute(
