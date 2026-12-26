@@ -257,7 +257,7 @@ def score(answers: Sequence[ProbeAnswer]) -> list[QuarterRecall]:
 class ProbeRules:
     """What a registration fixes of its probe: its words, the questions of one quarter in a call,
     the share of them a reply must answer, each model's output allowance, how often a call may be
-    asked, and where its answers are kept."""
+    asked, where its answers are kept, and how a call is made (else as the analyst's are)."""
 
     words: ProbeWords
     questions_a_call: int
@@ -266,6 +266,7 @@ class ProbeRules:
     attempts: int
     read: Callable[[Store], list[ProbeAnswer]]
     record: Callable[[Store, Sequence[ProbeAnswer]], None]
+    policy: RetryPolicy | None = None
 
     @classmethod
     def replay(cls, spec: AnalystReplaySpec, settings: ObliskConfig) -> ProbeRules:
@@ -302,7 +303,7 @@ class Probe:
         self._keys = keys
         self._now = now
         analyst = settings.llm.analyst
-        self._policy = dataclasses.replace(
+        self._policy = rules.policy or dataclasses.replace(
             RetryPolicy.from_settings(settings.http),
             timeout_seconds=float(analyst.request_timeout_seconds),
         )
