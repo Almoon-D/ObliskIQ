@@ -103,6 +103,9 @@ statistic:
   min_months: 12
 probe:
   rule: analyst-replay
+  quarters: [2025Q1, 2025Q2, 2025Q3, 2025Q4, 2026Q1]
+  control_quarters: [2024Q1, 2024Q2, 2024Q3]
+  alpha_a_quarter: "0.01"
   questions_per_quarter: 40
   questions_a_call: 20
   min_call_answers: "0.8"
@@ -110,7 +113,6 @@ probe:
   seed: 17
   attempts: 2
   asked: before_any_event
-  control_quarters: [2024Q1, 2024Q2, 2024Q3]
 yardsticks:
   facts: cleared_in_the_statistic
   fund: {symbol: EUNL.DE, currency: EUR, round_trip_cost: "0.02", of: fifth_liked_best}
@@ -326,9 +328,12 @@ The report states D62's outcome beside it (sufficient when L ≥ θ).
 ## Memory
 
 - **The probe:** H15's question, score and test, in H19's words with `{sessions}` as 65: 40 questions a
-  quarter, drawn from the companies with an event in it, twenty a call; those of the second reading's own
-  quarters go before its events. A quarter the model recalls is trimmed, and the result is given with and
-  without it. Three quarters of 2024 show whether the probe sees memory at all.
+  quarter, drawn from the companies with an event in it, twenty a call. It is asked of the five quarters
+  before the weights were public; the later ones cannot be remembered. A quarter the model recalls is
+  trimmed, and the result is given with and without it. The test's 0.05 is shared among the five, so that
+  chance trims a quarter in one exam in twenty and not in one in four. The price is that it sees a strong
+  memory (75 % of the answers right, 82 times in 100) and not a faint one, which the next guard is for.
+  Three quarters of 2024 show whether the probe sees memory at all.
 - **The weights' date.** Later training could hold text of 2025 that the card does not mention. A model
   whose whole edge comes from before its weights were public would read "go on" 80 times in 100 without the
   third condition and 12 with it.
@@ -362,7 +367,7 @@ same months a year before.
 
 ## The cost
 
-Nothing. About 2,440 calls for the first reading, 400 for the second and 44 before them. The cap
+Nothing. About 2,440 calls for the first reading, 400 for the second and 36 before them. The cap
 (`llm.replay.max_usd`) stays at 0. On the free plan Google may use what it is sent: public filings and
 public facts, and no more.
 
