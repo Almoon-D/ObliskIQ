@@ -4,8 +4,9 @@ D232).
 Three conditions, each met, not met or untested (``Criterion.passed`` is ``None``); only three met
 let it in, so nothing missing or unreadable ever does:
 
-1. **a recorded pass**: the last exam that decided on the model that wrote the idea says "go on"
-   and its estimate reaches what pays for its trading. "Cannot tell" decides nothing: it is no
+1. **a recorded pass**: the last exam that decided on the model that wrote the idea says "go on",
+   its estimate reaches what pays for its trading and, in the exam on companies' filings (H20,
+   DECISIONS D235), its favourites beat the world fund. "Cannot tell" decides nothing: it is no
    pass, and an earlier one stands;
 2. **the weeks of paper**: ``promotion.paper_weeks`` of days, not necessarily running, on which the
    account was in paper and held an idea of that model bought there;
@@ -85,11 +86,13 @@ def _exam(model_id: str, readings: Sequence[ExamReading] | str) -> Criterion:
     decided = [reading for reading in mine if reading.reading != "cannot_tell"]
     last = decided[-1] if decided else mine[-1]
     estimate = "none" if last.estimate is None else f"{last.estimate:+.4f}"
+    fund = {None: "", True: "; it beat the world fund", False: "; it did not beat the world fund"}
     return Criterion(
         name,
         last.passed,
         f"{last.exam} read {last.reading.replace('_', ' ')} for {model_id} on "
-        f"{last.read_on.isoformat()}, estimate {estimate} ({last.theta} needed)",
+        f"{last.read_on.isoformat()}, estimate {estimate} ({last.theta} needed)"
+        f"{fund[last.beats_fund]}",
     )
 
 

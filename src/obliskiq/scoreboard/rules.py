@@ -19,6 +19,7 @@ from typing import Final
 from ..errors import PreregistrationError
 from ..research.prereg import (
     AnalystRankingPrereg,
+    AnalystReadingPrereg,
     AnalystReplayPrereg,
     ForwardBookPrereg,
     IdeaLedgerPrereg,
@@ -38,6 +39,8 @@ LEDGER_PATH: Final = Path("research") / "preregistrations" / "idea-ledger.md"
 REPLAY_PATH: Final = Path("research") / "preregistrations" / "analyst-replay.md"
 #: What the analyst's models add to simple facts (H19), relative to the repository root.
 RANKING_PATH: Final = Path("research") / "preregistrations" / "analyst-adds-recent.md"
+#: What a model reads in companies' filings (H20), relative to the repository root.
+READING_PATH: Final = Path("research") / "preregistrations" / "analyst-reads-events.md"
 DAYS_PER_WEEK: Final = 7
 
 
@@ -98,6 +101,17 @@ def load_locked_ranking(path: Path) -> AnalystRankingPrereg:
     prereg = load_any(path)
     if not isinstance(prereg, AnalystRankingPrereg):
         raise PreregistrationError(f"{path.name} is not the models' exam's pre-registration")
+    return prereg
+
+
+def load_locked_reading(path: Path) -> AnalystReadingPrereg:
+    """H20's pre-registration at ``path`` when its lock records exactly this text."""
+    check_lock(path)
+    prereg = load_any(path)
+    if not isinstance(prereg, AnalystReadingPrereg):
+        raise PreregistrationError(
+            f"{path.name} is not the pre-registration of the exam on companies' filings"
+        )
     return prereg
 
 

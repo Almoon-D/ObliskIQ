@@ -1,5 +1,6 @@
 """The exams of the analyst's models as the registry records them (``scoreboard/exams.py``;
-DECISIONS D232, D234): θ from the locked registration, and nothing malformed read as a pass.
+DECISIONS D232, D234, D235): θ from the locked registration, nothing malformed read as a pass, and
+in the exam on companies' filings (H20) no pass without beating the world fund.
 
 SPDX-License-Identifier: AGPL-3.0-or-later
 """
@@ -9,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import reading_rig
 import yaml
 from ranking_rig import HELIUM_ID, LITE_ID, write_registration
 
@@ -16,7 +18,12 @@ from obliskiq.config import ObliskConfig
 from obliskiq.errors import PreregistrationError
 from obliskiq.research.patterns import REGISTRY_PATH, RegistryError
 from obliskiq.scoreboard.exams import exam_readings
-from obliskiq.scoreboard.rules import RANKING_PATH, load_locked_ranking
+from obliskiq.scoreboard.rules import (
+    RANKING_PATH,
+    READING_PATH,
+    load_locked_ranking,
+    load_locked_reading,
+)
 
 
 def outcome(**models: Any) -> dict[str, Any]:
@@ -121,3 +128,80 @@ def test_without_the_research_files_the_exams_cannot_be_read(tmp_path: Path) -> 
         exam_readings(None)
     with pytest.raises(RegistryError, match="cannot be read"):
         exam_readings(tmp_path)
+
+
+# ── the exam on companies' filings (H20) ──
+
+
+def of_group(read_on: date, **reading: Any) -> dict[str, Any]:
+    return {"read_on": read_on, "models": {reading_rig.MODEL_ID: reading}}
+
+
+def with_filings(repo_root: Path, tmp_path: Path, groups: Any, **entry: Any) -> Path:
+    reading_rig.write_registration(repo_root, tmp_path / READING_PATH)
+    return registered(
+        tmp_path,
+        id="analyst-reads-events",
+        hypothesis="H20",
+        preregistration=READING_PATH.as_posix(),
+        outcome={"groups": groups},
+        **entry,
+    )
+
+
+def test_each_group_has_its_own_day_threshold_and_answer_on_the_fund(
+    repo_root: Path, tmp_path: Path
+) -> None:
+    root = with_filings(
+        repo_root,
+        tmp_path,
+        {
+            "all": of_group(date(2027, 2, 8), reading="go_on", estimate=0.12, beats_fund=True),
+            "small": of_group(date(2027, 7, 7), reading="go_on", estimate=0.12, beats_fund=False),
+        },
+    )
+    thetas = load_locked_reading(root / READING_PATH).spec.statistic.theta
+    first, second = exam_readings(root)
+    assert (first.exam, second.exam) == ("H20 (all)", "H20 (small)")
+    assert (first.theta, second.theta) == (float(thetas["all"]), float(thetas["small"]))
+    assert (first.read_on, second.read_on) == (date(2027, 2, 8), date(2027, 7, 7))
+    assert (first.passed, second.passed) == (True, False)
+
+
+@pytest.mark.parametrize("beats", [None, False, "true", 1])
+def test_only_a_plain_yes_beats_the_fund(repo_root: Path, tmp_path: Path, beats: Any) -> None:
+    groups = {"all": of_group(date(2027, 2, 8), reading="go_on", estimate=0.9, beats_fund=beats)}
+    (found,) = exam_readings(with_filings(repo_root, tmp_path, groups))
+    assert (found.beats_fund, found.passed) == (False, False)
+
+
+@pytest.mark.parametrize(
+    "groups",
+    [
+        # Nothing about the fund.
+        {"all": of_group(date(2027, 2, 8), reading="go_on", estimate=0.9)},
+        # A group the registration has no threshold for.
+        {"large": of_group(date(2027, 2, 8), reading="go_on", estimate=0.9, beats_fund=True)},
+        {"all": {"models": {reading_rig.MODEL_ID: {"reading": "go_on", "beats_fund": True}}}},
+        {"all": of_group(date(2027, 2, 8), reading="passed", estimate=0.9, beats_fund=True)},
+        ["all"],
+        None,
+    ],
+)
+def test_a_malformed_record_of_a_group_is_refused(
+    repo_root: Path, tmp_path: Path, groups: Any
+) -> None:
+    with pytest.raises(RegistryError, match="analyst-reads-events cannot be read"):
+        exam_readings(with_filings(repo_root, tmp_path, groups))
+
+
+def test_an_exam_is_read_by_its_own_registration_and_no_other(
+    root: Path, repo_root: Path, tmp_path: Path
+) -> None:
+    """A record in the other exam's shape would leave the fund out."""
+    reading_rig.write_registration(repo_root, tmp_path / READING_PATH)
+    models = outcome(lite={"reading": "go_on", "estimate": 0.9})
+    with pytest.raises(PreregistrationError, match="is not the models' exam's"):
+        exam_readings(registered(root, preregistration=READING_PATH.as_posix(), outcome=models))
+    with pytest.raises(PreregistrationError, match="the exam on companies' filings"):
+        exam_readings(registered(root, outcome={"groups": {"all": models}}))

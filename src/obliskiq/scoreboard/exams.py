@@ -1,5 +1,5 @@
 """The exams of the analyst's models, as ``research/pattern_registry.yaml`` records them
-(MASTER_PLAN §5.9, §5.19; DECISIONS D232).
+(MASTER_PLAN §5.9, §5.19; DECISIONS D232, D235).
 
 A session that reads an exam writes its readings in the exam's entry, in the pull request that adds
 its report::
@@ -9,6 +9,16 @@ its report::
       models:
         <the model's id>: {reading: go_on, estimate: 0.051}
 
+The exam on companies' filings (H20) has a reading by group, each with its own day, and says whether
+the model's favourites beat the world fund (``null``: not measured, which is no)::
+
+    outcome:
+      groups:
+        all:
+          read_on: 2027-02-08
+          models:
+            <the model's id>: {reading: go_on, estimate: 0.12, beats_fund: true}
+
 ``reading`` is ``go_on``, ``stop`` or ``cannot_tell``, the registration's own. θ is read from the
 registration, whose text must be the one its lock records. Anything that cannot be read raises: a
 malformed record is never a pass.
@@ -16,11 +26,33 @@ malformed record is never a pass.
 SPDX-License-Identifier: AGPL-3.0-or-later
 """
 
+from collections.abc import Mapping
 from pathlib import Path
+from typing import Any
 
 from ..domain.research import ExamReading
 from ..research.patterns import REGISTRY_PATH, RegistryError, registry_entries
-from .rules import load_locked_ranking
+from .rules import load_locked_ranking, load_locked_reading
+
+
+def _readings(
+    exam: str, theta: float, outcome: Mapping[str, Any], *, fund: bool
+) -> list[ExamReading]:
+    """One reading's models. Where the exam asks about the fund, a record without the answer raises
+    and only a plain yes is one."""
+    return [
+        ExamReading.model_validate(
+            {
+                **reading,
+                **({"beats_fund": reading["beats_fund"] is True} if fund else {}),
+                "exam": exam,
+                "model_id": model_id,
+                "theta": theta,
+                "read_on": outcome["read_on"],
+            }
+        )
+        for model_id, reading in outcome["models"].items()
+    ]
 
 
 def exam_readings(root: Path | None) -> list[ExamReading]:
@@ -31,24 +63,21 @@ def exam_readings(root: Path | None) -> list[ExamReading]:
     found: list[ExamReading] = []
     for entry in registry_entries(path):
         outcome = entry.get("outcome")
-        if not isinstance(outcome, dict) or "models" not in outcome:
+        if not isinstance(outcome, dict) or not outcome.keys() & {"models", "groups"}:
             continue
         try:
-            theta = float(
-                load_locked_ranking(root / str(entry["preregistration"])).spec.statistic.theta
-            )
-            found += [
-                ExamReading.model_validate(
-                    {
-                        **reading,
-                        "exam": entry["hypothesis"],
-                        "model_id": model_id,
-                        "theta": theta,
-                        "read_on": outcome["read_on"],
-                    }
-                )
-                for model_id, reading in outcome["models"].items()
-            ]
+            registration, exam = root / str(entry["preregistration"]), entry["hypothesis"]
+            if not isinstance(exam, str):
+                raise TypeError("it names no hypothesis")
+            if "groups" in outcome:
+                thetas = load_locked_reading(registration).spec.statistic.theta
+                for group, of_group in outcome["groups"].items():
+                    found += _readings(
+                        f"{exam} ({group})", float(thetas[group]), of_group, fund=True
+                    )
+            else:
+                theta = float(load_locked_ranking(registration).spec.statistic.theta)
+                found += _readings(exam, theta, outcome, fund=False)
         except (KeyError, TypeError, AttributeError, ValueError) as exc:
             raise RegistryError(
                 f"{path}: the exam of entry {entry.get('id')} cannot be read: {exc}"
