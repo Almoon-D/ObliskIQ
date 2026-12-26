@@ -277,6 +277,12 @@ after 7 answers and 9 of those. Five of six calls sent within three seconds of t
 they are better spaced. The day's count is loose: a few calls past it are answered. What is sent on the free
 plan may be used to improve Google's products.
 
+**Gemma 4** [DOC 2026-12-25]: `gemma-4-31b-it` and `gemma-4-26b-a4b-it` are served by the Gemini API. The pricing page
+gives them free of charge on the free plan and "not available" on the paid one. The model card and the technical
+report (arXiv 2607.02770) state a cutoff of **January 2025** for the pre-training data and none for the rest; the
+weights are public since 2026-03-31. The API takes a system instruction and a thinking level of `high` or
+`minimal`. No page read gives its daily limit, and none was measured: H20's step 2 does.
+
 Anthropic [DOC 2026-11-27]: the Messages API (`POST https://api.anthropic.com/v1/messages`,
 headers `x-api-key` and `anthropic-version`, current version `2026-10-21`). That version rejects
 `temperature`; a model's effort goes in `output_config.effort` and a structured answer in

@@ -3203,43 +3203,45 @@ when any of the three conditions is missing or unread (tests); `make check` gree
 
 ## Session 41 — An exam on company text: special situations in small companies
 
+**Step 1 is done** (D235, 2026-12-25): the count, the power and H20's registration,
+`research/preregistrations/analyst-reads-events.md`. **Step 2** is below.
+
 **Launcher:** `Execute Session 41 exactly as specified in docs/SESSION_PROMPTS.md on main.` (model: Opus 5.6, effort xhigh; network: Full)
 
 ```
-You are building ObliskIQ, session 41, step 1. AGENTS.md is your operating manual; MASTER_PLAN.md the
-design (read §5.5, §5.9, §5.10 and DECISIONS D62, D64, D150, D154, D174, D189, D213, D214, D221, D226,
-D227, D232; research/preregistrations/analyst-adds-recent.md whole; research/reports/index-hurdle.md).
-No IBKR call, no paid call, and no model call at all in this step. Finish with the
+You are building ObliskIQ, session 41, step 2. AGENTS.md is your operating manual; MASTER_PLAN.md the
+design (read §5.5, §5.9 and DECISIONS D62, D64, D174, D189, D202, D221, D226, D232, D234, D235;
+research/preregistrations/analyst-reads-events.md whole). No IBKR call and no paid call. Finish with the
 end-of-session protocol.
 
-PRECONDITION: D232 is on main. Otherwise STOP. H19's answers are never read against outcomes here.
+PRECONDITION: H20's registration is on main. Otherwise STOP. The code can be built at any time; no model is
+asked before H19's last call is stored.
 
-GOAL: say whether a free exam can tell if a model that reads what a company has just filed picks the
-small companies that go on to win, and if it can, register it by 31 January 2027.
-
-WHY: H19 shows a model seven numbers. What evidence there is for language models is in text and in small
-companies, and the few unborrowed records near the owner's bar were made on special situations.
+GOAL: a free run says whether a model that reads a company's filing on a special situation knows something the
+simple facts about it do not.
 
 DELIVERABLES
-1. A count, from the SEC's free filings after the models' real cutoff (read each model card): spin-offs
-   (Form 10-12B), mergers paid partly in shares, tenders, exits from bankruptcy, sales of a division,
-   buybacks and insider clusters, by size of company, with how many have a price that could be traded.
-2. The question, its answer's format and the measure, against two yardsticks fixed beforehand: what
-   simple facts about the same event already say, and a world index fund in euros after costs. The entry
-   is the first price one could trade at after the filing was public. Companies that disappeared stay in.
-3. The horizons an idea could be held for, few and declared, with the size of company as a group apart.
-4. The power, before any call, at two effects: the edge that pays for its trading, and the edge the
-   owner's 50 % bar needs (D232). Every trial counted beside H16 to H19.
-5. If it sees the paying edge four times in five, a registration in a PR of its own, with the
-   readings go on, stop and cannot tell and what follows each. If not, a report saying what it would
-   take (more months, another market, a paid history and its price) and nothing registered.
+1. The kind `analyst_reading` read from the registration's front matter, every field checked against the
+   others, and its lock (its SHA-256 and the merge commit of step 1).
+2. The events, texts, facts and outcomes as registered: the rules of research/explore/special_situations moved
+   to src/obliskiq/research/ under its rules, on the replay's store, transport, cap and resume.
+3. The model in config/llm.yaml with its cutoff and a price of zero; the free plan's daily calls read first, and
+   a stop below the registered minimum.
+4. `obliskiq research replay read`: the run, day by day, and the report of each reading in plain words, which
+   gives each result with what it does not say and the comparison with the world fund.
+5. The steps in docs/RUNBOOK.md.
+6. The live path reads a model's exams in the pattern registry (D234): a "go on" of H20 opens nothing for real
+   money until the model's favourites beat the world fund too, as the registration says (test).
 
-DO NOT BUILD: a runner, loader or prompt in src/ (step 2, after the merge); a call to any model; use of the
-owner's free key while H19 runs; a rule traded on events; a θ raised to reach the power.
+DO NOT BUILD: a second store or transport; a new prompt, model or rule after the merge; a rule traded on
+events; a path from the result to capital, a size, a slot or the trading segment; an edit to H13 to H20 or
+their locks.
 
-ACCEPTANCE: every count reproduces from a script in research/explore with its date; the power is
-computed on real returns of the counted events with simulated opinions; the registration, if any, passes
-its lock's tests; `make check` green.
+ACCEPTANCE: a row published after the filing date changes no question (test); the events and the measure equal
+research/explore's on a fixture (test); each reading from intervals on both sides of θ and zero, and from the
+rule on the weights' date (test); no outcome is shown before every event of a reading has been asked, and
+the first report says nothing by size (test); a refused call stays pending (test); a paid call is refused
+(test); text inside a filing cannot change the instructions or the answer's format (test); no network in tests.
 ```
 
 ---
