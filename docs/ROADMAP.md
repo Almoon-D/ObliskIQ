@@ -170,6 +170,8 @@ Session 4c (D61). Entries before Session 13 are in `docs/archive/ROADMAP_LOG.md`
   does not say so cannot be read.
 - **Found:** the SEC posts a quarter's insider trades about a week after it ends, so the first reading's events can be
   fixed, and asked, from about 7 January 2027; the second's from about 7 April.
+- **Rehearsed on the real sources, with no model** and without October's insider trades, not out yet: 2,965 events in
+  the first reading's window, 2,447 to ask about, and the text of every one read.
 - **Deferred (Follow-ups):** none. **VERIFY-LIVE:** Gemma 4 on the free plan, at the first allowance and answers.
 - **Next:** the load, the allowance and the questions, by the RUNBOOK; the first reading from 8 February.
 

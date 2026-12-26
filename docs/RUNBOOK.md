@@ -517,16 +517,18 @@ with its closes, and touches neither the forward record, the broker nor a gate. 
    the same free key. The command refuses before that; `--load` does not ask, so it can run at any time.
 2. **Load** (no cost): `uv run obliskiq research replay read --load`. It brings the SEC's, FINRA's and Yahoo's files
    up to yesterday (about 4 GB the first time, only what is new later), fixes the events of each part whose dates are
-   over and reads the filings to show. Run it again if it stops: what it has read is kept. **At the earliest on 7
+   over and reads the filings to show. Count on an hour and a half: an hour for the closes of some 6,800 shares and
+   half an hour for the filings. Run it again if it stops: what it has read is kept. **At the earliest on 7
    January 2027** for the first reading: the SEC posts a quarter's insider trades about a week after it ends, and the
    command says which file it waits for. Once a part is fixed it never changes.
 3. **The calls a day**: `uv run obliskiq research replay read --allowance`. It sends up to 100 requests that Google
    refuses as malformed, answers none and charges nothing for, and keeps the daily limit it finds. They spend that
    day's calls, so the questions start the next day. Under 100 a day the exam is not run and the owner is told.
 4. **The questions**, once a day until none is left: `uv run obliskiq research replay read` (`--minutes 50` to stop
-   it in time). About 2,440 in all for the first reading, one filing each, four seconds apart at least. When the
-   day's calls end it stops and says how many are left; a call Google refuses stays pending, and no answer is asked
-   for twice. The day ends at midnight in California (09:00 in Madrid). It never shows a result.
+   it in time). About 2,450 in all for the first reading, one filing each, four seconds apart at least: 80 a day end
+   it by 8 February, and a later end only makes the reading later. When the day's calls end it stops and says how
+   many are left; a call Google refuses stays pending, and no answer is asked for twice. The day ends at midnight in
+   California (09:00 in Madrid). It never shows a result.
 5. **The first reading**, companies of all sizes, **from 8 February 2027**: `--load` once more, for the closes, then
    `uv run obliskiq research replay read --report`. It refuses before that day, while a filing is still to be asked,
    or without the closes of the thirteen weeks. It makes the reading once, writes
