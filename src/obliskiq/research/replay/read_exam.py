@@ -43,7 +43,7 @@ from ..prereg_reading import FACTS, AnalystReadingSpec, EventKind, Group
 from .grade import StockCosts
 from .prices import History
 from .probe import QuarterRecall, quarter_of, score
-from .read_panel import HorizonPath, Priced, Prices, Share
+from .read_panel import MONTHS_A_YEAR, HorizonPath, Priced, Prices, Share
 from .read_run import ExamState, due_group, exam_state, unfinished
 from .read_sheet import chosen
 from .read_sources import FX_SYMBOL, Files, outcomes
@@ -117,7 +117,8 @@ class Statistic:
         self.rows = rows
         self._spec = spec
         self._n = len(rows)
-        month = np.array([row.event.filed.year * 12 + row.event.filed.month for row in rows])
+        filed = [row.event.filed for row in rows]
+        month = np.array([day.year * MONTHS_A_YEAR + day.month for day in filed])
         self._months: list[Mask] = [month == m for m in np.unique(month)]
         self._basis = self._cleared_of()
         self._outcome = self._cleared(np.array([row.path.own for row in rows]))

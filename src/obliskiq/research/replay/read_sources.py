@@ -180,7 +180,7 @@ class ReadingSources(ReplaySources):
             await self._search(until),
             await self._fund(until),
         ]
-        span = Span(date.fromisoformat(FIRST_SESSION), (), until)
+        span = Span(FIRST_SESSION, (), until)
         done += [await self._names_today(span), await self._companies(span)]
         done += [await self._closes(span), await self._fx(span)]
         return done

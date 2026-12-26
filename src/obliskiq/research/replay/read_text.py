@@ -33,6 +33,7 @@ _CELL: Final = re.compile(r"(?is)<td[^>]*>(.*?)</td>")
 _LINK: Final = re.compile(r'(?i)href="([^"]+)"')
 #: The cells of a document's row: its number, what it is, its link, its type and its size.
 CELLS: Final = 5
+TYPE_CELL: Final = 3
 READABLE: Final = (".htm", ".html", ".txt")
 EXHIBIT: Final = "EX-99"
 #: The kinds whose main document is shown, and those whose longest exhibit is.
@@ -71,7 +72,7 @@ def parse_index(page: str) -> list[Document]:
         link = _LINK.search(cells[2])
         name = "" if link is None else html.unescape(link.group(1)).rsplit("/", 1)[-1]
         if name.lower().endswith(READABLE):
-            found.append(Document(name, html_text(cells[3])))
+            found.append(Document(name, html_text(cells[TYPE_CELL])))
     if not found:
         raise DataSourceError("the filing's index page lists no document that can be read")
     return found

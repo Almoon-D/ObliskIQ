@@ -76,9 +76,12 @@ GAP: Final[Mapping[EventKind, int]] = {
     "cluster": 180,
 }
 #: Merger communications from this many days before a registration to this many after it.
-SPOKE_BEFORE, SPOKE_AFTER = 180, 10
+SPOKE_BEFORE: Final = 180
+SPOKE_AFTER: Final = 10
 #: The buyers a cluster needs, the days of filings they are counted in, and the least each spends.
-CLUSTER, WINDOW, SMALLEST = 3, 30, 1000.0
+CLUSTER: Final = 3
+WINDOW: Final = 30
+SMALLEST: Final = 1000.0
 #: The forms that are an event by themselves.
 PLAIN: Final[Mapping[str, EventKind]] = {
     "10-12B": "spin",
@@ -128,6 +131,7 @@ PHRASES: Final[Mapping[Announced, tuple[str, ...]]] = {
 }
 #: The fields of a row of the SEC's form index before the file's name.
 INDEX_FIELDS: Final = 5
+INDEX_DAY: Final = 3
 INSIDER_DATE: Final = "%d-%b-%Y"
 #: What a Form 4 says when its issuer has no ticker.
 NO_SYMBOL: Final = frozenset({"", "NONE", "N/A", "NA"})
@@ -218,14 +222,14 @@ def indexed(paths: Iterable[Path], forms: frozenset[str]) -> Iterator[tuple[int,
             for line in lines:
                 parts = line.split("|", INDEX_FIELDS - 1)
                 if len(parts) == INDEX_FIELDS and parts[2] in forms:
-                    yield int(parts[0]), parts[2], date.fromisoformat(parts[3])
+                    yield int(parts[0]), parts[2], date.fromisoformat(parts[INDEX_DAY])
 
 
 def _company(record: Mapping[str, Any]) -> Company:
     former = []
     for old in record["formerNames"]:
         until = old.get("to")
-        former.append((str(old["name"]), date.fromisoformat(until[:10]) if until else None))
+        former.append((str(old["name"]), datetime.fromisoformat(until).date() if until else None))
     return Company(
         name=record["name"],
         former=tuple(former),

@@ -1017,8 +1017,15 @@ async def test_a_source_that_fails_stops_the_load(
     with pytest.raises((DataSourceError, UpstreamError), match=message):
         await rig.sources.refresh(today=NOW.date())
     rig.answers.clear()
-    rig.answers["CNMSshvol20250304"] = httpx.Response(403)  # a day without a session
     await rig.sources.refresh(today=NOW.date())  # and the next load goes on
+
+
+async def test_a_day_without_a_session_has_no_volume_and_stops_nothing(
+    rig: Rig, spec: AnalystReadingSpec
+) -> None:
+    rig.sources.bind(spec)
+    rig.answers["CNMSshvol20250304"] = httpx.Response(403)
+    await rig.sources.refresh(today=NOW.date())
     held = {path.stem for path in (rig.folder / "reading" / "volume").iterdir()}
     assert "20250303" in held
     assert "20250304" not in held

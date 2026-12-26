@@ -12,7 +12,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 """
 
 import re
-from datetime import date, timedelta
+from datetime import date
 from decimal import Decimal
 from typing import Annotated, Final, Literal, Self, get_args
 
@@ -270,8 +270,7 @@ class AnalystReadingSpec(FrozenModel):
         first, second = self.groups
         if second.last_filed <= first.last_filed or second.read_from <= first.read_from:
             raise ValueError("the second reading takes later filings and is made later")
-        cutoff = date.fromisoformat(f"{self.model.training_cutoff}-28") + timedelta(days=4)
-        if self.events.first < cutoff.replace(day=1):
+        if f"{self.events.first:%Y-%m}" <= self.model.training_cutoff:
             raise ValueError("the events start after the model's training cutoff")
         if not self.events.first < self.model.weights_public_from <= first.last_filed:
             raise ValueError("the weights were made public inside the window")

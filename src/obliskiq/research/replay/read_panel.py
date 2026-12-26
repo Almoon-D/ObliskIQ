@@ -49,7 +49,7 @@ type Source = Literal["listed", "gone"]
 type Floats = npt.NDArray[np.floating]
 
 #: The first session read, and the share whose sessions are the calendar's.
-FIRST_SESSION: Final = "2022-02-04"
+FIRST_SESSION: Final = date(2022, 2, 4)
 CLOCK: Final = "AAPL"
 #: The events that are about shares that did not trade before.
 NEW: Final[frozenset[EventKind]] = frozenset({"spin", "exit"})
@@ -144,17 +144,17 @@ class Prices:
         until: date,
     ) -> None:
         self._store = store
-        rows = store.execute(
-            "SELECT session FROM stock_bars WHERE symbol = ? AND session >= ? AND session <= ? "
-            "ORDER BY session",
-            (CLOCK, FIRST_SESSION, until.isoformat()),
-        ).fetchall()
-        if not rows:
+        self._until = until
+        self.sessions = [
+            bar.session
+            for bar in stocks_repo.bars_of(store, CLOCK, as_of=until)
+            if bar.session >= FIRST_SESSION
+        ]
+        if not self.sessions:
             raise DataSourceError(
                 f"the replay's store holds no close of {CLOCK}: load it first (obliskiq research "
                 "replay load)"
             )
-        self.sessions = [date.fromisoformat(row["session"]) for row in rows]
         self.at = {day: n for n, day in enumerate(self.sessions)}
         self.n = len(self.sessions)
         self._companies = companies
@@ -165,8 +165,8 @@ class Prices:
                 by_month[symbol, day.year * MONTHS_A_YEAR + day.month] += times
             self._symbols[cik] = by_month
         self._tickers: dict[int, list[str]] = defaultdict(list)
-        for row in store.execute("SELECT ticker, cik FROM stock_names ORDER BY ticker, cik"):
-            self._tickers[row["cik"]].append(row["ticker"])
+        for ticker, cik in stocks_repo.names_held(store, as_of=until):
+            self._tickers[cik].append(ticker)
         #: A ticker another company took: its owner now, and the day it was first seen under it.
         self._owner = stocks_repo.symbol_ciks(store, as_of=until)
         self._taken = stocks_repo.handed_over(store, as_of=until)
@@ -213,24 +213,19 @@ class Prices:
                     self._off[symbol][n] += float(parts[4])
 
     def _read_industries(self) -> None:
-        sic = {
-            row["cik"]: row["sic"]
-            for row in self._store.execute("SELECT cik, sic FROM stock_companies")
-        }
+        sics = stocks_repo.company_sics(self._store, as_of=self._until)
         names = [
-            (ticker, int(sic[cik]))
+            (ticker, sic)
             for cik, tickers in self._tickers.items()
-            if sic.get(cik)
+            if (sic := sics.get(cik))
             for ticker in tickers
         ]
         place = {ticker: n for n, (ticker, _) in enumerate(names)}
         change = np.full((len(names), self.n), np.nan, np.float32)
-        for row in self._store.execute(
-            "SELECT symbol, session, change FROM stock_bars WHERE change IS NOT NULL"
-        ):
-            line, column = place.get(row[0]), self.at.get(date.fromisoformat(row[1]))
+        for symbol, session, moved in stocks_repo.changes(self._store, as_of=self._until):
+            line, column = place.get(symbol), self.at.get(session)
             if line is not None and column is not None:
-                change[line, column] = min(MOST_CHANGE, max(-MOST_CHANGE, row[2]))
+                change[line, column] = min(MOST_CHANGE, max(-MOST_CHANGE, moved))
 
         def path(mask: npt.NDArray[np.bool_]) -> Floats:
             held = change[mask]
@@ -268,15 +263,12 @@ class Prices:
             best: tuple[float, Share] | None = None
             for ticker in self._tickers.get(cik, ()):
                 close, growth, volume = (np.full(self.n, np.nan) for _ in range(3))
-                for row in self._store.execute(
-                    "SELECT session, close, volume, change FROM stock_bars WHERE symbol = ?",
-                    (ticker,),
-                ):
-                    n = self.at.get(date.fromisoformat(row["session"]))
-                    if n is not None and self._owns(cik, ticker, self.sessions[n]):
-                        close[n] = row["close"]
-                        volume[n] = np.nan if row["volume"] is None else row["volume"]
-                        growth[n] = np.nan if row["change"] is None else math.log1p(row["change"])
+                for bar in stocks_repo.bars_of(self._store, ticker, as_of=self._until):
+                    n = self.at.get(bar.session)
+                    if n is not None and self._owns(cik, ticker, bar.session):
+                        close[n] = bar.close
+                        volume[n] = np.nan if bar.volume is None else bar.volume
+                        growth[n] = np.nan if bar.change is None else math.log1p(bar.change)
                 value = float(np.nansum(close * volume))
                 if np.isfinite(close).sum() >= MIN_CLOSES and (best is None or value > best[0]):
                     best = value, Share(ticker, close, growth, volume)
