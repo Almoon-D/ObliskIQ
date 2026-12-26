@@ -3210,7 +3210,7 @@ when any of the three conditions is missing or unread (tests); `make check` gree
 
 ```
 You are building ObliskIQ, session 41, step 2. AGENTS.md is your operating manual; MASTER_PLAN.md the
-design (read §5.5, §5.9 and DECISIONS D62, D64, D174, D189, D202, D221, D226, D232, D235;
+design (read §5.5, §5.9 and DECISIONS D62, D64, D174, D189, D202, D221, D226, D232, D234, D235;
 research/preregistrations/analyst-reads-events.md whole). No IBKR call and no paid call. Finish with the
 end-of-session protocol.
 
@@ -3230,8 +3230,8 @@ DELIVERABLES
 4. `obliskiq research replay read`: the run, day by day, and the report of each reading in plain words, which
    gives each result with what it does not say and the comparison with the world fund.
 5. The steps in docs/RUNBOOK.md.
-6. A "go on" recorded in the pattern registry opens nothing for real money until the model's favourites beat the
-   world fund too, as the registration says.
+6. The live path reads a model's exams in the pattern registry (D234): a "go on" of H20 opens nothing for real
+   money until the model's favourites beat the world fund too, as the registration says (test).
 
 DO NOT BUILD: a second store or transport; a new prompt, model or rule after the merge; a rule traded on
 events; a path from the result to capital, a size, a slot or the trading segment; an edit to H13 to H20 or

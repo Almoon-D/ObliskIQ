@@ -35,8 +35,8 @@ from dataclasses import dataclass, field
 from datetime import date
 from decimal import ROUND_DOWN, Decimal
 from statistics import fmean, stdev
-from typing import Literal
 
+from ..capital.ideas import Side, Trade, UnitValue
 from ..domain.tax import SecurityIdentity
 from ..errors import TaxError
 from ..jurisdiction.tax import TaxPolicy
@@ -49,30 +49,6 @@ MONTHS_PER_YEAR = 12
 #: The twin's units are kept to this step, rounded down: a figure, never an order, whose lots
 #: must add up exactly when they are sold (a sum at Decimal's precision could exceed them).
 TWIN_UNIT = Decimal("1e-10")
-
-type Side = Literal["buy", "sell"]
-#: A security's value per unit in the base currency on a day; ``None``: no mark that fresh.
-type UnitValue = Callable[[str, date], Decimal | None]
-
-
-@dataclass(frozen=True, slots=True)
-class Trade:
-    """One fill of an account, in the base currency: ``value`` is the units at the fill price
-    (times the contract multiplier) and ``costs`` what was paid beside it."""
-
-    thesis_id: int
-    security: str
-    side: Side
-    on: date
-    quantity: Decimal
-    value: Decimal
-    costs: Decimal
-
-    @property
-    def cash(self) -> Decimal:
-        """What the trade moved: a buy pays its value and costs, a sale brings its value less
-        them."""
-        return -(self.value + self.costs) if self.side == "buy" else self.value - self.costs
 
 
 # ── months ──

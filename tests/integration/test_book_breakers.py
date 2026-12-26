@@ -126,7 +126,9 @@ async def test_a_falling_nav_freezes_new_buys_then_forces_shadow_and_the_run_log
 
     # The owner's reset releases the latch; the upgrade is then theirs to make.
     released = await restarted.rig.store(
-        lambda store: release(store, at=restarted.clock.now(), actor="owner", reason="looked")
+        lambda store: release(
+            store, settings, at=restarted.clock.now(), actor="owner", reason="looked"
+        )
     )
     assert released == ["broker"]
     await restarted.path.modes.upgrade(ExecutionMode.PAPER, actor="owner", reason="back")

@@ -22,6 +22,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 
+from ..capital.entry import DAYS_PER_WEEK, Criterion
 from ..capital.viability import FirstIdea
 from ..config.schema_scoreboard import PromotionConfig
 from ..domain.orders import ExecutionMode, ModeChange
@@ -30,21 +31,10 @@ from ..store.session_events import SessionEvent
 from .tca import TcaReport
 
 MONTHS_PER_YEAR = 12
-#: Days in a week.
-DAYS_PER_WEEK = 7
 #: The run statuses that are an unhandled error.
 ERROR_STATUSES = frozenset({"error", "interrupted"})
 #: The command of the monthly scoreboard run (``orchestration/jobs.py``).
 MONTHLY_REPORT_COMMAND = "scoreboard:monthly"
-
-
-@dataclass(frozen=True, slots=True)
-class Criterion:
-    """One entry criterion: ``passed`` is ``None`` when it could not be measured."""
-
-    name: str
-    passed: bool | None
-    detail: str
 
 
 @dataclass(frozen=True, slots=True)

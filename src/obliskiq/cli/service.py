@@ -7,9 +7,9 @@
 Both take the service lock: one process talks to the broker and runs the executor at a time.
 ``status`` reads the store, the heartbeat file and the alert state, and opens no broker session,
 so it is safe beside a running service; so are ``breakers reset`` (the owner releases a latched
-hard breaker, audited; the mode stays shadow until ``obliskiq mode set``), ``intents list``
-(``--history``: each intent's recorded events beneath it, a declined warning's text among them)
-and ``holdings``.
+hard breaker or a loss brake that is on, audited; the mode stays shadow until ``obliskiq mode
+set``), ``intents list`` (``--history``: each intent's recorded events beneath it, a declined
+warning's text among them) and ``holdings``.
 
 SPDX-License-Identifier: AGPL-3.0-or-later
 """
@@ -295,21 +295,22 @@ def _status(loaded: Loaded, out: TextIO) -> int:
 
 
 def _breakers_reset(loaded: Loaded, out: TextIO) -> int:
-    """Release every latched hard breaker; its peak is then taken from the closes that follow."""
+    """Release every latched hard breaker and every loss brake that holds new theses back; both
+    are then measured from the closes that follow."""
     if not loaded.args.confirm:
         print("nothing was recorded: run the same command with --confirm to record it", file=out)
         return EXIT_OK
     settings = loaded.config.settings
     with open_store(settings, loaded.env.require_data_dir()) as store:
         released = release(
-            store, at=datetime.now(UTC), actor=OWNER_ACTOR, reason=loaded.args.reason
+            store, settings, at=datetime.now(UTC), actor=OWNER_ACTOR, reason=loaded.args.reason
         )
     if not released:
-        print("no hard breaker is tripped: nothing to reset", file=out)
+        print("no hard breaker is tripped and no loss brake is on: nothing to reset", file=out)
         return EXIT_OK
     print(
-        f"hard breaker reset for the {' and the '.join(released)} book; the mode is unchanged "
-        "(upgrade with `obliskiq mode set`)",
+        f"hard breaker and loss brake reset for the {' and the '.join(released)} book: both "
+        "measure from its next closes; the mode is unchanged (upgrade with `obliskiq mode set`)",
         file=out,
     )
     return EXIT_OK
@@ -429,7 +430,8 @@ def add_service_commands(commands: argparse._SubParsersAction[argparse.ArgumentP
     breakers = commands.add_parser("breakers", help="the book's breakers (MASTER_PLAN §5.11)")
     breaker_actions = breakers.add_subparsers(dest="action", required=True, metavar="ACTION")
     reset = breaker_actions.add_parser(
-        "reset", help="release a latched hard breaker (the mode stays as it is)"
+        "reset",
+        help="release a latched hard breaker or a loss brake that is on (the mode stays as it is)",
     )
     reset.add_argument("--reason", required=True, help="why (audited)")
     reset.add_argument("--confirm", action="store_true", help="record it")

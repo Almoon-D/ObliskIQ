@@ -11,25 +11,19 @@ from collections.abc import Mapping
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
-from uuid import uuid7
 
 import pytest
 from tests.support.core_rig import seed_closes, seed_vehicle
+from tests.support.ideas_rig import filled
 from tests.support.thesis_rig import EMIM_CONID, thesis
 
+from obliskiq.capital import ideas
 from obliskiq.capital.allocation import THESIS_BOOK
+from obliskiq.capital.ideas import Trade
 from obliskiq.config import ObliskConfig
 from obliskiq.domain.orders import (
     ExecutionMode,
-    Fill,
-    IntentRole,
-    IntentState,
-    LimitPrice,
-    OrderIntent,
     OrderSide,
-    OrderTerms,
-    Sleeve,
-    TimeInForce,
 )
 from obliskiq.domain.tax import SecurityIdentity, SecurityKind
 from obliskiq.domain.thesis import Conviction, ThesisSource, ThesisState
@@ -40,7 +34,6 @@ from obliskiq.research.prereg import ForwardBookPrereg, ForwardBookSpec, load_an
 from obliskiq.scoreboard.h13 import (
     Account,
     MonthX,
-    Trade,
     TwinInputs,
     closed_theses,
     critical,
@@ -54,7 +47,6 @@ from obliskiq.scoreboard.h13 import (
 )
 from obliskiq.scoreboard.h13_run import look_number, look_rules, run_h13
 from obliskiq.scoreboard.run import run_month
-from obliskiq.store import orders as order_repo
 from obliskiq.store import theses as thesis_repo
 from obliskiq.store.db import Store
 from obliskiq.store.h13 import (
@@ -328,59 +320,6 @@ def test_a_return_to_shadow_needs_its_boundary_and_four_closed(h13: ForwardBookS
 # ── over the store ──
 
 
-def _filled(
-    store: Store,
-    *,
-    thesis_id: int,
-    mode: ExecutionMode,
-    side: OrderSide,
-    at: datetime,
-    price: str,
-    quantity: str = "10",
-    conid: int = EMIM_CONID,
-    simulated: bool | None = None,
-) -> None:
-    intent_id = uuid7()
-    terms = OrderTerms(
-        conid=conid,
-        side=side,
-        quantity=D(quantity),
-        price=LimitPrice(limit=D(price)),
-        tif=TimeInForce.DAY,
-        venue="AEB",
-    )
-    intent = OrderIntent(
-        intent_id=intent_id,
-        sleeve=Sleeve.SATELLITE,
-        thesis_id=f"T{thesis_id}",
-        role=IntentRole.ENTRY if side is OrderSide.BUY else IntentRole.EXIT,
-        terms=terms,
-        reason="test",
-        mode=mode,
-        approval_required=False,
-        created_at=at,
-        expires_at=at + timedelta(hours=8),
-        state=IntentState.FILLED,
-    )
-    order_repo.insert_intent(store, intent, coid=str(intent_id), at=at)
-    order_repo.upsert_fills(
-        store,
-        [
-            Fill(
-                execution_id=f"x-{intent_id}",
-                coid=str(intent_id),
-                conid=conid,
-                side=side,
-                quantity=D(quantity),
-                price=D(price),
-                commission=D(1),
-                executed_at=at,
-                simulated=mode is ExecutionMode.SHADOW if simulated is None else simulated,
-            )
-        ],
-    )
-
-
 def _seed_book(store: Store, *, mode: ExecutionMode, stale_from: date | None = None) -> None:
     """One owner thesis on EMIM entered in January 2027, its marks and the reference's to
     July, and the book's capital before each month."""
@@ -406,7 +345,7 @@ def _seed_book(store: Store, *, mode: ExecutionMode, stale_from: date | None = N
         actor="t",
         detail="approved",
     )
-    _filled(
+    filled(
         store,
         thesis_id=stored.thesis_id,
         mode=mode,
@@ -739,7 +678,7 @@ def _approve_and_fill(
         at=datetime(2027, 1, 5, 9, tzinfo=UTC), actor="t", detail="approved",
     )  # fmt: skip
     for side, at, price in trades:
-        _filled(
+        filled(
             store, thesis_id=stored.thesis_id, mode=mode, side=side, at=at, price=price, conid=conid
         )
     if close_at is not None:
@@ -803,9 +742,9 @@ def test_the_live_record_reads_each_thesis_s_window_its_option_and_its_groups(
         store, mode=ExecutionMode.LIVE, source=ThesisSource.ANALYST, trades=[], conid=4242
     )
     held_as = SimpleNamespace(option_conid=contract, currency="EUR", multiplier=100.0)
-    real_get = h13_run.link_repo.get
+    real_get = ideas.link_repo.get
     monkeypatch.setattr(
-        h13_run.link_repo, "get", lambda s, n: held_as if n == option else real_get(s, n)
+        ideas.link_repo, "get", lambda s, n: held_as if n == option else real_get(s, n)
     )
     monkeypatch.setattr(h13_run.analyst_repo, "thesis_segments", lambda _s: {option: "m1-abc"})
     found = run_h13(
@@ -843,7 +782,7 @@ def test_a_stop_made_in_shadow_closes_the_broker_records_position(
         mode=ExecutionMode.PAPER,
         trades=[(OrderSide.BUY, datetime(2027, 1, 6, 10, tzinfo=UTC), "45.7")],
     )
-    _filled(
+    filled(
         store,
         thesis_id=thesis_id,
         mode=ExecutionMode.SHADOW,
@@ -867,8 +806,6 @@ def test_a_fill_without_a_rate_or_a_reference_outside_the_universe_is_not_evalua
 ) -> None:
     from types import SimpleNamespace
 
-    from obliskiq.scoreboard import h13_run
-
     _seed_marks(store, ExecutionMode.PAPER)
     thesis_id = _approve_and_fill(
         store,
@@ -876,7 +813,7 @@ def test_a_fill_without_a_rate_or_a_reference_outside_the_universe_is_not_evalua
         trades=[(OrderSide.BUY, datetime(2027, 1, 6, 10, tzinfo=UTC), "45.7")],
     )
     usd = SimpleNamespace(option_conid=EMIM_CONID, currency="USD", multiplier=100.0)
-    monkeypatch.setattr(h13_run.link_repo, "get", lambda _s, n: usd if n == thesis_id else None)
+    monkeypatch.setattr(ideas.link_repo, "get", lambda _s, n: usd if n == thesis_id else None)
     found = run_h13(
         store, shipped_settings, h13, policy=es, venue_of=lambda _e: "XAMS",
         month="2027-06", at=AT,
@@ -884,7 +821,7 @@ def test_a_fill_without_a_rate_or_a_reference_outside_the_universe_is_not_evalua
     assert found
     assert all(not look.evaluable for look in found)
     assert "no USD rate" in found[0].detail
-    monkeypatch.setattr(h13_run.link_repo, "get", lambda _s, _n: None)
+    monkeypatch.setattr(ideas.link_repo, "get", lambda _s, _n: None)
     breaker = shipped_settings.portfolio_circuit_breaker.model_copy(
         update={"equity_reference_conid": 4242}
     )

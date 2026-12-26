@@ -89,6 +89,7 @@ class Reason(StrEnum):
     OPTION_BUDGET = "option_budget"
     OPTION_FRICTION = "option_friction"
     HELD_BACK = "held_back"
+    NOT_PROVEN = "not_proven"
     NO_ISIN = "no_isin"
     FUNDING = "funding"
 

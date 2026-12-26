@@ -50,6 +50,8 @@ def test_a_tested_entry_states_its_outcome(repo_root):
     for pattern in entries(repo_root):
         if pattern["status"] in {"tested", "shadow", "active", "retired"}:
             outcome = pattern["outcome"]
+            if "models" in outcome:
+                continue  # an exam of the analyst's models: tests/unit/test_exam_readings.py
             assert outcome["decision"] in {"sufficient", "insufficient", "inconclusive"}
             low, high = (float(v) for v in outcome["interval"])
             assert low <= float(outcome["estimate_a_year"]) <= high

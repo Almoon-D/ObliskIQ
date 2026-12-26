@@ -284,7 +284,7 @@ def test_the_overrides_name_each_default(config_dir: Path) -> None:
     rows = {
         key: (default, value) for key, default, value in owner_overrides(load_config(config_dir))
     }
-    assert rows["core.variant"] == ("A", "A")
+    assert rows["core.variant"] == ("A", "D50")
     assert rows["jurisdiction"] == (None, "es")
 
 

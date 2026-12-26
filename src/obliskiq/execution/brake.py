@@ -26,18 +26,27 @@ from .fx import conversion_leg
 @dataclass(frozen=True, slots=True)
 class BrakeVerdict:
     """What one book may not buy now, and why. ``buys``: nothing at all; ``entries``: nothing
-    for the thesis book (its shares and its options). ``measured``: the reason is a measured fall
-    and not a reading that failed. ``securities``: no more of these, by conid, each for a measured
-    fall of its own."""
+    for the thesis book (its shares and its options). ``measured`` and ``entries_measured``: the
+    reason of each is a measured fall and not a reading that failed. ``securities``: no more of
+    these, by conid, each for a measured fall of its own."""
 
     buys: str | None = None
     entries: str | None = None
     measured: bool = True
+    entries_measured: bool = True
     securities: Mapping[int, str] = field(default_factory=dict)
 
     def cancels(self, intent: OrderIntent) -> bool:
         """Whether a held ``intent`` already at the broker is cancelled, not only kept from it."""
-        return self.measured or intent.conid in self.securities
+        return (
+            (self.buys is not None and self.measured)
+            or intent.conid in self.securities
+            or (
+                self.entries is not None
+                and self.entries_measured
+                and intent.sleeve is not Sleeve.CORE
+            )
+        )
 
 
 class BuyBrake(Protocol):

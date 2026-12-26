@@ -215,115 +215,6 @@ def test_a_missing_reference_does_not_matter_while_the_book_is_inside_its_limits
     assert (report.rolling.status, report.hard.status) == (OK, OK)
 
 
-# ── the loss brake ──
-
-
-def test_the_loss_brake_s_steps_are_the_owner_s_ruling(shipped_settings: ObliskConfig) -> None:
-    steps = shipped_settings.portfolio_circuit_breaker.loss_brake.steps
-    assert [(step.fall, step.entry_size) for step in steps] == [
-        (Decimal("0.10"), Decimal("0.5")),
-        (Decimal("0.20"), Decimal(0)),
-    ]
-
-
-def test_a_small_fall_brakes_nothing(shipped_settings: ObliskConfig) -> None:
-    report = judged(shipped_settings, closes("100", "104"), live("95"))
-    assert report.brake is not None
-    assert (report.brake.status, report.entry_size, report.entries_stopped) == (OK, 1, None)
-    assert report.brake.fall == 1 - Decimal(95) / Decimal(104)
-    assert not report.brake.braking
-    assert "loss brake: ok" in report.lines()[2]
-
-
-def test_the_brake_halves_new_entries_in_a_fall_the_market_shares(
-    shipped_settings: ObliskConfig,
-) -> None:
-    """The breakers excuse the market's fall; the brake does not (D193)."""
-    history = closes(("100", "100"), ("100", "100"))
-    report = judged(shipped_settings, history, live("88", "70"))
-    assert (report.rolling.status, report.hard.status) == (OK, OK)
-    assert report.buys_refused is None
-    assert report.brake is not None
-    assert report.brake.braking
-    assert (report.entry_size, report.entries_stopped) == (Decimal("0.5"), None)
-    assert "50.0% of its size" in report.brake.line()
-
-
-def test_the_brake_starts_exactly_at_its_step(shipped_settings: ObliskConfig) -> None:
-    history = closes("100", "100")
-    assert judged(shipped_settings, history, live("90")).entry_size == Decimal("0.5")
-    assert judged(shipped_settings, history, live("90.01")).entry_size == 1
-
-
-def test_at_the_second_step_no_new_thesis_is_entered_and_nothing_else_is_refused(
-    shipped_settings: ObliskConfig,
-) -> None:
-    history = closes(("100", "100"), ("100", "100"))
-    report = judged(shipped_settings, history, live("80", "75"))
-    assert report.buys_refused is None  # the reserve's buys are not the brake's
-    assert report.entry_size == 0
-    assert "the loss brake is on" in str(report.entries_stopped)
-    assert "until it recovers" in str(report.entries_stopped)
-    assert not report.newly_tripped  # it latches nothing and forces no mode
-
-
-def test_the_brake_measures_from_the_highest_close_and_eases_as_the_book_recovers(
-    shipped_settings: ObliskConfig,
-) -> None:
-    history = closes("100", "120", "90")
-    fallen = judged(shipped_settings, history, live("95"))
-    assert fallen.brake is not None
-    assert fallen.brake.since == DAY - timedelta(days=2)  # the close at 120
-    assert fallen.entry_size == 0  # 20.8 % below it
-    assert judged(shipped_settings, history, live("100")).entry_size == Decimal("0.5")
-    assert judged(shipped_settings, history, live("110")).entry_size == 1
-    # A value inside the day never raises the peak the next reading is measured from.
-    assert judged(shipped_settings, closes("100", "100"), live("130")).entry_size == 1
-
-
-def test_a_withdrawal_is_no_fall_to_the_brake(shipped_settings: ObliskConfig) -> None:
-    flows = [ExternalFlow(DAY, Decimal(-30))]
-    report = judged(shipped_settings, closes("100", "100"), live("70"), flows=flows)
-    assert report.entry_size == 1
-
-
-def test_an_unmeasured_or_unreadable_book_has_no_brake_reading(
-    shipped_settings: ObliskConfig,
-) -> None:
-    young = judged(shipped_settings, closes("100"), live("50"))
-    assert (young.brake, young.entry_size, young.entries_stopped) == (None, 1, None)
-    assert young.lines()[2].startswith("loss brake: n/a")
-    unreadable = judged(shipped_settings, closes("100", "100"), "the account cannot be read")
-    assert unreadable.brake is None
-    assert unreadable.buys_refused is not None  # the breakers refuse the buy themselves
-    assert unreadable.lines()[2].startswith("loss brake: unreadable")
-
-
-def test_after_a_reset_the_brake_measures_from_the_closes_that_follow(
-    shipped_settings: ObliskConfig,
-) -> None:
-    history = closes("130", "130", "100", "100")
-    reset = BreakerEvent(
-        history[1].recorded_at + timedelta(hours=1), "broker", "reset", "owner", "reviewed"
-    )
-    assert judged(shipped_settings, history, live("99")).entry_size == 0
-    assert judged(shipped_settings, history, live("99"), reset=reset).entry_size == 1
-
-
-def test_brake_steps_that_do_not_deepen_are_refused(shipped_settings: ObliskConfig) -> None:
-    brake = shipped_settings.portfolio_circuit_breaker.loss_brake
-    first, second = brake.steps
-    for steps in (
-        (second, first),
-        (first, first),
-        (first, second.model_copy(update={"entry_size": Decimal("0.5")})),
-    ):
-        with pytest.raises(ValidationError, match="deeper fall and a smaller entry_size"):
-            type(brake)(steps=steps)
-    with pytest.raises(ValidationError):
-        type(brake)(steps=())
-
-
 def test_the_fall_is_measured_from_every_close_not_only_the_highest(
     shipped_settings: ObliskConfig,
 ) -> None:
@@ -506,7 +397,9 @@ def test_a_reading_that_is_no_value_or_half_a_reference_is_refused(store: Store)
         )
 
 
-def test_the_latch_is_append_only_and_its_latest_row_decides(store: Store) -> None:
+def test_the_latch_is_append_only_and_its_latest_row_decides(
+    store: Store, shipped_settings: ObliskConfig
+) -> None:
     assert repo.tripped(store, "broker") is None
     assert repo.latest_event(store, "broker") is None
     trip = BreakerEvent(NOON, "broker", "tripped", "breaker", "fell 30 %")
@@ -517,12 +410,14 @@ def test_the_latch_is_append_only_and_its_latest_row_decides(store: Store) -> No
     for statement in ("UPDATE breaker_events SET detail = 'x'", "DELETE FROM breaker_events"):
         with pytest.raises(sqlite3.IntegrityError, match="append-only"):
             store.execute(statement)
-    assert release(store, at=NOON, actor="owner", reason="looked") == ["broker"]
+    assert release(store, shipped_settings, at=NOON, actor="owner", reason="looked") == ["broker"]
     assert repo.tripped(store, "broker") is None
     reset = repo.latest_reset(store, "broker")
     assert reset is not None
     assert (reset.actor, reset.detail) == ("owner", "looked")
-    assert release(store, at=NOON, actor="owner", reason="again") == []  # nothing to release
+    assert (
+        release(store, shipped_settings, at=NOON, actor="owner", reason="again") == []
+    )  # nothing to release
 
 
 def test_the_stored_report_reads_the_last_reading_and_names_a_trip_on_the_other_book(
@@ -754,7 +649,9 @@ async def test_an_upgrade_is_refused_while_the_broker_books_hard_breaker_is_latc
     with pytest.raises(ModeChangeRefusedError, match="obliskiq breakers reset"):
         await modes.upgrade(ExecutionMode.PAPER, actor="owner", reason="back")
     assert await modes.current() is ExecutionMode.SHADOW
-    await worker.run(lambda store: release(store, at=NOON, actor="owner", reason="looked"))
+    await worker.run(
+        lambda store: release(store, shipped_settings, at=NOON, actor="owner", reason="looked")
+    )
     await modes.upgrade(ExecutionMode.PAPER, actor="owner", reason="back")
     assert await modes.current() is ExecutionMode.PAPER
 
@@ -837,8 +734,6 @@ def test_interest_moved_outside_the_book_is_not_a_fall(
     assert (report.rolling.status, report.hard.status) == (OK, OK)
     assert report.hard.worst is not None
     assert report.hard.worst.fall == 0
-    assert report.brake is not None
-    assert not report.brake.braking
     assert report.buys_refused is None
     # The record keeps what was read.
     assert repo.readings(store, book, as_of=DAY)[0].managed == Decimal("2305.80")
@@ -883,8 +778,6 @@ def test_a_genuine_loss_still_trips_beside_a_correction(
     assert (report.rolling.status, report.hard.status) == ("tripped", "tripped")
     assert report.hard.worst is not None
     assert report.hard.worst.fall == Decimal("0.3")
-    assert report.brake is not None
-    assert report.brake.entry_size == 0
     assert report.newly_tripped
 
 
@@ -906,7 +799,9 @@ def test_after_the_reset_a_corrected_history_refuses_no_buy(
     stored_closes(store, "2292.02", "2292.02", "2292.02", "2292.02", book="shadow")
     move_outside(store, flow)
     repo.record_event(store, BreakerEvent(NOON, "shadow", "tripped", "breaker", "fell 57 %"))
-    assert release(store, at=NOON, actor="owner", reason="false fall") == ["shadow"]
+    assert release(store, shipped_settings, at=NOON, actor="owner", reason="false fall") == [
+        "shadow"
+    ]
     for days in range(3):
         repo.record_reading(store, reading(DAY + timedelta(days=days), "983.84", book="shadow"))
     at = NOON + timedelta(days=2, hours=8)

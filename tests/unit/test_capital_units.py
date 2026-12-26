@@ -143,7 +143,7 @@ def test_an_inactive_sleeves_budget_stays_in_the_core(shipped_settings: ObliskCo
     assert (every.core, every.satellite, every.options) == (D(700), D(200), D(50))
     assert every.of(Sleeve.SATELLITE) == D(200)
     assert every.of(Sleeve.OPTIONS) == D(50)
-    assert budgets.satellite_ceiling == D("0.20")
+    assert budgets.satellite_ceiling == D("0.50")
     with pytest.raises(ValueError, match="always active"):
         budgets.allocate(D(1), active={Sleeve.SATELLITE})
 

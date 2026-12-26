@@ -13,11 +13,12 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 import argparse
 import asyncio
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from datetime import timedelta
 from typing import TYPE_CHECKING, TextIO
 
 from ..calendars.service import Calendars
+from ..capital.entry import Criterion
 from ..domain.orders import ExecutionMode
 from ..env import repository_root
 from ..errors import ObliskError
@@ -231,6 +232,11 @@ def _unfreeze(loaded: Loaded, out: TextIO) -> int:
     return EXIT_INVALID if text.startswith("refused") else EXIT_OK
 
 
+def _marked(criteria: Sequence[Criterion], *, unmeasured: str) -> list[str]:
+    marks = {True: "met", False: "NOT MET", None: unmeasured}
+    return [f"  [{marks[c.passed]}] {c.name}: {c.detail}" for c in criteria]
+
+
 def _status(loaded: Loaded, out: TextIO) -> int:
     target = None if loaded.args.to is None else ExecutionMode(loaded.args.to)
 
@@ -238,13 +244,21 @@ def _status(loaded: Loaded, out: TextIO) -> int:
         mode = await modes.current()
         verdict = await board.verdict(mode, target)
         if verdict is None:
-            return [f"execution mode {mode.value}: the top of the ladder"]
-        lines = [f"execution mode {mode.value}; {verdict.summary()}"]
-        for criterion in verdict.criteria:
-            mark = {True: "met", False: "NOT MET", None: "UNMEASURED"}[criterion.passed]
-            lines.append(f"  [{mark}] {criterion.name}: {criterion.detail}")
-        lines.append("an upgrade is still the owner's command: obliskiq mode set <level>")
-        return lines
+            lines = [f"execution mode {mode.value}: the top of the ladder"]
+        else:
+            lines = [
+                f"execution mode {mode.value}; {verdict.summary()}",
+                *_marked(verdict.criteria, unmeasured="UNMEASURED"),
+                "an upgrade is still the owner's command: obliskiq mode set <level>",
+            ]
+        analyst = await board.analyst_entry()
+        return [
+            *lines,
+            "",
+            f"with real money, the ideas of the analyst (segment {analyst.segment}, "
+            f"{analyst.model_id}) are bought only once each of these is met; yours ask for none:",
+            *_marked(analyst.criteria, unmeasured="UNTESTED"),
+        ]
 
     print("\n".join(_run(loaded, work)), file=out)
     return EXIT_OK

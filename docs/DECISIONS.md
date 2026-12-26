@@ -4876,6 +4876,24 @@ Rejected: the index held outright (the same growth, twice the fall); lifting the
 Rejected: a calendar of splits from another source (one more to fail, and late or wrong it would sell); taking the
 broker's new quantity as the ratio (a purchase by hand changes it too); editing the stored levels and fills.
 
+## Growth first, built (2026-12-25)
+
+### D234 · What the ideas' brake measures, and what an analyst's idea shows before real money buys it (§5.4, §5.5, §5.11, §5.19; builds D232; D64, D163, D193, D210)
+
+- **The brake** reads an index: the ideas' profit to date, before tax, day by day over the capital they had. Money
+  added or taken out moves no profit, so it moves no index. A missing price counts at nothing and is named; it
+  stops new ideas only when it could hide a fall that brakes, and cancels nothing.
+- **With no idea open** a fall cannot recover, so after 20 % only the owner's reset lets new ones in. Accepted: a book
+  that lost a fifth and closed everything is his to look at.
+- **The exam** is read where its session records it (`research/pattern_registry.yaml`), handed to the live path by
+  whoever assembles it (D64); θ comes from the lock, and the last exam that decided counts. **The weeks of paper**
+  are days with an idea of that model held, not necessarily running: a restart loses none.
+- **An idea that misses a condition waits**, never refused: it may be met while the idea's window is open. The
+  reserve sells nothing for it. The owner's ideas may use the same half with no exam.
+
+Rejected: exams copied into the store (a second record that can disagree); a second brake on the whole book (it
+stops new ideas when they are cheapest); forgetting the fall once every idea is closed.
+
 ## An exam on company text (2026-12-25)
 
 ### D235 · H20 asks a free, older model what company filings say; small companies are read alone in July (§5.5, §5.9; D154, D221, D232)
