@@ -8,18 +8,25 @@ registered segment on every registered sheet, after the probe, resumably and ins
 ``research/reports/analyst-replay.md``. ``rank`` is another registration's exam on the same store
 (H19, D221): what the models' answers hold beyond the facts they are shown. ``rank --cost`` draws
 its names and prints the most it can cost, asking nothing; ``rank`` asks and, once nothing is
-left, writes ``research/reports/analyst-adds-recent.md``; ``rank --report`` writes it again. Every
-command reads its locked pre-registration and refuses what it does not allow. None reads the
-forward store or opens a broker session; ``load`` needs ``SEC_USER_AGENT`` and the network,
-``probe``, ``run`` and ``rank`` the providers' keys.
+left, writes ``research/reports/analyst-adds-recent.md``; ``rank --report`` writes it again.
+
+``read`` is the exam on companies' filings (H20, D235), free or not run. ``read --load`` brings its
+files and the store up to yesterday, fixes the events of each part whose window is over and reads
+their texts; ``read --allowance`` reads the free plan's calls a day; ``read`` asks what is left of
+the reading due until the day's calls, or ``--minutes``, are spent; ``read --report`` makes that
+reading once its day has come and writes ``research/reports/analyst-reads-events.md``.
+
+Every command reads its locked pre-registration and refuses what it does not allow. None reads the
+forward store or opens a broker session; ``load`` and ``read --load`` need ``SEC_USER_AGENT`` and
+the network, ``probe``, ``run``, ``rank`` and ``read`` the providers' keys.
 
 SPDX-License-Identifier: AGPL-3.0-or-later
 """
 
 import argparse
 import asyncio
-from collections.abc import Callable, Coroutine
-from datetime import date
+from collections.abc import Awaitable, Callable, Coroutine
+from datetime import date, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, TextIO
 
@@ -29,6 +36,7 @@ from ..config.schema import ObliskConfig
 from ..env import repository_root, secret_reader
 from ..errors import ObliskError, ReplayRefusedError
 from ..research.data import Sources, http_fetch, yfinance_history
+from ..research.prereg_reading import AnalystReadingSpec
 from ..research.prereg_replay import AnalystReplaySpec
 from ..research.registry import Git
 from ..research.replay.grade import Grader, ReplayBook, grade_replay
@@ -40,16 +48,24 @@ from ..research.replay.rank_report import cost_lines
 from ..research.replay.rank_report import report_text as rank_report_text
 from ..research.replay.rank_run import Ranker, check_models, prepare, probe_questions
 from ..research.replay.rank_sheet import check_words
+from ..research.replay.read_exam import make_reading
+from ..research.replay.read_report import as_record
+from ..research.replay.read_run import Reader, due_group, model_of, others_done, unfinished
+from ..research.replay.read_sheet import check_words as check_reading_words
+from ..research.replay.read_sources import Files, ReadingSources, asked_events, fix_parts
 from ..research.replay.report import ledger_lines, report_text
 from ..research.replay.run import Plan, Replayer, RunReport, plan_of
 from ..research.replay.sources import ReplaySources, Span, http_download, span_of, universe_at
 from ..scoreboard.rules import (
     RANKING_PATH,
+    READING_PATH,
     REPLAY_PATH,
     load_locked_ranking,
+    load_locked_reading,
     load_locked_replay,
 )
 from ..store import open_replay_store
+from ..store import reading as reading_repo
 from ..store import replay as replay_repo
 from ..store.db import Store
 from ..store.replay import names
@@ -64,6 +80,7 @@ EXIT_OK = 0
 EXIT_REFUSED = 1
 REPORT_NAME = "analyst-replay.md"
 RANK_REPORT_NAME = "analyst-adds-recent.md"
+READ_REPORT_NAME = "analyst-reads-events.md"
 
 
 def _in_checkout(path: Path) -> Path:
@@ -137,22 +154,20 @@ def _keys(loaded: Loaded, settings: ObliskConfig) -> dict[str, str | None]:
     return {name: read(provider.key_env) for name, provider in settings.llm.providers.items()}
 
 
-def _load(loaded: Loaded, out: TextIO) -> int:
-    """Fill the store. It asks no model, so it runs with models a replay would refuse."""
+async def _with_sources[S: ReplaySources, T](
+    kind: type[S], loaded: Loaded, action: Callable[[S], Awaitable[T]]
+) -> T:
+    """The public sources open over the replay's store, for one piece of work."""
     settings, data_dir = loaded.config.settings, loaded.env.require_data_dir()
-    spec = load_locked_replay(loaded.args.prereg).spec
-    dates = [sheet_dates(spec, segment) for segment in spec.segments]
-    span = span_of(settings, dates, today=utc_now().date())
     policy = RetryPolicy.from_settings(settings.http)
     agent = loaded.env.sec_user_agent
     user_agent = None if agent is None else agent.get_secret_value()
-
-    async def work() -> list[str]:
-        worker = StoreWorker(lambda: open_replay_store(settings, data_dir))
-        try:
-            timeout = httpx.Timeout(settings.research.data.timeout_seconds)
-            async with httpx.AsyncClient(timeout=timeout, follow_redirects=True) as client:
-                sources = ReplaySources(
+    worker = StoreWorker(lambda: open_replay_store(settings, data_dir))
+    try:
+        timeout = httpx.Timeout(settings.research.data.timeout_seconds)
+        async with httpx.AsyncClient(timeout=timeout, follow_redirects=True) as client:
+            return await action(
+                kind(
                     settings,
                     client=client,
                     policy=policy,
@@ -165,9 +180,20 @@ def _load(loaded: Loaded, out: TextIO) -> int:
                     sleep=asyncio.sleep,
                     now=utc_now,
                 )
-                done = await sources.load(span)
-        finally:
-            await worker.aclose()
+            )
+    finally:
+        await worker.aclose()
+
+
+def _load(loaded: Loaded, out: TextIO) -> int:
+    """Fill the store. It asks no model, so it runs with models a replay would refuse."""
+    settings, data_dir = loaded.config.settings, loaded.env.require_data_dir()
+    spec = load_locked_replay(loaded.args.prereg).spec
+    dates = [sheet_dates(spec, segment) for segment in spec.segments]
+    span = span_of(settings, dates, today=utc_now().date())
+
+    async def work() -> list[str]:
+        done = await _with_sources(ReplaySources, loaded, lambda sources: sources.load(span))
         return [f"{step.step}: {step.rows} rows; {step.detail}" for step in done]
 
     for line in _go(work):
@@ -352,6 +378,138 @@ def _exam(loaded: Loaded, out: TextIO) -> int:
     return EXIT_OK
 
 
+def _read(loaded: Loaded, out: TextIO) -> int:
+    """The exam on companies' filings (H20): its files, its allowance, its run or its reading."""
+    settings, args = loaded.config.settings, loaded.args
+
+    def tell(line: str) -> None:
+        print(line, file=out, flush=True)
+
+    try:
+        prereg = load_locked_reading(args.prereg)
+        check_reading_words(prereg.body)
+        model_of(prereg.spec, settings)
+        data_dir = loaded.env.require_data_dir()
+        if args.load:
+            return _read_load(loaded, prereg.spec, data_dir, tell)
+        if args.report:
+            return _read_report(loaded, prereg.spec, data_dir, out)
+        others_done(repository_root())
+        return _read_ask(loaded, prereg.spec, data_dir, tell)
+    except ObliskError as exc:
+        print(f"refused: {exc}", file=out)
+        return EXIT_REFUSED
+
+
+def _read_load(
+    loaded: Loaded, spec: AnalystReadingSpec, data_dir: Path, tell: Callable[[str], None]
+) -> int:
+    settings = loaded.config.settings
+
+    async def refresh(sources: ReadingSources) -> Files:
+        files = sources.bind(spec)
+        for step in await sources.refresh(today=utc_now().date()):
+            tell(f"{step.step}: {step.rows}; {step.detail}")
+        return files
+
+    files = _go(lambda: _with_sources(ReadingSources, loaded, refresh))
+    with open_replay_store(settings, data_dir) as store:
+        fix_parts(store, files, spec, now=utc_now(), tell=tell)
+        events = asked_events(store, spec)
+
+    async def texts(sources: ReadingSources) -> int:
+        sources.bind(spec)
+        return await sources.texts(events, tell=tell)
+
+    failed = _go(lambda: _with_sources(ReadingSources, loaded, texts))
+    if failed:
+        raise ReplayRefusedError(f"{failed} of {len(events)} filings were not read: load again")
+    tell(f"the texts of the {len(events)} filings to ask about are held")
+    return EXIT_OK
+
+
+def _read_ask(
+    loaded: Loaded, spec: AnalystReadingSpec, data_dir: Path, tell: Callable[[str], None]
+) -> int:
+    """The free plan's allowance, or the run until the day's calls or the time are spent."""
+    settings, args = loaded.config.settings, loaded.args
+    until = None if args.minutes is None else utc_now() + timedelta(minutes=args.minutes)
+
+    async def ask() -> None:
+        worker = StoreWorker(lambda: open_replay_store(settings, data_dir))
+        try:
+            async with httpx.AsyncClient() as client:
+                reader = Reader(
+                    settings,
+                    spec,
+                    client=client,
+                    worker=worker,
+                    keys=_keys(loaded, settings),
+                    now=utc_now,
+                    tell=tell,
+                    until=until,
+                )
+                if args.allowance:
+                    calls = await reader.allowance()
+                    enough = calls >= spec.question.least_calls_a_day
+                    tell(
+                        f"the free plan gives {calls} calls a day or more: "
+                        + (
+                            "enough"
+                            if enough
+                            else "too few, the exam is not run and the owner is told"
+                        )
+                    )
+                    return
+                done = await reader.run()
+                tell(
+                    f"asked {done.asked}, invalid {done.invalid}, refused by the provider "
+                    f"{done.refused}, at no cost"
+                )
+                if done.over is not None:
+                    tell(done.over)
+        finally:
+            await worker.aclose()
+
+    _go(ask)
+    if args.allowance:
+        return EXIT_OK
+    with open_replay_store(settings, data_dir) as store:
+        group = due_group(store, spec)
+        if group is not None:
+            left = unfinished(store, spec, settings.llm.models[spec.model.name].model_id, group)
+            due = spec.group(group)
+            tell(
+                f"left to ask before the {due.reading} reading: {left}"
+                if left is not None
+                else f"every event of the {due.reading} reading has been asked: it is made from "
+                f"{due.read_from.isoformat()} (obliskiq research replay read --report)"
+            )
+    return EXIT_OK
+
+
+def _read_report(loaded: Loaded, spec: AnalystReadingSpec, data_dir: Path, out: TextIO) -> int:
+    """Make the reading due, once, and write every one made so far."""
+    settings = loaded.config.settings
+    files = Files(data_dir / settings.llm.replay.reading.files_dir)
+    today = utc_now().date()
+
+    def write(store: Store) -> None:
+        made = reading_repo.reports(store, spec.id)
+        if made:
+            _write_report(loaded, READ_REPORT_NAME, "\n".join(r.report for r in made), out)
+
+    with open_replay_store(settings, data_dir) as store:
+        try:
+            made = make_reading(store, settings, spec, files=files, today=today)
+        except ReplayRefusedError:
+            write(store)  # what was read before stands, and is written again
+            raise
+        reading_repo.record_report(store, spec.id, as_record(made, spec, as_of=today))
+        write(store)
+    return EXIT_OK
+
+
 def replay_ledger(loaded: Loaded) -> list[str]:
     """The replay's lines beside the forward ledger; a plain line when it has not run."""
     settings = loaded.config.settings
@@ -398,3 +556,24 @@ def add_replay_commands(actions: argparse._SubParsersAction[argparse.ArgumentPar
     only.add_argument("--cost", action="store_true", help="print the most it can cost; ask nothing")
     only.add_argument("--report", action="store_true", help="write the report again; ask nothing")
     rank.set_defaults(handler=_rank)
+    read = steps.add_parser(
+        "read", help="ask a free model to read companies' filings (H20); ask what is left today"
+    )
+    read.add_argument(
+        "--prereg",
+        type=Path,
+        default=_in_checkout(READING_PATH),
+        help="the locked pre-registration",
+    )
+    read.add_argument("--minutes", type=int, default=None, help="stop asking after this long")
+    step = read.add_mutually_exclusive_group()
+    step.add_argument(
+        "--load",
+        action="store_true",
+        help="bring files and closes up to date, fix the events, read their texts; ask nothing",
+    )
+    step.add_argument(
+        "--allowance", action="store_true", help="read the free plan's calls a day; ask nothing"
+    )
+    step.add_argument("--report", action="store_true", help="make the reading due; ask nothing")
+    read.set_defaults(handler=_read)

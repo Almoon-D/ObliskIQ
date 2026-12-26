@@ -29,7 +29,8 @@ from .schema_sources import EnvName, Url
 #: The transports the layer speaks: the OpenAI-compatible chat completions, and Anthropic's
 #: Messages API (``llm/transport.py``).
 type LlmProtocol = Literal["openai_compatible", "anthropic"]
-#: How hard a model that takes an effort setting thinks (Anthropic's ``output_config.effort``).
+#: How hard a model that takes an effort setting thinks (Anthropic's ``output_config.effort``, the
+#: ``reasoning_effort`` of an OpenAI-compatible provider).
 type Effort = Literal["low", "medium", "high", "xhigh", "max"]
 
 
@@ -80,9 +81,33 @@ class LlmModelConfig(FrozenModel):
         return self
 
 
+class ReadingConfig(FrozenModel):
+    """Where the exam on companies' filings (H20, DECISIONS D235) reads its public files, and the
+    pace of its questions. What it asks, and how it reads the answers, is its registration's."""
+
+    #: The folder of the files, in the data directory.
+    files_dir: NonEmptyText
+    #: The SEC: every form filed in a quarter, every company's filings, the pages that list its
+    #: files of failed deliveries and of insiders' trades, and its full-text search.
+    form_index_url_template: Annotated[
+        str, Field(pattern=r"^https://\S*\{year\}\S*\{quarter\}\S*\.gz$")
+    ]
+    submissions_zip_url: Annotated[str, Field(pattern=r"^https://\S+\.zip$")]
+    fails_page_url: Url
+    insiders_page_url: Url
+    search_url: Url
+    #: FINRA's volume of every share on a day (``{day}`` as YYYYMMDD).
+    volume_url_template: Annotated[str, Field(pattern=r"^https://\S*\{day\}\S*\.txt$")]
+    #: The address a model answers at under its provider's own protocol, whose refusals name the
+    #: free plan's allowance.
+    allowance_url_template: Annotated[str, Field(pattern=r"^https://\S*\{model_id\}\S*$")]
+    seconds_between_calls: NonNegativeFloat
+    request_timeout_seconds: PositiveInt
+
+
 class ReplayConfig(FrozenModel):
-    """The analyst's replay after its models' cutoff (H15, DECISIONS D191) and the exam of what
-    its models add to simple facts (H19, D214, D221)."""
+    """The analyst's replay after its models' cutoff (H15, DECISIONS D191), the exam of what its
+    models add to simple facts (H19, D214, D221) and the one on companies' filings (H20, D235)."""
 
     #: The most the replay may spend in all, in the providers' price currency: the owner's.
     max_usd: NonNegativeFloat
@@ -105,8 +130,9 @@ class ReplayConfig(FrozenModel):
     history_days: PositiveInt
     #: A probe's answer is one probability.
     probe_max_output_tokens: PositiveInt
-    #: Calls the provider may refuse in a row before the exam's run stops (H19).
+    #: Calls the provider may refuse in a row before an exam's run stops (H19, H20).
     max_failures_in_a_row: PositiveInt
+    reading: ReadingConfig
 
 
 class LlmBudgetConfig(FrozenModel):

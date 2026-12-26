@@ -3204,7 +3204,8 @@ when any of the three conditions is missing or unread (tests); `make check` gree
 ## Session 41 — An exam on company text: special situations in small companies
 
 **Step 1 is done** (D235, 2026-12-25): the count, the power and H20's registration,
-`research/preregistrations/analyst-reads-events.md`. **Step 2** is below.
+`research/preregistrations/analyst-reads-events.md`. **Step 2**, below, is built (v1.25.0). What is left is the run and
+its two readings, by docs/RUNBOOK.md, "The exam on companies' filings".
 
 **Launcher:** `Execute Session 41 exactly as specified in docs/SESSION_PROMPTS.md on main.` (model: Opus 5.6, effort xhigh; network: Full)
 

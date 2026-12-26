@@ -36,9 +36,16 @@ def reading(
     *,
     on: date = date(2027, 1, 5),
     model: str = MODEL,
+    beats_fund: bool | None = None,
 ) -> ExamReading:
     return ExamReading(
-        exam="H19", model_id=model, reading=verdict, estimate=estimate, theta=THETA, read_on=on
+        exam="H19",
+        model_id=model,
+        reading=verdict,
+        estimate=estimate,
+        theta=THETA,
+        beats_fund=beats_fund,
+        read_on=on,
     )
 
 
@@ -140,6 +147,19 @@ def test_the_exam_says_what_was_read_and_what_it_needed(
     assert exam.detail == (
         f"H19 read go on for {MODEL} on 2027-01-05, estimate +0.0200 (0.03 needed)"
     )
+
+
+def test_a_go_on_whose_favourites_did_not_beat_the_fund_opens_nothing(
+    store: Store, shipped_settings: ObliskConfig
+) -> None:
+    """The exam on companies' filings (H20, DECISIONS D235): an edge over other situations that
+    trails a world fund is no reason to buy them with real money."""
+    exam, *_ = conditions(store, shipped_settings, exams=[reading("go_on", beats_fund=False)])
+    assert exam.passed is False
+    assert exam.detail.endswith("(0.03 needed); it did not beat the world fund")
+    exam, *_ = conditions(store, shipped_settings, exams=[reading("go_on", beats_fund=True)])
+    assert exam.passed is True
+    assert exam.detail.endswith("(0.03 needed); it beat the world fund")
 
 
 # ── the weeks of paper ──

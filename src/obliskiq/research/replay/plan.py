@@ -29,6 +29,7 @@ from typing import Final, Literal
 
 from ...config.schema import ObliskConfig
 from ...errors import ReplayRefusedError
+from ..prereg_reading import ReadingModelSpec
 from ..prereg_replay import AnalystReplaySpec, ReplayModelSpec, ReplaySegmentSpec
 from ..prereg_replay import WindowSpec as Window
 
@@ -116,7 +117,9 @@ def model_status(spec: AnalystReplaySpec, settings: ObliskConfig, name: str) -> 
     return cutoff_status(spec.model(name), settings)
 
 
-def cutoff_status(registered: ReplayModelSpec, settings: ObliskConfig) -> str | None:
+def cutoff_status(
+    registered: ReplayModelSpec | ReadingModelSpec, settings: ObliskConfig
+) -> str | None:
     """``None`` when a registered model is configured as registered; else why not."""
     name = registered.name
     configured = settings.llm.models.get(name)

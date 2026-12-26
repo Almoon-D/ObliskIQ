@@ -442,7 +442,8 @@ honest test is forward: the book exists to produce that record and to trade on i
   each company is to beat the median one, and H19 reads what those answers hold beyond the facts the
   question shows: go on, stop or cannot tell, each fixed in its pre-registration. It proposes the
   trading segment or none, and moves no capital. H20 (D235) asks it of what a model reads in a company's
-  filing on a special situation: a spin-off, a merger paid in shares, a tender, a sale, a buyback, insiders buying.
+  filing on a special situation: a spin-off, a merger paid in shares, a tender, a sale, a buyback, insiders
+  buying. A "go on" of H20 counts for real money only if the model's favourites beat the world fund too.
 - **A thesis** names the instrument, what is expected and why, a target, a horizon and what
   would prove it wrong, all fixed before the first order (the lifecycle of item 5 below). An
   idea that lacks one of them is not traded.
@@ -489,8 +490,9 @@ honest test is forward: the book exists to produce that record and to trade on i
   second exam passed.
 - **Real money for the analyst's ideas** (DECISIONS D232, D234). On the live account an idea of the
   analyst enters, or enters again, only while three conditions hold: the last exam that decided
-  on the model that wrote it reads "go on" with an estimate that reaches θ; ideas of that model
-  were held on paper for `promotion.paper_weeks` of days; and a normal idea's round trip fits in
+  on the model that wrote it reads "go on" with an estimate that reaches θ (and, in H20, its
+  favourites beat the world fund, D235); ideas of that model were held on paper for
+  `promotion.paper_weeks` of days; and a normal idea's round trip fits in
   `thesis.analyst_max_round_trip_cost` (1 %) at the account's size in at least one configured
   example. A condition not met, not tested or not readable makes the idea wait (`not_proven`):
   the reserve sells nothing for it, the idea ledger grades it all the same, and one already held

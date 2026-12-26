@@ -8,10 +8,11 @@ config names); the key travels in a header and is never logged or put in an erro
 not one is an :class:`LlmCallError`; a reply without token counts is charged the worst case the
 caller states, never nothing.
 
-Reasoning is output. An OpenAI-compatible provider may leave it out of its completion count and
-only in its total (VERIFY-LIVE(the exam's first batches)), so the output charged is whichever of
-the two is larger. A reply cut at its token cap before it wrote anything was paid for: it is an
-empty answer, not a failed call.
+Reasoning is output. An OpenAI-compatible provider may leave it out of its completion count and only
+in its total (VERIFY-LIVE(the exam's first batches)), so the output charged is whichever of the two
+is larger. A reply cut at its token cap before it wrote anything was paid for: it is an empty
+answer, not a failed call. A model's effort goes in ``reasoning_effort``, which Google's endpoint
+turns into its thinking level (VERIFY-LIVE(Gemma 4 on the free plan)).
 
 Anthropic's Messages API (``docs/knowledge/llm-providers.md``): the system text is its own field,
 the answer's schema goes in ``output_config.format`` without the keywords its structured outputs
@@ -63,7 +64,18 @@ NOT_AN_ANSWER = {"refusal": "the model refused", "max_tokens": "the answer hit i
 
 
 class LlmCallError(UpstreamError):
-    """The provider gave no usable reply."""
+    """The provider gave no usable reply; ``status`` and ``body`` are what it answered instead,
+    where it answered (the key taken out)."""
+
+    def __init__(self, message: str, *, status: int | None = None, body: str = "") -> None:
+        super().__init__(message)
+        self.status = status
+        self.body = body
+
+
+class NoAnswerError(LlmCallError):
+    """The provider took the question and closed it without a text: asking again as if it had
+    refused would have it do the same."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -88,8 +100,12 @@ def _count(usage: Mapping[str, Any], key: str, worst: int) -> int:
 
 
 def _failed(response: httpx.Response, key: str) -> LlmCallError:
-    excerpt = response.text[:ERROR_EXCERPT_CHARS].replace(key, "[key]")
-    return LlmCallError(f"the provider answered HTTP {response.status_code}: {excerpt}")
+    body = response.text.replace(key, "[key]")
+    return LlmCallError(
+        f"the provider answered HTTP {response.status_code}: {body[:ERROR_EXCERPT_CHARS]}",
+        status=response.status_code,
+        body=body,
+    )
 
 
 async def chat(
@@ -100,7 +116,7 @@ async def chat(
     model_id: str,
     messages: Sequence[Mapping[str, str]],
     schema: Mapping[str, Any],
-    temperature: float,
+    temperature: float | None,
     max_tokens: int,
     policy: RetryPolicy,
     worst_input_tokens: int,
@@ -108,8 +124,13 @@ async def chat(
     effort: str | None = None,
 ) -> Reply:
     """One OpenAI-compatible completion; its content and the tokens the provider counted. The
-    provider takes no API version and no effort."""
-    del api_version, effort
+    provider takes no API version. Without a ``temperature`` or an ``effort`` its own stand."""
+    del api_version
+    chosen: dict[str, Any] = {}
+    if temperature is not None:
+        chosen["temperature"] = temperature
+    if effort is not None:
+        chosen["reasoning_effort"] = effort
     response = await request_with_retry(
         client,
         "POST",
@@ -119,7 +140,7 @@ async def chat(
         json_body={
             "model": model_id,
             "messages": list(messages),
-            "temperature": temperature,
+            **chosen,
             "max_tokens": max_tokens,
             "response_format": {
                 "type": "json_schema",
@@ -131,6 +152,8 @@ async def chat(
         raise _failed(response, key)
     try:
         body = response.json()
+        if body["choices"] == []:
+            raise NoAnswerError("the provider's reply holds no message")
         choice = body["choices"][0]
         content = choice["message"].get("content")
     except (ValueError, KeyError, IndexError, TypeError, AttributeError) as exc:
@@ -138,7 +161,7 @@ async def chat(
     if content is None and choice.get("finish_reason") == CUT:
         content = ""
     if not isinstance(content, str):
-        raise LlmCallError("the provider's message is not text")
+        raise NoAnswerError("the provider's message is not text")
     usage = body.get("usage") if isinstance(body.get("usage"), dict) else {}
     sent = _count(usage, "prompt_tokens", worst_input_tokens)
     written = _count(usage, "completion_tokens", max_tokens)
@@ -166,7 +189,7 @@ async def messages_api(
     model_id: str,
     messages: Sequence[Mapping[str, str]],
     schema: Mapping[str, Any],
-    temperature: float,
+    temperature: float | None,
     max_tokens: int,
     policy: RetryPolicy,
     worst_input_tokens: int,

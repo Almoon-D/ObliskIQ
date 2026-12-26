@@ -492,6 +492,28 @@ SHAPE = {
         "probability:REAL, error:TEXT, input_tokens:INTEGER!, output_tokens:INTEGER!, "
         "cost_usd:REAL!, produced_at:TEXT!, record:TEXT!"
     ),
+    # 033_analyst_reading
+    "reading_parts": "exam:TEXT!*, part:TEXT!*, fixed_at:TEXT!",
+    "reading_events": (
+        "event_id:INTEGER*, exam:TEXT!, part:TEXT!, kind:TEXT!, cik:INTEGER!, filed:TEXT!, "
+        "accession:TEXT!, company:TEXT!, ticker:TEXT, industry:TEXT!, sic:TEXT!, source:TEXT, "
+        "price:REAL, facts:TEXT!, purchases:TEXT, results:TEXT"
+    ),
+    "reading_texts": "event_id:INTEGER*, text:TEXT!",
+    "reading_questions": (
+        "exam:TEXT!*, quarter:TEXT!*, seq:INTEGER!*, sheet_date:TEXT!, ticker:TEXT!, "
+        "company:TEXT!, rose:INTEGER!"
+    ),
+    "reading_calls": (
+        "call_id:INTEGER*, event_id:INTEGER!, provider:TEXT!, model_id:TEXT!, setting:TEXT!, "
+        "turn:INTEGER!, status:TEXT!, probability:REAL, output:TEXT!, error:TEXT, "
+        "prompt_sha256:TEXT!, input_tokens:INTEGER!, output_tokens:INTEGER!, cost_usd:REAL!, "
+        "produced_at:TEXT!, record:TEXT!"
+    ),
+    "reading_reports": (
+        "exam:TEXT!*, companies:TEXT!*, read_on:TEXT!, reading:TEXT!, estimate:REAL, "
+        "beats_fund:INTEGER, report:TEXT!"
+    ),
 }
 
 INDEXES = {

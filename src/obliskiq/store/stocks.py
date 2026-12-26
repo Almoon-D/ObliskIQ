@@ -11,7 +11,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 """
 
 import sqlite3
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from datetime import date, datetime
 from typing import NamedTuple
 
@@ -191,6 +191,16 @@ def symbol_ciks(store: Store, *, as_of: date) -> dict[str, int]:
         (cutoff_text(as_of),),
     ).fetchall()
     return {row["ticker"]: row["cik"] for row in rows}
+
+
+def names_held(store: Store, *, as_of: date) -> tuple[tuple[str, int], ...]:
+    """Every ticker a company has been listed under by the end of ``as_of``, with the company, by
+    ticker: a ticker two have had is there twice."""
+    rows = store.execute(
+        "SELECT ticker, cik FROM stock_names WHERE known_at < ? ORDER BY ticker, cik",
+        (cutoff_text(as_of),),
+    )
+    return tuple((row["ticker"], row["cik"]) for row in rows)
 
 
 def handed_over(store: Store, *, as_of: date) -> dict[str, date]:
@@ -387,6 +397,29 @@ def bars_since(store: Store, *, since: date, as_of: date) -> tuple[HeldBar, ...]
     return tuple(
         HeldBar(row[0], date.fromisoformat(row[1]), row[2], row[3], row[4]) for row in rows
     )
+
+
+def bars_of(store: Store, symbol: str, *, as_of: date) -> tuple[HeldBar, ...]:
+    """Every bar of a symbol to ``as_of`` collected by its end, by session."""
+    rows = store.execute(
+        "SELECT symbol, session, close, volume, change FROM stock_bars "
+        "WHERE symbol = ? AND known_at < ? AND session <= ? ORDER BY session",
+        (symbol, cutoff_text(as_of), date_text(as_of)),
+    )
+    return tuple(
+        HeldBar(row[0], date.fromisoformat(row[1]), row[2], row[3], row[4]) for row in rows
+    )
+
+
+def changes(store: Store, *, as_of: date) -> Iterator[tuple[str, date, float]]:
+    """Every change of a session to ``as_of`` collected by its end, with its symbol, one at a time:
+    there are millions."""
+    for row in store.execute(
+        "SELECT symbol, session, change FROM stock_bars "
+        "WHERE change IS NOT NULL AND known_at < ? AND session <= ?",
+        (cutoff_text(as_of), date_text(as_of)),
+    ):
+        yield row[0], date.fromisoformat(row[1]), row[2]
 
 
 def recent_bars(store: Store, *, sessions: int, as_of: date) -> tuple[HeldBar, ...]:

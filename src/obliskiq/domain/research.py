@@ -125,22 +125,30 @@ class Trial(DomainModel):
 
 
 class ExamReading(DomainModel):
-    """What a locked exam of the analyst's models read of one of them (H19's three readings), as
-    ``research/pattern_registry.yaml`` records it. ``theta`` is the registration's: the effect
-    that pays for its own trading."""
+    """What a locked exam of the analyst's models read of one of them (three readings, H19's and
+    H20's), as ``research/pattern_registry.yaml`` records it. ``theta`` is the registration's: the
+    effect that pays for its own trading. ``beats_fund`` is whether the model's favourites beat the
+    world fund, for an exam that asks it (H20); ``None`` for one that does not."""
 
     exam: NonEmptyText
     model_id: NonEmptyText
     reading: Literal["go_on", "stop", "cannot_tell"]
     estimate: Annotated[float, Field(allow_inf_nan=False)] | None
     theta: Annotated[float, Field(gt=0)]
+    beats_fund: bool | None = None
     read_on: date
 
     @property
     def passed(self) -> bool:
-        """Whether the model may trade real money by it: it adds something, and the estimate
-        reaches what pays for it (DECISIONS D232)."""
-        return self.reading == "go_on" and self.estimate is not None and self.estimate >= self.theta
+        """Whether the model may trade real money by it: it adds something, the estimate reaches
+        what pays for it (DECISIONS D232) and, where the exam asks, its favourites beat the world
+        fund (DECISIONS D235)."""
+        return (
+            self.reading == "go_on"
+            and self.estimate is not None
+            and self.estimate >= self.theta
+            and self.beats_fund is not False
+        )
 
 
 class RegisteredHypothesis(DomainModel):

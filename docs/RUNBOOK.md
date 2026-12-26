@@ -504,6 +504,58 @@ The figures here are only an example:
         gemini-helium: {reading: go_on, estimate: 0.031}
 ```
 
+## The exam on companies' filings (two readings, at no cost)
+
+The exam (H20, `research/preregistrations/analyst-reads-events.md`, DECISIONS D235) shows a free model what a
+company has just filed on a special situation (a buyback, insiders buying, a sale, a merger) and asks how likely
+its share is to beat its industry over the next thirteen weeks. A session runs it from the cloud, **free or not at
+all**: it refuses a model with a price, and `llm.replay.max_usd` stays at 0. It uses the store the H19 exam leaves,
+with its closes, and touches neither the forward record, the broker nor a gate. It needs `SEC_USER_AGENT`,
+`GEMINI_API_KEY` and about 6 GB of disk.
+
+1. **After H19.** Nothing is asked until H19's entry in `research/pattern_registry.yaml` has its outcome: both use
+   the same free key. The command refuses before that; `--load` does not ask, so it can run at any time.
+2. **Load** (no cost): `uv run obliskiq research replay read --load`. It brings the SEC's, FINRA's and Yahoo's files
+   up to yesterday (about 4 GB the first time, only what is new later), fixes the events of each part whose dates are
+   over and reads the filings to show. Count on an hour and a half: an hour for the closes of some 6,800 shares and
+   half an hour for the filings. Run it again if it stops: what it has read is kept. **At the earliest on 7
+   January 2027** for the first reading: the SEC posts a quarter's insider trades about a week after it ends, and the
+   command says which file it waits for. Once a part is fixed it never changes.
+3. **The calls a day**: `uv run obliskiq research replay read --allowance`. It sends up to 100 requests that Google
+   refuses as malformed, answers none and charges nothing for, and keeps the daily limit it finds. They spend that
+   day's calls, so the questions start the next day. Under 100 a day the exam is not run and the owner is told.
+4. **The questions**, once a day until none is left: `uv run obliskiq research replay read` (`--minutes 50` to stop
+   it in time). About 2,450 in all for the first reading, one filing each, four seconds apart at least: 80 a day end
+   it by 8 February, and a later end only makes the reading later. When the day's calls end it stops and says how
+   many are left; a call Google refuses stays pending, and no answer is asked for twice. The day ends at midnight in
+   California (09:00 in Madrid). It never shows a result.
+5. **The first reading**, companies of all sizes, **from 8 February 2027**: `--load` once more, for the closes, then
+   `uv run obliskiq research replay read --report`. It refuses before that day, while a filing is still to be asked,
+   or without the closes of the thirteen weeks. It makes the reading once, writes
+   `research/reports/analyst-reads-events.md` and prints it. It says nothing by size of company.
+6. **The second reading**, small companies alone, **from 7 July 2027**: `--load` from about 7 April, when the first
+   quarter's insider trades are out, then steps 4 and 5 again. Only the events filed since November are asked.
+
+Keep the replay's store between the two readings: the fixed events, the answers and the closes of shares that Yahoo
+drops meanwhile live only there. The files under `reading/` can be read again.
+
+The report gives each reading (go on, stop or cannot tell), what it does not say, and how the fifth of the filings
+the model likes best did against the world fund, in euros and after costs. It proposes and never changes anything.
+
+**Recording it.** As with H19, the session that merges the report writes the reading in the exam's entry of
+`research/pattern_registry.yaml`, by group and with the comparison with the fund. "Go on" opens nothing for real
+money unless `beats_fund` is `true`; without that line the entry cannot be read, which counts as no exam. The figures
+here are only an example:
+
+```yaml
+    outcome:
+      groups:
+        all:
+          read_on: 2027-02-08
+          models:
+            gemma-4-31b-it: {reading: go_on, estimate: 0.12, beats_fund: false}
+```
+
 ## A listed stock's ISIN (owner, once, after the paper login works)
 
 Whether IBKR's contract info states a share's ISIN decides whether `idea isin` stays the only

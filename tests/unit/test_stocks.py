@@ -497,6 +497,36 @@ async def test_a_read_chains_on_from_the_last_session_held(
     assert len(asked) == 1
 
 
+def test_a_symbol_s_bars_and_every_change_are_those_known_by_the_day(store: Store) -> None:
+    days = [date(2026, 11, 10), date(2026, 11, 11), date(2026, 11, 12)]
+    late = datetime(2026, 11, 20, tzinfo=UTC)
+
+    def known(symbol: str, day: date) -> datetime:
+        at_the_close = datetime.combine(day, time(22), tzinfo=UTC)
+        return late if (symbol, day) == ("AAA", days[1]) else at_the_close
+
+    stocks_repo.save_bars(
+        store,
+        [
+            StockBar(
+                symbol=symbol,
+                session=day,
+                close=10.0,
+                volume=1.0,
+                change=None if day == days[0] else 0.01,
+                known_at=known(symbol, day),
+            )
+            for symbol in ("AAA", "BBB")
+            for day in days
+        ],
+    )
+    held = stocks_repo.bars_of(store, "AAA", as_of=days[1])
+    assert [(bar.session, bar.change) for bar in held] == [(days[0], None)]
+    assert [b.session for b in stocks_repo.bars_of(store, "AAA", as_of=late.date())] == days
+    assert list(stocks_repo.changes(store, as_of=days[1])) == [("BBB", days[1], 0.01)]
+    assert len(list(stocks_repo.changes(store, as_of=late.date()))) == 4
+
+
 # ── the screen ──
 
 
@@ -929,6 +959,10 @@ def test_a_ticker_another_company_had_before_brings_none_of_its_bars(
     )
     assert stocks_repo.handed_over(store, as_of=AS_OF) == {"AAA": taken.date()}
     assert stocks_repo.handed_over(store, as_of=taken.date() - timedelta(days=1)) == {}
+    both = [cik for ticker, cik in stocks_repo.names_held(store, as_of=AS_OF) if ticker == "AAA"]
+    assert (len(both), 77 in both) == (2, True)
+    earlier = stocks_repo.names_held(store, as_of=taken.date() - timedelta(days=1))
+    assert ("AAA", 77) not in earlier
     after = stock_screen(store, shipped_settings, as_of=AS_OF)
     assert "AAA" not in {line.ticker for line in after.lines}
     # Too few sessions of its own to know what trades of it.

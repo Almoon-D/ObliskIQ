@@ -29,8 +29,9 @@ session in a thread of its own:
 5. **The first verdict decides** (below).
 6. **Session 38, an analyst's stock reaches paper unaided.**
 7. **Session 41, an exam on company text:** H20 is registered (D235): a free model reads what companies file on
-   special situations. Step 2 builds it and asks once H19 has finished with the free key. Two readings: companies
-   of all sizes from 8 February 2027, small ones alone from 7 July 2027.
+   special situations. Built; it asks from the cloud once H19 has finished with the free key and the SEC has posted
+   the last quarter's insider trades, about 7 January (docs/RUNBOOK.md, "The exam on companies' filings"). Two
+   readings: companies of all sizes from 8 February 2027, small ones alone from 7 July 2027.
 8. **Session 20a, the order path's mutants**, when real money is near.
 
 H15's second run waits: by its own power table it cannot see the effect it looks for, its leak control
@@ -128,7 +129,7 @@ fees without borrowing.
 | 37 | What the analyst adds to simple facts | H17 pre-registered first (H16 could not tell, D213); what the models' answers hold beyond the facts they are shown | built; being asked on the free plan as H19 (D221) | v1.19.0 |
 | 38 | An analyst's stock reaches paper unaided | the ISIN from a free official source, cross-checked by the broker; the whole chain tested once | after 37, unless it reads stop | |
 | 40 | Growth first | the reserve runs D50, the loss brake reads the ideas alone, the live ceiling for ideas is one half, and the analyst's enter it on three conditions | done (no IBKR call) | v1.24.0 |
-| 41 | An exam on company text | special situations, small companies apart: how many, what the exam would see, its registration (H20) and its run | step 1 done: registered (D235); step 2 can be built now and asks no model before H19 ends | |
+| 41 | An exam on company text | special situations, small companies apart: how many, what the exam would see, its registration (H20) and its run | registered (D235) and built; it asks from about 7 January 2027, once H19 has ended | v1.25.0 |
 | 39 | Fund costs and alert noise | what is still right in PRs 104 and 113 | done (no IBKR call; two Xetra pins are the owner's) | v1.14.0 |
 | 15 | Event sleeve (the Asymmetry Hunter) | components, measured independence, lifecycle, triggers | retired (D212): Session 34's events reach the thesis book and H14 grades them | |
 | 16 | LLM layer | provider and model registry, evaluation set, budget, structured outputs, six roles | retired (D212): 28, 33 and 35 built what it was for | |
@@ -157,6 +158,22 @@ Session 4c (D61). Entries before Session 13 are in `docs/archive/ROADMAP_LOG.md`
 | Would paid or free data let the Hunter run? | No. The constraint is the effect the literature supports, not the data; no free source keeps the history of delisted names in the US, Japan, the UK or Germany (the SEC's fails-to-deliver files give some closes of the US ones, D235), and a survivor-only test is never run. Free data is used forward only, as an untested screen for the thesis book | D180, `docs/knowledge/research-sources.md` |
 
 ## Session log
+
+### Session 41, step 2 — The exam on companies' filings, built (2026-12-26, v1.25.0)
+
+- **Landed:** `obliskiq research replay read` loads the SEC's, FINRA's and Yahoo's files, fixes the events, reads
+  the free plan's calls a day, asks day by day and makes each reading once; H20's lock; migration 033. No model
+  was asked: the command refuses until H19's outcome is in the registry.
+- **The same as the exploration:** on the real files its events, prices, facts, outcomes and measure equal
+  `research/explore/special_situations` (6,874 rows, no difference); the tests hold it on a fixture.
+- **Real money:** a "go on" of H20 opens nothing unless the model's favourites beat the world fund too; a record that
+  does not say so cannot be read.
+- **Found:** the SEC posts a quarter's insider trades about a week after it ends, so the first reading's events can be
+  fixed, and asked, from about 7 January 2027; the second's from about 7 April.
+- **Rehearsed on the real sources, with no model** and without October's insider trades, not out yet: 2,965 events in
+  the first reading's window, 2,447 to ask about, and the text of every one read.
+- **Deferred (Follow-ups):** none. **VERIFY-LIVE:** Gemma 4 on the free plan, at the first allowance and answers.
+- **Next:** the load, the allowance and the questions, by the RUNBOOK; the first reading from 8 February.
 
 ### Session 41, step 1 — H20 registered: an exam on company text (2026-12-25)
 
@@ -1303,7 +1320,7 @@ settles it.
 | Gemini Flash (`gemini-3.8-flash`) as `mid`'s dossier model: a structured answer inside the schema (it answered 503 "high demand" on 2026-11-27) | 33 | the first analyst run on the machine |
 | The SEC's quarterly `xbrl.idx` (pipe rows after a dashed line) and the bulk `companyfacts.zip` (one `CIK##########.json` a company) as `research replay load` reads them (`VERIFY-LIVE(the SEC's bulk files)`, D199): settled from the cloud [SEC ✓ 2026-12-23], `docs/knowledge/research-sources.md` | 35 | settled (37) |
 | Gemini Helium's reasoning and 120 answers inside 32,768 output tokens, and whether the reply's `usage` counts the reasoning in `completion_tokens` or only in its total (`VERIFY-LIVE(the exam's first batches)`, H19's first check) | 37 | the exam's first ten batches |
-| Gemma 4 31B on the free plan: its calls a day (H20 needs 100), a call of 24,000 characters within its tokens a minute, a system instruction, a temperature of 0, high reasoning and a structured answer (`VERIFY-LIVE(Gemma 4 on the free plan)`) | 41, step 2 | H19's last call |
+| Gemma 4 31B on the free plan: its calls a day (H20 needs 100), a call of 24,000 characters within its tokens a minute, a system instruction, a temperature of 0, high reasoning and a structured answer (`VERIFY-LIVE(Gemma 4 on the free plan)`) | 41 | the first `research replay read --allowance` and first check, after H19's last call |
 | The days the exam takes on the free plan, its cost at the paid price against the worst case `--cost` prints, and what share of the batches comes back valid | 37 | the end of `research replay rank` |
 | The replay's cost: a replayed sheet's scan and dossiers against `unit_worst`, and the probe's answers inside `probe_max_output_tokens` (`VERIFY-LIVE(the replay's spend)`) | 35 | the owner's first `research replay run` |
 | `sec_filings` on the machine: the daily index's rows, an 8-K header's items and a 424B4's cover and lock-up read as the fixtures were, inside the SEC's pace (`VERIFY-LIVE(the SEC's filings in service)`, D200) | 34 | the owner's first `sources run sec_filings` |

@@ -141,7 +141,13 @@ def policy(shipped_settings: ObliskConfig) -> RetryPolicy:
     return RetryPolicy.from_settings(shipped_settings.http.model_copy(update={"retries": 0}))
 
 
-async def call(client: httpx.AsyncClient, policy: RetryPolicy) -> Any:
+async def call(
+    client: httpx.AsyncClient,
+    policy: RetryPolicy,
+    *,
+    temperature: float | None = 0,
+    effort: str | None = None,
+) -> Any:
     return await chat(
         client,
         base_url="https://generativelanguage.googleapis.com/v1beta/openai/",
@@ -149,10 +155,11 @@ async def call(client: httpx.AsyncClient, policy: RetryPolicy) -> Any:
         model_id="m",
         messages=[{"role": "user", "content": "hi"}],
         schema={"type": "object"},
-        temperature=0,
+        temperature=temperature,
         max_tokens=50,
         policy=policy,
         worst_input_tokens=40,
+        effort=effort,
     )
 
 
@@ -170,11 +177,24 @@ async def test_a_call_sends_the_key_the_schema_and_counts_the_tokens(policy: Ret
             assert body["response_format"]["type"] == "json_schema"
             assert body["temperature"] == 0
             assert body["max_tokens"] == 50
+            assert "reasoning_effort" not in body
             route.mock(return_value=completion("{}", usage={"prompt_tokens": -1}))
             worst = await call(client, policy)
             assert (worst.input_tokens, worst.output_tokens) == (40, 50)  # never charged nothing
             route.mock(return_value=completion("{}"))
             assert (await call(client, policy)).output_tokens == 50
+
+
+async def test_a_model_s_effort_is_sent_and_no_temperature_leaves_the_provider_s_own(
+    policy: RetryPolicy,
+) -> None:
+    async with httpx.AsyncClient() as client:
+        with respx.mock as router:
+            route = router.post(COMPLETIONS).mock(return_value=completion("{}"))
+            await call(client, policy, temperature=None, effort="high")
+            body = json.loads(route.calls.last.request.content)
+    assert body["reasoning_effort"] == "high"
+    assert "temperature" not in body
 
 
 async def test_reasoning_left_out_of_the_completion_count_is_charged_from_the_total(
@@ -225,7 +245,10 @@ async def test_a_reply_that_is_not_one_is_an_error_that_never_repeats_the_key(
             router.post(COMPLETIONS).mock(return_value=response)
             with pytest.raises(LlmCallError, match=message) as raised:
                 await call(client, policy)
-    assert KEY not in str(raised.value)
+    assert KEY not in str(raised.value) + raised.value.body
+    refused = response.status_code != 200
+    assert raised.value.status == (response.status_code if refused else None)
+    assert bool(raised.value.body) is refused
 
 
 # ── the run ──
