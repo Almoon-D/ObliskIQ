@@ -80,6 +80,7 @@ class CappedBook:
         self._cap = settings.capital.cap_base
         self._base = settings.account.base_currency
         self._pairs = tuple(settings.execution.currency.pairs)
+        self._raise_days = settings.capital.reservations.raise_days
         self._directory = directory
         #: Whether the bot manages a capped book; otherwise the account's cash is the book's.
         self.applies = settings.capital.mode == "cap"
@@ -180,10 +181,13 @@ class CappedBook:
             return max(moves)
         return repo.cash_first_held(store, currency, as_of=as_of)
 
-    def _reserved(self, store: Store) -> dict[str, Decimal]:
-        """The withdrawals the owner has asked for, by currency."""
+    def _reserved(self, store: Store, *, as_of: date) -> dict[str, Decimal]:
+        """The withdrawals being raised on ``as_of``, by currency: until its window opens, a
+        withdrawal's money stays invested (``capital/managed.py``)."""
         reserved: dict[str, Decimal] = {}
         for reservation in capital_repo.reservations(store, [ReservationState.OPEN]):
+            if reservation.raised_from(self._raise_days) > as_of:
+                continue
             reserved[reservation.currency] = (
                 reserved.get(reservation.currency, ZERO) + reservation.amount
             )
@@ -192,12 +196,12 @@ class CappedBook:
     def spendable(
         self, store: Store, mode: ExecutionMode, rates: Mapping[str, Decimal], *, as_of: date
     ) -> Decimal | str:
-        """The book's cash less the open reservations, in the base currency; why, when it cannot
-        be valued."""
+        """The book's cash less the withdrawals being raised, in the base currency; why, when it
+        cannot be valued."""
         cash = self.cash(store, mode, as_of=as_of)
         if isinstance(cash, str):
             return cash
-        for currency, amount in self._reserved(store).items():
+        for currency, amount in self._reserved(store, as_of=as_of).items():
             cash[currency] = cash.get(currency, ZERO) - amount
         return _valued(cash, rates)
 
@@ -219,7 +223,7 @@ class CappedBook:
             return {
                 *(line.currency for line in cash.lines if line.rate_to_base is not None),
                 *(currency for currency, amount in owned.items() if amount != ZERO),
-                *self._reserved(store),
+                *self._reserved(store, as_of=as_of),
             }
 
         found: dict[str, Decimal] = {}

@@ -8,6 +8,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 import asyncio
 import json
 from datetime import UTC, date, datetime, timedelta
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
@@ -40,6 +41,8 @@ async def test_the_digest_writes_the_board_and_sends_the_dashboard(make: Any) ->
     board = json.loads((data_dir / "board.json").read_text(encoding="utf-8"))
     assert board["mode"] == "shadow"
     assert any(p["symbol"] == "IBGM" for p in board["book"]["positions"])
+    idle = {reason: Decimal(amount) for reason, amount in board["book"]["idle_cash"].items()}
+    assert sum(idle.values()) == Decimal(board["book"]["capital"]["book_cash"])
     assert board["performance"]["measured"] is True
     assert isinstance(board["patterns"], list)
     page = (data_dir / "dashboard.html").read_text(encoding="utf-8")

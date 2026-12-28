@@ -26,7 +26,8 @@ equity_risk:
 # block (lite's config.yaml:145-155, @b1ebd49) with lite's values, and the keys the hard
 # breaker and the measurement need. Both breakers measure the managed book's fall, flows
 # neutralised, beyond the equity reference's fall over the same days, so a market's fall the
-# owner accepts trips neither (DECISIONS D147, D163). Neither sells anything.
+# owner accepts trips neither (DECISIONS D147, D163). Neither sells anything, and while one refuses
+# every buy the reserve sells only for its trend brake (D240).
 portfolio_circuit_breaker:
   # New buys are frozen while the book has fallen more than this beyond the equity reference
   # within the rolling window. QUOTED: compared exactly. lite.

@@ -181,8 +181,8 @@ async def test_the_cash_line_meets_a_reservation_at_once_and_investable_drops(ri
     # The rebalancer spends nothing that is reserved, and recomputes its targets on 700.
     rebalance = await make_rebalancer(rig).survey(PAPER)
     assert rebalance.spendable == D(1000) - D(300) - D(25)
-    # 95 % of 700: the thesis book holds and has approved nothing, so the reserve gives up none.
-    assert rebalance.core_capital == D(665)
+    # 99 % of 700: the thesis book holds and has approved nothing, so the reserve gives up none.
+    assert rebalance.core_capital == D(693)
     assert "R1" in plan.render()
     assert "from the cash line" in plan.render()
 
@@ -382,6 +382,9 @@ async def test_a_weak_position_goes_at_once_and_a_strong_one_waits_for_the_last_
     parts = capital_parts(rig, strategy=strategy)
     due = date(2026, 11, 13)  # a Friday: settled by Wednesday the 11th
     await reserve(rig, "950", due)  # 374.66 of cash: all of IBGM and one EMIM
+    early = (await survey(parts)).lines[0].sales
+    assert [sale.today_units for sale in early] == [0, 0]  # both earn until the window opens
+    rig.clock.now = datetime(2026, 10, 30, 9, 0, tzinfo=UTC)  # fourteen days before
     plan = await survey(parts)
     weak, strong = plan.lines[0].sales
     assert (weak.symbol, weak.pace, weak.today_units) == ("IBGM", Pace.NOW, D(3))
@@ -422,7 +425,7 @@ async def test_an_overweight_is_sold_at_once(rig: Any) -> None:
     # Before the core's first survey it states no target: the line ranks as an ordinary one.
     (sale, *_) = (await survey(parts)).lines[0].sales
     assert sale.category is Category.ORDINARY
-    # Its survey notes the target portfolio: 887.50 held against 68 % of 950.
+    # Its survey notes the target portfolio: 887.50 held against 68 % of 990.
     await make_rebalancer(rig, value=parts.value).survey(PAPER)
     (sale, *_) = (await survey(parts)).lines[0].sales
     assert (sale.category, sale.pace) == (Category.OVERWEIGHT, Pace.NOW)

@@ -246,17 +246,27 @@ def thesis_commitment(view: CapitalView, approved: Sequence[Thesis]) -> Decimal:
     """What the thesis book holds or has approved, in the base currency: its satellite and option
     holdings at their value, and each approved thesis's size that no holding of its own carries
     yet (``approved``: the theses approved and not filled, of the view's mode)."""
-    held = {
+    held = _thesis_holdings(view)
+    return sum(held.values(), ZERO) + approved_unfilled(view, approved)
+
+
+def _thesis_holdings(view: CapitalView) -> dict[int, Decimal]:
+    return {
         holding.conid: holding.value or ZERO
         for holding in view.holdings
         if holding.sleeve in (Sleeve.SATELLITE, Sleeve.OPTIONS)
     }
+
+
+def approved_unfilled(view: CapitalView, approved: Sequence[Thesis]) -> Decimal:
+    """What the ``approved`` theses will still take: each one's size less its own holding."""
+    held = _thesis_holdings(view)
     waiting = ZERO
     for thesis in approved:
         size = thesis.size_base or ZERO
         conid = thesis.instrument.conid
         waiting += max(ZERO, size - (held.get(conid, ZERO) if conid is not None else ZERO))
-    return sum(held.values(), ZERO) + waiting
+    return waiting
 
 
 async def reserve_budget(
@@ -268,25 +278,30 @@ async def reserve_budget(
     today: date,
 ) -> Decimal:
     """The reserve's budget now: its allocation in ``mode`` less what the thesis book holds or
-    has approved (D159 amended, D185). Capital no thesis has taken waits in the reserve; a
-    thesis approved without the cash for it is funded by the reserve's funding sale
-    (``capital/planner.py``)."""
+    has approved (D159 amended, D185), plus the withdrawals whose window has not opened (D240).
+    Capital no thesis has taken waits in the reserve; a thesis approved without the cash for it is
+    funded by the reserve's funding sale (``capital/planner.py``)."""
     allocation = await allocation_now(worker, settings, view.investable, mode)
-    return max(ZERO, allocation.core - await committed_now(worker, view, mode, today=today))
+    committed = await committed_now(worker, view, mode, today=today)
+    return max(ZERO, allocation.core + view.waiting - committed)
 
 
 async def committed_now(
     worker: StoreWorker, view: CapitalView, mode: ExecutionMode, *, today: date
 ) -> Decimal:
     """What the thesis book holds or has approved in ``mode`` (:func:`thesis_commitment`)."""
-    approved = [
+    return thesis_commitment(view, await approved_now(worker, mode, today=today))
+
+
+async def approved_now(worker: StoreWorker, mode: ExecutionMode, *, today: date) -> list[Thesis]:
+    """The theses approved in ``mode`` and not filled yet."""
+    return [
         thesis
         for thesis in await worker.run(
             thesis_repo.theses, as_of=today, states=[ThesisState.APPROVED]
         )
         if thesis.mode is mode
     ]
-    return thesis_commitment(view, approved)
 
 
 def sleeve_budget(settings: ObliskConfig, sleeve: Sleeve) -> Decimal:

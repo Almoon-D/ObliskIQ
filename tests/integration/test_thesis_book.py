@@ -1550,7 +1550,7 @@ async def test_the_reserve_sells_nothing_for_an_idea_real_money_may_not_buy(
 ) -> None:
     """The one sale a cycle is left for the owner's idea behind it."""
     s = await small_account(make, shipped_settings, cap_base=100000)
-    s.broker.cash = {"EUR": (D(3000), None)}
+    s.broker.cash = {"EUR": (D(2000), None)}
     s.broker.nav = D(100000)
     await analyst_idea(s)
     await idea(s)
@@ -1560,6 +1560,26 @@ async def test_the_reserve_sells_nothing_for_an_idea_real_money_may_not_buy(
     assert [f.code.value for f in first.findings] == ["no_cash", "not_proven"], plan.render()
     assert (first.action, second.action) == ("wait", "fund"), plan.render()
     assert len(reserve.asked) == 1
+
+
+async def test_the_reserve_raises_what_the_conversion_needs_beside_the_idea(
+    make: Any, shipped_settings: ObliskConfig
+) -> None:
+    """An idea in dollars: its size, the conversion's limit and the dollars' working balance."""
+    s = await small_account(make, shipped_settings, cap_base=100000)
+    s.broker.cash = {"EUR": (D(2000), None)}
+    s.broker.nav = D(100000)
+    await idea(s, symbol="FCX")
+    reserve = _Reserve()
+    plan = await book(s, funding=reserve).survey(ExecutionMode.LIVE)
+    funded = only(plan)
+    assert funded.action == "fund", plan.render()
+    assert funded.size_base is not None
+    currency = s.path.settings.execution.currency
+    floor = D(100000) * s.path.settings.capital.budgets.cash_floor
+    free = D(2000) - s.path.settings.execution.pretrade.cash_floor - floor - currency.buffer_base
+    (need,) = reserve.asked
+    assert need == funded.size_base * (1 + currency.limit_fraction) - free
 
 
 async def test_an_idea_of_the_analyst_already_held_leaves_whatever_its_conditions(

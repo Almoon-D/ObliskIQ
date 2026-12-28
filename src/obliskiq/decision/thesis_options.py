@@ -244,7 +244,7 @@ class ThesisOptions:
         found = self._gate.market(thesis, facts)
         if any(finding.permanent for finding in found):
             return found
-        spendable = max(ZERO, read.spendable - spent)
+        spendable = read.room.largest(underlying.currency, spent)
         chosen = await self._worker.run(
             self._link.choose,
             thesis,
@@ -413,7 +413,9 @@ class ThesisOptions:
         live = await self._capital.valuer.unit(chosen.option_conid, read.cash)
         if live.unit is None:
             found.append(Finding(Reason.NO_QUOTE, f"{chosen.symbol} has no quote"))
-        elif live.unit * chosen.contracts > min(status.available, read.spendable):
+        elif live.unit * chosen.contracts > min(
+            status.available, read.room.largest(chosen.currency, ZERO)
+        ):
             locked = f" (locked by {status.locked_by})" if status.locked_by else ""
             found.append(
                 Finding(

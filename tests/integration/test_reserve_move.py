@@ -16,6 +16,7 @@ from service_rig import SERVICE_VENUES
 from xetra_rig import CONID, OPEN, XETRA, month_end_closes, sized, xetra_rig
 
 from obliskiq.calendars.service import Calendars
+from obliskiq.capital.idle import IdleReason
 from obliskiq.config import ObliskConfig
 from obliskiq.decision.breakers import TRIPPED_STATE
 from obliskiq.decision.rebalance_core import CoreRebalancer, RebalancePlan
@@ -202,40 +203,52 @@ async def test_while_the_market_trends_down_three_quarters_wait_in_the_money_fun
     assert held["XEON"] == pytest.approx(D("0.75"), abs=D("0.005"))
 
 
-async def test_a_loss_of_the_world_fund_sold_two_months_ago_or_less_leaves_the_money_waiting(
+class Lots:
+    """A tax record under which buying any of ``barred`` would undo a loss already taken."""
+
+    def __init__(self, *barred: str) -> None:
+        self.barred = {CONID[symbol] for symbol in barred}
+
+    async def hooks(self) -> Any:
+        return self
+
+    def complete(self, conid: int, units: Decimal) -> bool:
+        return True
+
+    def basis(self, conid: int) -> Decimal:
+        return D(0)
+
+    def trial_tax(self, sales: Any, *, on: date) -> Decimal:
+        return D(0)
+
+    def purchase_defers_loss(self, conid: int, on: date) -> bool:
+        return conid in self.barred
+
+
+async def test_a_loss_of_the_world_fund_sold_two_months_ago_or_less_buys_its_twin(
     rig: Any, shipped_settings: ObliskConfig
 ) -> None:
-    class Lots:
-        """A tax record under which buying the world fund would undo a loss already taken."""
-
-        async def hooks(self) -> Any:
-            return self
-
-        def complete(self, conid: int, units: Decimal) -> bool:
-            return True
-
-        def basis(self, conid: int) -> Decimal:
-            return D(0)
-
-        def trial_tax(self, sales: Any, *, on: date) -> Decimal:
-            return D(0)
-
-        def purchase_defers_loss(self, conid: int, on: date) -> bool:
-            return conid == CONID["SPPW"]
-
+    """No research history measures the two funds here, as on the owner's machine: both track
+    MSCI World, so the money does not wait two months for the first (DECISIONS D240)."""
     book = await risk_balance(rig, shipped_settings, "100000")
     before = book.held()
-    move = make_rebalancer(rig, sized(shipped_settings, "D50", "100000"), tax=Lots())
-    plan, trades = await book.cycle(move)
-    assert "it would defer a loss the two-month rule still holds open" in plan.render()
-    assert bought(trades) == {}
+    move = make_rebalancer(rig, sized(shipped_settings, "D50", "100000"), tax=Lots("SPPW"))
+    _, trades = await book.cycle(move)
+    assert set(bought(trades)) == {"XDWD"}
     assert set(sold(trades)) == set(before) - KEPT
 
 
-async def test_with_its_breakers_latched_the_book_sells_and_buys_nothing_until_they_are_reset(
+async def test_with_the_twin_barred_too_the_money_waits(
     rig: Any, shipped_settings: ObliskConfig
 ) -> None:
     book = await risk_balance(rig, shipped_settings, "100000")
+    move = make_rebalancer(rig, sized(shipped_settings, "D50", "100000"), tax=Lots("SPPW", "XDWD"))
+    plan, trades = await book.cycle(move)
+    assert "it would defer a loss the two-month rule still holds open" in plan.render()
+    assert bought(trades) == {}
+
+
+async def latched(rig: Any) -> None:
     for back in (2, 1):  # the book stood at twice what it is worth now, the market where it is
         at = OPEN - timedelta(days=back)
         await rig.store(
@@ -244,11 +257,37 @@ async def test_with_its_breakers_latched_the_book_sells_and_buys_nothing_until_t
                 "shadow", at.date(), D(200000), CONID["XDWD"], D(120), is_close=True, recorded_at=at
             ),
         )
+
+
+async def test_with_its_breakers_latched_the_book_keeps_its_funds_until_they_are_reset(
+    rig: Any, shipped_settings: ObliskConfig
+) -> None:
+    """Sold, they would be cash that earns nothing until the owner's reset (DECISIONS D240)."""
+    book = await risk_balance(rig, shipped_settings, "100000")
+    await latched(rig)
     before = book.held()
     move = make_rebalancer(rig, sized(shipped_settings, "D50", "100000"))
-    for _ in range(3):
-        plan, _ = await book.cycle(move)
+    plan, trades = await book.cycle(move)
     assert plan.breakers is not None
     assert plan.breakers.hard.status == TRIPPED_STATE
-    assert book.held() == {"SPPW": before["SPPW"]}  # the rest is cash
+    assert (trades, book.held()) == ([], before)
     assert "buy: the" in plan.render()
+    assert "sell: nothing may be bought with its proceeds" in plan.render()
+    assert plan.idle is not None
+    assert dict(plan.idle.parts)[IdleReason.FROZEN] > 0
+
+
+async def test_with_its_breakers_latched_the_trend_brake_still_sells(
+    rig: Any, shipped_settings: ObliskConfig
+) -> None:
+    book = await risk_balance(rig, shipped_settings, "100000")
+    settings = sized(shipped_settings, "D50", "100000")
+    for _ in range(3):
+        await book.cycle(make_rebalancer(rig, settings))
+    before = book.held()
+    assert set(before) == {"SPPW"}
+    await latched(rig)
+    await month_end_closes(rig, {"SPPW": -0.01, "XDWD": -0.01})
+    _, trades = await book.cycle(make_rebalancer(rig, settings, tax=Lots()))
+    assert bought(trades) == {}
+    assert sold(trades)["SPPW"] / before["SPPW"] == pytest.approx(D("0.75"), abs=D("0.01"))

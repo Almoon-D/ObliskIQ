@@ -1,14 +1,16 @@
 """What a book may spend now, and what already works on its instruments.
 
-The core's rebalancer and the thesis book's read the same cash: the smaller of the account's cash
-and the managed book's own, less the open withdrawal reservations, the part of a deposit not yet
-released for deployment (``capital/deploy.py``), every open buy's commitment and
-``execution.pretrade.cash_floor``. Each then keeps to its own budget.
+The core's rebalancer and the thesis book's read the same cash (:class:`CashRoom`): the smaller of
+the account's cash and the managed book's own, less the withdrawals being raised
+(``CapitalView.due``), the part of a deposit not yet released for deployment
+(``capital/deploy.py``), every open buy's commitment and ``execution.pretrade.cash_floor``. Each
+then keeps to its own budget.
 
 SPDX-License-Identifier: AGPL-3.0-or-later
 """
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
 
@@ -24,6 +26,68 @@ from ..store import orders as repo
 from ..store.worker import StoreWorker
 
 ZERO = Decimal(0)
+ONE = Decimal(1)
+
+
+@dataclass(frozen=True, slots=True)
+class CashRoom:
+    """The book's cash and what each claim on it takes, in the base currency."""
+
+    account: Decimal
+    book: Decimal
+    due: Decimal
+    held_back: Decimal
+    committed: Decimal
+    floor: Decimal
+
+    @property
+    def spendable(self) -> Decimal:
+        """What the book may spend now."""
+        own = self.book - self.due - self.held_back
+        return max(ZERO, min(self.account, own) - self.committed - self.floor)
+
+
+@dataclass(frozen=True, slots=True)
+class EntryRoom:
+    """What an idea's entry may take of the ``cash`` ideas may spend, in the base currency.
+
+    One in a foreign currency is paid by a conversion, which may sell up to ``allowance`` more
+    than the entry costs and leaves the currency its working balance (``buffer``), as every
+    currency in ``foreign`` keeps its own (``execution/currency.py``): none of it can pay for the
+    entry, so the money is raised with it on top."""
+
+    cash: Decimal
+    base: str
+    buffer: Decimal
+    allowance: Decimal
+    #: The book's free cash in each foreign currency, in the base currency.
+    foreign: Mapping[str, Decimal]
+
+    def takes(self, currency: str | None, size: Decimal) -> Decimal:
+        """What an entry of ``size`` takes of the cash, its conversion's allowance included."""
+        return size if currency == self.base else size * (ONE + self.allowance)
+
+    def free(self, currency: str | None, spent: Decimal) -> Decimal:
+        """The cash left for an entry in ``currency`` after ``spent``; below zero, what is missing
+        before it can pay for anything."""
+        balances = sum(
+            (
+                min(self.buffer, max(ZERO, held))
+                for other, held in self.foreign.items()
+                if other not in (self.base, currency)
+            ),
+            ZERO,
+        )
+        return self.cash - spent - balances - (ZERO if currency == self.base else self.buffer)
+
+    def short(self, currency: str | None, size: Decimal, spent: Decimal) -> Decimal:
+        """What must be raised for an entry of ``size``; zero or below, nothing."""
+        return self.takes(currency, size) - self.free(currency, spent)
+
+    def largest(self, currency: str | None, spent: Decimal) -> Decimal:
+        """The largest entry the cash pays now."""
+        free = max(ZERO, self.free(currency, spent))
+        return free if currency == self.base else free / (ONE + self.allowance)
 
 
 class BookCash:
@@ -115,10 +179,8 @@ class BookCash:
         held = held_back(flows, self._settings.capital, today=self._now().date())
         return await self._capital.valuer.cash_value(held, cash)
 
-    async def spendable(
-        self, mode: ExecutionMode, view: CapitalView, cash: CashRead
-    ) -> Decimal | str:
-        """What the book may spend now, or why it cannot be said."""
+    async def room(self, mode: ExecutionMode, view: CapitalView, cash: CashRead) -> CashRoom | str:
+        """The book's cash and the claims on it now, or why they cannot be said."""
         _, buys = await self.pending(mode)
         committed = await self._committed(buys, cash)
         if committed is None:
@@ -132,5 +194,11 @@ class BookCash:
         held_back_now = await self._held_back(cash)
         if held_back_now is None:
             return f"a deposit cannot be valued in {self._base}"
-        book_cash = view.book_cash - view.reserved - held_back_now
-        return max(ZERO, min(account_cash, book_cash) - committed - self._floor)
+        return CashRoom(
+            account=account_cash,
+            book=view.book_cash,
+            due=view.due,
+            held_back=held_back_now,
+            committed=committed,
+            floor=self._floor,
+        )
