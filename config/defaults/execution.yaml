@@ -152,10 +152,9 @@ execution:
   # foreign cash above what the pending orders need and a buffer is brought home. Amounts are in
   # the base currency and QUOTED.
   currency:
-    # IBKR's spot pairs a conversion trades (secType CASH, sent with isCcyConv and routed SMART,
-    # as IBKR's example sends it). Buying a pair sells its quote currency for its base; selling
-    # it sells the base. docs/knowledge/ibkr-orders.md, "Currency conversion".
-    # VERIFY-LIVE(conversion conid, sides and fxQty).
+    # IBKR's spot pairs a conversion trades (secType CASH), each as an ordinary limit order in
+    # units of its base, routed SMART. Buying a pair sells its quote currency for its base;
+    # selling it sells the base. docs/knowledge/ibkr-orders.md, "Currency conversion".
     pairs:
       - {symbol: EUR.USD, conid: 12087792, base: EUR, quote: USD}
     # The working balance kept in each foreign currency the account trades, beyond what its
@@ -171,7 +170,8 @@ execution:
     # How far through the pair's reference rate a conversion's limit sits, as a fraction of it;
     # the collar bounds it too. A judgement.
     limit_fraction: "0.002"
-    # How long a conversion intent lives before it expires unsent.
+    # How long a conversion intent lives: past it, one not sent expires and one still working at
+    # the broker is cancelled by the next cycle.
     intent_ttl_minutes: 30
     # How long a cycle waits for a conversion to fill before the trades it funds wait for the next
     # cycle, and how often it reads the order meanwhile (IBKR paces the live orders at one read

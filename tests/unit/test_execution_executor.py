@@ -134,8 +134,24 @@ async def test_a_buy_in_a_foreign_currency_is_funded_by_a_conversion_first(rig: 
     (conversion,) = report.conversions[:1]
     assert conversion.status == "filled"
     assert await state_of(rig, stored) is IntentState.WORKING
-    placements = [body.get("isCcyConv", False) for body in rig.broker.placements]
-    assert placements == [True, False]  # the conversion first, then the trade
+    placements = [body["conid"] for body in rig.broker.placements]
+    assert placements == [EURUSD, STOCK]  # the conversion first, then the trade
+
+
+async def test_a_conversion_that_never_fills_is_cancelled_and_made_again(rig: Any) -> None:
+    rig.broker.cash["USD"] = (Decimal(100), Decimal("0.86"))
+    rig.broker.quote(EURUSD, bid="1.1649", ask="1.1651", last="1.165", sigma="8%")
+    stored = await entry(rig)
+    (outcome,) = (await rig.executor.cycle()).conversions
+    assert outcome.status == "working"
+    rig.clock.advance(rig.settings.execution.currency.intent_ttl_minutes * 60)
+    rig.broker.quote(EURUSD, bid="1.1749", ask="1.1751", last="1.175", sigma="8%")
+    await rig.executor.cycle()  # cancels it, and reconciles again after the wait
+    await rig.executor.cycle()
+    first, second = (o for o in rig.broker.orders.values() if o.conid == EURUSD)
+    assert (first.status, first.filled) == ("Cancelled", 0)
+    assert (second.status, second.price > first.price) == ("Submitted", True)
+    assert orders_for(rig, stored) == []  # the trade still waits for its dollars
 
 
 async def test_a_conversion_that_fails_before_the_trade_leaves_it_unplaced(rig: Any) -> None:

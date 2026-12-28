@@ -95,7 +95,7 @@ async def test_phase_one_converts_buys_protects_and_measures_the_lag(rig: Any) -
     report = await make_tester(rig).run()
     found = steps(report)
     assert report.ok, report.render()
-    assert "SELL conid 12087792 fxQty 100" in found["(a) conversion whatif"].detail
+    assert "SELL conid 12087792 from EUR 100, limit" in found["(a) conversion whatif"].detail
     # A hundred euros and the commission of one dollar, taken in euros as IBKR does.
     assert "EUR -100.86" in found["(a) both balances"].detail
     assert "USD +116.45" in found["(a) both balances"].detail
@@ -218,7 +218,7 @@ async def test_a_buy_needs_a_quote_a_tick_and_a_limit(rig: Any, missing: str) ->
     found = steps(report)
     assert found["(a) conversion"].ok
     assert not found["(b) buy"].ok
-    assert rig.broker.placements[-1].get("isCcyConv")  # the buy never reached the broker
+    assert rig.broker.placements[-1]["conid"] == EURUSD  # the buy never reached the broker
 
 
 async def test_a_rejected_buy_is_reported(rig: Any) -> None:
@@ -287,7 +287,7 @@ async def test_dollars_on_hand_that_cover_the_buy_skip_the_conversion(rig: Any) 
     assert found["(a) conversion"].ok, report.render()
     assert found["(a) conversion"].detail.startswith("skipped: the USD on hand covers the buy")
     assert "(a) conversion whatif" not in found
-    assert not any(p.get("isCcyConv") for p in rig.broker.placements)
+    assert rig.broker.conversions() == []
     assert found["(b) buy"].ok, report.render()
 
 
@@ -295,7 +295,9 @@ async def test_dollars_short_of_the_buy_still_convert(rig: Any) -> None:
     rig.broker.cash["USD"] = (Decimal(50), Decimal("0.86"))
     await rig.reconciled()
     report = await make_tester(rig).run()
-    assert "SELL conid 12087792 fxQty 100" in steps(report)["(a) conversion whatif"].detail
+    assert (
+        "SELL conid 12087792 from EUR 100, limit" in steps(report)["(a) conversion whatif"].detail
+    )
 
 
 async def test_the_buy_is_the_configured_quantity_not_the_ticket_step(rig: Any) -> None:

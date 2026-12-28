@@ -72,7 +72,7 @@ def rig(order_rig: Any) -> Any:
 
 
 def conversions(rig: Any) -> list[dict[str, Any]]:
-    return [body for body in rig.broker.placements if body.get("isCcyConv")]
+    return rig.broker.conversions()  # type: ignore[no-any-return]
 
 
 async def test_two_buys_in_dollars_are_funded_by_one_conversion(rig: Any) -> None:
@@ -86,8 +86,8 @@ async def test_two_buys_in_dollars_are_funded_by_one_conversion(rig: Any) -> Non
     # bought with euros at no less than 1.16265 (0.2 % under 1.165, down to the half pip).
     assert (body["conid"], body["side"], body["orderType"]) == (EURUSD, "SELL", "LMT")
     assert body["price"] == pytest.approx(1.16265)
-    assert body["fxQty"] == 1735
-    assert body["quantity"] == 1735  # a sell gives up the base: the same euros
+    assert body["quantity"] == 1735
+    assert not {"isCcyConv", "fxQty", "cashQty"} & body.keys()  # an ordinary order (D236)
     (outcome,) = report.conversions
     assert outcome.status == "filled"
     usd, _ = rig.broker.cash["USD"]
@@ -107,7 +107,7 @@ async def test_a_small_shortfall_is_raised_to_the_minimum_conversion(rig: Any) -
     report = await manager(rig).fund([buy.intent])
     assert report.ready == {buy.intent.intent_id}
     (body,) = conversions(rig)
-    assert body["fxQty"] == 1000  # the minimum conversion, 1,000 euros
+    assert body["quantity"] == 1000  # the minimum conversion, 1,000 euros
 
 
 async def test_a_capped_book_converts_its_shortfall_alone(rig: Any) -> None:
@@ -118,7 +118,7 @@ async def test_a_capped_book_converts_its_shortfall_alone(rig: Any) -> None:
     (body,) = conversions(rig)
     # The shortfall at the limit, not the 1,000-euro minimum: 200 dollars and the buffer's 116.28.
     # The account's 100 dollars are not the book's (D220).
-    assert body["fxQty"] == 273
+    assert body["quantity"] == 273
 
 
 async def test_the_minimum_gives_way_to_the_cash_the_base_currency_has(rig: Any) -> None:
@@ -127,7 +127,7 @@ async def test_the_minimum_gives_way_to_the_cash_the_base_currency_has(rig: Any)
     report = await manager(rig).fund([buy.intent])
     assert report.ready == {buy.intent.intent_id}
     (body,) = conversions(rig)
-    assert body["fxQty"] == 575  # what the euros allow above the floor of 25
+    assert body["quantity"] == 575  # what the euros allow above the floor of 25
 
 
 async def test_a_currency_already_funded_converts_nothing(rig: Any) -> None:
@@ -148,8 +148,7 @@ async def test_a_conversion_that_fails_leaves_the_trade_unplaced_and_alerts(rig:
     (alert,) = rig.alerts
     assert alert.kind is OrderAlertKind.CONVERSION_FAILED
     assert "no currency permission" in alert.detail
-    placed_buys = [b for b in rig.broker.placements if not b.get("isCcyConv")]
-    assert placed_buys == []
+    assert rig.broker.securities() == []
     # Refused by the gate (the kill switch is on): no conversion is sent at all.
     await rig.kill.turn_on(actor="owner", reason="drill")
     report = await manager(rig).fund([buy.intent])
@@ -232,7 +231,7 @@ async def test_dollars_beyond_the_buffer_are_brought_home(rig: Any) -> None:
     (body,) = conversions(rig)
     # 5,000 dollars less the 116.28 the buffer keeps, bought into euros at no more than 1.16735.
     assert body["quantity"] == 4182  # the euros 4,883 dollars buy at the limit, rounded down
-    assert (body["side"], body["fxQty"]) == ("BUY", 4883)
+    assert body["side"] == "BUY"
     assert body["price"] == pytest.approx(1.16735)
 
 
@@ -256,7 +255,8 @@ async def test_a_capped_book_leaves_the_accounts_dollars_alone(rig: Any) -> None
     (outcome,) = await funds.repatriate()
     assert outcome.status == "working"
     (body,) = conversions(rig)
-    assert (body["side"], body["fxQty"]) == ("BUY", 1883)  # its 2,000 less the 116.28 it keeps
+    # Its 2,000 dollars less the 116.28 it keeps, at the limit of 1.16735.
+    assert (body["side"], body["quantity"]) == ("BUY", 1613)
     assert rig.alerts == []
 
 
@@ -268,7 +268,7 @@ async def test_a_capped_book_pays_for_its_dollars_though_the_account_has_idle_on
     funds = manager(rig, settings=rig.settings)
     assert (await funds.fund([buy.intent])).ready == {buy.intent.intent_id}
     (body,) = conversions(rig)
-    assert (body["side"], body["fxQty"]) == ("SELL", 273)  # the 200 and the buffer's 116.28
+    assert (body["side"], body["quantity"]) == ("SELL", 273)  # the 200 and the buffer's 116.28
     # What it bought is now the book's: the same buy asks for no second conversion.
     assert (await funds.fund([buy.intent])).conversions == []
 
@@ -279,7 +279,7 @@ async def test_a_debt_in_dollars_is_no_cash_and_is_not_paid_by_the_next_buy(rig:
     buy = await rig.staged(quantity="2")
     await manager(rig, settings=rig.settings).fund([buy.intent])
     (body,) = conversions(rig)
-    assert body["fxQty"] == 273
+    assert body["quantity"] == 273
 
 
 async def test_a_books_cash_that_cannot_be_known_converts_nothing(rig: Any) -> None:
@@ -388,7 +388,7 @@ async def test_a_buy_sized_in_cash_is_funded_by_its_cash(rig: Any) -> None:
     report = await manager(rig).fund([buy.intent])
     assert report.ready == {buy.intent.intent_id}
     (body,) = conversions(rig)
-    assert body["fxQty"] == 2595  # (3,000 + 116.28 buffer - 100 held) / 1.16265
+    assert body["quantity"] == 2595  # (3,000 + 116.28 buffer - 100 held) / 1.16265
 
 
 async def test_the_open_orders_and_conversions_of_a_currency_are_counted_once(rig: Any) -> None:
@@ -411,7 +411,7 @@ async def test_the_open_orders_and_conversions_of_a_currency_are_counted_once(ri
     assert report.ready == {buy.intent.intent_id}
     (body,) = [b for b in conversions(rig) if b["side"] == "SELL"]
     # (200 + 116.28 buffer - (5,000 held - 4,883 - 500 - 1,000 committed)) / 1.16265
-    assert body["fxQty"] == 1462
+    assert body["quantity"] == 1462
 
 
 async def test_open_orders_commit_only_what_they_have_not_filled(rig: Any) -> None:
@@ -578,24 +578,3 @@ async def test_a_conversion_the_boundary_refuses_fails(
         "EUR", "USD", Decimal(1000), mode=ExecutionMode.PAPER, reason="test"
     )
     assert (outcome.status, outcome.detail) == ("failed", "not placed: the boundary refused")
-
-
-def test_a_conversions_preview_is_the_plain_order_on_its_pair(
-    shipped_settings: ObliskConfig,
-) -> None:
-    from order_rig import terms
-
-    from obliskiq.execution.fx import ConversionLeg, preview_terms
-
-    (pair,) = shipped_settings.execution.currency.pairs
-    sell = terms(conid=pair.conid, side=OrderSide.SELL, cash="1000", limit="1.25", conversion=True)
-    plain = preview_terms(ConversionLeg(pair, OrderSide.SELL), sell)
-    assert (plain.conversion, plain.cash_quantity, plain.quantity) == (False, None, Decimal(1000))
-    assert (plain.side, plain.conid, plain.price) == (sell.side, sell.conid, sell.price)
-    buy = terms(conid=pair.conid, side=OrderSide.BUY, cash="1250", limit="1.25", conversion=True)
-    assert preview_terms(ConversionLeg(pair, OrderSide.BUY), buy).quantity == Decimal(1000)
-    tiny = terms(conid=pair.conid, side=OrderSide.BUY, cash="0.5", limit="1.25", conversion=True)
-    with pytest.raises(ValueError, match="less than one"):
-        preview_terms(ConversionLeg(pair, OrderSide.BUY), tiny)
-    with pytest.raises(ValueError, match="only a conversion"):
-        preview_terms(ConversionLeg(pair, OrderSide.SELL), terms(quantity="1"))

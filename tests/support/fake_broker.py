@@ -345,6 +345,14 @@ class FakeBroker:
             cash, known = self.cash.get(currency, (Decimal(0), None))
             self.cash[currency] = (cash + change, known)
 
+    def conversions(self) -> list[dict[str, Any]]:
+        """The orders sent on a spot pair."""
+        return [body for body in self.placements if body.get("conid") in self.pairs]
+
+    def securities(self) -> list[dict[str, Any]]:
+        """The orders sent on anything else."""
+        return [body for body in self.placements if body.get("conid") not in self.pairs]
+
     def live(self) -> list[FakeOrder]:
         return [o for o in self.orders.values() if o.status not in ("Filled", "Cancelled")]
 
@@ -386,12 +394,12 @@ class FakeBroker:
             coid=coid,
             conid=conid,
             side=body["side"],
-            quantity=Decimal(str(body.get("quantity", body.get("cashQty", body.get("fxQty", 0))))),
+            quantity=Decimal(str(body.get("quantity", body.get("cashQty", 0)))),
             order_type=body["orderType"],
             price=Decimal(str(body["price"])),
             aux_price=Decimal(str(body["auxPrice"])) if "auxPrice" in body else None,
             tif=body["tif"],
-            sec_type="CASH" if body.get("isCcyConv") else "STK",
+            sec_type="CASH" if conid in self.pairs else "STK",
             hidden_reads=self.listing_delay,
             body=body,
         )
@@ -402,12 +410,10 @@ class FakeBroker:
         if self.lose_next_answer:
             self.lose_next_answer = False
             raise httpx.ReadTimeout("the answer was lost after the order was taken")
-        return httpx.Response(
-            200,
-            json=[
-                {"order_id": order.order_id, "order_status": "Submitted", "encrypt_message": "1"}
-            ],
-        )
+        answer = {"order_id": order.order_id, "order_status": "Submitted", "encrypt_message": "1"}
+        if order.sec_type == "CASH":  # the odd-lot notice comes with the acceptance
+            answer |= {"warning_message": "399", "text": "routed as an odd lot order"}
+        return httpx.Response(200, json=[answer])
 
     def _place(self, request: httpx.Request, account: str) -> httpx.Response:
         body = self._json(request)
@@ -427,6 +433,8 @@ class FakeBroker:
                     "already registered."
                 },
             )
+        if order.get("isCcyConv"):  # refused without a reason, as IBKR does (DECISIONS D236)
+            return httpx.Response(200, json={"error": "Order couldn't be submitted"})
         pending = Pending(order_id=None, body=order, questions=self.questions)
         self.questions = deque()
         if pending.questions:

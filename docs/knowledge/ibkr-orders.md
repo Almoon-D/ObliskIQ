@@ -73,8 +73,8 @@ Fields ObliskIQ sends (`ibkr/orders.py: order_body`), from the reference and ibi
   shares. So no order with a fractional quantity can be placed, and with no fractional position a
   resting stop on one does not arise. IBKR's own apps trade fractions of over 10,500 US shares and
   ETFs and of eligible Canadian and European ones. ObliskIQ sends whole shares only; nothing is built for fractions.
-- **Currency conversion:** `isCcyConv: true` with `fxQty` (the reference's prose says `fxQTY`;
-  its JSON example, the tutorial and ibind say `fxQty`). See "Currency conversion" below.
+- **Currency conversion:** an ordinary limit order on the spot pair, in `quantity`. IBKR's own
+  flag for it is refused. See "Currency conversion" below.
 - `manualIndicator` and `extOperator` are required for futures and futures options only (CME
   Rule 536-B); ObliskIQ never trades either and sends neither.
 
@@ -92,31 +92,53 @@ Fields ObliskIQ sends (`ibkr/orders.py: order_body`), from the reference and ibi
 
 ## Currency conversion
 
-[DOC 2026-10-20], from IBKR's tutorial and the place-order reference:
+**What ObliskIQ sends** (`ibkr/orders.py`, DECISIONS D236): an ordinary `LMT` order on the spot pair
+(`conid` 12087792 is EUR.USD, `secType` `CASH`), `quantity` in whole units of the pair's base, routed
+`SMART`, `tif` `DAY`, its limit inside the pair's collar. Buying the pair sells its quote currency for
+its base; selling it sells the base for the quote. Seen on paper [OBS 2026-12-28 CP paper], 100 EUR
+each way, limits 0.2 % through the quote:
 
-- A conversion is an order on the spot pair (`conid` 12087792 is EUR.USD, `secType` `CASH`) with
-  `isCcyConv: true`. `fxQty` is the amount of the currency the conversion transfers **from**;
-  the tutorial's example also sends `quantity`, the amount transferred to, and says both sizes
-  are not guaranteed. It sends `side: BUY` and `orderType: MKT`.
-- Buying the pair sells its quote currency for its base, selling it sells the base for the quote.
-  The tutorial shows only a buy.
-- Its example answer carries `warning_message: "399"`, the odd-lot notice for an order below
-  IDEALPRO's minimum (EUR 20,000 in the example's text).
-- IBKR's spot-currency commissions (fixed, Tier I): 0.20 basis point of the trade value, at
-  least USD 2.00 an order, charged in the base currency; a modified order counts as a
-  cancellation and a replacement for the minimum (docs/knowledge/costs.md).
+- Both filled at once, a SELL at 1.06805 and a BUY at 1.06820. The trade's `size` is in the base and
+  its `price` is the rate; `exchange` is `IDEALPRO`.
+- The acceptance carries `order_id`, `order_status` `PreSubmitted` and, below EUR 20,000,
+  `warning_message` `"399"` with the odd-lot text: a notice, not a question to confirm.
+- Live orders list it with `secType` `CASH`, `orderType` `Limit`, sizes in the base, and
+  `timeInForce` `CLOSE` for a `DAY` order.
+- Only the two currencies' cash moved (SELL: EUR -101.85, USD +106.81). The commission is reported in
+  the quote currency (2.00) and taken from the account's base (1.85 EUR).
+- The positions read held no row for the pair about 3 s after each fill. The trade's own `position`
+  field (`-100`, then `0`) counts the pair's trades and is no holding.
+- The whatif takes the same order (112.35 USD, commission 1.78 EUR for 100 EUR) [CP ✓ 2026-10-20].
+- The rules give `sizeIncrement` 1000 and `defaultSize` 20000, yet 5, 100 and 871 filled; the tick is
+  0.00001; `cqtTypes` is empty, so the pair takes no cash quantity.
+- **Refused** with `FX trade would expose account to currency leverage` when the cash does not cover the
+  order [OBS 2026-12-24 CP paper]. Users of wertpapier-forum.de report the same on real
+  accounts of IBKR Ireland's retail clients, who may convert only the cash they hold (read through a
+  search result). VERIFY-LIVE(a conversion on the live account).
+- **Small pairs may never fill:** EUR.DKK in three tries and EUR.NOK in one rested, though marketable
+  [OBS 2026-12-28 CP paper]. A conversion unfilled after `execution.currency.intent_ttl_minutes` is
+  cancelled. Only EUR.USD is configured.
 
-What ObliskIQ sends (`ibkr/orders.py`, DECISIONS D98, D206): `LMT` with `isCcyConv`, `fxQty`
-and `quantity` in the pair's base (whole units, rounded down), routed `SMART`, its limit inside
-the pair's collar. Without `quantity` every limit conversion was refused on paper with `Order
-couldn't be submitted`, while a 300 EUR conversion from the portal's Convert ticket filled as
-an odd lot and the Currency/Forex permission is on [OBS 2026-12-01 CP paper]. With `quantity`,
-a SELL of EUR.USD (`fxQty` 100, `quantity` 100, limit 1.08352) filled at once: one trade of 100
-at 1.08560 (size in the base, price the rate), commission 2.00 USD, EUR -101.80 and USD +108.56,
-no reply message [OBS 2026-12-01 CP paper]. So the commission is reported in the pair's quote
-currency and taken from the account's base: 2.00 USD is 1.84 EUR at that price against the 1.80
-taken, and 2.01 USD 1.85 against 1.80 on 2026-12-07. A BUY filled the same way on 2026-12-07 (below).
-VERIFY-LIVE(the 399 warning as a reply or a notice).
+**IBKR's own flag is refused.** The documents describe `isCcyConv: true` with `fxQty`, the amount
+converted **from**: the page "Forex Cash Quantity Order" (added 2026-11-20) sends `price`, `side`,
+`tif`, `fxQty` and `isCcyConv`; the place-order reference says `fxQty` goes "instead of quantity"; the
+2025 tutorial sends `MKT` [DOC 2026-12-28]. On paper:
+
+| Date | Sent with `isCcyConv` | Answer |
+|---|---|---|
+| 2026-10-20 | `fxQty` | question `o10164`, declined; left `Inactive`, its cancel refused |
+| 2026-11-30, 12-01 | `fxQty` | `Order couldn't be submitted` |
+| 2026-12-01, 12-07 | `fxQty` and `quantity` | filled: SELL 100 and 2,500, BUY 3,044 (after `o2137`) |
+| from 2026-12-23 | `fxQty` and `quantity`, 16 pairs, both sides | `Order couldn't be submitted` |
+| 2026-12-28 | `fxQty` alone; `quantity` alone; with and without `cOID`, `outsideRTH`; `DAY`, `IOC` | the same |
+
+The refusal is HTTP 200 with `{"error": "Order couldn't be submitted"}`: no id, no question, nothing
+listed. The whatif of a flagged order answers HTTP 503. `MKT` was not tried: ObliskIQ never sends it.
+Why it stopped working is not known.
+
+IBKR's spot-currency commissions (fixed, Tier I): 0.20 basis point of the trade value, at least USD
+2.00 an order, charged in the base currency; a modified order counts as a cancellation and a
+replacement for the minimum (docs/knowledge/costs.md).
 
 ## Attached orders
 
@@ -305,27 +327,3 @@ cloud container (docs/knowledge/ibkr.md), so the paper order test (`obliskiq pre
 - That BUY EUR.USD, sent again with `o2137` confirmed (`fxQty` 3316, `quantity` 3044), filled at once:
   one trade of 3044 at 1.08705, so its size is in the base and 3,309.98 dollars left; commission
   2.01. [CP ✓ 2026-12-07, read from the machine's store on 2026-12-24]
-
-## A conversion on the live paper account (T1, 2026-10-20)
-
-- **Whatif.** `isCcyConv`/`fxQty` makes `…/orders/whatif` answer HTTP 503; the pair as a plain
-  limit order in units previews (112.35 USD, commission 1.78 EUR for 100 EUR). [CP ✓ 2026-10-20]
-- **Placement.** The conversion drew the warning `o10164`; the order stayed listed as `Inactive`
-  (total and remaining quantity 111.26 for `fxQty` 100, TIF `CLOSE`, no fill) and a cancel by id
-  was rejected. The warning's text is not recorded. VERIFY-LIVE(o10164 on a conversion).
-
-## A conversion refused on the paper account (part B, 2026-11-30)
-
-- `SELL` EUR.USD (12087792), `LMT` at most 1.08544, `isCcyConv` with `fxQty` 100, `tif` DAY,
-  16:14 UTC: the preview as a plain order was fine (108.76 USD, commission 1.83); the placement
-  answered `Order couldn't be submitted` with no reply message and nothing listed after. The
-  account held EUR only. The T1 conversion of 2026-10-20 (the same shape) drew `o10164` instead.
-  Whether the paper account has the Forex permission is not read. [CP ✓ 2026-11-30]
-  VERIFY-LIVE(why a conversion is refused).
-- Again 2026-12-01 15:08 UTC, the account holding EUR and about 300 USD: the body sent was
-  `{"cOID", "side": "SELL", "conid": 12087792, "tif": "DAY", "outsideRTH": false,
-  "orderType": "LMT", "price": 1.08314, "isCcyConv": true, "fxQty": 100}` and the answer
-  `{"error": "Order couldn't be submitted"}`; the whatif as a plain order at 1.08310 was fine
-  (108.53 USD, commission 1.84, no warning). The same shape drew `o10164` on 2026-10-20. Open
-  readings: whether `isCcyConv` is served on this paper account, and the pair's tick (the limit
-  is now logged with the reference and the tick). [CP ✓ 2026-12-01]

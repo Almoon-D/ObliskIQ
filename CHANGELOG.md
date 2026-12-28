@@ -5,6 +5,17 @@ All notable changes to ObliskIQ are recorded here. The format follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Every version below 1.0.0 is a
 pre-release; the release workflow publishes each version's section as its release notes.
 
+## [1.25.1] - 2026-12-28
+
+The bot can change euros into dollars again. Since 23 December IBKR has refused its conversions on the paper
+account without a reason, so no idea in dollars could be bought (D236).
+
+### Fixed
+
+- A currency conversion is sent as an ordinary limit order on the pair instead of with IBKR's conversion flag, which
+  IBKR refuses in every form. It never takes more than the cash that was checked, and no currency goes below zero.
+- The preview of a conversion is the same order that is then sent.
+
 ## [1.25.0] - 2026-12-26
 
 The exam that asks whether a free AI picks winners from what companies file (H20, D235). It is built and has asked

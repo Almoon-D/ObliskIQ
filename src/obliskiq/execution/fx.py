@@ -1,11 +1,10 @@
 """A currency conversion's two legs, as IBKR trades them (docs/knowledge/ibkr-orders.md).
 
-A conversion is an order on one of IBKR's spot pairs (``execution.currency.pairs``, secType
-``CASH``) with ``isCcyConv``. Buying the pair sells its quote currency for its base; selling it
-sells the base for the quote. The order is sized by ``fxQty``, the amount of the currency it
-converts FROM (IBKR's tutorial on currency conversion orders [DOC 2026-10-20]), and capped by a
-limit on the pair's rate (quote per base): a buy pays at most that rate, a sell takes at least it.
-VERIFY-LIVE(conversion sides and fxQty): IBKR's example shows only a buy.
+A conversion is a limit order on one of IBKR's spot pairs (``execution.currency.pairs``, secType
+``CASH``). Buying the pair sells its quote currency for its base; selling it sells the base for the
+quote. Its terms carry the most it may take of the currency it converts FROM; the order client
+sends the units of the pair's base that amount covers at the limit. The limit caps the pair's rate
+(quote per base): a buy pays at most that rate, a sell takes at least it.
 
 Pure functions; the currency manager plans with them and the pre-trade gate checks with them.
 
@@ -67,22 +66,3 @@ def conversion_leg(pairs: Iterable[CurrencyPair], terms: OrderTerms) -> Conversi
         if pair.conid == terms.conid:
             return ConversionLeg(pair, terms.side)
     return None
-
-
-def preview_terms(leg: ConversionLeg, terms: OrderTerms) -> OrderTerms:
-    """The plain order on the pair that a whatif of ``terms`` may use.
-
-    IBKR's whatif answers HTTP 503 for an order carrying ``isCcyConv``/``fxQty`` (T1, 2026-10-20),
-    while the same pair as an ordinary limit order in units previews with its cost and commission.
-    The preview is never sent as an order. A buy of the pair is sized in the base currency it
-    brings in at the limit, a sell in the base currency it sells. Placement is unchanged: the
-    conversion itself is still sent with ``isCcyConv``.
-    """
-    amount = terms.cash_quantity
-    if not terms.conversion or amount is None:
-        raise ValueError("only a conversion has a preview order")
-    units = amount / terms.price.limit if leg.side is OrderSide.BUY else amount
-    units = units.to_integral_value()
-    if units <= 0:
-        raise ValueError(f"{amount} {leg.source} is less than one {leg.pair.base} at the limit")
-    return terms.model_copy(update={"conversion": False, "cash_quantity": None, "quantity": units})

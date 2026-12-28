@@ -95,28 +95,43 @@ def test_the_body_carries_the_coid_account_and_routing() -> None:
     assert "conid" not in routed
 
 
-def test_a_cash_quantity_and_a_conversion_use_their_own_fields() -> None:
+def test_a_cash_quantity_uses_its_own_field() -> None:
     cash = order_body(terms(cash="2000"), coid="c", account_id="DU1")
     assert cash["cashQty"] == 2000
     assert "quantity" not in cash
-    conversion = order_body(
-        terms(cash="5000", limit="1.16", conversion=True, conid=12087792),
-        coid="c",
-        account_id="DU1",
-    )
-    assert conversion["isCcyConv"] is True
-    assert conversion["fxQty"] == 5000
-    assert "cashQty" not in conversion
-    # A buy of EUR.USD with 5,000 dollars brings in at most 4,310 euros at 1.16.
-    assert conversion["quantity"] == 4310
 
 
-def test_a_conversion_sell_never_sizes_above_its_fxqty() -> None:
-    sell = terms(side=OrderSide.SELL, cash="1735.6", limit="1.16", conversion=True, conid=12087792)
-    body = order_body(sell, coid="c", account_id="DU1")
-    assert (body["fxQty"], body["quantity"]) == (1735.6, 1735)
-    tiny = terms(cash="0.5", limit="1.16", conversion=True, conid=12087792)
-    assert order_body(tiny, coid="c", account_id="DU1")["quantity"] == 1
+@pytest.mark.parametrize(
+    ("side", "cash", "units"),
+    [
+        (OrderSide.BUY, "5000", 4310),  # 5,000 dollars buy at most 4,310.3 euros at 1.16
+        (OrderSide.BUY, "4999.60", 4310),  # rounding up would spend 5,000.76
+        (OrderSide.SELL, "1735.6", 1735),  # a sell gives up the base: the euros themselves
+    ],
+)
+def test_a_conversion_is_an_ordinary_limit_order_that_never_takes_more_than_its_cash(
+    side: OrderSide, cash: str, units: int
+) -> None:
+    """IBKR refuses its own conversion flag without a reason (DECISIONS D236)."""
+    order = terms(side=side, cash=cash, limit="1.16", conversion=True, conid=12087792)
+    assert order_body(order, coid="c", account_id="DU1") == {
+        "acctId": "DU1",
+        "cOID": "c",
+        "side": side.value,
+        "conid": 12087792,
+        "tif": "DAY",
+        "outsideRTH": False,
+        "orderType": "LMT",
+        "price": 1.16,
+        "quantity": units,
+    }
+
+
+@pytest.mark.parametrize(("side", "cash"), [(OrderSide.BUY, "1.15"), (OrderSide.SELL, "0.99")])
+def test_a_conversion_of_less_than_one_unit_has_no_body(side: OrderSide, cash: str) -> None:
+    order = terms(side=side, cash=cash, limit="1.16", conversion=True, conid=12087792)
+    with pytest.raises(ValueError, match="less than one unit"):
+        order_body(order, coid="c", account_id="DU1")
 
 
 def test_the_coid_is_the_intent_id_or_a_deterministic_short_form() -> None:

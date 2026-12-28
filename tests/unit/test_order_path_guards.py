@@ -222,11 +222,19 @@ def _terms(draw: st.DrawFn) -> OrderTerms:
 
 @given(_terms())
 def test_every_order_body_is_limit_capped(terms: OrderTerms) -> None:
-    body = order_body(terms, coid="c", account_id="DU1")
+    try:
+        body = order_body(terms, coid="c", account_id="DU1")
+    except ValueError:  # a conversion of less than one unit is never sent
+        cash = terms.cash_quantity
+        assert terms.conversion
+        assert cash is not None
+        assert cash < (terms.price.limit if terms.side is OrderSide.BUY else 1)
+        return
     assert body["orderType"] in LIMIT_CAPPED_ORDER_TYPES
     assert body["price"] > 0
-    sizes = {key for key in ("quantity", "cashQty", "fxQty") if key in body}
-    if terms.conversion:
-        assert sizes == {"fxQty", "quantity"}
-    else:
-        assert len(sizes) == 1
+    assert len({"quantity", "cashQty"} & body.keys()) == 1
+    if terms.conversion:  # at its limit it takes no more than the gate cleared
+        assert terms.cash_quantity is not None
+        units = Decimal(body["quantity"])
+        spent = units * terms.price.limit if terms.side is OrderSide.BUY else units
+        assert 0 < spent <= terms.cash_quantity
