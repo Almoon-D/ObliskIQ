@@ -159,6 +159,14 @@ Session 4c (D61). Entries before Session 13 are in `docs/archive/ROADMAP_LOG.md`
 
 ## Session log
 
+### A buy's whole cost (2026-12-28, v1.25.3)
+
+- **Live finding** (paper, the market tests' thread): IBKR previews a commission it cannot say exactly as a range,
+  and the total as "~ " and a figure that counts the middle of it (`docs/knowledge/ibkr-orders.md`).
+- **Landed:** the reader took "~" for no figure, so the gate held such a buy to the value of its shares alone. It
+  now takes the top of the range, and refuses a preview without a readable commission or total.
+- **VERIFY-LIVE:** whether and how the transaction tax is charged stays open until 29 December (the queue).
+
 ### A conversion as an ordinary order (2026-12-28, v1.25.2)
 
 - **Found on the machine:** since 23 December IBKR has refused every order with its conversion flag, on 16 pairs
@@ -1230,7 +1238,7 @@ settles it.
 | A protective stop sent between the order window's end and the close, the closing auction included, is accepted and rests, in New York and on Xetra (`VERIFY-LIVE(a stop placed in the last minutes of a session)`, D228) | 2026-12-25 | the first entry that fills in its window's last minutes on paper |
 | The off-hours alarm's prices: that SPY (ARCA) before 15:30 and after 22:00 in Madrid, and XDWD in Xetra's session, come with a bid, an ask and an `_updated` that moves, so `alarm status` reads calm and not blind; the paper login's delay against `max_quote_age_minutes`; and that the day's close is served soon after it (`VERIFY-LIVE(quotes outside the regular session)`, D225) | 2026-12-24 | two days of `alarm status` on the machine, once the owner turns it on |
 | The spreads the universe shows in its session, and how many quotes the gate trusts: a thin fund whose quote changes less than once a minute may read as stale and keep the assumed cost (D224) | 2026-12-24 | `capital spreads` on the machine with v1.20.0, the service stopped, on Monday 28 December: once from 10:00 to 17:00 in Madrid for Xetra, once from 16:30 to 21:30 for New York |
-| How IBKR reports a purchase's transaction tax (Spain, France, the United Kingdom): inside the trade's `commission` or as a cash line of its own, which above the 5 EUR tolerance would read as unexplained and freeze buys (`VERIFY-LIVE(a fill's transaction tax)`, D230) | 2026-12-25 | the first real purchase of a Spanish, French or British share |
+| How IBKR reports a purchase's transaction tax (Spain, France, the United Kingdom): inside the trade's `commission` or as a cash line of its own, which above the 5 EUR tolerance would read as unexplained and freeze buys (`VERIFY-LIVE(a fill's transaction tax)`, D230). On 28 December the preview counted it and the paper fills of 100 SAN and 15 TTE did not, held to the 29th | 2026-12-25 | the first real purchase of a Spanish, French or British share |
 | Which plan (fixed or tiered) and which account type (cash or margin) IBKR has the live account on, and whether AutoFX applies to it (D216) | 36 | the owner, in Client Portal, before live-small |
 | No protective stop on the machine is one IBKR never got: with v1.20.1 the first cycles send no "Protección repuesta" message, or send it once and the stop shows at IBKR (D223) | 2026-12-24 | the first hour after the update of 28 December |
 | `tax rebuild` on the machine's store gives the figures of the session log (gains of 2026 about -5.98, the FCX lot of 1 December back, no `CCY:USD` lot), and trades placed by hand afterwards send no message (D222) | 2026-12-24 | the owner's word after the paper market test ends on 29 December |

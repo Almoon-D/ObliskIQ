@@ -279,6 +279,13 @@ display strings with thousands separators; `warn` like `"21/You are trying to su
 without having market data…"` (a numeric code, a slash, the text); `error` or null. Whatif is
 affected by message suppression. [DOC 2026-10-13]
 
+A commission it cannot say exactly is a range, and `total` is then the amount plus the middle of it, after
+a "~". A buy of 100 SAN at 10.70: `"1,070 EUR (100 Shares)"`, `"3.00 ... 5.14 EUR"`, `"~ 1,074.07 EUR"`. Of 1 TPSA
+at 237.00: `"237 EUR (1 Shares)"`, `"3.00 ... 3.75 EUR"`, `"~ 240.38 EUR"`. The sale of 100 SAN at 10.60 has none:
+`"3 EUR"`, `"1,066.80 EUR"`. The width is the transaction tax where there is one (0.2 % of SAN's value, 0.4 % of
+TTE's); TPSA, an Irish fund, pays none, and its 0.75 EUR is not explained. SMART routing.
+[CP ✓ 2026-12-28, paper]
+
 ## Cancel
 
 `{"msg": "Request was submitted", "order_id", "conid", "account"}`; `conid` is `-1` for an order

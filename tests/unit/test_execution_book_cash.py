@@ -182,6 +182,28 @@ async def test_simulated_buys_share_the_shadow_books_cash(rig: Any) -> None:
     assert await rig.gate.check(third.intent, assume={}, simulated=True) is None
 
 
+async def test_a_buy_is_held_to_the_top_of_the_commission_ibkr_previews(rig: Any) -> None:
+    """The top of the range holds the transaction tax: the book of 1,000 must cover it too."""
+
+    def previewed(amount: str, total: str) -> dict[str, Any]:
+        answer = whatif_answer(amount, "EUR")
+        answer["amount"] = {
+            "amount": f"{amount} EUR (9 Shares)",
+            "commission": "3.00 ... 5.00 EUR",
+            "total": f"~ {total} EUR",
+        }
+        return answer
+
+    rig.broker.whatif_for = None
+    stored = await buy(rig, "9")
+    rig.broker.whatif_answer = previewed("995.50", "999.50")  # 1,000.50 with all of it
+    refused = await refusal(rig, stored)
+    assert refused.codes == ("book_cash",)
+    assert "this takes 1000.50" in refused.reason
+    rig.broker.whatif_answer = previewed("995.00", "999.00")
+    assert isinstance(await rig.gate.clear(stored.intent), PretradeClearance)
+
+
 async def test_a_conversion_beyond_the_books_cash_is_refused(rig: Any) -> None:
     def conversion(amount: str) -> Any:
         return rig.intent(

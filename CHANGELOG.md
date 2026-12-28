@@ -5,6 +5,16 @@ All notable changes to ObliskIQ are recorded here. The format follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Every version below 1.0.0 is a
 pre-release; the release workflow publishes each version's section as its release notes.
 
+## [1.25.3] - 2026-12-28
+
+A buy is checked against all it may cost. No change of the store.
+
+### Fixed
+
+- Before a buy, the cash check read only the value of the shares when IBKR's preview gave the commission as a
+  range ("3.00 ... 5.14 EUR"): it left out the commission and the transaction tax, about EUR 5 in 1,070. It now
+  counts the top of the range. A preview that does not say its commission refuses the buy.
+
 ## [1.25.2] - 2026-12-28
 
 The bot can change euros into dollars again. Since 23 December IBKR has refused its conversions on the paper

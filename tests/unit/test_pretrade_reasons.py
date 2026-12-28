@@ -863,8 +863,9 @@ async def test_reason_fx_rate_unavailable(rig: Any) -> None:
         whatif_answer("1001.00", "USD", error="no trading permission"),
         whatif_answer("1001.00", "EUR"),
         {"amount": {}, "error": None},
+        {"amount": {"amount": "1,000 USD (10 Shares)", "commission": "?"}, "error": None},
     ],
-    ids=["error", "other_currency", "no_cost"],
+    ids=["error", "other_currency", "no_cost", "no_commission"],
 )
 async def test_reason_whatif_refused(rig: Any, answer: dict[str, Any]) -> None:
     stored = await rig.staged()
