@@ -798,9 +798,10 @@ decision only when its activation condition holds (§2).
 - **Currency manager.** The base currency is selectable; working balances in other
   currencies are allowed within lite's single-foreign-currency cap. A trade is funded in
   its own currency by a limit-capped spot conversion shortly before the trade, batched to
-  amortise the minimum commission; no balance may go negative; foreign cash above a buffer
-  is repatriated. Under `capital.mode: cap` it uses and repatriates the book's own foreign cash
-  alone, never the rest of the account's (DECISIONS D220).
+  amortise the minimum commission; no balance may go negative; foreign cash beyond a buffer
+  comes home once its wait has cost as much as converting it (DECISIONS D238). Under
+  `capital.mode: cap` it uses and repatriates the book's own foreign cash alone, never the rest
+  of the account's (DECISIONS D220).
 - **Pricing.** An IBKR algo or peg with a limit cap where the venue and asset class support
   it through the Web API (listed per contract by `/iserver/contract/{conid}/algos`;
   verified live per venue); otherwise a patient limit at the reference mid ± ticks,
