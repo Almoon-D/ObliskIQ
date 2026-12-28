@@ -4910,3 +4910,19 @@ stops new ideas when they are cheapest); forgetting the fall once every idea is 
 
 Rejected: a verdict on small companies in February; spin-offs or bankruptcies alone (16 and 3 could be traded); a
 paid price history (the SEC's fails-to-deliver files price what Yahoo dropped).
+
+## The live store, read (2026-12-28)
+
+### D236 · A model that is loaded is waited for once a run; an IBKR price of 0 is a missing one (§5.5, §5.14; amends D188)
+
+- **Found:** `mid` lost 13 of 21 dossiers and 7 of 17 reviews to Gemini's "high demand" and to the free plan's 20
+  calls a day. Its four tries fell within three seconds, and each refused one spends a call of the day.
+- **The wait:** 60, 120 and 240 seconds between the same four tries. Once a call to a model has failed, the run's
+  later calls to it get one try: a model that is down costs one wait, not one a dossier, and 8 calls instead of 20.
+  The wait is outside the prompt's hash, since it changes when an answer comes and not what it is.
+- **A 0 from IBKR** as a close, open, high or low is no price. The bars held with one stay in the store and no read
+  returns them, so no migration is needed.
+- **A contract's currency** may be declared beside its quote's (`contract_currency`), for a data-only instrument
+  alone: an order priced in one and settled in the other is not built.
+
+Rejected: another model when the first is loaded (it would mix two in one record); asking all day until it answers.

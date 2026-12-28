@@ -167,7 +167,8 @@ the owner's live account; ObliskIQ's own sessions use the paper account.
   ARCA, 3191 438186903 SEHK; the nine Select Sector SPDRs on ARCA. [MCP ✓ 2026-09-03]
 - `/iserver/contract/{conid}/info` returns `currency` and the valid exchanges (CAC: `SMART,SBF,…`;
   XIU: `SMART,TSE`); `C40` is the CAC 40 *ESG* fund and `CACX` the same CAC fund in GBP — the
-  currency check cannot catch the first. [CP ✓ 2026-09-14]
+  currency check cannot catch the first. [CP ✓ 2026-09-14] A Stock Connect contract names the yuan it
+  settles in: 510300 on `SEHKNTL` reads `CNH`, though Shanghai quotes it in CNY. [CP ✓ 2026-12-25]
 - The search matches one token and silently truncates (`KSM.F` reported 210, returned 15).
   [MCP ✓ 2026-09-03]
 
@@ -207,7 +208,12 @@ the owner's live account; ObliskIQ's own sessions use the paper account.
   available"}` are final answers wearing a retryable status. [CP ✓ 2026-09-10]
 - "Chart data unavailable" with the native exchange, and bars with the exchange **omitted**: SAN
   (`BM`), TTE (`SBF`), BARN and LISN (`EBS`), TSEJ funds; ASML answers both ways; hence
-  `history_exchange`. [CP ✓ 2026-09-10, 2026-09-15; MCP ✓ 2026-08-29]
+  `history_exchange`. [CP ✓ 2026-09-10, 2026-09-15; MCP ✓ 2026-08-29] Milan's `BVME.ETF` is refused the
+  same way (VHVE, TIP1D, VDTA, SGLD) where CSMIB answers without it. [CP ✓ 2026-12-22]
+- **A price of 0 is a missing one.** Three sector funds on KRX (091170, 117680, 117700) hold a close and a low
+  of 0 on 2025-01-24, 2025-02-28, 2025-05-02 and 2026-01-20, with a normal open, high and volume. [CP ✓ 2026-12-28]
+- **A replaced contract** answers "Contract details are not available" for its old conid: SYY after Sysco became
+  Sysco Holdings (new CUSIP, same ticker, 2026-12-16). [CP ✓ 2026-12-21]
 - BOVA11 refuses 730 and 365 days and serves 181 bars for 182: the endpoint refuses a window
   longer than it can serve; JDEP is a dead listing whose only series ends 2026-04-29.
   [CP ✓ 2026-09-15]

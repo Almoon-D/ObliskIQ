@@ -191,7 +191,7 @@ class UniverseSync:
                 self._secdef,
                 declared.symbol,
                 listing_exchange=declared.listing_exchange,
-                currency=declared.currency,
+                currency=declared.reported_currency,
                 sec_type=sec_type,
                 pinned_conid=declared.conid,
             )

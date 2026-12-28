@@ -336,7 +336,11 @@ class UniverseInstrument(FrozenModel):
     listing_exchange: IbkrExchangeCode
     history_exchange: IbkrExchangeCode | None
     option_exchange: IbkrExchangeCode | None
+    #: The currency its prices are in.
     currency: CurrencyCode
+    #: What IBKR names the contract's currency where that differs from the quote's: Stock Connect's
+    #: shares quote in CNY and IBKR reports the offshore yuan they settle in.
+    contract_currency: CurrencyCode | None = None
     asset_class: AssetClass
     #: The contract's resolved description, which the leveraged and inverse markers read;
     #: ``null`` until resolved. An instrument without one is never traded.
@@ -356,6 +360,11 @@ class UniverseInstrument(FrozenModel):
     @property
     def tradable(self) -> bool:
         return InstrumentRole.TRADABLE_CANDIDATE in self.roles
+
+    @property
+    def reported_currency(self) -> str:
+        """The currency IBKR's contract details must confirm."""
+        return self.contract_currency or self.currency
 
     @property
     def collects_chain(self) -> bool:
@@ -407,6 +416,13 @@ class UniverseInstrument(FrozenModel):
             raise ValueError(f"{where}: only a fund or an ETC has a fund size")
         if self.asset_class is AssetClass.INDEX and self.tradable:
             raise ValueError(f"{where}: an index is a level, not something to buy")
+        if self.contract_currency is not None and (
+            self.tradable or self.contract_currency == self.currency
+        ):
+            raise ValueError(
+                f"{where}: contract_currency names a data-only contract whose currency is not its "
+                "quote's; an order in one currency settled in another is not built"
+            )
         return self
 
 

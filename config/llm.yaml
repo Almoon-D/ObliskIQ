@@ -181,6 +181,12 @@ llm:
     # Sent where the protocol takes it (Anthropic's current version takes none).
     temperature: 0
     request_timeout_seconds: 300
+    # A provider refusing for load ("high demand") clears in minutes, not in the seconds the `http`
+    # section's waits cover: this wait doubles from the first to the second (60, 120 and 240 s with
+    # three retries). After a model's call fails, the run's later calls to it are tried once, so a
+    # model that is down costs a run one such wait and few of a free tier's daily requests.
+    retry_base_delay_seconds: 60
+    retry_max_delay_seconds: 240
     # One retry with the validation error, then the call fails closed and nothing is used.
     retries_on_invalid: 1
     # A second opinion whose call fails (the provider down, a timeout) is asked again on later
