@@ -25,6 +25,23 @@ what it needs and says what for (D240). No change of the store.
 
 - Each day's report, the board and the plan say how much cash the book holds and what each part waits for.
 
+## [1.26.0] - 2026-12-28
+
+Before an idea in a foreign currency is approved, the bot counts what that currency is expected to lose against the
+euro (D239). No change of the store.
+
+### Added
+
+- The inflation and the interest rate of 22 more currencies, from the Bank for International Settlements, and 13 more
+  euro rates from the European Central Bank. The macro board shows the real rate of eight more markets.
+- `obliskiq currencies`: what each currency is expected to lose in a year, and what its interest leaves in euros, left
+  open and hedged. `--currency TRY --yield 0.38` weighs one yield.
+
+### Changed
+
+- An idea whose currency is expected to lose ten points a year or more must pay after that loss: its gain against its
+  loss, its rank and the most its order may pay are counted in euros. A currency nothing forecasts withholds the idea.
+
 ## [1.25.3] - 2026-12-28
 
 A buy is checked against all it may cost. No change of the store.

@@ -319,14 +319,19 @@ def test_a_segment_below_the_minimum_is_not_trusted(spec: IdeaLedgerSpec) -> Non
 
 
 def test_the_rank_is_the_expected_gain_at_the_price() -> None:
-    assert rank_score(0.5, rises=True, target=D(60), invalidation=D(40), price=D(50)) == 0.0
-    assert rank_score(0.6, rises=True, target=D(60), invalidation=D(45), price=D(50)) == (
-        pytest.approx(0.6 * 0.2 - 0.4 * 0.1)
-    )
-    assert rank_score(0.6, rises=False, target=D(40), invalidation=D(55), price=D(50)) == (
-        pytest.approx(0.6 * 0.2 - 0.4 * 0.1)
-    )
-    assert rank_score(0.6, rises=True, target=D(60), invalidation=D(40), price=D(0)) is None
+    def rank(p_eff: float, *levels: int, rises: bool = True, kept: str = "1") -> float | None:
+        target, invalidation, price = map(D, levels)
+        return rank_score(
+            p_eff, rises=rises, target=target, invalidation=invalidation, price=price, kept=D(kept)
+        )
+
+    assert rank(0.5, 60, 40, 50) == 0.0
+    assert rank(0.6, 60, 45, 50) == pytest.approx(0.6 * 0.2 - 0.4 * 0.1)
+    assert rank(0.6, 40, 55, 50, rises=False) == pytest.approx(0.6 * 0.2 - 0.4 * 0.1)
+    assert rank(0.6, 60, 40, 0) is None
+    # In a currency expected to keep 90 %: 54 to gain from 50, 40.5 to fall to; a put's gain alone.
+    assert rank(0.6, 60, 45, 50, kept="0.9") == pytest.approx(0.6 * 0.08 - 0.4 * 0.19)
+    assert rank(0.6, 40, 55, 50, rises=False, kept="0.9") == pytest.approx(0.6 * 0.18 - 0.4 * 0.1)
     trusted = SegmentState("s", START, True, 0.5, 0.4, "ok")
     assert trusted.p_eff(0.8) == pytest.approx(0.6)
     assert SegmentState("s", START, False, 0.0, 0.4, "no").p_eff(0.8) is None

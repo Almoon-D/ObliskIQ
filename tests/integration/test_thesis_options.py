@@ -14,6 +14,7 @@ from typing import Any
 
 import pytest
 from alarm_rig import alarmed, confirmed
+from currency_rig import seed_policy_rates
 from eligibility_double import AllowlistEligibility
 from options_rig import EXPIRIES, SPY, seed_options
 from service_rig import CURRENCY, ServiceRig
@@ -89,10 +90,10 @@ async def started(make: Any, shipped_settings: ObliskConfig, **kw: Any) -> Servi
     numbered and quoted), a year of its closes, the dollar rate and a cheap implied vol."""
     seed = {
         key: kw.pop(key)
-        for key in ("iv_percentile", "open_interest", "history", "risk_free", "chain")
+        for key in ("iv_percentile", "open_interest", "history", "risk_free", "chain", "usd")
         if key in kw
     }
-    chain = seed.pop("chain", True)
+    chain, usd = seed.pop("chain", True), seed.pop("usd", 3.6)
     # The share these tests were sized at, below the owner's 1 (D195).
     book_share = kw.pop("capital_share", "0.10")
     settings = sized(shipped_settings, **kw)
@@ -105,6 +106,8 @@ async def started(make: Any, shipped_settings: ObliskConfig, **kw: Any) -> Servi
     CURRENCY[SPY] = "USD"
     quote_spy(s, "500")
     s.rows = ()  # type: ignore[attr-defined]
+    if usd is not None:
+        await s.rig.store(lambda store: seed_policy_rates(store, NEW_YORK.date(), usd=usd))
     if not chain:
         return s
     settings = s.path.settings
@@ -371,6 +374,19 @@ async def test_an_option_with_no_quote_at_all_waits(
     await idea(s)
     plan = await surveyed(s)
     assert (only(plan).action, codes(plan)) == ("wait", ["no_quote"])
+
+
+async def test_a_put_waits_while_its_currency_eats_its_gain_or_nothing_forecasts_it(
+    make: Any, shipped_settings: ObliskConfig
+) -> None:
+    s = await started(make, shipped_settings, usd=None)
+    await idea(s)
+    plan = await surveyed(s)
+    assert (only(plan).action, codes(plan)) == ("wait", ["currency_unknown"])
+    await s.rig.store(lambda store: seed_policy_rates(store, MONDAY, usd=400.0))
+    plan = await surveyed(s)
+    assert (only(plan).action, codes(plan)) == ("wait", ["currency_loss"])
+    assert await book(s).apply(plan) == []
 
 
 async def test_an_illiquid_chain_is_not_bought(make: Any, shipped_settings: ObliskConfig) -> None:

@@ -12,7 +12,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 import re
 from datetime import date
 from decimal import Decimal
-from typing import Annotated, Literal, Self
+from typing import Annotated, Final, Literal, Self
 
 from pydantic import (
     AfterValidator,
@@ -78,6 +78,10 @@ def _series_id(value: str) -> str:
 type ConsumerRef = Annotated[str, AfterValidator(_consumer)]
 type EnvName = Annotated[str, AfterValidator(_env_name)]
 type SeriesId = Annotated[str, AfterValidator(_series_id)]
+
+#: How a series in percent declares its units: the sign, and the BIS's codes for per cent a year
+#: (368) and a year-on-year change in per cent (771).
+PERCENT_UNITS: Final = frozenset({"%", "368", "771"})
 type Url = Annotated[str, Field(pattern=r"^https://\S+$")]
 
 

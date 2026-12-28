@@ -11,7 +11,8 @@ still open, in order of arrival:
    its thesis and described to the order path's directory; one that does not resolve is refused;
 2. a **candidate** is judged by the gate (``engines/thesis/gate.py``) on what was read this cycle:
    the mandate's prohibited products, the jurisdiction's eligibility, a conid another book holds,
-   a fresh quote, the stored liquidity, the caps, the gain-to-loss ratio and a free slot. A
+   a fresh quote, the stored liquidity, the caps, the gain-to-loss ratio (also after what its
+   currency is expected to lose against the base, ``engines/fx/outlook.py``) and a free slot. A
    permanent finding refuses it; any other withholds it, with the reason, until its entry window
    ends. One that passes is **approved** (its size fixed) and its entry is made;
 3. an **approved** thesis without a fill is entered again while its entry rule still holds, and
@@ -57,7 +58,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 import json
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import replace
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 
 from ..calendars.service import Calendars
@@ -95,6 +96,7 @@ from ..domain.thesis import (
     ThesisSource,
     ThesisState,
 )
+from ..engines.fx.outlook import CurrencyOutlook, CurrencyOutlooks
 from ..engines.thesis.book import Slot, rank_score
 from ..engines.thesis.exits import OVERRIDE, exit_due
 from ..engines.thesis.friction import Listing, RoundTrip, RoundTripPricer
@@ -318,9 +320,10 @@ class ThesisRebalancer:
             doubts=doubts,
             unproven=await self._unproven(theses, view.investable, at) if live else {},
         )
+        plan.outlooks = await self._worker.run(self._outlooks, theses, today)
         slots = {t.thesis_id: _slot(t) for t in theses if t.state in SLOT_STATES}
         spent = ZERO
-        for thesis in await self._offer_order(theses, read):
+        for thesis in await self._offer_order(theses, read, plan):
             others = tuple(slot for owner, slot in slots.items() if owner != thesis.thesis_id)
             decision = _proven(await self._decide(thesis, read, others, spent, plan), read)
             plan.decisions.append(decision)
@@ -345,6 +348,14 @@ class ThesisRebalancer:
             if currency != self._settings.account.base_currency and rate is not None:
                 found[currency] = amount * rate
         return found
+
+    def _outlooks(
+        self, store: Store, theses: Sequence[Thesis], today: date
+    ) -> dict[str, CurrencyOutlook]:
+        """What each currency the theses' instruments quote in is expected to lose."""
+        found = CurrencyOutlooks(store, self._settings, as_of=today)
+        traded = {t.instrument.currency for t in theses if t.instrument.currency is not None}
+        return {currency: found.outlook(currency) for currency in sorted(traded)}
 
     async def _rates(self, theses: Sequence[Thesis], cash: CashRead) -> dict[str, Decimal]:
         """What one unit of each currency a round trip is priced with is worth in the base; one
@@ -402,7 +413,9 @@ class ThesisRebalancer:
         if currency is not None and rate is not None:
             plan.spent[currency] = plan.spent.get(currency, ZERO) + size / rate
 
-    async def _offer_order(self, theses: Sequence[Thesis], read: BookRead) -> list[Thesis]:
+    async def _offer_order(
+        self, theses: Sequence[Thesis], read: BookRead, plan: ThesisPlan
+    ) -> list[Thesis]:
         """The order the book's free slots are offered in: arrival (D161), except that a
         candidate of a segment whose calibration passed H14's, with a probability stated and a
         positive expected gain at this cycle's price, is offered one first, highest first. The
@@ -420,7 +433,10 @@ class ThesisRebalancer:
             p_eff = None if stated is None else state.p_eff(stated)
             described = self._directory.describe(conid)
             value = await self._capital.valuer.unit(conid, read.cash)
+            kept = plan.kept(thesis.instrument.currency, thesis.horizon).share
             if p_eff is None or described is None or value.unit is None or value.rate is None:
+                continue
+            if kept is None:  # the gate withholds it, whatever its rank
                 continue
             score = rank_score(
                 p_eff,
@@ -428,6 +444,7 @@ class ThesisRebalancer:
                 target=thesis.target,
                 invalidation=thesis.invalidation,
                 price=value.unit / (described.multiplier * value.rate),
+                kept=kept,
             )
             if score is not None and score > 0:
                 scores[thesis.thesis_id] = score
@@ -802,6 +819,7 @@ class ThesisRebalancer:
             held_elsewhere=self._held_elsewhere(thesis, read, slots),
             reference=reference,
             rate=rate,
+            kept=plan.kept(thesis.instrument.currency, thesis.horizon),
             daily_value=None if found is None else found.average_daily_value,
             sessions=0 if found is None else found.sessions,
             slots=slots,
@@ -1044,11 +1062,13 @@ class ThesisRebalancer:
 
         return spec
 
-    def _most(self, thesis: Thesis) -> Decimal:
+    def _most(self, thesis: Thesis, plan: ThesisPlan) -> Decimal:
         """The most an entry may pay: where the gate would stop passing the idea, plus what the
         collar lets an order pay through its reference."""
         through = Decimal(repr(self._settings.execution.collar.base_fraction))
-        return highest_entry(thesis, self._settings.thesis.min_gain_to_loss, through)
+        kept = plan.kept(thesis.instrument.currency, thesis.horizon).share
+        assert kept is not None  # the gate withholds an idea whose currency nothing forecasts
+        return highest_entry(thesis, self._settings.thesis.min_gain_to_loss, through, kept)
 
     async def _trade(
         self, thesis: Thesis, decision: ThesisDecision, plan: ThesisPlan
@@ -1076,7 +1096,7 @@ class ThesisRebalancer:
             # An option carries no stop: its loss is its premium.
             protective=self._stop(thesis) if entering and not as_option else None,
             # The idea's prices are its instrument's: they cap no option's premium.
-            price_cap=self._most(thesis) if entering and not as_option else None,
+            price_cap=self._most(thesis, plan) if entering and not as_option else None,
         )
         what = "entry" if entering else f"exit ({decision.reason})"
         if isinstance(intent, str):

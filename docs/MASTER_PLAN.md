@@ -474,6 +474,11 @@ honest test is forward: the book exists to produce that record and to trade on i
   one in the quote the idea was priced on, when that quote is fresh, two-sided and of the venue's
   session; without one it is the friction tier's assumption, which is stricter for anything but a
   large company (DECISIONS D224).
+- **The currency of an idea** (DECISIONS D239). What a currency is expected to lose against the base is
+  forecast from its inflation and its policy rate beside the base's (`engines/fx/outlook.py`). From
+  `fx_inflation.outlook.min_gap` a year the gain-to-loss ratio must also hold after that loss until the
+  horizon; a smaller loss, or a gain, is shown and not counted, and a currency nothing forecasts
+  withholds the idea. `obliskiq currencies` shows every one, and what a yield leaves open and hedged.
 - **Conviction.** The owner marks his idea `normal`, `high` or `max`. `normal` is sized as
   any other idea; `high` and `max` multiply the base size by configured factors within the
   position cap. Each level is graded apart, so the record says whether his stronger

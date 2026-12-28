@@ -520,15 +520,7 @@ universe:
               measured against the policy rate (lite slope_label)
           rate_10y: {series: [IRLTLT01JPM156N], roots: [], label: null, unmapped: null}
           curve: {series: [IRLTLT01JPM156N, IRSTCI01JPM156N], roots: [], label: 10y_minus_policy, unmapped: null}
-          real_rate:
-            series: []
-            roots: []
-            label: null
-            unmapped: >-
-              No CPI this build can read point-in-time, measured 2026-09-15. CPALTT01JPM659N
-              stopped at 2022-04 (and its last value is "."). e-Stat serves a current print and one
-              UPDATED_DATE for the whole table, which is not a release date per observation; the
-              CPI is published on a day-of-month rule that reference_plus_lag cannot express.
+          real_rate: {series: [IRSTCI01JPM156N, BIS_CPI_JP], roots: [], label: policy_minus_cpi_rate, unmapped: null}
           fx_vs_base: {series: [EURJPY], roots: [], label: null, unmapped: null}
           credit:
             series: []
@@ -562,14 +554,7 @@ universe:
               measured against the policy rate (lite slope_label)
           rate_10y: {series: [IRLTLT01KRM156N], roots: [], label: null, unmapped: null}
           curve: {series: [IRLTLT01KRM156N, IRSTCI01KRM156N], roots: [], label: 10y_minus_policy, unmapped: null}
-          real_rate:
-            series: []
-            roots: []
-            label: null
-            unmapped: >-
-              No CPI this build can read point-in-time, measured 2026-09-15. CPALTT01KRM659N
-              stopped at 2023-11. KOSIS and the Bank of Korea's ECOS both need an application key
-              this build does not hold, and neither states a publication date per observation.
+          real_rate: {series: [IRSTCI01KRM156N, BIS_CPI_KR], roots: [], label: policy_minus_cpi_rate, unmapped: null}
           fx_vs_base: {series: [EURKRW], roots: [], label: null, unmapped: null}
           credit:
             series: []
@@ -613,13 +598,7 @@ universe:
             label: null
             unmapped: >-
               no long rate is declared for this market, so it has no curve (see rate_10y)
-          real_rate:
-            series: []
-            roots: []
-            label: null
-            unmapped: >-
-              Hong Kong is outside the OECD CPI family and outside the FRED long-rate family.
-              Declared null rather than substituted with China's. no policy-rate series is declared
+          real_rate: {series: [BIS_CBPOL_HK, BIS_CPI_HK], roots: [], label: policy_minus_cpi_rate, unmapped: null}
           fx_vs_base: {series: [EURHKD], roots: [], label: null, unmapped: null}
           credit:
             series: []
@@ -669,16 +648,7 @@ universe:
             label: null
             unmapped: >-
               no long rate is declared for this market, so it has no curve (see rate_10y)
-          real_rate:
-            series: []
-            roots: []
-            label: null
-            unmapped: >-
-              No CPI this build can read point-in-time, measured 2026-09-15. CPALTT01CNM659N
-              stopped at 2025-04. No keyless route to an NBS print carrying a publication date was
-              found. china declares no policy rate either, so indicator 12 was already
-              inapplicable; this is the FX decomposition's local real leg, and it reports its own
-              absence. no policy-rate series is declared
+          real_rate: {series: [BIS_CBPOL_CN, BIS_CPI_CN], roots: [], label: policy_minus_cpi_rate, unmapped: null}
           fx_vs_base: {series: [EURCNY], roots: [], label: null, unmapped: null}
           credit:
             series: []
@@ -727,14 +697,7 @@ universe:
             label: null
             unmapped: >-
               no long rate is declared for this market, so it has no curve (see rate_10y)
-          real_rate:
-            series: []
-            roots: []
-            label: null
-            unmapped: >-
-              No CPI this build can read point-in-time, measured 2026-09-15. CPALTT01INM659N
-              stopped at 2025-03. MoSPI's API needs registration and publishes no per-observation
-              release date.
+          real_rate: {series: [BIS_CBPOL_IN, BIS_CPI_IN], roots: [], label: policy_minus_cpi_rate, unmapped: null}
           fx_vs_base: {series: [EURINR], roots: [], label: null, unmapped: null}
           credit:
             series: []
@@ -768,17 +731,7 @@ universe:
               measured against the policy rate (lite slope_label)
           rate_10y: {series: [IRLTLT01ILM156N], roots: [], label: null, unmapped: null}
           curve: {series: [IRLTLT01ILM156N, IRSTCI01ILM156N], roots: [], label: 10y_minus_policy, unmapped: null}
-          real_rate:
-            series: []
-            roots: []
-            label: null
-            unmapped: >-
-              No CPI this build can read point-in-time, measured 2026-09-15. CPALTT01ILM659N
-              stopped at 2025-03. The CBS index API is live and current
-              (api.cbs.gov.il/index/data/price?id=120010, measured 2026-09-15) and carries no date
-              of any kind beside the value — not a release date, not an update stamp. A value with
-              no publication date is invisible to known_at, so collecting it would add rows and no
-              reading.
+          real_rate: {series: [IRSTCI01ILM156N, BIS_CPI_IL], roots: [], label: policy_minus_cpi_rate, unmapped: null}
           fx_vs_base: {series: [EURILS], roots: [], label: null, unmapped: null}
           credit:
             series: []
@@ -822,14 +775,7 @@ universe:
             label: null
             unmapped: >-
               no long rate is declared for this market, so it has no curve (see rate_10y)
-          real_rate:
-            series: []
-            roots: []
-            label: null
-            unmapped: >-
-              No CPI this build can read point-in-time, measured 2026-09-15. CPALTT01BRM659N
-              stopped at 2025-04. IBGE's SIDRA serves the IPCA freely and states no publication
-              date per observation.
+          real_rate: {series: [BIS_CBPOL_BR, BIS_CPI_BR], roots: [], label: policy_minus_cpi_rate, unmapped: null}
           fx_vs_base: {series: [EURBRL], roots: [], label: null, unmapped: null}
           credit:
             series: []
@@ -863,13 +809,7 @@ universe:
               measured against the policy rate (lite slope_label)
           rate_10y: {series: [IRLTLT01AUM156N], roots: [], label: null, unmapped: null}
           curve: {series: [IRLTLT01AUM156N, IRSTCI01AUM156N], roots: [], label: 10y_minus_policy, unmapped: null}
-          real_rate:
-            series: []
-            roots: []
-            label: null
-            unmapped: >-
-              No CPI this build can read point-in-time, measured 2026-09-15. CPALTT01AUQ659N
-              stopped at 2025-01. The ABS SDMX service carries no per-observation publication date.
+          real_rate: {series: [IRSTCI01AUM156N, BIS_CPI_AU], roots: [], label: policy_minus_cpi_rate, unmapped: null}
           fx_vs_base: {series: [EURAUD], roots: [], label: null, unmapped: null}
           credit:
             series: []

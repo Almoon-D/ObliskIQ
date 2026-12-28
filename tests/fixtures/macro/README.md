@@ -29,3 +29,9 @@ Captured live on **2026-10-23** by Session 10 (no key in any file):
 | `bis_cbpol_jp.csv` | `GET https://stats.bis.org/api/v1/data/WS_CBPOL/D.JP?startPeriod=2026-10-14&format=csv`: three rows, the long `COMPILATION` and `SUPP_INFO_BREAKS` texts cut |
 | `bis_credit_gap_us.csv` | `GET https://stats.bis.org/api/v1/data/WS_CREDIT_GAP/Q.US.P.A.C?startPeriod=2025-01&format=csv` |
 | `frb_ebp.csv` | `GET https://www.federalreserve.gov/econres/notes/feds-notes/ebp_csv.csv`: the header and the last four months |
+
+Taken on **2026-12-28**, when the BIS's API answered HTTP 503 to every request:
+
+| file | route |
+|---|---|
+| `bis_cpi_tr.csv` | three rows of the bulk file `https://data.bis.org/static/bulk/WS_LONG_CPI_csv_flat.zip` (dated 2026-12-22), written under the API's column names as `bis_cbpol_jp.csv` shows them: the values and codes are the BIS's, the layout is not a recording |

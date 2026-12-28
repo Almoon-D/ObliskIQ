@@ -319,11 +319,12 @@ uv run obliskiq idea withdraw T1                             # before its first 
   a reviewed entry in `config/universe.yaml`, because its eligibility is judged on its declared
   attributes.
 - **What happens next.** The gate judges it: the mandate, eligibility, liquidity, the caps, the
-  ratio of the target's gain to the invalidation's loss (at least `thesis.min_gain_to_loss`), a
-  free slot. A refusal is final and says why; anything else withholds the idea, with the reason
-  in the digest, until its entry window ends. Once approved its text never changes. It leaves at
-  its target, its invalidation or its horizon; on paper a stop rests at the broker at the
-  invalidation. A closed idea is graded against what it wrote.
+  ratio of the target's gain to the invalidation's loss (at least `thesis.min_gain_to_loss`; in a
+  currency expected to lose ten points a year or more, also after that loss), a free slot. A
+  refusal is final and says why; anything else withholds the idea, with the reason in the digest,
+  until its entry window ends. Once approved its text never changes. It leaves at its target, its
+  invalidation or its horizon; on paper a stop rests at the broker at the invalidation. A closed
+  idea is graded against what it wrote.
 - **Capital.** In shadow and on paper the book hunts with `thesis.capital_share` of investable
   capital (1 in `config/owner.yaml`: all of it, less the cash floor), an eighth of it for a
   normal idea. Capital no thesis holds waits in the reserve; when an approved idea needs more
@@ -331,6 +332,9 @@ uv run obliskiq idea withdraw T1                             # before its first 
   defer) and the idea enters at a later cycle. On the live account the book's share is the
   capital allocation rule's and at most half of the account (`capital.satellite_ceiling`, H13's own
   limit; DECISIONS D232).
+- **What a currency may lose.** `uv run obliskiq currencies` lists every currency's inflation and
+  interest rate, what it is expected to lose against the euro in a year, and what its interest leaves
+  in euros, open and hedged. `--currency TRY --yield 0.38` weighs one yield (a Turkish bill at 38 %).
 - **What your account can buy.** `uv run obliskiq capital viability` (add `--capital 5000` for
   another size) says, for real money: how large an idea is, how many shares it buys, what buying
   and selling them costs, and the smallest account at which a normal idea opens. It reads the
