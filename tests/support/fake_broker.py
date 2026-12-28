@@ -311,7 +311,8 @@ class FakeBroker:
         if order.sec_type == "CASH":
             self._convert(order, amount, Decimal(price))
         elif not self.stale_positions:
-            held, currency = self.positions.get(order.conid, (Decimal(0), "USD"))
+            listed = self.contracts.get(order.conid, ("", "", "USD"))[2]
+            held, currency = self.positions.get(order.conid, (Decimal(0), listed))
             signed = amount if order.side == "BUY" else -amount
             self.positions[order.conid] = (held + signed, currency)
             if self.settle_cash:
@@ -337,8 +338,10 @@ class FakeBroker:
 
     def _convert(self, order: FakeOrder, amount: Decimal, rate: Decimal) -> None:
         """A conversion of ``amount`` of the pair's base currency at ``rate`` (quote per base):
-        both balances move, and the commission, reported in the quote currency, leaves the base."""
+        both balances move, and the commission, reported in the quote currency, leaves the base.
+        A currency the ledger did not list is listed from then on, with its rate."""
         base, quote = self.pairs[order.conid]
+        self.cash.setdefault(quote, (Decimal(0), 1 / rate))
         sign = 1 if order.side == "BUY" else -1
         fee = Decimal("1.00") / rate
         for currency, change in ((base, sign * amount - fee), (quote, -sign * amount * rate)):

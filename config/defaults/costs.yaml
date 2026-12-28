@@ -121,6 +121,112 @@ costs:
       source:
         origin: IBKR published commission page "Stocks, ETFs and Warrants - Europe" (interactivebrokers.ie/en/pricing/commissions-stocks-europe.php), Fixed - IB SmartRouting column, read 2026-10-20
         verify_live: true
+    # Shares and ETFs outside Europe and the United States on IBKR's fixed schedule. The page has
+    # no New Zealand row and only a tiered one for Brazil, Korea and Taiwan, so none is entered.
+    - id: canada_cad
+      venues: [XTSE]
+      asset_classes: [stock, etf]
+      currency: CAD
+      kind: per_share
+      rate: "0.01"
+      minimum: "1.00"
+      maximum_fraction_of_value: "0.005"
+      up_to_face: null
+      scope_note: CAD-denominated shares and ETFs in Canada, fixed pricing (CAD 0.01 a share, minimum CAD 1.00, at most 0.5 % of value)
+      source:
+        origin: IBKR published commission page "Commissions Stocks" (interactivebrokers.ie/en/pricing/commissions-stocks.php), Fixed - IB SmartRouting, read 2026-12-28
+        verify_live: true
+    - id: mexico_mxn
+      venues: [XMEX]
+      asset_classes: [stock, etf]
+      currency: MXN
+      kind: fraction_of_value
+      rate: "0.001"
+      minimum: "60.00"
+      maximum_fraction_of_value: null
+      up_to_face: null
+      scope_note: MXN-denominated shares and ETFs in Mexico, fixed pricing (0.1 % of value, minimum MXN 60.00)
+      source:
+        origin: IBKR published commission page "Commissions Stocks" (interactivebrokers.ie/en/pricing/commissions-stocks.php), Fixed - IB SmartRouting, read 2026-12-28
+        verify_live: true
+    - id: israel_ils
+      venues: [XTAE]
+      asset_classes: [stock, etf]
+      currency: ILS
+      kind: fraction_of_value
+      rate: "0.001"
+      minimum: "15.00"
+      maximum_fraction_of_value: null
+      up_to_face: null
+      scope_note: ILS-denominated shares and ETFs in Tel Aviv, fixed pricing (0.1 % of value, minimum ILS 15.00)
+      source:
+        origin: IBKR published commission page "Commissions Stocks" (interactivebrokers.ie/en/pricing/commissions-stocks.php), Fixed - IB SmartRouting, read 2026-12-28
+        verify_live: true
+    - id: japan_jpy
+      venues: [XTKS]
+      asset_classes: [stock, etf]
+      currency: JPY
+      kind: fraction_of_value
+      rate: "0.0008"
+      minimum: "80.00"
+      maximum_fraction_of_value: null
+      up_to_face: null
+      scope_note: JPY-denominated shares and ETFs in Tokyo, fixed pricing (0.08 % of value, minimum JPY 80.00)
+      source:
+        origin: IBKR published commission page "Commissions Stocks" (interactivebrokers.ie/en/pricing/commissions-stocks.php), Fixed - IB SmartRouting, read 2026-12-28
+        verify_live: true
+    - id: hong_kong_hkd
+      venues: [XHKG]
+      asset_classes: [stock, etf]
+      currency: HKD
+      kind: fraction_of_value
+      rate: "0.0008"
+      minimum: "18.00"
+      maximum_fraction_of_value: null
+      up_to_face: null
+      scope_note: HKD-denominated shares and ETFs in Hong Kong, fixed pricing (0.08 % of value, minimum HKD 18.00); the regulatory fees charged on top are not included
+      source:
+        origin: IBKR published commission page "Commissions Stocks" (interactivebrokers.ie/en/pricing/commissions-stocks.php), Fixed - IB SmartRouting, read 2026-12-28
+        verify_live: true
+    - id: singapore_sgd
+      venues: [XSES]
+      asset_classes: [stock, etf]
+      currency: SGD
+      kind: fraction_of_value
+      rate: "0.0008"
+      minimum: "2.50"
+      maximum_fraction_of_value: null
+      up_to_face: null
+      scope_note: SGD-denominated shares and ETFs in Singapore, fixed pricing (0.08 % of value, minimum SGD 2.50)
+      source:
+        origin: IBKR published commission page "Commissions Stocks" (interactivebrokers.ie/en/pricing/commissions-stocks.php), Fixed - IB SmartRouting, read 2026-12-28
+        verify_live: true
+    - id: singapore_usd
+      venues: [XSES]
+      asset_classes: [stock, etf]
+      currency: USD
+      kind: fraction_of_value
+      rate: "0.0008"
+      minimum: "2.00"
+      maximum_fraction_of_value: null
+      up_to_face: null
+      scope_note: USD-denominated shares and ETFs in Singapore, fixed pricing (0.08 % of value, minimum USD 2.00)
+      source:
+        origin: IBKR published commission page "Commissions Stocks" (interactivebrokers.ie/en/pricing/commissions-stocks.php), Fixed - IB SmartRouting, read 2026-12-28
+        verify_live: true
+    - id: australia_aud
+      venues: [XASX, CHIA]
+      asset_classes: [stock, etf]
+      currency: AUD
+      kind: fraction_of_value
+      rate: "0.0008"
+      minimum: "6.00"
+      maximum_fraction_of_value: null
+      up_to_face: null
+      scope_note: AUD-denominated shares and ETFs in Australia, fixed pricing (0.08 % of value, minimum AUD 6.00)
+      source:
+        origin: IBKR published commission page "Commissions Stocks" (interactivebrokers.ie/en/pricing/commissions-stocks.php), Fixed - IB SmartRouting, read 2026-12-28
+        verify_live: true
     - id: us_treasury
       venues: null
       asset_classes: [bond]

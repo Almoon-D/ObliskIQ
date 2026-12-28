@@ -142,6 +142,17 @@ def test_an_idea_that_passes_is_sized_in_whole_units(gate: ThesisGate) -> None:
     assert (judged.size_base, judged.quantity) == (D(125), D(2))  # two units at 45
 
 
+def test_an_idea_in_tokyo_is_sized_by_the_hundred(gate: ThesisGate) -> None:
+    """A lot of 100 at 45 yen is 27 euros at 0.006: 125 euros buy four of them, not 462 shares."""
+    yen = {"reference": D(45), "rate": D("0.006"), "lot": D(100)}
+    judged = gate.evaluate(thesis(), facts(**yen))
+    assert (judged.size_base, judged.quantity) == (D(125), D(400))
+    small = gate.evaluate(thesis(), facts(**yen, capital=D(200)))
+    (finding,) = small.findings
+    assert finding.code.value == "too_small"
+    assert "less than one lot of 100" in finding.reason
+
+
 def test_a_braked_entry_is_sized_at_the_brake_s_share_and_an_approved_one_keeps_its_size(
     gate: ThesisGate,
 ) -> None:

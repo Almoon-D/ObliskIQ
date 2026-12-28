@@ -76,8 +76,7 @@ from .state import BROKER_STATES, IntentBook
 log = get_logger("execution.currency")
 
 ZERO = Decimal(0)
-DAYS_PER_YEAR = Decimal(365)
-SECONDS_PER_DAY = Decimal(86400)
+YEAR = timedelta(days=365)
 
 #: States in which an intent may still become an order.
 _PENDING = frozenset(IntentState) - TERMINAL_STATES
@@ -421,8 +420,7 @@ class CurrencyManager:
         since = await self._worker.run(self._managed.idle_since, mode, currency, as_of=now)
         if since is None:
             return False
-        idle_days = Decimal((now - since).total_seconds()) / SECONDS_PER_DAY
-        forgone = excess_base * self._home_return * idle_days / DAYS_PER_YEAR
+        forgone = excess_base * self._home_return * Decimal((now - since) / YEAR)
         return forgone >= cost.amount_base
 
     async def _mode(self) -> ExecutionMode | None:

@@ -63,8 +63,8 @@ UNQUOTED = Spread(None, "no quote was read for it")
 class Listing:
     """What is traded, as the cost model asks for it: the listing venue's MIC, the price of one
     share and the average daily traded value in its currency, the issuer's country (its
-    transaction tax), its market capitalisation, a fund's size (``None``: nothing states it) and
-    its spread."""
+    transaction tax), its market capitalisation, a fund's size (``None``: nothing states it),
+    its spread and the lot its units trade in."""
 
     venue: str
     asset_class: AssetClass
@@ -74,6 +74,7 @@ class Listing:
     market_cap_usd: Decimal | None = None
     daily_value: Decimal | None = None
     spread: Spread = UNQUOTED
+    lot: Decimal = ONE
 
 
 @dataclass(frozen=True, slots=True)
