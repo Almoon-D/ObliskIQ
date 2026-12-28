@@ -16,6 +16,21 @@ account without a reason, so no idea in dollars could be bought (D237).
   IBKR refuses in every form. It never takes more than the cash that was checked, and no currency goes below zero.
 - The preview of a conversion is the same order that is then sent.
 
+## [1.25.1] - 2026-12-28
+
+Faults the first reading of the live store showed. The store does not change, and no IBKR call was made to fix them.
+
+### Fixed
+
+- A price IBKR serves as 0 is a missing price, not a fall of 100 %. Three Korean funds held four such days each,
+  which an idea on them would have been graded on.
+- Shanghai's CSI 300 fund is collected: IBKR names its contract's currency CNH, its price is in CNY, and the
+  difference refused it on every run.
+- Four funds listed in Milan (VHVE, TIP1D, VDTA, SGLD) ask for their history without naming the exchange, which
+  IBKR refuses there. They had no price at all.
+- The analyst waits minutes, not seconds, for a model that refuses for load. The mid model had lost 13 of its 21
+  dossiers from 30 November to 2 December. Once a model has failed, the run asks it only once for each later call.
+
 ## [1.25.0] - 2026-12-26
 
 The exam that asks whether a free AI picks winners from what companies file (H20, D235). It is built and has asked

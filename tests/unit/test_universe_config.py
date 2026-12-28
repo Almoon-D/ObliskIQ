@@ -83,6 +83,8 @@ def test_the_axes_refuse_repeats_and_an_unknown_broad_sector(shipped: Data) -> N
         ("SPY", {"options_unavailable_reason": "none"}, "chain cannot also be unreachable"),
         ("IWDA", {"option_exchange": "LSE"}, "no chain is collected"),
         ("SPX", {"roles": ["tradable_candidate"], "data_only_reason": None}, "an index is a level"),
+        ("IWDA", {"contract_currency": "CNH"}, "contract_currency names a data-only contract"),
+        ("510300", {"contract_currency": "CNY"}, "contract_currency names a data-only contract"),
     ],
 )
 def test_an_incoherent_instrument_is_refused(

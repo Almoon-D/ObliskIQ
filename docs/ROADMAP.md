@@ -169,6 +169,19 @@ Session 4c (D61). Entries before Session 13 are in `docs/archive/ROADMAP_LOG.md`
   leg), left no position and moved only the two currencies.
 - **VERIFY-LIVE:** a conversion the bot itself makes on paper with this version; one on the live account.
 
+### The live store, read (2026-12-28, v1.25.1)
+
+- **Landed (D236):** the analyst waits out a loaded model once a run; a price of 0 is a missing price; Shanghai's
+  fund is confirmed by its contract's currency (CNH); four Milan funds ask for history without an exchange.
+- **Live findings, from the laptop's store (v1.18.2):** 11 of the 20 New York sessions from 27 November to 24
+  December were lost, with the machine off or the bot stopped (D231 answers it). KRX's history holds four sessions
+  with a close and a low of 0 (`docs/knowledge/ibkr.md`). GDELT refuses the laptop too. Kalshi and Polymarket
+  failed until 21 December on a certificate of another host, and answered on 22 and 24 December.
+- **Checked, no fault:** the option solver's empty result, the census (untested without a budget), BIS dates, and
+  K200's 20 % rise on 31 July 2026, which cannot be told from its neighbours' swings.
+- **Deferred (Follow-ups):** a company whose contract is replaced, TTF's curve, GDELT.
+- **VERIFY-LIVE:** the bars of 510300 and of the four Milan funds, and `mid`'s dossiers, on the first runs.
+
 ### Session 41, step 2 — The exam on companies' filings, built (2026-12-26, v1.25.0)
 
 - **Landed:** `obliskiq research replay read` loads the SEC's, FINRA's and Yahoo's files, fixes the events, reads
@@ -1315,7 +1328,7 @@ settles it.
 | UIQK's currency and share class (IBKR describes conid 128562052 as "H. CHF"; its ISIN is the USD A-acc class) | 9 | the capability probe |
 | The PRIIPs KIDs of TIP1D, UIQK and Xetra-Gold, and Xetra-Gold's custody fee at IBKR (ubs.com refused the container; ineligible until read) | 9 | the next universe review |
 | The DGT's reading of a bullion-backed ETC's result (a gain, or capital income under LIRPF art. 25.2) in an official text | 9 | the monthly tax-source check (§5.16) |
-| GDELT's collection end to end from the deployment machine (the cloud session's shared egress met HTTP 429 on nearly every request, 2026-10-23; the fixtures are that day's live answers) | 10 | the first week of `serve` |
+| GDELT's collection end to end from the deployment machine: settled, HTTP 429 there too on every run since 2 December 2026, six days held (`docs/knowledge/macro-sources.md`) | 10 | settled (the data audit) |
 | An NYSE-listed halt in Nasdaq Trader's feed and its `Market` code (only NASDAQ and AMEX were listed on 2026-10-23); until seen, XNYS's mapping can add blocks and never lift one | 10 | the first NYSE halt while `serve` runs |
 | A halt with its resumption as the feed shows it (`ResumptionDate`, `ResumptionTradeTime` formats; none was listed on 2026-10-23) | 10 | the first resumed halt while `serve` runs |
 | The LLM transport's first calls: settled, Gemini's OpenAI-compatible reply (`choices[0].message.content`), its `usage` (`prompt_tokens`, `completion_tokens`) and a `json_schema` response format with inlined objects, enums, `format: date` and `additionalProperties: false` accepted [Gemini ✓ 2026-11-14] | 10 | settled (28) |
@@ -1326,7 +1339,8 @@ settles it.
 | The equity reference's quote beside each managed NAV: that XDWD (IBIS2) returns a usable delayed or closing quote at every cycle, the Asian morning and New York's last hour included (`VERIFY-LIVE(the equity reference's quote outside its venue's hours)`); without one a fall is not excused | 25 | the first week of `serve` |
 | IBKR's daily reset as the session reports it on the machine: a `session_lost` then a `reauthenticated` in `session_events` on or the day before each trading day, so L1's re-login criterion passes (`VERIFY-LIVE(the daily reset in session_events)`, D172) | 18a | the first week of `serve` |
 | Anthropic's Messages API: the first structured answer of `claude-fable-5-2` (the schema with its unsupported keywords stripped, `output_config.effort`, no temperature) and its token counts against the budget's worst case (`VERIFY-LIVE(the Messages API's first structured answer)`, D198) | 33 | the first analyst run with the owner's Anthropic key |
-| Gemini Flash (`gemini-3.8-flash`) as `mid`'s dossier model: a structured answer inside the schema (it answered 503 "high demand" on 2026-11-27) | 33 | the first analyst run on the machine |
+| Gemini Flash (`gemini-3.8-flash`) as `mid`'s dossier model: settled, it answers inside the schema, 8 of 21 dossiers from 30 November to 2 December 2026, the rest refused for load or quota (D236) | 33 | settled (the data audit) |
+| Daily bars of 510300 (its contract confirmed in CNH) and, asked for without an exchange, of VHVE, TIP1D, VDTA and SGLD; how many of `mid`'s dossiers and reviews the longer waits save (D236) | the data audit | the first collection and analyst run of v1.25.1 |
 | The SEC's quarterly `xbrl.idx` (pipe rows after a dashed line) and the bulk `companyfacts.zip` (one `CIK##########.json` a company) as `research replay load` reads them (`VERIFY-LIVE(the SEC's bulk files)`, D199): settled from the cloud [SEC ✓ 2026-12-23], `docs/knowledge/research-sources.md` | 35 | settled (37) |
 | Gemini Helium's reasoning and 120 answers inside 32,768 output tokens, and whether the reply's `usage` counts the reasoning in `completion_tokens` or only in its total (`VERIFY-LIVE(the exam's first batches)`, H19's first check) | 37 | the exam's first ten batches |
 | Gemma 4 31B on the free plan: its calls a day (H20 needs 100), a call of 24,000 characters within its tokens a minute, a system instruction, a temperature of 0, high reasoning and a structured answer (`VERIFY-LIVE(Gemma 4 on the free plan)`) | 41 | the first `research replay read --allowance` and first check, after H19's last call |
@@ -1342,6 +1356,15 @@ settles it.
 
 ## Follow-ups
 
+- **A company whose contract is replaced:** Sysco became Sysco Holdings on 16 December 2026, with a new CUSIP and
+  the same ticker, and IBKR answers "Contract details are not available" for the old conid. The two ideas on it
+  were never opened. An open one would have no price, which stops the whole book's valuation
+  (`capital/managed.py`), and nothing follows it to the new contract. It matters more if the book comes to trade
+  special situations (H20).
+- **TTF's curve:** ICEEU lists no future of it on any run; the contract is ICE Endex's. The code IBKR gives that
+  exchange and the root's symbol there are to be read before it is declared.
+- **GDELT:** six days held; HTTP 429 on every run of the laptop since 2 December, as from the cloud. Its lines
+  on the sheet need 20 days. Drop it if January brings none.
 - **Macro series nobody reads:** the BIS policy rates (12), credit gaps (4) and effective exchange rates (4),
   Japan's monetary base and dollar rate, and the Fed's excess bond premium and spread. Put the policy rates on
   the analyst's sheet or stop collecting them.
