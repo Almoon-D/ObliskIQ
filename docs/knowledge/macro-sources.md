@@ -99,7 +99,7 @@ none, and a `from_api` series is never stored without one.
   Taiwan. The bulk files (`https://data.bis.org/static/bulk/WS_LONG_CPI_csv_col.zip` and its like) need
   no key [BIS ✓ 2026-12-28].
 - **The BIS's API was down on 2026-12-28**: every key of `stats.bis.org/api/v1` and `v2`, the ones
-  collected since October too, answered HTTP 503 at 12:47 and 12:59 UTC while the bulk files served.
+  collected since October too, answered HTTP 503 from 12:47 to 13:11 UTC while the bulk files served.
 - **The ECB's reference rates** hold no Chilean peso and no Taiwan dollar [ECB ✓ 2026-12-28].
 
 ## EIA, ONS, Statistics Canada

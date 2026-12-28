@@ -318,10 +318,11 @@ uv run obliskiq idea withdraw T1                             # before its first 
   attributes.
 - **What happens next.** The gate judges it: the mandate, eligibility, liquidity, the caps, the
   ratio of the target's gain to the invalidation's loss (at least `thesis.min_gain_to_loss`; in a
-  currency expected to lose ten points a year or more, also after that loss), a free slot. A refusal is final and says why; anything else withholds the idea, with the reason
-  in the digest, until its entry window ends. Once approved its text never changes. It leaves at
-  its target, its invalidation or its horizon; on paper a stop rests at the broker at the
-  invalidation. A closed idea is graded against what it wrote.
+  currency expected to lose ten points a year or more, also after that loss), a free slot. A
+  refusal is final and says why; anything else withholds the idea, with the reason in the digest,
+  until its entry window ends. Once approved its text never changes. It leaves at its target, its
+  invalidation or its horizon; on paper a stop rests at the broker at the invalidation. A closed
+  idea is graded against what it wrote.
 - **Capital.** In shadow and on paper the book hunts with `thesis.capital_share` of investable
   capital (1 in `config/owner.yaml`: all of it, less the cash floor), an eighth of it for a
   normal idea. Capital no thesis holds waits in the reserve; when an approved idea needs more
