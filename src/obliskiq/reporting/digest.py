@@ -385,6 +385,8 @@ def render_digest(digest: Digest, *, rows: int, base_currency: str) -> tuple[str
                 f"  managed {c.managed:,.2f} {base_currency} ({c.detail}); reserved "
                 f"{c.reserved:,.2f}, unmanaged {c.unmanaged:,.2f}, investable {c.investable:,.2f}"
             )
+        if plan.idle is not None:
+            lines.append(f"  {plan.idle.line()}")
         if plan.portfolio is not None:
             portfolio = plan.portfolio
             lines.append(f"  core variant {portfolio.variant}: {portfolio.trigger.value}")

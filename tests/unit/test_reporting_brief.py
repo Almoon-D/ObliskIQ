@@ -14,6 +14,7 @@ from zoneinfo import ZoneInfo
 import pytest
 from board_rig import AT, digest, intent, plan
 
+from obliskiq.capital.idle import IdleCash, IdleReason
 from obliskiq.capital.planner import ReservationLine, ReservationPlan
 from obliskiq.config import ObliskConfig
 from obliskiq.config.schema_execution import CurrencyPair
@@ -43,7 +44,7 @@ from obliskiq.execution.executor import CycleReport
 from obliskiq.ibkr.orders import PlacementStatus
 from obliskiq.reporting import brief
 from obliskiq.reporting.bar import HuntReading
-from obliskiq.reporting.digest import Digest, VenueLine
+from obliskiq.reporting.digest import Digest, VenueLine, render_digest
 from obliskiq.reporting.names import Names
 from obliskiq.reporting.record import Told
 from obliskiq.reporting.spanish import moment
@@ -256,6 +257,31 @@ def test_a_cycle_says_what_was_ordered_and_what_failed(shipped_settings: ObliskC
 
 
 # ── the day ──
+
+
+def test_the_day_says_how_much_cash_earns_nothing_and_why(shipped_settings: ObliskConfig) -> None:
+    parts = (
+        (IdleReason.WITHDRAWAL, D("300.40")),
+        (IdleReason.FLOOR, D(10)),
+        (IdleReason.REMAINDER, D("0.30")),
+    )
+    idle = replace(plan(), idle=IdleCash(D("310.70"), parts))
+    found = digest(shipped_settings, plan=idle)
+    assert (
+        "idle cash 310.70: withdrawal 300.40"
+        in render_digest(found, rows=5, base_currency="EUR")[1]
+    )
+    told = day(found)
+    assert "En efectivo: 311 € (300 € para tus retiradas y 10 € para comisiones)." in told.body
+    none = replace(plan(), idle=IdleCash(D(0), ()))
+    assert "En efectivo" not in day(digest(shipped_settings, plan=none)).body
+
+
+def test_every_reason_for_idle_cash_is_told_in_spanish(shipped_settings: ObliskConfig) -> None:
+    parts = tuple((reason, D(10)) for reason in IdleReason)
+    idle = replace(plan(), idle=IdleCash(D(70), parts))
+    body = day(digest(shipped_settings, plan=idle)).body
+    assert body.count("10 €") == len(IdleReason)
 
 
 def test_a_quiet_day_is_four_lines(shipped_settings: ObliskConfig) -> None:

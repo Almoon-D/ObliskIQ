@@ -4942,3 +4942,21 @@ Rejected: another model when the first is loaded (it would mix two in one record
 
 Rejected: trying the flag first and the plain order after a refusal (two ways to send money, one that fails without
 saying why); a market order, as in IBKR's tutorial (never sent).
+
+## Money that waits (2026-12-28)
+
+### D240 · Money that waits is invested unless a purchase and a sale would cost more than it earns (§5.4, §5.11, §5.15, §11; amends D108, D120–D122, D211, D234)
+
+- **The owner's ask:** idle money must earn, net of costs. IBKR pays 0 % on the first EUR 10,000 of a currency and
+  2.35 % above, less for accounts under USD 100,000; the overnight fund pays about 2.7 % (`docs/knowledge/costs.md`).
+- **The cash floor falls from 5 % to 1 %.** The old one also hid what a conversion needs, so an idea in another
+  currency now raises its conversion's limit and working balance with its price.
+- **A dated withdrawal stays invested until 14 days before it**, planned and kept from ideas from the first day.
+  Cash is invested for it only if the overnight rate until then pays two trades. If the market falls, more is sold.
+- **No sale into cash that can buy nothing.** While a breaker or the alarm refuses every buy, the core sells for its
+  trend brake alone.
+- **A twin fund needs no measured correlation:** same index, another issuer, both hedged or neither. One measured
+  low is still refused. Without it a sale at a loss could leave the money idle for two months.
+
+Rejected: buying the overnight fund while a brake is on (EUR 10,000 for 30 days earn 22 less 12 of commissions, and a
+brake that buys is no brake); bills and short bonds (0.2 points more, less their commissions); IBKR's interest.

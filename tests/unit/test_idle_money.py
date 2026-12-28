@@ -10,7 +10,7 @@ from decimal import Decimal
 import pytest
 from pydantic import ValidationError
 
-from obliskiq.capital.idle import WaitingYield, waiting_yield
+from obliskiq.capital.idle import IdleReason, WaitingYield, split_idle, waiting_yield
 from obliskiq.config import ObliskConfig
 from obliskiq.config.schema_runtime import ReservationsConfig
 from obliskiq.domain.macro import MacroObservation
@@ -98,3 +98,26 @@ def test_money_at_a_negative_rate_never_pays() -> None:
 def test_a_withdrawal_starts_to_be_raised_before_it_must_have_settled() -> None:
     with pytest.raises(ValidationError, match="raise_days"):
         ReservationsConfig(raise_days=2, buffer_days=2)
+
+
+def test_every_euro_of_idle_cash_has_a_reason() -> None:
+    claims = [
+        (IdleReason.WITHDRAWAL, Decimal(300)),
+        (IdleReason.DEPOSIT, Decimal(0)),
+        (IdleReason.FLOOR, Decimal(10)),
+    ]
+    found = split_idle(Decimal(350), claims)
+    assert found.parts == (
+        (IdleReason.WITHDRAWAL, Decimal(300)),
+        (IdleReason.FLOOR, Decimal(10)),
+        (IdleReason.REMAINDER, Decimal(40)),
+    )
+    assert found.line() == "idle cash 350.00: withdrawal 300.00, floor 10.00, remainder 40.00"
+    # A claim takes no more than is left, and the parts add up to the cash.
+    short = split_idle(Decimal(305), claims)
+    assert short.parts == ((IdleReason.WITHDRAWAL, Decimal(300)), (IdleReason.FLOOR, Decimal(5)))
+
+
+def test_a_book_that_owes_cash_has_none_idle() -> None:
+    found = split_idle(Decimal(-20), [(IdleReason.FLOOR, Decimal(10))])
+    assert (found.total, found.parts, found.line()) == (Decimal(0), (), "idle cash 0.00")

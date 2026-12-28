@@ -323,6 +323,7 @@ class Cockpit:
             "core": book.get("core"),
             "core_budget": book.get("core_budget"),
             "spendable": book.get("spendable"),
+            "idle_cash": book.get("idle_cash"),
             "positions": book.get("positions", []),
             "blocked": book.get("blocked"),
         }

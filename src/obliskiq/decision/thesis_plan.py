@@ -21,6 +21,7 @@ from ..engines.thesis.gate import Finding
 from ..execution.account import CashRead
 from ..store.h13 import Holdbacks
 from ..store.orders import IntentFill
+from .book_cash import EntryRoom
 from .vehicle_selector import VehicleMarket
 
 ZERO = Decimal(0)
@@ -184,7 +185,7 @@ class BookRead:
     view: CapitalView
     cash: CashRead
     capital: Decimal
-    spendable: Decimal
+    room: EntryRoom
     minimum: Decimal
     fills: Sequence[IntentFill]
     busy: Sequence[OrderIntent]

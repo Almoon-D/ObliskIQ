@@ -141,16 +141,16 @@ async def test_an_empty_book_buys_every_role_to_its_target(rig: Any) -> None:
     assert plan.capital is not None
     assert plan.capital.managed == Decimal(1000)
     assert plan.spendable == Decimal(975)  # the cap, less the cash floor of 25
-    # The core's budget is 950: every budget but the cash floor of 5 %, less what the thesis
+    # The core's budget is 990: every budget but the cash floor of 1 %, less what the thesis
     # book holds or has approved, which is nothing here (D196).
-    assert plan.core_capital == Decimal(950)
+    assert plan.core_capital == Decimal(990)
     assert plan.portfolio is not None
     assert (plan.portfolio.variant, plan.portfolio.trigger) == ("three funds", Trigger.START)
     roles = by_role(plan)
     assert [(roles[r].action, roles[r].quantity) for r in roles] == [
-        ("buy", Decimal(1)),  # world_equity: 153 of target, one IWDA is 126.03 in euros
-        ("buy", Decimal(2)),  # em_equity: 119, two EMIM are 92.84
-        ("buy", Decimal(3)),  # euro_govt_intermediate: 578, three IBGM are 532.50
+        ("buy", Decimal(1)),  # world_equity: 178 of target, one IWDA is 126.03 in euros
+        ("buy", Decimal(2)),  # em_equity: 139, two EMIM are 92.84
+        ("buy", Decimal(3)),  # euro_govt_intermediate: 673, three IBGM are 532.50
     ]
     assert roles["world_equity"].notional == Decimal("126.0330")
     assert "world_equity" in plan.render()
@@ -171,14 +171,14 @@ async def test_buys_share_one_scale_within_what_the_book_may_spend(rig: Any) -> 
 async def test_a_band_breach_takes_every_role_back_and_a_book_inside_its_bands_holds(
     rig: Any,
 ) -> None:
-    await hold(rig, IBGM, "4", "EUR")  # 710 of 950, 74.7 % against 68 %: beyond its 5 points
-    await hold(rig, EMIM, "2", "EUR")  # 92.84 against 133: inside its 3.5 points
-    await hold(rig, IWDA, "1", "USD")  # 126.03 against 171: inside its 4.5 points
+    await hold(rig, IBGM, "4", "EUR")  # 710 of 990, 71.7 % against 68 %: inside its 5 points
+    await hold(rig, EMIM, "2", "EUR")  # 92.84 against 139: beyond its 3.5 points
+    await hold(rig, IWDA, "1", "USD")  # 126.03 against 178: beyond its 4.5 points
     plan = await rebalancer(rig).survey(ExecutionMode.PAPER)
     assert plan.portfolio is not None
     assert plan.portfolio.trigger is Trigger.BAND
     roles = by_role(plan)
-    # IBGM goes back to three; EMIM stays at two whole units of its 133; IWDA at one.
+    # IBGM goes back to three; EMIM stays at two whole units of its 139; IWDA at one.
     assert (roles["euro_govt_intermediate"].action, roles["euro_govt_intermediate"].quantity) == (
         "sell",
         1,
@@ -188,7 +188,7 @@ async def test_a_band_breach_takes_every_role_back_and_a_book_inside_its_bands_h
     await hold(rig, IBGM, "3", "EUR")
     plan = await rebalancer(rig).survey(ExecutionMode.PAPER)
     assert plan.portfolio is not None
-    # At three IBGM (56 %) it is 12 points short; one more unit would put it 7 points over, so
+    # At three IBGM (54 %) it is 14 points short; one more unit would put it 4 points over, so
     # the target in whole units is three and nothing trades.
     assert all(d.action in ("hold", "skip") for d in plan.decisions)
     assert not plan.trades
@@ -580,11 +580,11 @@ async def test_a_band_sale_waits_while_a_reservation_is_short(rig: Any) -> None:
     # The book's cash of 112.50 does not cover the 500 reserved: the reservation planner chooses
     # the sales that raise it (DECISIONS D108), so the core's own sale waits.
     assert ibgm.action == "skip"
-    assert ibgm.reason.startswith("sell: an open reservation is not yet covered")
+    assert ibgm.reason.startswith("sell: a withdrawal being raised is not yet covered")
 
 
 async def test_a_bands_buys_beyond_the_cash_wait_for_its_sales_proceeds(rig: Any) -> None:
-    await hold(rig, IBGM, "5", "EUR")  # 887.50 of 950: the book holds 112.50 in cash
+    await hold(rig, IBGM, "5", "EUR")  # 887.50 of 990: the book holds 112.50 in cash
     plan = await rebalancer(rig).survey(ExecutionMode.PAPER)
     assert plan.portfolio is not None
     assert plan.portfolio.trigger is Trigger.BAND
@@ -604,10 +604,10 @@ async def test_cash_beyond_the_targets_buys_without_selling(rig: Any) -> None:
     least = capped.trading.min_trade.model_copy(update={"fraction_of_managed": None})
     settings = with_trading(capped, min_trade=least)  # 50: every leg here is one unit
     rig.broker.cash = {"EUR": (Decimal(20000), None)}
-    # Every role inside its band, the book holding about 5 % of its budget beyond the targets.
-    await hold(rig, IBGM, "35", "EUR")  # 65.4 % against 68 %
-    await hold(rig, EMIM, "27", "EUR")  # 13.2 % against 14 %
-    await hold(rig, IWDA, "12", "USD")  # 15.9 % against 18 %
+    # Every role inside its band, the book holding about 6 % of its budget beyond the targets.
+    await hold(rig, IBGM, "36", "EUR")  # 64.6 % against 68 %
+    await hold(rig, EMIM, "28", "EUR")  # 13.1 % against 14 %
+    await hold(rig, IWDA, "13", "USD")  # 16.6 % against 18 %
     plan = await rebalancer(rig, settings).survey(ExecutionMode.PAPER)
     assert plan.portfolio is not None
     assert plan.portfolio.trigger is Trigger.CASH
@@ -625,9 +625,9 @@ async def test_cash_beyond_the_targets_buys_without_selling(rig: Any) -> None:
 async def test_a_book_inside_its_bands_without_spare_cash_holds(rig: Any) -> None:
     settings = reserve_alone(with_capital(rig.settings, cap_base=Decimal(10000)))
     rig.broker.cash = {"EUR": (Decimal(20000), None)}
-    await hold(rig, IBGM, "36", "EUR")  # 67.3 % against 68 %
-    await hold(rig, EMIM, "28", "EUR")  # 13.7 % against 14 %
-    await hold(rig, IWDA, "13", "USD")  # 17.3 % against 18 %
+    await hold(rig, IBGM, "38", "EUR")  # 68.2 % against 68 %
+    await hold(rig, EMIM, "29", "EUR")  # 13.6 % against 14 %
+    await hold(rig, IWDA, "13", "USD")  # 16.6 % against 18 %
     plan = await rebalancer(rig, settings).survey(ExecutionMode.PAPER)
     assert plan.portfolio is not None
     # What the targets leave beyond the holdings is below the minimum trade of 200: a hold.

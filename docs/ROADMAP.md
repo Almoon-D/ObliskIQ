@@ -159,6 +159,20 @@ Session 4c (D61). Entries before Session 13 are in `docs/archive/ROADMAP_LOG.md`
 
 ## Session log
 
+### Money that waits (2026-12-28, v1.27.0)
+
+- **Asked by the owner:** money that waits must earn (bills, money-market funds, IBKR's interest), net of what
+  buying and selling costs. Decided in D240; the figures are in `docs/knowledge/costs.md`.
+- **Read:** IBKR pays 0 % on the first EUR 10,000 of a currency and 2.35 % above, less for accounts under USD
+  100,000. The overnight fund the reserve already uses pays about 2.7 %, so its interest is never a reason to wait.
+- **Landed:** a cash floor of 1 % instead of 5 %; a dated withdrawal stays invested until 14 days before it; the
+  core does not sell into cash while nothing may be bought, its trend brake apart; a twin fund replaces one the
+  two-month rule bars without a measured correlation; the reserve raises for an idea in another currency what its
+  conversion needs too; every report says how much cash there is and what it waits for.
+- **On the machine:** until the owner's `breakers reset` the book now keeps its bond and other funds (D234's move
+  to world equities waits for the reset whole, sales and buys together).
+- **VERIFY-LIVE:** the day's idle-cash line on the machine's store, and a dated withdrawal on paper (the queue).
+
 ### A buy's whole cost (2026-12-28, v1.25.3)
 
 - **Live finding** (paper, the market tests' thread): IBKR previews a commission it cannot say exactly as a range,
@@ -1235,6 +1249,7 @@ settles it.
 
 | Item | Added | Settled by |
 |---|---|---|
+| The day's report says the cash the book holds and what each part waits for, and the parts match the account; a withdrawal announced a month ahead sells nothing until 14 days before it and is in cash on its date (D240) | 2026-12-28 | the first digest with v1.27.0; the first dated withdrawal on paper |
 | A protective stop sent between the order window's end and the close, the closing auction included, is accepted and rests, in New York and on Xetra (`VERIFY-LIVE(a stop placed in the last minutes of a session)`, D228) | 2026-12-25 | the first entry that fills in its window's last minutes on paper |
 | The off-hours alarm's prices: that SPY (ARCA) before 15:30 and after 22:00 in Madrid, and XDWD in Xetra's session, come with a bid, an ask and an `_updated` that moves, so `alarm status` reads calm and not blind; the paper login's delay against `max_quote_age_minutes`; and that the day's close is served soon after it (`VERIFY-LIVE(quotes outside the regular session)`, D225) | 2026-12-24 | two days of `alarm status` on the machine, once the owner turns it on |
 | The spreads the universe shows in its session, and how many quotes the gate trusts: a thin fund whose quote changes less than once a minute may read as stale and keep the assumed cost (D224) | 2026-12-24 | `capital spreads` on the machine with v1.20.0, the service stopped, on Monday 28 December: once from 10:00 to 17:00 in Madrid for Xetra, once from 16:30 to 21:30 for New York |
@@ -1364,6 +1379,9 @@ settles it.
 
 ## Follow-ups
 
+- **The trend brake in shadow (seen 2026-12-28):** the simulated book keeps no tax lots, so the core holds every trend
+  reduction ("the tax exceeds the benefit") and the simulated reserve would stay in shares through a fall. Paper and
+  live read their lots and sell. Simulated lots, or a reduction made without them in shadow alone, would close it.
 - **A company whose contract is replaced:** Sysco became Sysco Holdings on 16 December 2026, with a new CUSIP and
   the same ticker, and IBKR answers "Contract details are not available" for the old conid. The two ideas on it
   were never opened. An open one would have no price, which stops the whole book's valuation

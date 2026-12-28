@@ -731,7 +731,8 @@ decision only when its activation condition holds (§2).
   halfway through an order has no value: no close, no buy (DECISIONS D219). Both measure the managed book's fall, flows neutralised, beyond the
   equity reference's over the same days, so a market's fall trips neither (DECISIONS D163).
   Their thresholds are keys of their own, and the owner sets no drawdown limit beside them (§11,
-  DECISIONS D147). Neither sells.
+  DECISIONS D147). Neither sells, and while one refuses every buy the reserve sells for its trend
+  brake alone: any other sale would leave cash that earns nothing (DECISIONS D240).
 - **The brakes hold at execution too** (DECISIONS D211). The breakers and the loss brake are read
   again when an order is cleared and in every order cycle, for the book the order belongs to:
   a buy not sent yet waits, one working at the broker is cancelled, and so is the conversion
@@ -891,11 +892,13 @@ idempotent intents.
   confirmed): *deposit* ("I added 1,237.57 € to your cash") raises managed capital and
   deploys it toward targets, optionally in tranches; *withdrawal with a date* ("in 15
   days I need 1,000 €") creates a reservation.
-- **Reservation planner — acts as soon as the need is known.** Investable capital drops at
-  once and targets are recomputed on the reduced capital. The plan is built immediately:
-  cheap sources execute at the next windows (the cash line, overweights, exits the
-  strategy would make anyway); the rest is scheduled before `due date − settlement lag −
-  buffer`, choosing sells that minimise tax cost + trading cost + **strategy cost**.
+- **Reservation planner — plans as soon as the need is known.** Investable capital drops at
+  once, so no idea is sized on the money. The plan, and any question it needs, is made
+  immediately; the money stays in the reserve, where it earns, until `capital.reservations.
+  raise_days` before the due date (DECISIONS D240). From then cheap sources execute first
+  (the cash line, overweights, exits the strategy would make anyway); the rest is scheduled
+  before `due date − settlement lag − buffer`, choosing sells that minimise tax cost +
+  trading cost + **strategy cost**.
   Strategy cost is the expected return forgone and the tracking error to the new targets;
   it is highest for positions in their entry window, probe positions awaiting
   confirmation, theses with a pending catalyst and positions with strong trend, and lowest
@@ -914,6 +917,12 @@ idempotent intents.
   where the date allows (for example, selling after year-end defers the tax by a year).
   Without an answer by the decision deadline, the withdrawal wins and the plan executes.
 - **Unexplained cash changes** at the broker freeze new buys and alert until classified.
+- **Idle cash** (DECISIONS D240). The book's cash is what a withdrawal being raised, a deposit in
+  tranches, working buys, approved ideas and a floor of 1 % need; the rest is invested. Cash meant
+  for a later withdrawal is invested only if, at the overnight rate, it would earn more than a
+  purchase and a sale cost. Each day's report says how much cash there is and what each part
+  waits for. IBKR pays nothing on the first EUR 10,000 of a currency and less than an overnight
+  fund above it (`docs/knowledge/costs.md`), so its interest is never a reason to hold cash.
 - **Splits** (DECISIONS D233). After ten new shares for one, a price says nothing of what was
   written on the old shares. First in every heartbeat, and before a cycle reconciles, the bot looks
   at what it holds and at its open ideas. When IBKR restates the closes it had served, the split is
@@ -1312,7 +1321,7 @@ on L2.
 | # | Question | Decision |
 |---|---|---|
 | 1 | Account size, minimum ticket, core lines | Any size. `trading.min_trade` supports an absolute amount, a % of managed capital, or both combined; never below the commission floor. Core granularity follows capital. |
-| 2 | Capital budgets | The thesis book may hold all investable capital while its forward record stays above its boundary; capital without a thesis waits in the reserve (D185). With real money it holds at most a half, and the analyst's ideas only once they have passed an exam, eight weeks of paper and a round trip of 1 % or less (D232). The systematic stock book, if a test ever funds it, takes up to 50 % on a sufficient test and steps to 100 % by the live rule of §5.19, with no owner command (D149); the reserve holds the rest, less a cash floor of 5 %. Until a test passes the reserve holds 95, since an inactive sleeve's share stays in it. Option premium at most 5 once the sleeve's activation condition holds, with lite's penalty balance. |
+| 2 | Capital budgets | The thesis book may hold all investable capital while its forward record stays above its boundary; capital without a thesis waits in the reserve (D185). With real money it holds at most a half, and the analyst's ideas only once they have passed an exam, eight weeks of paper and a round trip of 1 % or less (D232). The systematic stock book, if a test ever funds it, takes up to 50 % on a sufficient test and steps to 100 % by the live rule of §5.19, with no owner command (D149); the reserve holds the rest, less a cash floor of 1 % (D240). Until a test passes the reserve holds 99, since an inactive sleeve's share stays in it. Option premium at most 5 once the sleeve's activation condition holds, with lite's penalty balance. |
 | 3 | Autonomy | Fully autonomous: selection, allocation and execution. The owner's command moves the bot to the live account and works the kill switch and `flatten`. He may hand the engine an idea; it never waits for one (row 22). |
 | 4 | LLM providers | Modular registry; expected a low-cost provider with a monthly budget and free Gemini as backup. |
 | 5 | Machine | Free tiers being sought; deployment is provider-agnostic. |

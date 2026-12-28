@@ -93,6 +93,35 @@ EUR 0.10 on a EUR 345 position instead of 1.82. It never acts on a sale. Whether
 IBKR Ireland is eligible IBKR's pages do not settle. Not used: the mandate allows no negative
 balance, so the order path converts first. VERIFY-LIVE(AutoFX for the account).
 
+## What cash earns while it waits
+
+IBKR Ireland's credit interest `[interactivebrokers.ie, interest rates ✓ 2026-12-28]`: nothing on a first tier
+of each currency, and a yearly rate on the settled cash above it. An account under USD 100,000 of net value
+earns that rate in proportion (at 50,000, half). IBKR's own example in euros: 0 % for an account of 20,000
+with 5,000 in cash, 0.84 % for one of 80,000 with 20,000.
+
+| Currency | Earns nothing up to | Rate above it |
+|---|---|---|
+| EUR | 10,000 | 2.348 % |
+| USD | 10,000 | 3.640 % |
+| GBP | 8,000 | 3.523 % |
+| CHF | 100,000 | −0.516 % |
+| AUD | 15,000 | 4.299 % |
+| CAD | 13,000 | 1.870 % |
+| SEK, NOK, DKK | 110,000, 100,000, 75,000 | 1.585 %, 2.352 %, 1.859 % |
+| JPY | 1,600,000 | 0.916 % |
+| HKD, SGD | 78,000, 14,000 | 3.567 %, 1.023 % |
+| PLN, CZK, HUF | 400,000, 250,000, 3,500,000 | 1.903 %, 2.051 %, 1.5 % |
+| TRY, ZAR, MXN | 250,000, 150,000, 200,000 | 5 %, 4.645 %, 2.179 % |
+
+- **An overnight fund pays more at every size.** XEON follows the €STR plus 0.085 % less 0.10 % a year: 2.32 %
+  a year over the last 30 days and about 2.69 % since the ECB raised its deposit rate to 2.75 % on 2026-12-23
+  (€STR 2.707 % on 2026-12-24 `[ECB data portal ✓ 2026-12-28]`; the fund's prices from Yahoo).
+- **It must wait long enough to pay two commissions** (EUR 3 or 0.05 % each, and the spread): about 84 days for
+  EUR 1,000, 30 for 3,000, 16 for 6,000 or more. `capital/idle.py` does this sum with the day's rate and quote.
+- **Bills and short bonds** paid 2.84 % at three months and 3.00 % at a year (the ECB's curve of AAA euro
+  governments, 2026-12-24): 0.15 to 0.3 points more, before a commission of their own.
+
 ## Transaction taxes (by the issuer's country)
 
 Transaction taxes follow the company, not the venue. Each row says what was read and how
