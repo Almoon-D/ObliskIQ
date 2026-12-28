@@ -159,6 +159,17 @@ Session 4c (D61). Entries before Session 13 are in `docs/archive/ROADMAP_LOG.md`
 
 ## Session log
 
+### The real spreads, read (2026-12-28)
+
+- **Read (D224), on the owner's machine:** 37 of the 43 European listings with an open market gave a spread the
+  live gate trusts, and 30 of New York's 31. The European median is 0.05 %, a New York share's 0.13 %.
+- **It matters:** 26 of the 32 European funds the assumed cost refused at any size now cost 0.2 to 1.1 %
+  there and back, before commission. Three small US companies read 0.41, 0.76 and 1.04 %: two open, from about
+  EUR 7,500 and from 18,000 to 21,000, and the widest never does.
+- **Settled:** four thin funds read as stale in the morning and were trusted in the afternoon. The 60 s limit
+  stays. No code changes.
+- **Live findings:** `docs/knowledge/costs.md` ("Spreads read in a session").
+
 ### More currencies, and idle cash home (2026-12-28, v1.28.0)
 
 - **Found:** the store reads some twenty markets and the bot could convert to dollars alone. Foreign cash under
@@ -1282,7 +1293,6 @@ settles it.
 | The BIS's API answers again and serves `WS_LONG_CPI/M.<area>.771` as its bulk file does: 22 series of prices and 13 of policy rates collected, the 13 new ECB rates too, and `obliskiq currencies` leaves no currency unread (`VERIFY-LIVE(the BIS's consumer prices)`, D239) | 2026-12-28 | the first collection on the machine with v1.26.0 |
 | A protective stop sent between the order window's end and the close, the closing auction included, is accepted and rests, in New York and on Xetra (`VERIFY-LIVE(a stop placed in the last minutes of a session)`, D228) | 2026-12-25 | the first entry that fills in its window's last minutes on paper |
 | The off-hours alarm's prices: that SPY (ARCA) before 15:30 and after 22:00 in Madrid, and XDWD in Xetra's session, come with a bid, an ask and an `_updated` that moves, so `alarm status` reads calm and not blind; the paper login's delay against `max_quote_age_minutes`; and that the day's close is served soon after it (`VERIFY-LIVE(quotes outside the regular session)`, D225) | 2026-12-24 | two days of `alarm status` on the machine, once the owner turns it on |
-| The spreads the universe shows in its session, and how many quotes the gate trusts: a thin fund whose quote changes less than once a minute may read as stale and keep the assumed cost (D224) | 2026-12-24 | `capital spreads` on the machine with v1.20.0, the service stopped, on Monday 28 December: once from 10:00 to 17:00 in Madrid for Xetra, once from 16:30 to 21:30 for New York |
 | How IBKR reports a purchase's transaction tax (Spain, France, the United Kingdom): inside the trade's `commission` or as a cash line of its own, which above the 5 EUR tolerance would read as unexplained and freeze buys (`VERIFY-LIVE(a fill's transaction tax)`, D230). On 28 December the preview counted it and the paper fills of 100 SAN and 15 TTE did not, held to the 29th | 2026-12-25 | the first real purchase of a Spanish, French or British share |
 | Which plan (fixed or tiered) and which account type (cash or margin) IBKR has the live account on, and whether it converts by itself what a buy lacks (AutoFX) or lends it (`VERIFY-LIVE(the live account's type and whether IBKR converts by itself in it)`, D216, D238) | 36 | the owner's word or IBKR's connector signed in again, before live-small |
 | A purchase abroad on paper by the bot itself, in yen or Swiss francs: one conversion, its commission in the pair's quote currency, the board lot, the venue's commission as `costs.yaml` has it, and what is left coming home (`VERIFY-LIVE(commissions outside Europe and the US)`, D238) | 2026-12-28 | the first idea of the owner's outside the euro and the dollar |
@@ -1359,7 +1369,7 @@ settles it.
 | The Gateway login on Java 21 and on Java 25 (the side test): passed once each, 2026-10-21 [CP ✓ 2026-10-21]; a second day lets them into `ibkr.gateway.java_major_versions` (D96) | D96 | a second day of the side runs (the order test's rerun day) |
 | Playwright 1.64 logs in on Ubuntu 26.04 with the pinned-key flag: settled, six first-attempt logins on 2026-10-21 under WSL2 Ubuntu 26.04.1 [CP ✓ 2026-10-21] | D96 | settled (T1) |
 | A manual Gateway login on the machine through an SSH-forwarded browser: not needed, the unattended login was accepted with a session | D96 | closed (T1) |
-| European commissions (`europe_eur`, `europe_usd`, `lse_gbp`, `six_gbp`, `six_chf`, SmartRouting since D97) against an executed UCITS order | 4b | T1 (the paper order test), 6, 18 (TCA) |
+| European commissions (`europe_eur`'s rate above its minimum, which paper fills were charged on 1 and 7 December; `europe_usd`, `lse_gbp`, `six_gbp`, `six_chf`, SmartRouting since D97) against an executed UCITS order | 4b | T1 (the paper order test), 6, 18 (TCA) |
 | Tax-free fund switches at IBKR (`fund_switch_deferral_at_broker: false` until verified) | 4b | 19a (mutual funds) |
 | The savings scale for tax year 2027 (the table is verified through 2026) | 4b | the monthly tax-source check (§5.16), 2027 |
 | `yfinance_history` against Yahoo from the deployment machine (the call is network code outside the coverage floor; its frame is pinned by a fixture). From the cloud container it worked on 2026-10-17 (4c loaded TIP, IEF, GLD and CRSOX) | 4b | T1 |
@@ -1485,6 +1495,9 @@ settles it.
   not in its year; and a London line quoted in pence would be read as pounds (none is pinned).
 - **Retired sessions (D212):** a line below that names Session 15, 16, 24 or 26 waits for nothing;
   it is read only if a new hypothesis brings that work back.
+- **The sale's spread (D224):** the gate prices the sale with the spread read at the purchase, and one
+  reading swings (`docs/knowledge/costs.md`). Change it only if the paper ideas' stored checks
+  (`thesis_live_checks`) show an idea let in by a spread that a later reading puts over the ceiling.
 - **Slippage (D224):** it is still assumed, on every round trip. The account's own fills measure it at
   live-small, not before: IBKR simulates the paper ones.
 - **Session 31:** live keeps `capital.satellite_ceiling` at H13's locked share ceiling (0.50) on the
