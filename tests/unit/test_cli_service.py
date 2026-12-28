@@ -60,7 +60,7 @@ def data_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, config_dir: Path) 
 
 @pytest.fixture
 def broker_env(
-    monkeypatch: pytest.MonkeyPatch, data_dir: Path, fake_transport: Any
+    monkeypatch: pytest.MonkeyPatch, data_dir: Path, config_dir: Path, fake_transport: Any
 ) -> Iterator[FakeBroker]:
     """A paper Gateway environment whose transport is the test's, over the fake broker."""
     from obliskiq.execution import runtime
@@ -74,6 +74,10 @@ def broker_env(
     }.items():
         monkeypatch.setenv(name, value)
     monkeypatch.setattr(runtime, "build_transport", lambda *_a, **_k: fake_transport)
+    # The commands run on the real clock and the broker quotes one currency pair: without this,
+    # every cycle waits out the settle delay of each of the others.
+    with (config_dir / "owner.yaml").open("a", encoding="utf-8") as owner:
+        owner.write("\nibkr:\n  marketdata:\n    snapshot_settle_delay_seconds: 0.0\n")
     with respx.mock(assert_all_called=False) as router:
         broker = FakeBroker(router)
         skeleton_market(broker)

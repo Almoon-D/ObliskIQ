@@ -36,7 +36,9 @@ the estimator returns `no_schedule` instead of a number.
   (EUR 4.00, USD 6.00, GBP 4.00 on the LSE and 6.00 on SIX, CHF 6.00) and the tiered plan at
   0.05 % with a cap (EUR 29.00); fixed pricing includes the exchange, clearing and regulatory
   fees. The page's worked examples agree: 75 shares at EUR 80 cost EUR 3.00 smart-routed, 100
-  shares at EUR 40 cost EUR 4.00 direct-routed `[IBKR ✓ 2026-10-16]`.
+  shares at EUR 40 cost EUR 4.00 direct-routed `[IBKR ✓ 2026-10-16]`. Paper fills agree with both
+  minimums in EUR: the bot's, smart-routed, were charged 3.00 on 1 and 7 December, and the market test's,
+  sent directly to the exchange, 4.00 on 24 and 28 December `[Gateway paper ✓ 2026-12-28]`.
 - A **conversion** is priced by `spot_fx` on its value in US dollars; the spot-currency page
   says the commission is converted to and charged in the base currency, and that a modified
   order counts as a cancellation and a replacement for the minimum, so each reprice of a
@@ -190,9 +192,39 @@ a company at the capitalisation threshold usually trades. The illiquid tier's as
 already takes the whole ceiling real money accepts, so on the live account that tier refuses a
 share or a fund of under USD 10 billion at any size. It applies only without a quote to trust:
 with one, the quote's own spread takes its place, and a flat slippage as large as half of it, at
-least the liquid tier's (`decision/spreads.py`, D224). `capital spreads` lists them. No spread read
-in a session is recorded here yet. Still refused at any size: an Italian share, whose tax rate is
+least the liquid tier's (`decision/spreads.py`, D224). `capital spreads` lists them. Still refused at any size: an Italian share, whose tax rate is
 not known, and a foreign company listed in New York, whose issuer country nothing states.
+
+## Spreads read in a session
+
+`capital spreads` on the owner's machine, paper Gateway, 28 December 2026, v1.25.0: once in the
+morning with Europe open, once from 15:45 to 15:47 UTC with New York open too. The spread is the
+whole distance between bid and ask over their middle. London and Toronto were on holiday both times.
+`[Gateway paper ✓ 2026-12-28]`
+
+| Read | Trusted | Median | Widest |
+|---|---|---|---|
+| Europe, morning | 37 of the 43 whose market was open | 0.05 % | IBC5 0.55 %, DBXG 0.32 %, IBB1 0.22 % |
+| New York, 14 shares | all but SYY, whose contract IBKR replaced | 0.13 % | ZUMZ 1.04 %, BBW 0.76 %, ACCO 0.41 % |
+| New York, 17 funds (data; not for sale to a retail client in the EU) | all | 0.02 % | EIS 0.87 % |
+
+- **Against the assumption.** Of the 43 European listings 32 are funds the illiquid tier prices at 2 %
+  there and back before commission, which the ceiling refuses at any size. The 26 of them with a trusted
+  quote cost 0.2 to 1.1 %, slippage included. The three shares and the eight funds of USD 10 billion or
+  more went from 0.4 % to under 0.3 %.
+- **Small US companies are far wider than large ones.** With the money converted each way and a share of
+  USD 5 to 20, a normal idea opens from about EUR 7,500 at ACCO's spread and from 18,000 to 21,000 at
+  BBW's (computed). ZUMZ costs 2.08 % before commission and opens at no size.
+- **New York came in real time**, not delayed by 1200 s as on 7 December. Milan came delayed by
+  1200 s, which the live policy accepts for shares and funds.
+- **Thin funds.** In the morning TIUP, TPSA, VDTA and XUTD read as stale, their quotes 110 to 269 s old
+  against a limit of 60 s; in the afternoon all four were trusted. The refusal passes by itself, so
+  the limit stays. A quote with one side only or with bid equal to ask was seen too (CSBGU0 and MTB in
+  the morning, CSH2 and EXH1 in the afternoon), never twice in the same fund.
+- **One reading is not the usual spread.** From morning to afternoon UIQK went from 0.02 to 0.33 %, EXV1
+  from 0.03 to 0.11 %, IBC5 from 0.55 to 0.10 % and DBXG from 0.32 to 0.08 %. The gate prices the sale
+  with the spread it reads at the purchase, so the sale may cost more: 0.4 points of the position in the
+  widest swing seen, slippage included. No swing seen crosses the 2 % ceiling.
 
 ## Behaviour that differs from the legacy module
 

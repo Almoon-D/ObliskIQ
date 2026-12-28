@@ -14,7 +14,8 @@ place of the friction tier's assumption only when every one of these holds:
 * it shows a bid and an ask above it. A crossed or locked book measures nothing.
 
 A thin listing whose quote changes less often than the policy's age allows reads as stale and keeps
-the assumption: VERIFY-LIVE(quote age of thin listings in their session).
+the assumption; the policy would not let its order rest either (docs/knowledge/costs.md, "Spreads
+read in a session").
 
 Anything else is a :class:`~obliskiq.engines.thesis.friction.Spread` without a width, which says
 why: the cost model then goes back to the tiers it uses for a share nobody quoted.
