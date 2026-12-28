@@ -433,7 +433,7 @@ class FakeBroker:
                     "already registered."
                 },
             )
-        if order.get("isCcyConv"):  # refused without a reason, as IBKR does (DECISIONS D236)
+        if order.get("isCcyConv"):  # refused without a reason, as IBKR does (DECISIONS D237)
             return httpx.Response(200, json={"error": "Order couldn't be submitted"})
         pending = Pending(order_id=None, body=order, questions=self.questions)
         self.questions = deque()

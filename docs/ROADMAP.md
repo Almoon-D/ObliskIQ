@@ -159,11 +159,11 @@ Session 4c (D61). Entries before Session 13 are in `docs/archive/ROADMAP_LOG.md`
 
 ## Session log
 
-### A conversion as an ordinary order (2026-12-28, v1.25.1)
+### A conversion as an ordinary order (2026-12-28, v1.25.2)
 
 - **Found on the machine:** since 23 December IBKR has refused every order with its conversion flag, on 16 pairs
   and in every shape its pages describe. No idea in dollars could be bought in paper; shadow did not show it.
-- **Landed (D236):** a conversion is a limit order on the pair, in whole units of its base, never above the cash the
+- **Landed (D237):** a conversion is a limit order on the pair, in whole units of its base, never above the cash the
   gate cleared. The preview is now the order that is sent. The tests' broker refuses the flag, as IBKR does.
 - **Live findings (`docs/knowledge/ibkr-orders.md`):** the plain order filled both ways on paper (100 EUR, 2.00 USD a
   leg), left no position and moved only the two currencies.
@@ -1184,9 +1184,9 @@ it stopped, for every step that logs in (docs/RUNBOOK.md, "What runs").
 8. **Delayed-quote behaviour (`o354`).** In the same report: whether EXV1's quote is delayed,
    whether `o354` is among the replies and that it was confirmed only inside the collar; with
    the live account logged in elsewhere and not (the snapshot availability row).
-9. **The execution test and its `--finish`** (part B): the conversion as sent (D236), **stop-limit behaviour** (`STOP_LIMIT`, `o10331`, a
-   GTC stop listed the next day and readable by id), IBKR's reporting lag, from which
-   `execution.reconcile.grace_seconds` is set.
+9. **The execution test and its `--finish`** (part B): the conversion as sent (D237), **stop-limit
+   behaviour** (`STOP_LIMIT`, `o10331`, a GTC stop listed the next day and readable by id), IBKR's
+   reporting lag, from which `execution.reconcile.grace_seconds` is set.
 10. **The reserve on paper** (parts C and D), then **`serve` under the supervisor and the ten
     shadow days** (part E): the reserve's nine roles, a whole cycle, the digest, the daily reset
     re-logged in unattended, the weekly report.
@@ -1265,7 +1265,7 @@ settles it.
 | The cOID: maximum length, `order_ref` in live orders and trades, the duplicate-cOID refusal and its window | 4 | T1 (the paper order test) |
 | Warning ids on a stop-limit placement and modify (`o10331`; the reference's modify example shows `o0`) | 4 | the execution test (Session 5's command list) |
 | Routing by `conidex` for a non-SMART venue | 4 | T1 (the paper order test) |
-| A conversion the bot itself makes as an ordinary order on the pair (D236): the acceptance with the `399` notice, its trade and cash, reconciliation green after it. The same on the live account, where IBKR lets a retail client convert only the cash held | 4, 5 | the first paper cycle after v1.25.1; the live account's first conversion |
+| A conversion the bot itself makes as an ordinary order on the pair (D237): the acceptance with the `399` notice, its trade and cash, reconciliation green after it. The same on the live account, where IBKR lets a retail client convert only the cash held | 4, 5 | the first paper cycle after v1.25.2; the live account's first conversion |
 | What a cancel of an order that has just filled answers | 4 | T1 (the paper order test) |
 | `Inactive` after acknowledgement (an order the destination rejected); read as working | 4 | T1 (the paper order test), the execution test |
 | Whether a `/tickle` between a warning and its answer invalidates the warning | 4 | T1 (the paper order test) |

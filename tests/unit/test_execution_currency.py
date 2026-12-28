@@ -87,7 +87,7 @@ async def test_two_buys_in_dollars_are_funded_by_one_conversion(rig: Any) -> Non
     assert (body["conid"], body["side"], body["orderType"]) == (EURUSD, "SELL", "LMT")
     assert body["price"] == pytest.approx(1.16265)
     assert body["quantity"] == 1735
-    assert not {"isCcyConv", "fxQty", "cashQty"} & body.keys()  # an ordinary order (D236)
+    assert not {"isCcyConv", "fxQty", "cashQty"} & body.keys()  # an ordinary order (D237)
     (outcome,) = report.conversions
     assert outcome.status == "filled"
     usd, _ = rig.broker.cash["USD"]

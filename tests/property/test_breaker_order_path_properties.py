@@ -25,7 +25,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from hypothesis import event, given, settings
+from hypothesis import assume, event, given, settings
 from hypothesis import strategies as st
 from order_rig import CONID, terms
 from pydantic import ValidationError
@@ -128,6 +128,8 @@ def _order_terms(draw: st.DrawFn) -> OrderTerms:
     # A sell is sized in units unless it is a conversion (the domain refuses the rest).
     in_cash = conversion or (side is OrderSide.BUY and draw(st.booleans()))
     size = draw(_AMOUNT)
+    if conversion and side is OrderSide.BUY:
+        assume(size >= limit)  # less than one unit of the pair has no order to send
     return OrderTerms(
         conid=draw(st.sampled_from([CONID, CONID + 1])),
         side=side,

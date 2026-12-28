@@ -112,7 +112,7 @@ def test_a_cash_quantity_uses_its_own_field() -> None:
 def test_a_conversion_is_an_ordinary_limit_order_that_never_takes_more_than_its_cash(
     side: OrderSide, cash: str, units: int
 ) -> None:
-    """IBKR refuses its own conversion flag without a reason (DECISIONS D236)."""
+    """IBKR refuses its own conversion flag without a reason (DECISIONS D237)."""
     order = terms(side=side, cash=cash, limit="1.16", conversion=True, conid=12087792)
     assert order_body(order, coid="c", account_id="DU1") == {
         "acctId": "DU1",

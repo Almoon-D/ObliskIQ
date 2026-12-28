@@ -4913,7 +4913,7 @@ paid price history (the SEC's fails-to-deliver files price what Yahoo dropped).
 
 ## A conversion as an ordinary order (2026-12-28)
 
-### D236 · A currency conversion is an ordinary limit order on the pair (§5.12; amends D98, D101, D206)
+### D237 · A currency conversion is an ordinary limit order on the pair (§5.12; amends D98, D101, D206)
 
 - **Found 2026-12-28 (paper):** IBKR refuses every order with its conversion flag, `isCcyConv`, in all the shapes
   its pages describe and on 16 pairs, with `Order couldn't be submitted` and no reason. The flag's accepted shape

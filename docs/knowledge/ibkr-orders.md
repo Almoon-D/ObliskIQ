@@ -92,7 +92,7 @@ Fields ObliskIQ sends (`ibkr/orders.py: order_body`), from the reference and ibi
 
 ## Currency conversion
 
-**What ObliskIQ sends** (`ibkr/orders.py`, DECISIONS D236): an ordinary `LMT` order on the spot pair
+**What ObliskIQ sends** (`ibkr/orders.py`, DECISIONS D237): an ordinary `LMT` order on the spot pair
 (`conid` 12087792 is EUR.USD, `secType` `CASH`), `quantity` in whole units of the pair's base, routed
 `SMART`, `tif` `DAY`, its limit inside the pair's collar. Buying the pair sells its quote currency for
 its base; selling it sells the base for the quote. Seen on paper [OBS 2026-12-28 CP paper], 100 EUR

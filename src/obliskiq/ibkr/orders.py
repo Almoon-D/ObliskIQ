@@ -156,7 +156,7 @@ def order_body(terms: OrderTerms, *, coid: str, account_id: str) -> dict[str, An
     """The order as IBKR's ``orders`` endpoint takes it. Every order type it emits is capped.
 
     A currency conversion is an ordinary limit order on the pair, in units of its base currency:
-    IBKR refuses its own conversion flag (``isCcyConv``) without a reason (DECISIONS D236).
+    IBKR refuses its own conversion flag (``isCcyConv``) without a reason (DECISIONS D237).
     """
     price = terms.price
     body: dict[str, Any] = {"acctId": account_id, "cOID": coid, "side": terms.side.value}
