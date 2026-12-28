@@ -18,6 +18,7 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 from pydantic import ValidationError
+from tests.support.cost_rig import without_tax_rate
 
 from obliskiq.config import ObliskConfig
 from obliskiq.config.schema_calendars import Provenance
@@ -61,6 +62,11 @@ trade_dates = st.dates(min_value=date(2019, 1, 1), max_value=date(2031, 12, 31))
 @pytest.fixture(scope="module")
 def book(shipped_settings: ObliskConfig) -> CostBook:
     return CostBook.from_config(shipped_settings)
+
+
+@pytest.fixture(scope="module")
+def without_italys_rate(shipped_settings: ObliskConfig) -> CostBook:
+    return CostBook.from_config(without_tax_rate(shipped_settings, "IT"))
 
 
 def shipped_row(settings: ObliskConfig, row_id: str) -> CommissionSchedule:
@@ -598,7 +604,10 @@ def test_positive_control_a_fully_known_leg_is_priced_to_the_exact_figure(book):
 
 @pytest.mark.parametrize("side", ["buy", "sell"])
 @pytest.mark.parametrize("taxable_issuer", [None, True])
-def test_an_italian_issuer_alone_is_enough_to_leave_a_leg_unpriced(book, side, taxable_issuer):
+def test_an_issuer_whose_tax_has_no_rate_leaves_a_leg_unpriced(
+    without_italys_rate, side, taxable_issuer
+):
+    book = without_italys_rate
     cost = leg(
         book,
         shares(),
@@ -642,7 +651,8 @@ def test_a_malformed_side_refuses_rather_than_dropping_the_tax(book, side):
     )
 
 
-def test_a_tax_whose_rate_is_unknown_carries_no_amount(book):
+def test_a_tax_whose_rate_is_unknown_carries_no_amount(without_italys_rate):
+    book = without_italys_rate
     italy = book.transaction_tax(
         issuer_country="IT",
         asset_class=AssetClass.STOCK,

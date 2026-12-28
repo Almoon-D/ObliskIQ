@@ -17,6 +17,7 @@ from obliskiq.domain.thesis import (
     ThesisSource,
     ThesisState,
 )
+from obliskiq.engines.fx.outlook import Kept
 from obliskiq.engines.thesis.gate import GateFacts
 
 D = Decimal
@@ -99,6 +100,7 @@ def facts(**changes: Any) -> GateFacts:
         "held_elsewhere": None,
         "reference": D(45),
         "rate": D(1),
+        "kept": Kept(D(1), "EUR is the base currency"),
         "daily_value": D(5_000_000),
         "sessions": 20,
         "slots": (),

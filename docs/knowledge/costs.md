@@ -25,6 +25,10 @@ the estimator returns `no_schedule` instead of a number.
 | `europe_usd` | 0.05 % of value, minimum USD 4.00, on the LSE, Euronext Amsterdam and SIX | the same page | `VERIFY-LIVE(European commissions)` |
 | `lse_gbp` | 0.05 % of value, minimum GBP 3.00, on the LSE | the same page (United Kingdom) | `VERIFY-LIVE(European commissions)` |
 | `six_gbp`, `six_chf` | 0.05 % of value, minimum GBP 3.00 and CHF 5.00, on SIX | the same page (Switzerland) | `VERIFY-LIVE(European commissions)` |
+| `canada_cad` | CAD 0.01 a share, minimum CAD 1.00, at most 0.5 % of value | IBKR's published page "Commissions Stocks", Fixed `[IBKR ✓ 2026-12-28]` | `VERIFY-LIVE(commissions outside Europe and the US)` |
+| `mexico_mxn`, `israel_ils` | 0.10 % of value, minimum MXN 60.00 and ILS 15.00 | the same page | the same |
+| `japan_jpy`, `australia_aud`, `singapore_sgd`, `singapore_usd` | 0.08 % of value, minimum JPY 80, AUD 6.00, SGD 2.50 and USD 2.00 | the same page | the same |
+| `hong_kong_hkd` | 0.08 % of value, minimum HKD 18.00, the regulatory fees on top not included | the same page | the same |
 | `spot_fx` | 0.20 basis point (0.002 %) of the trade value in USD, minimum USD 2.00 an order; charged in the base currency | IBKR's published page "Spot Currencies" (IDEALPRO), Fixed, Tier I up to USD 1 bn a month `[IBKR ✓ 2026-10-20]` | `VERIFY-LIVE(conversion commission)` |
 
 - The European rows price **IB SmartRouting**, the way the order path routes every order
@@ -32,15 +36,21 @@ the estimator returns `no_schedule` instead of a number.
   (EUR 4.00, USD 6.00, GBP 4.00 on the LSE and 6.00 on SIX, CHF 6.00) and the tiered plan at
   0.05 % with a cap (EUR 29.00); fixed pricing includes the exchange, clearing and regulatory
   fees. The page's worked examples agree: 75 shares at EUR 80 cost EUR 3.00 smart-routed, 100
-  shares at EUR 40 cost EUR 4.00 direct-routed `[IBKR ✓ 2026-10-16]`. On paper, one share of DTE,
-  SAN or TTE previews at EUR 3 through SMART and at EUR 4 with `listingExchange` naming the
-  exchange, and an order sent that way is charged EUR 4 `[CP ✓ 2026-12-28]`.
+  shares at EUR 40 cost EUR 4.00 direct-routed `[IBKR ✓ 2026-10-16]`. Paper fills agree with both
+  minimums in EUR: the bot's, smart-routed, were charged 3.00 on 1 and 7 December, and the market test's,
+  sent directly to the exchange, 4.00 on 24 and 28 December; previews of DTE, SAN and TTE by each
+  route say the same `[Gateway paper ✓ 2026-12-28]`.
 - A **conversion** is priced by `spot_fx` on its value in US dollars; the spot-currency page
   says the commission is converted to and charged in the base currency, and that a modified
   order counts as a cancellation and a replacement for the minimum, so each reprice of a
   conversion can cost another minimum `[IBKR ✓ 2026-10-20]`. Conversions are batched for that
   minimum (`execution.currency.min_conversion_base`). The research simulator does not price
   conversions yet (a follow-up in the ROADMAP).
+- **No row:** New Zealand (the page has none), and Brazil, Korea and Taiwan (a tiered plan only). An
+  idea there has no price for its round trip, so real money refuses it.
+- The page's worked examples agree with the rows: 100 shares at CAD 25 cost CAD 1.00, 700 at MXN 100
+  MXN 70, 200 at ILS 75 ILS 15, 100 at JPY 10,000 JPY 800, 400 at AUD 50 AUD 16 and 400 at HKD 70 HKD
+  22.40 `[IBKR ✓ 2026-12-28]`.
 - The schedule is chosen by the instrument's **listing venue**, never `SMART` (DECISIONS D67).
 
 - The EUR bond row is defined only up to `up_to_face`; an order above it falls into a tier the
@@ -89,11 +99,51 @@ leg, computed from them:
   order path sends for a share, can. Under both plans an order that works overnight or is modified
   pays its minimum again.
 
-**AutoFX.** In a cash account IBKR flattens the negative balance a buy leaves in another currency
-with a spot trade of its own, at about 0.03 % on the rate and no commission `[IBKR ✓ 2026-12-24]`:
-EUR 0.10 on a EUR 345 position instead of 1.82. It never acts on a sale. Whether an account under
-IBKR Ireland is eligible IBKR's pages do not settle. Not used: the mandate allows no negative
-balance, so the order path converts first. VERIFY-LIVE(AutoFX for the account).
+**AutoFX, the conversion IBKR makes by itself** (its FAQ "What is AutoFX?" and IBKR Ireland's pages
+"Commissions Spot Currencies" and "Currency Trading") `[IBKR ✓ 2026-12-28]`:
+
+- **Only in a cash account, only for a buy.** It converts what a buy lacks in its currency, from the
+  base currency first, at 0.03 % on the rate (at IBKR's discretion), with no commission and no
+  minimum. It never acts on a sale: the money stays in the sale's currency. It cannot be switched
+  off, only avoided by holding settled cash in the currency. A margin account borrows instead.
+- **Which way is cheaper.** The spot order costs at least USD 2.00, so AutoFX is cheaper below about
+  USD 6,700 of conversion and dearer above. One way, in USD: 0.30 against 2.00 at 1,000; 1.50
+  against 2.00 at 5,000; 3.00 against 2.00 at 10,000.
+- **Currencies IBKR converts:** USD, AED, AUD, BRL, CAD, CHF, CNH, CZK, DKK, EUR, GBP, HKD, HUF, ILS,
+  JPY, MXN, NOK, NZD, PLN, RON, SAR, SEK, SGD, TRY and ZAR, and KRW, MYR and TWD by AutoFX alone
+  (nobody can trade or fund them). INR and CLP are not on the list.
+- **Not used** (DECISIONS D238). The paper account does not convert by itself, it lends
+  (docs/knowledge/ibkr-orders.md, "Currency conversion"), so the way cannot be tried there.
+  VERIFY-LIVE(whether IBKR converts by itself in the live account).
+
+## What cash earns while it waits
+
+IBKR Ireland's credit interest `[interactivebrokers.ie, interest rates ✓ 2026-12-28]`: nothing on a first tier
+of each currency, and a yearly rate on the settled cash above it. An account under USD 100,000 of net value
+earns that rate in proportion (at 50,000, half). IBKR's own example in euros: 0 % for an account of 20,000
+with 5,000 in cash, 0.84 % for one of 80,000 with 20,000.
+
+| Currency | Earns nothing up to | Rate above it |
+|---|---|---|
+| EUR | 10,000 | 2.348 % |
+| USD | 10,000 | 3.640 % |
+| GBP | 8,000 | 3.523 % |
+| CHF | 100,000 | −0.516 % |
+| AUD | 15,000 | 4.299 % |
+| CAD | 13,000 | 1.870 % |
+| SEK, NOK, DKK | 110,000, 100,000, 75,000 | 1.585 %, 2.352 %, 1.859 % |
+| JPY | 1,600,000 | 0.916 % |
+| HKD, SGD | 78,000, 14,000 | 3.567 %, 1.023 % |
+| PLN, CZK, HUF | 400,000, 250,000, 3,500,000 | 1.903 %, 2.051 %, 1.5 % |
+| TRY, ZAR, MXN | 250,000, 150,000, 200,000 | 5 %, 4.645 %, 2.179 % |
+
+- **An overnight fund pays more at every size.** XEON follows the €STR plus 0.085 % less 0.10 % a year: 2.32 %
+  a year over the last 30 days and about 2.69 % since the ECB raised its deposit rate to 2.75 % on 2026-12-23
+  (€STR 2.707 % on 2026-12-24 `[ECB data portal ✓ 2026-12-28]`; the fund's prices from Yahoo).
+- **It must wait long enough to pay two commissions** (EUR 3 or 0.05 % each, and the spread): about 84 days for
+  EUR 1,000, 30 for 3,000, 16 for 6,000 or more. `capital/idle.py` does this sum with the day's rate and quote.
+- **Bills and short bonds** paid 2.84 % at three months and 3.00 % at a year (the ECB's curve of AAA euro
+  governments, 2026-12-24): 0.15 to 0.3 points more, before a commission of their own.
 
 ## Transaction taxes (by the issuer's country)
 
@@ -143,9 +193,39 @@ a company at the capitalisation threshold usually trades. The illiquid tier's as
 already takes the whole ceiling real money accepts, so on the live account that tier refuses a
 share or a fund of under USD 10 billion at any size. It applies only without a quote to trust:
 with one, the quote's own spread takes its place, and a flat slippage as large as half of it, at
-least the liquid tier's (`decision/spreads.py`, D224). `capital spreads` lists them. No spread read
-in a session is recorded here yet. Still refused at any size: an Italian share, whose tax rate is
-not known, and a foreign company listed in New York, whose issuer country nothing states.
+least the liquid tier's (`decision/spreads.py`, D224). `capital spreads` lists them. Still refused at any size: a
+foreign company listed in New York, whose issuer country nothing states.
+
+## Spreads read in a session
+
+`capital spreads` on the owner's machine, paper Gateway, 28 December 2026, v1.25.0: once in the
+morning with Europe open, once from 15:45 to 15:47 UTC with New York open too. The spread is the
+whole distance between bid and ask over their middle. London and Toronto were on holiday both times.
+`[Gateway paper ✓ 2026-12-28]`
+
+| Read | Trusted | Median | Widest |
+|---|---|---|---|
+| Europe, morning | 37 of the 43 whose market was open | 0.05 % | IBC5 0.55 %, DBXG 0.32 %, IBB1 0.22 % |
+| New York, 14 shares | all but SYY, whose contract IBKR replaced | 0.13 % | ZUMZ 1.04 %, BBW 0.76 %, ACCO 0.41 % |
+| New York, 17 funds (data; not for sale to a retail client in the EU) | all | 0.02 % | EIS 0.87 % |
+
+- **Against the assumption.** Of the 43 European listings 32 are funds the illiquid tier prices at 2 %
+  there and back before commission, which the ceiling refuses at any size. The 26 of them with a trusted
+  quote cost 0.2 to 1.1 %, slippage included. The three shares and the eight funds of USD 10 billion or
+  more went from 0.4 % to under 0.3 %.
+- **Small US companies are far wider than large ones.** With the money converted each way and a share of
+  USD 5 to 20, a normal idea opens from about EUR 7,500 at ACCO's spread and from 18,000 to 21,000 at
+  BBW's (computed). ZUMZ costs 2.08 % before commission and opens at no size.
+- **New York came in real time**, not delayed by 1200 s as on 7 December. Milan came delayed by
+  1200 s, which the live policy accepts for shares and funds.
+- **Thin funds.** In the morning TIUP, TPSA, VDTA and XUTD read as stale, their quotes 110 to 269 s old
+  against a limit of 60 s; in the afternoon all four were trusted. The refusal passes by itself, so
+  the limit stays. A quote with one side only or with bid equal to ask was seen too (CSBGU0 and MTB in
+  the morning, CSH2 and EXH1 in the afternoon), never twice in the same fund.
+- **One reading is not the usual spread.** From morning to afternoon UIQK went from 0.02 to 0.33 %, EXV1
+  from 0.03 to 0.11 %, IBC5 from 0.55 to 0.10 % and DBXG from 0.32 to 0.08 %. The gate prices the sale
+  with the spread it reads at the purchase, so the sale may cost more: 0.4 points of the position in the
+  widest swing seen, slippage included. No swing seen crosses the 2 % ceiling.
 
 ## Behaviour that differs from the legacy module
 

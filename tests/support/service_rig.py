@@ -128,7 +128,7 @@ CURRENCY = {IWDA: "USD", EMIM: "EUR", IBGM: "EUR", EURUSD: "USD"}
 def whatif_in_currency(order: dict[str, Any]) -> dict[str, Any]:
     """A whatif that costs the order at its limit in its instrument's currency."""
     conid = int(order.get("conid") or str(order.get("conidex")).split("@")[0])
-    size = Decimal(str(order.get("quantity", order.get("fxQty", 1))))
+    size = Decimal(str(order.get("quantity", 1)))
     cost = size * Decimal(str(order.get("price", 1)))
     return whatif_answer(f"{cost:.2f}", CURRENCY.get(conid, "USD"))
 
@@ -198,10 +198,10 @@ class ServiceRig:
         return self.rig.broker  # type: ignore[no-any-return]
 
     def placed(self) -> list[dict[str, Any]]:
-        return [body for body in self.broker.placements if not body.get("isCcyConv")]
+        return self.broker.securities()
 
     def conversions(self) -> list[dict[str, Any]]:
-        return [body for body in self.broker.placements if body.get("isCcyConv")]
+        return self.broker.conversions()
 
     def fill_working(self) -> None:
         """The broker fills every working security order at its limit."""
@@ -245,7 +245,8 @@ def build_service_rig(
         rig.clock.advance(seconds)
         for order in rig.broker.live():
             if order.sec_type == "CASH":
-                rig.broker.fill(order.order_id, price="1.1651")
+                rate = "1.1651" if order.conid == EURUSD else str(order.price)
+                rig.broker.fill(order.order_id, price=rate)
 
     path = assemble(
         settings,

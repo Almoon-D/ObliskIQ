@@ -160,6 +160,7 @@ class ThesisOptions:
         self,
         thesis: Thesis,
         read: BookRead,
+        plan: ThesisPlan,
         slots: tuple[Slot, ...],
         reference: Decimal | None,
         rate: Decimal | None,
@@ -180,6 +181,7 @@ class ThesisOptions:
             ),
             reference=reference,
             rate=rate,
+            kept=plan.kept(thesis.instrument.currency, thesis.horizon),
             daily_value=None,
             sessions=0,
             slots=slots,
@@ -233,6 +235,7 @@ class ThesisOptions:
         facts = self._facts(
             thesis,
             read,
+            plan,
             slots,
             reference,
             rate,
@@ -241,7 +244,7 @@ class ThesisOptions:
         found = self._gate.market(thesis, facts)
         if any(finding.permanent for finding in found):
             return found
-        spendable = max(ZERO, read.spendable - spent)
+        spendable = read.room.largest(underlying.currency, spent)
         chosen = await self._worker.run(
             self._link.choose,
             thesis,
@@ -383,7 +386,9 @@ class ThesisOptions:
         again, while the thesis's levels and the pool still allow it."""
         thesis, chosen = base.thesis, base.option
         assert chosen is not None  # a thesis approved as an option has its contract
-        found = self._gate.market(thesis, self._facts(thesis, read, (), base.underlying, base.rate))
+        found = self._gate.market(
+            thesis, self._facts(thesis, read, plan, (), base.underlying, base.rate)
+        )
         permanent = [finding for finding in found if finding.permanent]
         if permanent:
             return replace(
@@ -408,7 +413,9 @@ class ThesisOptions:
         live = await self._capital.valuer.unit(chosen.option_conid, read.cash)
         if live.unit is None:
             found.append(Finding(Reason.NO_QUOTE, f"{chosen.symbol} has no quote"))
-        elif live.unit * chosen.contracts > min(status.available, read.spendable):
+        elif live.unit * chosen.contracts > min(
+            status.available, read.room.largest(chosen.currency, ZERO)
+        ):
             locked = f" (locked by {status.locked_by})" if status.locked_by else ""
             found.append(
                 Finding(

@@ -192,7 +192,7 @@ To read about a message from Telegram, search the record for its title:
 | You see | Do |
 |---|---|
 | `status` shows the heartbeat STALE | The service is down or hung: `sudo systemctl status obliskiq.service`, its journal (`sudo journalctl -u obliskiq.service`), then restart it. |
-| `reconciliation drift` (digest, alert) | New buys are frozen. `uv run obliskiq reconcile run` (stop the service first) shows the findings. If IBKR is right (a dividend, a manual trade), `uv run obliskiq reconcile accept --reason "…"`. |
+| `reconciliation drift` (digest, alert) | New buys are frozen. `uv run obliskiq reconcile run` (stop the service first) shows the findings. If IBKR is right (a dividend, a manual trade), `uv run obliskiq reconcile accept --reason "…"`. A currency below zero is a debt: one the bot can convert (`execution.currency.pairs`) has to be covered; in any other the acceptance lasts until the debt grows. |
 | `reconciliation incomplete` | IBKR's data was partial; the next heartbeat retries. If it persists, check the Gateway. |
 | a plan or an order says `no reconciliation has run yet` or `the latest green reconciliation … is … old` | New risk waits for a green reconciliation at most 15 minutes old (`execution.reconcile.max_age_seconds`). The service reconciles every heartbeat and before a cycle that finds none, so this lasts one heartbeat after a start; if it persists the heartbeat is failing: read `status`. Sells and stops are never frozen. |
 | `session.reauthentication_failed` | The Gateway could not log in again (after IBKR's daily reset, say). Protective stops rest at IBKR, so this costs cycles, not protection. Check the Gateway's log; the keepalive retries once its re-login interval passes. |
@@ -272,8 +272,10 @@ Correcting a flow (`cash reclassify`, `cash cancel`, a deposit recorded late) al
 daily closes behind the growth and the breakers, so it reads as neither a loss nor a gain. It
 releases no tripped breaker: that takes `breakers reset`.
 
-A reservation lowers investable capital at once; the bot raises the cash before the date and asks
-before selling a protected position. Without an answer by the deadline, the withdrawal wins.
+A reservation lowers what ideas may use at once. Its money stays invested in the reserve until two
+weeks before the date (`capital.reservations.raise_days`); the bot then raises the cash, and asks
+before selling a protected position. Without an answer by the deadline, the withdrawal wins. If the
+market falls meanwhile, the amount is still met: more of the reserve is sold.
 
 ## Your ideas (the thesis book)
 
@@ -317,11 +319,12 @@ uv run obliskiq idea withdraw T1                             # before its first 
   a reviewed entry in `config/universe.yaml`, because its eligibility is judged on its declared
   attributes.
 - **What happens next.** The gate judges it: the mandate, eligibility, liquidity, the caps, the
-  ratio of the target's gain to the invalidation's loss (at least `thesis.min_gain_to_loss`), a
-  free slot. A refusal is final and says why; anything else withholds the idea, with the reason
-  in the digest, until its entry window ends. Once approved its text never changes. It leaves at
-  its target, its invalidation or its horizon; on paper a stop rests at the broker at the
-  invalidation. A closed idea is graded against what it wrote.
+  ratio of the target's gain to the invalidation's loss (at least `thesis.min_gain_to_loss`; in a
+  currency expected to lose ten points a year or more, also after that loss), a free slot. A
+  refusal is final and says why; anything else withholds the idea, with the reason in the digest,
+  until its entry window ends. Once approved its text never changes. It leaves at its target, its
+  invalidation or its horizon; on paper a stop rests at the broker at the invalidation. A closed
+  idea is graded against what it wrote.
 - **Capital.** In shadow and on paper the book hunts with `thesis.capital_share` of investable
   capital (1 in `config/owner.yaml`: all of it, less the cash floor), an eighth of it for a
   normal idea. Capital no thesis holds waits in the reserve; when an approved idea needs more
@@ -329,6 +332,9 @@ uv run obliskiq idea withdraw T1                             # before its first 
   defer) and the idea enters at a later cycle. On the live account the book's share is the
   capital allocation rule's and at most half of the account (`capital.satellite_ceiling`, H13's own
   limit; DECISIONS D232).
+- **What a currency may lose.** `uv run obliskiq currencies` lists every currency's inflation and
+  interest rate, what it is expected to lose against the euro in a year, and what its interest leaves
+  in euros, open and hedged. `--currency TRY --yield 0.38` weighs one yield (a Turkish bill at 38 %).
 - **What your account can buy.** `uv run obliskiq capital viability` (add `--capital 5000` for
   another size) says, for real money: how large an idea is, how many shares it buys, what buying
   and selling them costs, and the smallest account at which a normal idea opens. It reads the
@@ -350,13 +356,19 @@ broker session, so it can start before the paper login exists. Start it once by 
 
 ```
 uv run obliskiq sources run stock_listings && uv run obliskiq sources run stock_fundamentals \
-    && uv run obliskiq sources run stock_bars
-uv run obliskiq sources health      # stock_listings, stock_fundamentals, stock_bars
+    && uv run obliskiq sources run stocks_abroad && uv run obliskiq sources run stock_bars
+uv run obliskiq sources health      # stock_listings, stock_fundamentals, stocks_abroad, stock_bars
 ```
 
 - **What runs.** The SEC's listing snapshot and the SIC of 600 new companies a day, its XBRL
-  frames, and Yahoo's bars of 1,200 names a run, four runs a day: every name about once a day,
+  frames, and Yahoo's bars of 1,500 names a run, four runs a day: every name about once a day,
   each read catching up every session since the last.
+- **Shares abroad** (DECISIONS D241). `stocks_abroad` downloads the iShares funds' holdings files
+  once a week and reads Yahoo's annual accounts of 600 names a run, two runs a day: the first pass
+  takes three runs, and each name is read again a month later. The markets are
+  `stocks.abroad.exchanges`. The sheet says how many names of each currency it ranked. An idea of
+  yours names one by Yahoo's symbol: `idea add ... --stock 7203.T`. On paper and with real money it
+  waits for its ISIN, as a US one does (`idea isin`).
 - **What it shows.** The digest's thesis book carries one line: names listed, names that left
   the listings since the first snapshot, the screen's status. A name's first read loads 400
   days of bars, so the screen is `immature` only until the first pass has read its names,
@@ -638,22 +650,16 @@ book's: what is left of them stays in the account until you convert it in IBKR (
 5. `uv run obliskiq mode set paper --reason "execution test"`.
 6. `uv run obliskiq preflight --execution-test`. Expect `mode`, `reconciliation: green` (the
    test reconciles first, as the order test does), `FCX identity` and `(a) conversion whatif` to
-   pass. Then one of two outcomes:
-   - `[FAIL] (a) conversion: failed: declined: … (IBKR: '…')`, and the test stops. The reply
-     policy does not confirm `o10164` for a conversion (DECISIONS D101), so this is the outcome
-     expected today and not a fault of the machine. The quoted text is IBKR's own.
-   - the conversion fills: `(a) both balances`, `(c) attached orders: not probed`, then the
-     `(b)` lines (the buy, its fill, the stop placed and listed) and the `(d)` lines (how long
-     IBKR took to show the fill in the live orders, the trades and the positions).
-
-   Paste the whole report.
-7. `uv run obliskiq intents list --all --history` (no login). Under the conversion's intent, the
-   line that names `o10164` holds IBKR's text of the warning, kept in the intent's history.
-   Paste the conversion's intent and its history lines.
-8. Ten minutes later, `uv run obliskiq reconcile run`. Expect `green`. On 2026-10-20 IBKR kept
-   the declined conversion listed as `Inactive` and refused its cancel: if the run reports it,
-   paste the findings, do not `reconcile accept`, and run it again the next trading day. Part D
-   needs a green run first, because drift freezes new buys.
+   pass, then `(a) conversion: filled`, `(a) both balances`, `(c) attached orders: not probed`,
+   the `(b)` lines (the buy, its fill, the stop placed and listed) and the `(d)` lines (how long
+   IBKR took to show the fill in the live orders, the trades and the positions). With the dollars
+   already in the account the conversion is `skipped`. After `[FAIL] (a) conversion` the test
+   stops; the line quotes IBKR's own text. Paste the whole report.
+7. `uv run obliskiq intents list --all --history` (no login). Paste the conversion's intent and
+   its history lines: any question IBKR asked is there in its own words.
+8. Ten minutes later, `uv run obliskiq reconcile run`. Expect `green`. If it is not, paste the
+   findings, do not `reconcile accept`, and run it again the next trading day. Part D needs a
+   green run first, because drift freezes new buys.
 9. Only if step 6 reached the `(b)` lines: the next trading day, inside the NYSE's window,
    `uv run obliskiq preflight --execution-test --finish`. Expect the stop still listed after the
    restart, the sale, and the position and the stop gone. Paste the report.
@@ -717,8 +723,7 @@ is allowed. Inside Xetra's order window (09:30 to 17:15 Madrid time), after a gr
     digest.
 22. `uv run obliskiq mode set shadow --reason "reserve paper cycle done"`.
 23. Paste parts A to D into a short session: *"Record T1's order test, the execution test and
-    the core's live paper cycle per SESSION_PROMPTS §A.5."* That session decides `o10164` on a
-    conversion from IBKR's text, in a pull request of its own.
+    the core's live paper cycle per SESSION_PROMPTS §A.5."*
 
 ### E. `serve` under the supervisor, and the ten shadow days
 

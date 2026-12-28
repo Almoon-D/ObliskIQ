@@ -111,10 +111,11 @@ class Viability:
                 minimum=self._minimum,
                 real_money=real_money,
                 trip=lambda quantity: trip(quantity, converts=converts),
+                lot=listing.lot,
             )
             return judged.findings[0] if judged.findings else None
 
-        quantity = whole_units(size, listing.price * rate)
+        quantity = whole_units(size, listing.price * rate, listing.lot)
         return IdeaSize(
             conviction,
             size,

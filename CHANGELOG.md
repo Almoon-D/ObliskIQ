@@ -5,6 +5,122 @@ All notable changes to ObliskIQ are recorded here. The format follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Every version below 1.0.0 is a
 pre-release; the release workflow publishes each version's section as its release notes.
 
+## [1.29.0] - 2026-12-28
+
+The search for shares is no longer of the US alone: the bot ranks, the analyst reads and an idea can name companies
+listed in nine more markets (D241). Migration 034 (a new table; nothing held changes).
+
+### Added
+
+- The stock screen ranks the companies the iShares funds hold in Germany, France, the Netherlands, Italy, Spain,
+  Switzerland, Japan, Canada and Australia, in one list with the US ones and each scored among those of its currency.
+- The source `stocks_abroad`: which shares are listed there, and their annual accounts from Yahoo.
+- The analyst, and `idea add --stock 7203.T`, can name one of them. The bot buys that listing and no other.
+- Italy's transaction tax: 0.2 %, paid by the buyer. Before, no Italian share could be priced.
+
+### Changed
+
+- The analyst's ideas start a new group in the forward record, since what they choose from is wider.
+- A share enters the ranking if a position of 1,500 dollars pays for its commission; it was 700, which left out
+  Switzerland and Australia.
+- The daily prices read 1,500 names a run instead of 1,200.
+
+## [1.28.0] - 2026-12-28
+
+The bot can convert euros to ten more currencies, and brings idle foreign cash home when that pays (D238). No change
+of the store.
+
+### Added
+
+- Conversions between the euro and pounds, Swiss francs, yen, shekels, Mexican pesos and the dollars of Canada,
+  Australia, New Zealand, Hong Kong and Singapore. Each pair filled both ways on the paper account first.
+- The commissions of Canada, Mexico, Israel, Japan, Hong Kong, Singapore and Australia, so real money can weigh a
+  share there.
+- Shares are counted in the venue's board lot (Tokyo's 100). An idea too small for one lot is refused for that reason.
+
+### Changed
+
+- Foreign cash the book is not using comes home once its wait has cost as much as converting it, at 6.5 % a year:
+  1,000 euros after about 10 days, and at once when a buy lacks euros. `execution.currency.home_return_annual`
+  replaces `repatriate_above_base`.
+- A share IBKR quotes in pence or agorot is not bought until that unit is handled.
+
+### Fixed
+
+- `reconcile accept` lasts for a negative balance in a currency the bot cannot convert, until it grows.
+## [1.27.0] - 2026-12-28
+
+Money that waits earns. IBKR pays nothing on the first EUR 10,000 of a currency, so the bot keeps in cash only
+what it needs and says what for (D240). No change of the store.
+
+### Changed
+
+- The cash that is never invested falls from 5 % of the book to 1 %.
+- A withdrawal with a date stays invested until two weeks before it (`capital.reservations.raise_days`). No idea may
+  use the money meanwhile, and cash is invested for it only if that pays a purchase and a sale.
+- While a brake or the alarm refuses every buy, the reserve no longer sells funds into cash; its trend brake still
+  sells.
+- When a recent loss bars buying a fund again for two months, its twin from another issuer is bought even where
+  their correlation was never measured.
+- The reserve raises for an idea in another currency what its conversion needs too, which the larger floor covered.
+
+### Added
+
+- Each day's report, the board and the plan say how much cash the book holds and what each part waits for.
+
+## [1.26.0] - 2026-12-28
+
+Before an idea in a foreign currency is approved, the bot counts what that currency is expected to lose against the
+euro (D239). No change of the store.
+
+### Added
+
+- The inflation and the interest rate of 22 more currencies, from the Bank for International Settlements, and 13 more
+  euro rates from the European Central Bank. The macro board shows the real rate of eight more markets.
+- `obliskiq currencies`: what each currency is expected to lose in a year, and what its interest leaves in euros, left
+  open and hedged. `--currency TRY --yield 0.38` weighs one yield.
+
+### Changed
+
+- An idea whose currency is expected to lose ten points a year or more must pay after that loss: its gain against its
+  loss, its rank and the most its order may pay are counted in euros. A currency nothing forecasts withholds the idea.
+
+## [1.25.3] - 2026-12-28
+
+A buy is checked against all it may cost. No change of the store.
+
+### Fixed
+
+- Before a buy, the cash check read only the value of the shares when IBKR's preview gave the commission as a
+  range ("3.00 ... 5.14 EUR"): it left out the commission and the transaction tax, about EUR 5 in 1,070. It now
+  counts the top of the range. A preview that does not say its commission refuses the buy.
+
+## [1.25.2] - 2026-12-28
+
+The bot can change euros into dollars again. Since 23 December IBKR has refused its conversions on the paper
+account without a reason, so no idea in dollars could be bought (D237).
+
+### Fixed
+
+- A currency conversion is sent as an ordinary limit order on the pair instead of with IBKR's conversion flag, which
+  IBKR refuses in every form. It never takes more than the cash that was checked, and no currency goes below zero.
+- The preview of a conversion is the same order that is then sent.
+
+## [1.25.1] - 2026-12-28
+
+Faults the first reading of the live store showed. The store does not change, and no IBKR call was made to fix them.
+
+### Fixed
+
+- A price IBKR serves as 0 is a missing price, not a fall of 100 %. Three Korean funds held four such days each,
+  which an idea on them would have been graded on.
+- Shanghai's CSI 300 fund is collected: IBKR names its contract's currency CNH, its price is in CNY, and the
+  difference refused it on every run.
+- Four funds listed in Milan (VHVE, TIP1D, VDTA, SGLD) ask for their history without naming the exchange, which
+  IBKR refuses there. They had no price at all.
+- The analyst waits minutes, not seconds, for a model that refuses for load. The mid model had lost 13 of its 21
+  dossiers from 30 November to 2 December. Once a model has failed, the run asks it only once for each later call.
+
 ## [1.25.0] - 2026-12-26
 
 The exam that asks whether a free AI picks winners from what companies file (H20, D235). It is built and has asked

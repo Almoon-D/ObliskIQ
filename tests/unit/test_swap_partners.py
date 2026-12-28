@@ -103,6 +103,26 @@ def test_an_uncorrelated_or_unmeasured_partner_is_refused(world: ObliskConfig) -
     assert "unmeasured: not loaded" in {r.symbol: r.reason for r in unmeasured.refused}["VHVE"]
 
 
+def test_a_twin_on_the_same_index_needs_no_measure_but_a_low_one_refuses_it(
+    world: ObliskConfig,
+) -> None:
+    """The world fund's twin from another issuer (both MSCI World, unhedged) takes its place where
+    no research history was ever loaded; the hedged class of the same index does not."""
+    allowed = same_index(world, True)
+    for correlations in ({}, {("XDWD", "SPPW"): CorrelationReading.unmeasured("not loaded")}):
+        found = group(allowed, "world_equity", "XDWD", correlations)
+        partner = next(p for p in found.partners if p.symbol == "SPPW")
+        assert partner.correlation is None
+        assert "the same index MSCI World" in partner.reason
+        refused = {r.symbol: r.reason for r in found.refused}
+        assert "correlation with XDWD" in refused["IWLE"]
+        assert "correlation with XDWD" in refused["VHVE"]  # another index
+    low = group(allowed, "world_equity", "XDWD", {("XDWD", "SPPW"): reading(0.5)})
+    assert "below" in {r.symbol: r.reason for r in low.refused}["SPPW"]
+    off = group(same_index(world, False), "world_equity", "XDWD", {})
+    assert "same index as XDWD" in {r.symbol: r.reason for r in off.refused}["SPPW"]
+
+
 def test_an_unknown_index_cannot_be_told_apart(world: ObliskConfig) -> None:
     unknown = attributes(world, "VHVE", tracked_index=None)
     found = group(unknown, "world_equity", "XDWD", {("XDWD", "VHVE"): reading(0.999)})

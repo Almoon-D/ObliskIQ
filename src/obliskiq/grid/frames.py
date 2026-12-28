@@ -25,6 +25,7 @@ from datetime import date, timedelta
 from typing import Final
 
 from ..config.schema import ObliskConfig
+from ..config.schema_sources import PERCENT_UNITS
 from ..config.schema_universe import POLICY_FIRST_PREFIX, MacroCellConfig, UniverseConfig
 from ..data.macro.catalog import MacroCatalog
 from ..data.positioning.readings import positioning_reading
@@ -39,8 +40,6 @@ from ..store.db import Store
 
 #: Sources publish rates and inflation in percent; leaves are decimals.
 PERCENT_TO_DECIMAL: Final = 100.0
-#: How a percent series declares its units.
-PERCENT_UNITS: Final = "%"
 #: Months in a year, to turn a horizon in months into calendar days (a unit).
 MONTHS_PER_YEAR: Final = 12
 #: The real-rate label whose CPI is already a year-on-year rate (the other one is an index).
@@ -162,7 +161,7 @@ def known_at(series: MacroSeries, day: date) -> MacroObservation | None:
 
 def as_decimal(observation: MacroObservation, units: str) -> float:
     """A percent series as a decimal; any other unit as it stands."""
-    return observation.value / PERCENT_TO_DECIMAL if units == PERCENT_UNITS else observation.value
+    return observation.value / PERCENT_TO_DECIMAL if units in PERCENT_UNITS else observation.value
 
 
 @dataclass(slots=True)
@@ -309,6 +308,17 @@ def market_spec(universe: UniverseConfig, market: str) -> MarketSpec:
         cot=cot,
         cot_gap=_gap(equity, "CFTC contract", f"{market}.equity_index"),
     )
+
+
+def currency_spec(universe: UniverseConfig, currency: str) -> MarketSpec | None:
+    """The series of the first board region, by name, whose own currency is ``currency``;
+    ``None`` when no region is in it."""
+    for region, entry in sorted(universe.macro_board.regions.items()):
+        if entry.currency is not None:
+            spec = market_spec(universe, region)
+            if spec.currency == currency:
+                return spec
+    return None
 
 
 # ── FX and inflation ──

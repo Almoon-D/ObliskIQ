@@ -35,7 +35,7 @@ sources:
       - promoted_patterns
       - llm_nomination
     views: [equity_grid, macro_board, option_surface, stock_screen, fact_sheet_events]
-    safety: [instrument_halts]
+    safety: [instrument_halts, currency_outlook]
 
   providers:
     # ── macro: built ──
@@ -65,7 +65,11 @@ sources:
       area: macro
       status: built
       credential: null
-      consumers: [view:macro_board, view:option_surface, component:central_bank_surprise]
+      consumers:
+        - view:macro_board
+        - view:option_surface
+        - component:central_bank_surprise
+        - safety:currency_outlook
       activation: null
       # The portal serves no publication date; each series below states its own rule.
       release_date_policy: unknown
@@ -139,17 +143,19 @@ sources:
       status: built
       credential: null
       consumers:
+        - view:macro_board
         - component:central_bank_surprise
         - component:regime_fragility
         - component:cross_asset_divergence
+        - safety:currency_outlook
       activation: null
       release_date_policy: unknown
       release_lag_days: 0
       schedule: [{venue: XSWX, anchor: close, offset_minutes: 60}]
       stale_after_hours: 200
       bias_notes:
-        - Credit-to-GDP gaps and effective exchange rates are revised in place; a stored value is
-          the latest revision dated by the release rule, not the value public then.
+        - Credit-to-GDP gaps, effective exchange rates and consumer prices are revised in place; a
+          stored value is the latest revision dated by the release rule, not the value public then.
     frb:
       name: Federal Reserve Board, the excess bond premium (Gilchrist and Zakrajšek)
       area: macro
@@ -539,6 +545,29 @@ sources:
         - Survivors only, and forward only. A name Yahoo stops serving is unresolved, never a
           delisting or a zero price.
 
+    stocks_abroad:
+      name: >-
+        iShares holdings files (which shares are listed abroad) and Yahoo Finance annual accounts
+        (research-grade)
+      area: stocks
+      status: built
+      credential: null
+      consumers: [view:stock_screen]
+      activation: null
+      # An account is known from the day it was read; a value that differs later is a new row.
+      release_date_policy: as_collected
+      release_lag_days: 0
+      # Clear of the bars' runs, which ask Yahoo too.
+      schedule:
+        - {venue: XETR, anchor: open, offset_minutes: 60}
+        - {venue: XNYS, anchor: open, offset_minutes: 60}
+      stale_after_hours: 100
+      bias_notes:
+        - The shares the funds hold today, large and mid companies; one that left the index is no
+          longer named, so any history is of survivors.
+        - Yahoo's accounts are as last restated, point in time from the first run only, and give
+          no earnings per share for these names; net income over year-end shares stands for it.
+
     # ── halts (a safety rule) ──
     nasdaq_trader:
       name: Nasdaq Trader trade halts (RSS)
@@ -734,6 +763,45 @@ sources:
       - {id: EURINR, source: ecb, frequency: daily, units: INR per EUR, group: fx,
          key: EXR/D.INR.EUR.SP00.A, release: {policy: same_as_reference, lag_days: 0},
          value_vintage: null, consumers: [view:macro_board]}
+      - {id: EURCHF, source: ecb, frequency: daily, units: CHF per EUR, group: fx,
+         key: EXR/D.CHF.EUR.SP00.A, release: {policy: same_as_reference, lag_days: 0},
+         value_vintage: null, consumers: [safety:currency_outlook]}
+      - {id: EURNZD, source: ecb, frequency: daily, units: NZD per EUR, group: fx,
+         key: EXR/D.NZD.EUR.SP00.A, release: {policy: same_as_reference, lag_days: 0},
+         value_vintage: null, consumers: [safety:currency_outlook]}
+      - {id: EURSGD, source: ecb, frequency: daily, units: SGD per EUR, group: fx,
+         key: EXR/D.SGD.EUR.SP00.A, release: {policy: same_as_reference, lag_days: 0},
+         value_vintage: null, consumers: [safety:currency_outlook]}
+      - {id: EURMXN, source: ecb, frequency: daily, units: MXN per EUR, group: fx,
+         key: EXR/D.MXN.EUR.SP00.A, release: {policy: same_as_reference, lag_days: 0},
+         value_vintage: null, consumers: [safety:currency_outlook]}
+      - {id: EURTRY, source: ecb, frequency: daily, units: TRY per EUR, group: fx,
+         key: EXR/D.TRY.EUR.SP00.A, release: {policy: same_as_reference, lag_days: 0},
+         value_vintage: null, consumers: [safety:currency_outlook]}
+      - {id: EURSEK, source: ecb, frequency: daily, units: SEK per EUR, group: fx,
+         key: EXR/D.SEK.EUR.SP00.A, release: {policy: same_as_reference, lag_days: 0},
+         value_vintage: null, consumers: [safety:currency_outlook]}
+      - {id: EURNOK, source: ecb, frequency: daily, units: NOK per EUR, group: fx,
+         key: EXR/D.NOK.EUR.SP00.A, release: {policy: same_as_reference, lag_days: 0},
+         value_vintage: null, consumers: [safety:currency_outlook]}
+      - {id: EURDKK, source: ecb, frequency: daily, units: DKK per EUR, group: fx,
+         key: EXR/D.DKK.EUR.SP00.A, release: {policy: same_as_reference, lag_days: 0},
+         value_vintage: null, consumers: [safety:currency_outlook]}
+      - {id: EURPLN, source: ecb, frequency: daily, units: PLN per EUR, group: fx,
+         key: EXR/D.PLN.EUR.SP00.A, release: {policy: same_as_reference, lag_days: 0},
+         value_vintage: null, consumers: [safety:currency_outlook]}
+      - {id: EURCZK, source: ecb, frequency: daily, units: CZK per EUR, group: fx,
+         key: EXR/D.CZK.EUR.SP00.A, release: {policy: same_as_reference, lag_days: 0},
+         value_vintage: null, consumers: [safety:currency_outlook]}
+      - {id: EURHUF, source: ecb, frequency: daily, units: HUF per EUR, group: fx,
+         key: EXR/D.HUF.EUR.SP00.A, release: {policy: same_as_reference, lag_days: 0},
+         value_vintage: null, consumers: [safety:currency_outlook]}
+      - {id: EURZAR, source: ecb, frequency: daily, units: ZAR per EUR, group: fx,
+         key: EXR/D.ZAR.EUR.SP00.A, release: {policy: same_as_reference, lag_days: 0},
+         value_vintage: null, consumers: [safety:currency_outlook]}
+      - {id: EURRON, source: ecb, frequency: daily, units: RON per EUR, group: fx,
+         key: EXR/D.RON.EUR.SP00.A, release: {policy: same_as_reference, lag_days: 0},
+         value_vintage: null, consumers: [safety:currency_outlook]}
       # EIA: crude stocks excluding the SPR, thousand barrels (EIA's MBBL).
       - {id: WCESTUS1, source: eia, frequency: weekly, units: MBBL, group: energy_inventory,
          key: petroleum/stoc/wstk, release: null, value_vintage: null,
@@ -757,7 +825,7 @@ sources:
          release: {policy: reference_plus_lag, lag_days: 38}, value_vintage: null,
          consumers: [component:central_bank_surprise]}
       # BIS: key is <dataflow>/<series key>; units are BIS's UNIT_MEASURE codes (368 per cent a
-      # year, 770 per cent of GDP, 882 an index). A policy rate in force was announced before it.
+      # year, 770 per cent of GDP, 771 a year-on-year change in per cent, 882 an index). A policy rate in force was announced before it.
       - {id: BIS_CBPOL_US, source: bis, frequency: daily, units: "368", group: policy_rate,
          key: WS_CBPOL/D.US, release: {policy: same_as_reference, lag_days: 0},
          value_vintage: null, consumers: [component:central_bank_surprise]}
@@ -784,16 +852,124 @@ sources:
          value_vintage: null, consumers: [component:central_bank_surprise]}
       - {id: BIS_CBPOL_BR, source: bis, frequency: daily, units: "368", group: policy_rate,
          key: WS_CBPOL/D.BR, release: {policy: same_as_reference, lag_days: 0},
-         value_vintage: null, consumers: [component:central_bank_surprise]}
+         value_vintage: null, consumers: [view:macro_board, component:central_bank_surprise]}
       - {id: BIS_CBPOL_IN, source: bis, frequency: daily, units: "368", group: policy_rate,
          key: WS_CBPOL/D.IN, release: {policy: same_as_reference, lag_days: 0},
-         value_vintage: null, consumers: [component:central_bank_surprise]}
+         value_vintage: null, consumers: [view:macro_board, component:central_bank_surprise]}
       - {id: BIS_CBPOL_CN, source: bis, frequency: daily, units: "368", group: policy_rate,
          key: WS_CBPOL/D.CN, release: {policy: same_as_reference, lag_days: 0},
-         value_vintage: null, consumers: [component:central_bank_surprise]}
+         value_vintage: null, consumers: [view:macro_board, component:central_bank_surprise]}
       - {id: BIS_CBPOL_HK, source: bis, frequency: daily, units: "368", group: policy_rate,
          key: WS_CBPOL/D.HK, release: {policy: same_as_reference, lag_days: 0},
-         value_vintage: null, consumers: [component:central_bank_surprise]}
+         value_vintage: null, consumers: [view:macro_board, component:central_bank_surprise]}
+      - {id: BIS_CBPOL_CH, source: bis, frequency: daily, units: "368", group: policy_rate,
+         key: WS_CBPOL/D.CH, release: {policy: same_as_reference, lag_days: 0},
+         value_vintage: null, consumers: [safety:currency_outlook]}
+      - {id: BIS_CBPOL_NZ, source: bis, frequency: daily, units: "368", group: policy_rate,
+         key: WS_CBPOL/D.NZ, release: {policy: same_as_reference, lag_days: 0},
+         value_vintage: null, consumers: [safety:currency_outlook]}
+      - {id: BIS_CBPOL_MX, source: bis, frequency: daily, units: "368", group: policy_rate,
+         key: WS_CBPOL/D.MX, release: {policy: same_as_reference, lag_days: 0},
+         value_vintage: null, consumers: [safety:currency_outlook]}
+      - {id: BIS_CBPOL_CL, source: bis, frequency: daily, units: "368", group: policy_rate,
+         key: WS_CBPOL/D.CL, release: {policy: same_as_reference, lag_days: 0},
+         value_vintage: null, consumers: [safety:currency_outlook]}
+      - {id: BIS_CBPOL_TR, source: bis, frequency: daily, units: "368", group: policy_rate,
+         key: WS_CBPOL/D.TR, release: {policy: same_as_reference, lag_days: 0},
+         value_vintage: null, consumers: [safety:currency_outlook]}
+      - {id: BIS_CBPOL_SE, source: bis, frequency: daily, units: "368", group: policy_rate,
+         key: WS_CBPOL/D.SE, release: {policy: same_as_reference, lag_days: 0},
+         value_vintage: null, consumers: [safety:currency_outlook]}
+      - {id: BIS_CBPOL_NO, source: bis, frequency: daily, units: "368", group: policy_rate,
+         key: WS_CBPOL/D.NO, release: {policy: same_as_reference, lag_days: 0},
+         value_vintage: null, consumers: [safety:currency_outlook]}
+      - {id: BIS_CBPOL_DK, source: bis, frequency: daily, units: "368", group: policy_rate,
+         key: WS_CBPOL/D.DK, release: {policy: same_as_reference, lag_days: 0},
+         value_vintage: null, consumers: [safety:currency_outlook]}
+      - {id: BIS_CBPOL_PL, source: bis, frequency: daily, units: "368", group: policy_rate,
+         key: WS_CBPOL/D.PL, release: {policy: same_as_reference, lag_days: 0},
+         value_vintage: null, consumers: [safety:currency_outlook]}
+      - {id: BIS_CBPOL_CZ, source: bis, frequency: daily, units: "368", group: policy_rate,
+         key: WS_CBPOL/D.CZ, release: {policy: same_as_reference, lag_days: 0},
+         value_vintage: null, consumers: [safety:currency_outlook]}
+      - {id: BIS_CBPOL_HU, source: bis, frequency: daily, units: "368", group: policy_rate,
+         key: WS_CBPOL/D.HU, release: {policy: same_as_reference, lag_days: 0},
+         value_vintage: null, consumers: [safety:currency_outlook]}
+      - {id: BIS_CBPOL_ZA, source: bis, frequency: daily, units: "368", group: policy_rate,
+         key: WS_CBPOL/D.ZA, release: {policy: same_as_reference, lag_days: 0},
+         value_vintage: null, consumers: [safety:currency_outlook]}
+      - {id: BIS_CBPOL_RO, source: bis, frequency: daily, units: "368", group: policy_rate,
+         key: WS_CBPOL/D.RO, release: {policy: same_as_reference, lag_days: 0},
+         value_vintage: null, consumers: [safety:currency_outlook]}
+      # Consumer prices, year on year, monthly. November 2026 was in the bulk file of 2026-12-22 (51
+      # days after the month's first day). Australia's and New Zealand's rows repeat the quarter's
+      # rate on each of its months, so their lag runs from the quarter's first day to its release.
+      - {id: BIS_CPI_JP, source: bis, frequency: monthly, units: "771", group: cpi,
+         key: WS_LONG_CPI/M.JP.771, release: {policy: reference_plus_lag, lag_days: 60},
+         value_vintage: null, consumers: [view:macro_board, safety:currency_outlook]}
+      - {id: BIS_CPI_KR, source: bis, frequency: monthly, units: "771", group: cpi,
+         key: WS_LONG_CPI/M.KR.771, release: {policy: reference_plus_lag, lag_days: 60},
+         value_vintage: null, consumers: [view:macro_board, safety:currency_outlook]}
+      - {id: BIS_CPI_HK, source: bis, frequency: monthly, units: "771", group: cpi,
+         key: WS_LONG_CPI/M.HK.771, release: {policy: reference_plus_lag, lag_days: 60},
+         value_vintage: null, consumers: [view:macro_board, safety:currency_outlook]}
+      - {id: BIS_CPI_CN, source: bis, frequency: monthly, units: "771", group: cpi,
+         key: WS_LONG_CPI/M.CN.771, release: {policy: reference_plus_lag, lag_days: 60},
+         value_vintage: null, consumers: [view:macro_board, safety:currency_outlook]}
+      - {id: BIS_CPI_IN, source: bis, frequency: monthly, units: "771", group: cpi,
+         key: WS_LONG_CPI/M.IN.771, release: {policy: reference_plus_lag, lag_days: 60},
+         value_vintage: null, consumers: [view:macro_board, safety:currency_outlook]}
+      - {id: BIS_CPI_IL, source: bis, frequency: monthly, units: "771", group: cpi,
+         key: WS_LONG_CPI/M.IL.771, release: {policy: reference_plus_lag, lag_days: 60},
+         value_vintage: null, consumers: [view:macro_board, safety:currency_outlook]}
+      - {id: BIS_CPI_BR, source: bis, frequency: monthly, units: "771", group: cpi,
+         key: WS_LONG_CPI/M.BR.771, release: {policy: reference_plus_lag, lag_days: 60},
+         value_vintage: null, consumers: [view:macro_board, safety:currency_outlook]}
+      - {id: BIS_CPI_AU, source: bis, frequency: monthly, units: "771", group: cpi,
+         key: WS_LONG_CPI/M.AU.771, release: {policy: reference_plus_lag, lag_days: 125},
+         value_vintage: null, consumers: [view:macro_board, safety:currency_outlook]}
+      - {id: BIS_CPI_CH, source: bis, frequency: monthly, units: "771", group: cpi,
+         key: WS_LONG_CPI/M.CH.771, release: {policy: reference_plus_lag, lag_days: 60},
+         value_vintage: null, consumers: [safety:currency_outlook]}
+      - {id: BIS_CPI_NZ, source: bis, frequency: monthly, units: "771", group: cpi,
+         key: WS_LONG_CPI/M.NZ.771, release: {policy: reference_plus_lag, lag_days: 125},
+         value_vintage: null, consumers: [safety:currency_outlook]}
+      - {id: BIS_CPI_SG, source: bis, frequency: monthly, units: "771", group: cpi,
+         key: WS_LONG_CPI/M.SG.771, release: {policy: reference_plus_lag, lag_days: 60},
+         value_vintage: null, consumers: [safety:currency_outlook]}
+      - {id: BIS_CPI_MX, source: bis, frequency: monthly, units: "771", group: cpi,
+         key: WS_LONG_CPI/M.MX.771, release: {policy: reference_plus_lag, lag_days: 60},
+         value_vintage: null, consumers: [safety:currency_outlook]}
+      - {id: BIS_CPI_CL, source: bis, frequency: monthly, units: "771", group: cpi,
+         key: WS_LONG_CPI/M.CL.771, release: {policy: reference_plus_lag, lag_days: 60},
+         value_vintage: null, consumers: [safety:currency_outlook]}
+      - {id: BIS_CPI_TR, source: bis, frequency: monthly, units: "771", group: cpi,
+         key: WS_LONG_CPI/M.TR.771, release: {policy: reference_plus_lag, lag_days: 60},
+         value_vintage: null, consumers: [safety:currency_outlook]}
+      - {id: BIS_CPI_SE, source: bis, frequency: monthly, units: "771", group: cpi,
+         key: WS_LONG_CPI/M.SE.771, release: {policy: reference_plus_lag, lag_days: 60},
+         value_vintage: null, consumers: [safety:currency_outlook]}
+      - {id: BIS_CPI_NO, source: bis, frequency: monthly, units: "771", group: cpi,
+         key: WS_LONG_CPI/M.NO.771, release: {policy: reference_plus_lag, lag_days: 60},
+         value_vintage: null, consumers: [safety:currency_outlook]}
+      - {id: BIS_CPI_DK, source: bis, frequency: monthly, units: "771", group: cpi,
+         key: WS_LONG_CPI/M.DK.771, release: {policy: reference_plus_lag, lag_days: 60},
+         value_vintage: null, consumers: [safety:currency_outlook]}
+      - {id: BIS_CPI_PL, source: bis, frequency: monthly, units: "771", group: cpi,
+         key: WS_LONG_CPI/M.PL.771, release: {policy: reference_plus_lag, lag_days: 60},
+         value_vintage: null, consumers: [safety:currency_outlook]}
+      - {id: BIS_CPI_CZ, source: bis, frequency: monthly, units: "771", group: cpi,
+         key: WS_LONG_CPI/M.CZ.771, release: {policy: reference_plus_lag, lag_days: 60},
+         value_vintage: null, consumers: [safety:currency_outlook]}
+      - {id: BIS_CPI_HU, source: bis, frequency: monthly, units: "771", group: cpi,
+         key: WS_LONG_CPI/M.HU.771, release: {policy: reference_plus_lag, lag_days: 60},
+         value_vintage: null, consumers: [safety:currency_outlook]}
+      - {id: BIS_CPI_ZA, source: bis, frequency: monthly, units: "771", group: cpi,
+         key: WS_LONG_CPI/M.ZA.771, release: {policy: reference_plus_lag, lag_days: 60},
+         value_vintage: null, consumers: [safety:currency_outlook]}
+      - {id: BIS_CPI_RO, source: bis, frequency: monthly, units: "771", group: cpi,
+         key: WS_LONG_CPI/M.RO.771, release: {policy: reference_plus_lag, lag_days: 60},
+         value_vintage: null, consumers: [safety:currency_outlook]}
       # Credit-to-GDP gaps, quarterly: published in the BIS's quarterly release about three
       # quarters after the quarter begins (2026-Q1 was the newest on 2026-10-23).
       - {id: BIS_CREDIT_GAP_US, source: bis, frequency: quarterly, units: "770", group: credit,
@@ -1148,10 +1324,11 @@ sources:
       max_age_days: 550
     bars:
       # Names read per run, least recently read first; one Yahoo request each. Four runs a day
-      # read every listed name in about a day, and one run a day (a machine that is on for part of
-      # it) within the age past which the screen leaves a name out. Yahoo refused a reader after
-      # about 2,300 names in twelve minutes (2026-12-23); a run asks for half as many in fifteen.
-      max_symbols_per_run: 1200
+      # read every listed name, some 3,800 in the US and 1,800 abroad, in about a day, and one run
+      # a day (a machine that is on for part of it) in about the age past which the screen leaves
+      # a name out. Yahoo refused a reader after about 2,300 names in twelve minutes (2026-12-23);
+      # a run asks for two thirds as many in about nineteen.
+      max_symbols_per_run: 1500
       # Seconds between two requests (Yahoo throttles silently past about 100 symbols in 20
       # seconds, docs/knowledge/research-sources.md).
       request_spacing_seconds: 0.3
@@ -1165,11 +1342,37 @@ sources:
       max_empty_share: "0.2"
       # Sessions are dated in New York; the day a run is in is never stored (its bar may move).
       timezone: America/New_York
+    abroad:
+      # The shares listed outside the SEC's exchanges that the screen reads (DECISIONS D241): the
+      # equity lines of the universe's holdings files on these IBKR exchanges. Each needs a venue
+      # with a calendar, a Yahoo suffix and a currency the bot converts. Left out:
+      #   LSE, TASE: quoted in pence and agorot, which the bot does not order in yet;
+      #   SEHK: each share has its own board lot, which no source here states;
+      #   KSE, NSE, B3, Taiwan and the mainland's exchanges: no pair converts their currency;
+      #   Brussels, Lisbon, Vienna, Dublin, the Nordics, Singapore, New Zealand: no venue here.
+      exchanges: [IBIS, SBF, AEB, BVME, BM, EBS, TSEJ, TSE, ASX]
+      accounts_url_template: https://query2.finance.yahoo.com/ws/fundamentals-timeseries/v1/finance/timeseries/{symbol}
+      # Yahoo's series. Its earnings per share are empty for these names (read 2026-12-28).
+      inputs:
+        net_income: annualNetIncomeCommonStockholders
+        shares: annualOrdinarySharesNumber
+        newest_shares: quarterlyOrdinarySharesNumber
+        gross_profit: annualGrossProfit
+        assets: annualTotalAssets
+      # Two annual reports at least, whatever the month a year ends in.
+      accounts_days: 900
+      # Names read a run, one Yahoo request each at the bars' spacing (bars.request_spacing_
+      # seconds): the first pass takes about three runs. A name is read again after refresh_days;
+      # a report enters the screen that much late at most. Judgements.
+      accounts_per_run: 600
+      refresh_days: 30
     screen:
-      # The floors are taken for a position of this size, in USD: the thesis book's base size
-      # at EUR 50,000 managed (a tenth over eight positions, at 1.10), Session 23's middle row.
-      # The sheet reads no account (D166), so the owner raises it as capital grows.
-      position_usd: "700"
+      # The floors are taken for a position of this size, in USD. The sheet reads no account
+      # (D166). The smallest round size at which the commission minimum of every market covered
+      # weighs no more than the assumed spread (Zurich's CHF 5 is 0.5 % of CHF 1,000, before
+      # rounding to whole shares), and under half of a normal idea at EUR 50,000 (a half over
+      # eight slots). Tokyo's lots of 100 still leave out shares above about 2,300 yen.
+      position_usd: "1500"
       # The industry trend: the 12-1 return (twelve months back, skipping the last one) of the
       # names of the company's SIC division, equally weighted. Fewer months of bars held
       # (bars.first_read_days loads them at a name's first read): the view is immature.

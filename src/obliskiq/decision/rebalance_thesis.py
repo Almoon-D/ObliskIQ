@@ -11,7 +11,8 @@ still open, in order of arrival:
    its thesis and described to the order path's directory; one that does not resolve is refused;
 2. a **candidate** is judged by the gate (``engines/thesis/gate.py``) on what was read this cycle:
    the mandate's prohibited products, the jurisdiction's eligibility, a conid another book holds,
-   a fresh quote, the stored liquidity, the caps, the gain-to-loss ratio and a free slot. A
+   a fresh quote, the stored liquidity, the caps, the gain-to-loss ratio (also after what its
+   currency is expected to lose against the base, ``engines/fx/outlook.py``) and a free slot. A
    permanent finding refuses it; any other withholds it, with the reason, until its entry window
    ends. One that passes is **approved** (its size fixed) and its entry is made;
 3. an **approved** thesis without a fill is entered again while its entry rule still holds, and
@@ -31,10 +32,10 @@ and its instrument when they do not.
 **Funding.** The book's capital is its hunting share of investable capital
 (``thesis.capital_share``, D185); what it has not committed waits in the reserve. A thesis the
 gate passes with too little free cash is approved and the reserve sells for it (``fund``,
-``capital/planner.py``): pro rata, one thesis a cycle, nothing when the sales cannot raise it all
-(the two-month rule, the minimum trade), and it is entered once the proceeds are in. On paper
-and live a share outside the universe file reaches no broker without its ISIN (``no_isin``;
-``obliskiq idea isin``, D195).
+``capital/planner.py``), and for what its conversion needs besides: pro rata, one thesis a cycle,
+nothing when the sales cannot raise it all (the two-month rule, the minimum trade), and it is
+entered once the proceeds are in. On paper and live a share outside the universe file reaches no
+broker without its ISIN (``no_isin``; ``obliskiq idea isin``, D195).
 
 **Real money for the analyst's ideas.** On the live account an idea of the analyst enters, or
 enters again, only while its model has a recorded pass, its weeks of paper and a round trip its
@@ -55,9 +56,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 """
 
 import json
-from collections.abc import Callable, Collection, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import replace
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 
 from ..calendars.service import Calendars
@@ -95,6 +96,7 @@ from ..domain.thesis import (
     ThesisSource,
     ThesisState,
 )
+from ..engines.fx.outlook import CurrencyOutlook, CurrencyOutlooks
 from ..engines.thesis.book import Slot, rank_score
 from ..engines.thesis.exits import OVERRIDE, exit_due
 from ..engines.thesis.friction import Listing, RoundTrip, RoundTripPricer
@@ -137,7 +139,7 @@ from ..store.live_checks import LiveCheck, record_live_check
 from ..store.share_changes import open_doubts
 from ..store.worker import StoreWorker
 from ..util.timeutil import utc_now
-from .book_cash import BookCash
+from .book_cash import BookCash, EntryRoom
 from .breakers import Breakers
 from .rebalance_core import minimum_trade
 from .spreads import SpreadReader
@@ -207,6 +209,7 @@ class ThesisRebalancer:
         self._pricer = RoundTripPricer(settings)
         self._spreads = SpreadReader(settings, calendars)
         self._buffer = settings.execution.currency.buffer_base
+        self._allowance = settings.execution.currency.limit_fraction
         self._liquidity_sessions = settings.thesis.liquidity.sessions
         self._sleeve = Sleeve.SATELLITE
         self._cash = BookCash(
@@ -251,9 +254,9 @@ class ThesisRebalancer:
         if isinstance(view, str):
             plan.blocked = view
             return plan
-        spendable = await self._cash.spendable(mode, view, cash)
-        if isinstance(spendable, str):
-            plan.blocked = spendable
+        room = await self._cash.room(mode, view, cash)
+        if isinstance(room, str):
+            plan.blocked = room
             return plan
         if await self._kill.is_on():
             plan.entries_blocked = "the kill switch is on"
@@ -281,13 +284,20 @@ class ThesisRebalancer:
             plan.funding_credit = await self._funding.funding_pending(mode, view)
         busy, buys = await self._cash.pending(mode)
         live = mode in LIVE_MODES
+        free = await self._cash.free_currency(mode, buys, cash)
         conids = [t.instrument.conid for t in theses if t.instrument.conid is not None]
         read = BookRead(
             real_money=live,
             view=view,
             cash=cash,
             capital=allocation.thesis_book,
-            spendable=max(ZERO, spendable - allocation.cash_floor),
+            room=EntryRoom(
+                cash=room.spendable - allocation.cash_floor,
+                base=self._settings.account.base_currency,
+                buffer=self._buffer,
+                allowance=self._allowance,
+                foreign=await self._in_base(free, cash),
+            ),
             minimum=self._minimum,
             fills=book_fills(await self._worker.run(repo.intent_fills), mode),
             busy=[i for i in busy if i.role in (IntentRole.ENTRY, IntentRole.EXIT)],
@@ -305,23 +315,47 @@ class ThesisRebalancer:
             # A stopped brake blocks the entry above; the gate then sizes as it would unbraked.
             entry_size=breakers.entry_size if breakers.entry_size > ZERO else Decimal(1),
             rates=await self._rates(theses, cash),
-            free=await self._cash.free_currency(mode, buys, cash) if live else {},
+            free=free if live else {},
             live_capital=None if live else await self._live_capital(view.investable),
             doubts=doubts,
             unproven=await self._unproven(theses, view.investable, at) if live else {},
         )
+        plan.outlooks = await self._worker.run(self._outlooks, theses, today)
         slots = {t.thesis_id: _slot(t) for t in theses if t.state in SLOT_STATES}
         spent = ZERO
-        for thesis in await self._offer_order(theses, read):
+        for thesis in await self._offer_order(theses, read, plan):
             others = tuple(slot for owner, slot in slots.items() if owner != thesis.thesis_id)
             decision = _proven(await self._decide(thesis, read, others, spent, plan), read)
             plan.decisions.append(decision)
             if decision.action in (ENTER, FUND) and decision.size_base is not None:
-                spent += decision.size_base
+                spent += read.room.takes(self._currency(thesis), decision.size_base)
                 slots[thesis.thesis_id] = _slot(thesis, decision.size_base)
                 self._spend(plan, thesis.instrument.currency, decision.size_base, read)
         plan.twins = await self._options.twins(read, plan)
         return plan
+
+    def _currency(self, thesis: Thesis) -> str | None:
+        """The currency a thesis's instrument trades in, as the order path describes it."""
+        conid = thesis.instrument.conid
+        described = None if conid is None else self._directory.describe(conid)
+        return thesis.instrument.currency if described is None else described.currency
+
+    async def _in_base(self, amounts: Mapping[str, Decimal], cash: CashRead) -> dict[str, Decimal]:
+        """Each foreign currency's amount in the base; the cash read already valued every one."""
+        found: dict[str, Decimal] = {}
+        for currency, amount in amounts.items():
+            rate = await self._capital.valuer.rate(currency, cash)
+            if currency != self._settings.account.base_currency and rate is not None:
+                found[currency] = amount * rate
+        return found
+
+    def _outlooks(
+        self, store: Store, theses: Sequence[Thesis], today: date
+    ) -> dict[str, CurrencyOutlook]:
+        """What each currency the theses' instruments quote in is expected to lose."""
+        found = CurrencyOutlooks(store, self._settings, as_of=today)
+        traded = {t.instrument.currency for t in theses if t.instrument.currency is not None}
+        return {currency: found.outlook(currency) for currency in sorted(traded)}
 
     async def _rates(self, theses: Sequence[Thesis], cash: CashRead) -> dict[str, Decimal]:
         """What one unit of each currency a round trip is priced with is worth in the base; one
@@ -379,7 +413,9 @@ class ThesisRebalancer:
         if currency is not None and rate is not None:
             plan.spent[currency] = plan.spent.get(currency, ZERO) + size / rate
 
-    async def _offer_order(self, theses: Sequence[Thesis], read: BookRead) -> list[Thesis]:
+    async def _offer_order(
+        self, theses: Sequence[Thesis], read: BookRead, plan: ThesisPlan
+    ) -> list[Thesis]:
         """The order the book's free slots are offered in: arrival (D161), except that a
         candidate of a segment whose calibration passed H14's, with a probability stated and a
         positive expected gain at this cycle's price, is offered one first, highest first. The
@@ -397,7 +433,10 @@ class ThesisRebalancer:
             p_eff = None if stated is None else state.p_eff(stated)
             described = self._directory.describe(conid)
             value = await self._capital.valuer.unit(conid, read.cash)
+            kept = plan.kept(thesis.instrument.currency, thesis.horizon).share
             if p_eff is None or described is None or value.unit is None or value.rate is None:
+                continue
+            if kept is None:  # the gate withholds it, whatever its rank
                 continue
             score = rank_score(
                 p_eff,
@@ -405,6 +444,7 @@ class ThesisRebalancer:
                 target=thesis.target,
                 invalidation=thesis.invalidation,
                 price=value.unit / (described.multiplier * value.rate),
+                kept=kept,
             )
             if score is not None and score > 0:
                 scores[thesis.thesis_id] = score
@@ -657,12 +697,13 @@ class ThesisRebalancer:
             waits.append(Finding(Reason.VENUE_NOT_TRADABLE, f"its venue cannot be judged: {exc}"))
         size = judged.size_base
         live = None if size is None else self._with_real_money(thesis, listing, read)
-        if size is not None and size > read.spendable - spent:
+        if size is not None and read.room.short(described.currency, size, spent) > ZERO:
             waits.append(
                 Finding(
                     Reason.NO_CASH,
-                    f"its size {size:.2f} is above the {max(ZERO, read.spendable - spent):.2f} "
-                    "the book may spend now",
+                    f"its size {size:.2f} is above the "
+                    f"{read.room.largest(described.currency, spent):.2f} the book may spend on it "
+                    "now",
                 )
             )
         if waits or size is None or judged.quantity is None:
@@ -703,6 +744,7 @@ class ThesisRebalancer:
             return None
         found = read.market.get(described.conid)
         declared = self._settings.universe.pinned(described.conid)
+        own_lot = None if declared is None else declared.attributes.lot_size
         return Listing(
             venue=venue,
             asset_class=described.asset_class,
@@ -713,6 +755,7 @@ class ThesisRebalancer:
             market_cap_usd=None if declared is None else declared.attributes.fund_size_usd,
             daily_value=None if found is None else found.average_daily_value,
             spread=self._spreads.read(described, quote, now=self._now()),
+            lot=Decimal(own_lot or self._settings.venues[venue].board_lot or 1),
         )
 
     def _trip(self, listing: Listing | None, read: BookRead, plan: ThesisPlan) -> Trip | None:
@@ -778,6 +821,7 @@ class ThesisRebalancer:
             held_elsewhere=self._held_elsewhere(thesis, read, slots),
             reference=reference,
             rate=rate,
+            kept=plan.kept(thesis.instrument.currency, thesis.horizon),
             daily_value=None if found is None else found.average_daily_value,
             sessions=0 if found is None else found.sessions,
             slots=slots,
@@ -785,6 +829,7 @@ class ThesisRebalancer:
             sized_as=_sized_as(thesis, read),
             entry_size=read.entry_size,
             trip=self._trip(listing, read, plan),
+            lot=Decimal(1) if listing is None else listing.lot,
         )
 
     async def _funded(
@@ -807,7 +852,7 @@ class ThesisRebalancer:
             found = (Finding(code, reason),)
             return replace(decision, reason=describe(found), findings=found)
 
-        short = size - max(ZERO, read.spendable - spent)
+        short = read.room.short(self._currency(decision.thesis), size, spent)
         if plan.funding_credit >= short:
             plan.funding_credit -= short
             return waits(
@@ -1020,11 +1065,13 @@ class ThesisRebalancer:
 
         return spec
 
-    def _most(self, thesis: Thesis) -> Decimal:
+    def _most(self, thesis: Thesis, plan: ThesisPlan) -> Decimal:
         """The most an entry may pay: where the gate would stop passing the idea, plus what the
         collar lets an order pay through its reference."""
         through = Decimal(repr(self._settings.execution.collar.base_fraction))
-        return highest_entry(thesis, self._settings.thesis.min_gain_to_loss, through)
+        kept = plan.kept(thesis.instrument.currency, thesis.horizon).share
+        assert kept is not None  # the gate withholds an idea whose currency nothing forecasts
+        return highest_entry(thesis, self._settings.thesis.min_gain_to_loss, through, kept)
 
     async def _trade(
         self, thesis: Thesis, decision: ThesisDecision, plan: ThesisPlan
@@ -1052,7 +1099,7 @@ class ThesisRebalancer:
             # An option carries no stop: its loss is its premium.
             protective=self._stop(thesis) if entering and not as_option else None,
             # The idea's prices are its instrument's: they cap no option's premium.
-            price_cap=self._most(thesis) if entering and not as_option else None,
+            price_cap=self._most(thesis, plan) if entering and not as_option else None,
         )
         what = "entry" if entering else f"exit ({decision.reason})"
         if isinstance(intent, str):

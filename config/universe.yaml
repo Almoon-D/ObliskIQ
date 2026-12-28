@@ -520,15 +520,7 @@ universe:
               measured against the policy rate (lite slope_label)
           rate_10y: {series: [IRLTLT01JPM156N], roots: [], label: null, unmapped: null}
           curve: {series: [IRLTLT01JPM156N, IRSTCI01JPM156N], roots: [], label: 10y_minus_policy, unmapped: null}
-          real_rate:
-            series: []
-            roots: []
-            label: null
-            unmapped: >-
-              No CPI this build can read point-in-time, measured 2026-09-15. CPALTT01JPM659N
-              stopped at 2022-04 (and its last value is "."). e-Stat serves a current print and one
-              UPDATED_DATE for the whole table, which is not a release date per observation; the
-              CPI is published on a day-of-month rule that reference_plus_lag cannot express.
+          real_rate: {series: [IRSTCI01JPM156N, BIS_CPI_JP], roots: [], label: policy_minus_cpi_rate, unmapped: null}
           fx_vs_base: {series: [EURJPY], roots: [], label: null, unmapped: null}
           credit:
             series: []
@@ -562,14 +554,7 @@ universe:
               measured against the policy rate (lite slope_label)
           rate_10y: {series: [IRLTLT01KRM156N], roots: [], label: null, unmapped: null}
           curve: {series: [IRLTLT01KRM156N, IRSTCI01KRM156N], roots: [], label: 10y_minus_policy, unmapped: null}
-          real_rate:
-            series: []
-            roots: []
-            label: null
-            unmapped: >-
-              No CPI this build can read point-in-time, measured 2026-09-15. CPALTT01KRM659N
-              stopped at 2023-11. KOSIS and the Bank of Korea's ECOS both need an application key
-              this build does not hold, and neither states a publication date per observation.
+          real_rate: {series: [IRSTCI01KRM156N, BIS_CPI_KR], roots: [], label: policy_minus_cpi_rate, unmapped: null}
           fx_vs_base: {series: [EURKRW], roots: [], label: null, unmapped: null}
           credit:
             series: []
@@ -613,13 +598,7 @@ universe:
             label: null
             unmapped: >-
               no long rate is declared for this market, so it has no curve (see rate_10y)
-          real_rate:
-            series: []
-            roots: []
-            label: null
-            unmapped: >-
-              Hong Kong is outside the OECD CPI family and outside the FRED long-rate family.
-              Declared null rather than substituted with China's. no policy-rate series is declared
+          real_rate: {series: [BIS_CBPOL_HK, BIS_CPI_HK], roots: [], label: policy_minus_cpi_rate, unmapped: null}
           fx_vs_base: {series: [EURHKD], roots: [], label: null, unmapped: null}
           credit:
             series: []
@@ -669,16 +648,7 @@ universe:
             label: null
             unmapped: >-
               no long rate is declared for this market, so it has no curve (see rate_10y)
-          real_rate:
-            series: []
-            roots: []
-            label: null
-            unmapped: >-
-              No CPI this build can read point-in-time, measured 2026-09-15. CPALTT01CNM659N
-              stopped at 2025-04. No keyless route to an NBS print carrying a publication date was
-              found. china declares no policy rate either, so indicator 12 was already
-              inapplicable; this is the FX decomposition's local real leg, and it reports its own
-              absence. no policy-rate series is declared
+          real_rate: {series: [BIS_CBPOL_CN, BIS_CPI_CN], roots: [], label: policy_minus_cpi_rate, unmapped: null}
           fx_vs_base: {series: [EURCNY], roots: [], label: null, unmapped: null}
           credit:
             series: []
@@ -727,14 +697,7 @@ universe:
             label: null
             unmapped: >-
               no long rate is declared for this market, so it has no curve (see rate_10y)
-          real_rate:
-            series: []
-            roots: []
-            label: null
-            unmapped: >-
-              No CPI this build can read point-in-time, measured 2026-09-15. CPALTT01INM659N
-              stopped at 2025-03. MoSPI's API needs registration and publishes no per-observation
-              release date.
+          real_rate: {series: [BIS_CBPOL_IN, BIS_CPI_IN], roots: [], label: policy_minus_cpi_rate, unmapped: null}
           fx_vs_base: {series: [EURINR], roots: [], label: null, unmapped: null}
           credit:
             series: []
@@ -768,17 +731,7 @@ universe:
               measured against the policy rate (lite slope_label)
           rate_10y: {series: [IRLTLT01ILM156N], roots: [], label: null, unmapped: null}
           curve: {series: [IRLTLT01ILM156N, IRSTCI01ILM156N], roots: [], label: 10y_minus_policy, unmapped: null}
-          real_rate:
-            series: []
-            roots: []
-            label: null
-            unmapped: >-
-              No CPI this build can read point-in-time, measured 2026-09-15. CPALTT01ILM659N
-              stopped at 2025-03. The CBS index API is live and current
-              (api.cbs.gov.il/index/data/price?id=120010, measured 2026-09-15) and carries no date
-              of any kind beside the value — not a release date, not an update stamp. A value with
-              no publication date is invisible to known_at, so collecting it would add rows and no
-              reading.
+          real_rate: {series: [IRSTCI01ILM156N, BIS_CPI_IL], roots: [], label: policy_minus_cpi_rate, unmapped: null}
           fx_vs_base: {series: [EURILS], roots: [], label: null, unmapped: null}
           credit:
             series: []
@@ -822,14 +775,7 @@ universe:
             label: null
             unmapped: >-
               no long rate is declared for this market, so it has no curve (see rate_10y)
-          real_rate:
-            series: []
-            roots: []
-            label: null
-            unmapped: >-
-              No CPI this build can read point-in-time, measured 2026-09-15. CPALTT01BRM659N
-              stopped at 2025-04. IBGE's SIDRA serves the IPCA freely and states no publication
-              date per observation.
+          real_rate: {series: [BIS_CBPOL_BR, BIS_CPI_BR], roots: [], label: policy_minus_cpi_rate, unmapped: null}
           fx_vs_base: {series: [EURBRL], roots: [], label: null, unmapped: null}
           credit:
             series: []
@@ -863,13 +809,7 @@ universe:
               measured against the policy rate (lite slope_label)
           rate_10y: {series: [IRLTLT01AUM156N], roots: [], label: null, unmapped: null}
           curve: {series: [IRLTLT01AUM156N, IRSTCI01AUM156N], roots: [], label: 10y_minus_policy, unmapped: null}
-          real_rate:
-            series: []
-            roots: []
-            label: null
-            unmapped: >-
-              No CPI this build can read point-in-time, measured 2026-09-15. CPALTT01AUQ659N
-              stopped at 2025-01. The ABS SDMX service carries no per-observation publication date.
+          real_rate: {series: [IRSTCI01AUM156N, BIS_CPI_AU], roots: [], label: policy_minus_cpi_rate, unmapped: null}
           fx_vs_base: {series: [EURAUD], roots: [], label: null, unmapped: null}
           credit:
             series: []
@@ -1402,14 +1342,15 @@ universe:
       declared (ASML, SAN, TTE, XIU) and its US chains through a vendor this build does not port,
       so this is an unswept gap, not an empty one
 
-    # currency: UNVERIFIED — see the note above. CNH is the settlement currency; this is the
-    # quote's.
+    # Quoted in CNY and settled in CNH, which is what IBKR names the contract's currency [CP ✓
+    # 2026-12-28].
   - symbol: '510300'
     conid: 571433003
     listing_exchange: SEHKNTL
     history_exchange: SEHKNTL
     option_exchange: null
     currency: CNY
+    contract_currency: CNH
     asset_class: etf
     description: null
     roles: [data]
@@ -4510,73 +4451,6 @@ universe:
     bars_off_reason: null
     options_unavailable_reason: null
 
-  # JDEP's SERIES IS DEAD, and this row stops collecting rather than pretending.
-  # [CP 2026-09-15] It failed backfill with HTTP 500 "Contract details are not
-  # available", which is NOT the exchange inversion BARN and LISN above answer
-  # to, and the probe says why: /iserver/secdef/search returns this name on
-  # GETTEX now, /info reports valid exchanges SMART,VSE,SWB,GETTEX,EUIBSI with
-  # AEB ABSENT, and the exchange omitted serves 32 bars that STOP ON 2026-04-29.
-  # The Amsterdam listing this row named is gone and there is no venue serving a
-  # current price.
-  #
-  # Declaring history_exchange: null would have made the target "succeed" while
-  # collecting a series that ended months ago — the instrument-level form of the
-  # rule that refuses taiwan: a dead series declared as live is worse than an
-  # honest absence. So collect_bars is false: the nightly run stops failing on it
-  # and nothing downstream is handed a stale series.
-  #
-  # The ROW STAYS because deleting it would quietly delete a declared capability.
-  # JDEP is the only KC (coffee) entry in commodity_proxies below, and the KC
-  # futures root names it in its own expression note. Coffee therefore has no
-  # LIVE equity proxy on this route, which is a universe decision — find a
-  # replacement roaster, or say coffee has no equity expression — and it wants a
-  # probe of its own rather than a field flipped inside a collector fix. Carried
-  # open in ROADMAP.md.
-    # collect_bars: [CP 2026-09-15] delisted from AEB; the only series any venue serves ends
-    # 2026-04-29.
-  - symbol: JDEP
-    conid: null
-    listing_exchange: AEB
-    history_exchange: AEB
-    option_exchange: null
-    currency: EUR
-    asset_class: stock
-    description: null
-    roles: [tradable_candidate, data]
-    data_only_reason: null
-    attributes:
-      domicile: null
-      ucits: null
-      kid: null
-      share_class: null
-      hedged: null
-      hedge_currency: null
-      fee: null
-      fund_size_usd: null
-      lot_size: null
-      inception: null
-      isin: null
-      issuer: null
-      tracked_index: null
-      replication: null
-      futures_root: null
-      bond_issuer: null
-      source: >-
-        a share (lite universe.yaml @b1ebd49); its facts are not declared
-    exposures:
-      grid: {market: eurozone, sector: consumer_staples, measures: false}
-      macro_board: []
-      core_roles: []
-      country: NL
-      commodity_bucket: softs
-    holdings: null
-    coverage_note: null
-    collect_bars: false
-    bars_off_reason: >-
-      the listing's only series stops on 2026-04-29 and /info lists no AEB exchange (lite,
-      2026-09-15): a stalled series is worse than an honest absence
-    options_unavailable_reason: null
-
   - symbol: BG
     conid: 663174498
     listing_exchange: NYSE
@@ -5646,6 +5520,55 @@ universe:
     bars_off_reason: null
     options_unavailable_reason: null
 
+  - symbol: IEFA
+    conid: 115826907
+    listing_exchange: BATS
+    history_exchange: BATS
+    option_exchange: null
+    currency: USD
+    asset_class: etf
+    description: ISHARES CORE MSCI EAFE ETF
+    roles: [data]
+    data_only_reason: >-
+      a US-domiciled ETF without a PRIIPs KID: its holdings file says which shares of the developed
+      markets outside North America the stock screen reads (DECISIONS D241)
+    attributes:
+      domicile: US
+      ucits: false
+      kid: unavailable
+      share_class: null
+      hedged: false
+      hedge_currency: null
+      fee: "0.0008"
+      fund_size_usd: null
+      lot_size: null
+      inception: 2012-10-18
+      isin: US46432F8427
+      issuer: iShares
+      tracked_index: MSCI EAFE IMI
+      replication: null
+      futures_root: null
+      bond_issuer: null
+      source: >-
+        iShares product page and holdings file (iShares Core MSCI EAFE ETF: ISIN, expense ratio of
+        the prospectus, inception), read 2026-12-28; a US-domiciled fund (ISIN prefix US) publishes
+        no PRIIPs KID
+    exposures:
+      grid: null
+      macro_board: []
+      core_roles: []
+      country: null
+      commodity_bucket: null
+    holdings:
+      url: https://www.ishares.com/us/products/244049/fund/latest-holdings.csv
+      format: ishares_csv
+      candidates_for: null
+    coverage_note: null
+    collect_bars: false
+    bars_off_reason: >-
+      only its holdings file is read
+    options_unavailable_reason: null
+
   - symbol: EWI
     conid: 253190540
     listing_exchange: ARCA
@@ -5788,10 +5711,12 @@ universe:
     bars_off_reason: null
     options_unavailable_reason: null
 
+    # history_exchange: omitted, as CSMIB: BVME.ETF on the request answers HTTP 500 "Chart data
+    # unavailable" [CP ✓ 2026-12-22].
   - symbol: VHVE
     conid: 399364016
     listing_exchange: BVME.ETF
-    history_exchange: BVME.ETF
+    history_exchange: null
     option_exchange: null
     currency: EUR
     asset_class: etf
@@ -6376,10 +6301,12 @@ universe:
     bars_off_reason: null
     options_unavailable_reason: null
 
+    # history_exchange: omitted, as CSMIB: BVME.ETF on the request answers HTTP 500 "Chart data
+    # unavailable" [CP ✓ 2026-12-22].
   - symbol: TIP1D
     conid: 255179957
     listing_exchange: BVME.ETF
-    history_exchange: BVME.ETF
+    history_exchange: null
     option_exchange: null
     currency: EUR
     asset_class: etf
@@ -6502,10 +6429,12 @@ universe:
     bars_off_reason: null
     options_unavailable_reason: null
 
+    # history_exchange: omitted, as CSMIB: BVME.ETF on the request answers HTTP 500 "Chart data
+    # unavailable" [CP ✓ 2026-12-22].
   - symbol: VDTA
     conid: 399364034
     listing_exchange: BVME.ETF
-    history_exchange: BVME.ETF
+    history_exchange: null
     option_exchange: null
     currency: EUR
     asset_class: etf
@@ -6628,10 +6557,12 @@ universe:
     bars_off_reason: null
     options_unavailable_reason: null
 
+    # history_exchange: omitted, as CSMIB: BVME.ETF on the request answers HTTP 500 "Chart data
+    # unavailable" [CP ✓ 2026-12-22].
   - symbol: SGLD
     conid: 175394979
     listing_exchange: BVME.ETF
-    history_exchange: BVME.ETF
+    history_exchange: null
     option_exchange: null
     currency: EUR
     asset_class: etc
@@ -7104,7 +7035,7 @@ universe:
       seasonal: true
       description: coffee
       tracked: true
-      expression: futures contract prohibited and no accessible EU wrapper; macro signal, expressed via JDE Peet's
+      expression: futures contract prohibited, no accessible EU wrapper and no listed roaster declared; macro signal only
       cot_series: null
       inventory_series: null
       history_series: null
@@ -7184,12 +7115,6 @@ universe:
       reference_kind: curve
       note: >-
         an agricultural PROCESSOR: crush margins can widen as crop prices fall
-    - symbol: JDEP
-      root: KC
-      reference: KC
-      reference_kind: curve
-      note: >-
-        roaster: hedged input costs and brand pricing power damp the pass-through
     - symbol: BARN
       root: CC
       reference: CC

@@ -98,6 +98,7 @@ async def test_every_runnable_source_reaches_its_collector_and_records_its_healt
     assert ran["stock_listings"].status == "error"  # the SEC is down
     assert ran["stock_fundamentals"].status == "error"
     assert ran["stock_bars"].status == "skipped"  # no snapshot yet: Yahoo is not asked
+    assert ran["stocks_abroad"].status == "error"  # no holdings file answered: no name to ask of
     runs = source_repo.source_runs(store)
     assert set(runs) == set(names)
     assert runs["polymarket"].last_status == "error"

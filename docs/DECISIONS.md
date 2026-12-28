@@ -4910,3 +4910,108 @@ stops new ideas when they are cheapest); forgetting the fall once every idea is 
 
 Rejected: a verdict on small companies in February; spin-offs or bankruptcies alone (16 and 3 could be traded); a
 paid price history (the SEC's fails-to-deliver files price what Yahoo dropped).
+
+## The live store, read (2026-12-28)
+
+### D236 · A model that is loaded is waited for once a run; an IBKR price of 0 is a missing one (§5.5, §5.14; amends D188)
+
+- **Found:** `mid` lost 13 of 21 dossiers and 7 of 17 reviews to Gemini's "high demand" and to the free plan's 20
+  calls a day. Its four tries fell within three seconds, and each refused one spends a call of the day.
+- **The wait:** 60, 120 and 240 seconds between the same four tries. Once a call to a model has failed, the run's
+  later calls to it get one try: a model that is down costs one wait, not one a dossier, and 8 calls instead of 20.
+  The wait is outside the prompt's hash, since it changes when an answer comes and not what it is.
+- **A 0 from IBKR** as a close, open, high or low is no price. The bars held with one stay in the store and no read
+  returns them, so no migration is needed.
+- **A contract's currency** may be declared beside its quote's (`contract_currency`), for a data-only instrument
+  alone: an order priced in one and settled in the other is not built.
+
+Rejected: another model when the first is loaded (it would mix two in one record); asking all day until it answers.
+
+## A conversion as an ordinary order (2026-12-28)
+
+### D237 · A currency conversion is an ordinary limit order on the pair (§5.12; amends D98, D101, D206)
+
+- **Found 2026-12-28 (paper):** IBKR refuses every order with its conversion flag, `isCcyConv`, in all the shapes
+  its pages describe and on 16 pairs, with `Order couldn't be submitted` and no reason. The flag's accepted shape
+  had already changed twice since October. So no idea in dollars could be bought (`docs/knowledge/ibkr-orders.md`).
+- **Decision:** a conversion is sent as a limit order on the pair, in whole units of its base, rounded down so that
+  at its limit it never takes more than the cash the gate cleared. It filled both ways, moved the same cash at the
+  same commission and left no position. The whatif now previews the very order that is sent.
+- **Unchanged:** the limit, the collar, the cash checks and the floor (no currency goes below zero), one conversion
+  at a time, the cancel after `intent_ttl_minutes`, and `o2137` (D209).
+
+Rejected: trying the flag first and the plain order after a refusal (two ways to send money, one that fails without
+saying why); a market order, as in IBKR's tutorial (never sent).
+
+### D238 · Ten more currencies, each converted by order; idle cash comes home when it has cost the trip (§5.12; amends D98)
+
+- **Owner, 2026-12-28:** convert whichever way is cheaper, grouped or by IBKR itself, and add the currencies of the
+  markets we analyse. Dollars alone could be bought, though the store reads some twenty markets.
+- **A currency is listed once its pair has filled both ways on paper:** GBP, CHF, JPY, CAD, AUD, HKD, SGD, ILS, MXN
+  and NZD join USD. EUR.CNH never filled; TWD, INR and BRL have no pair, and KRW is refused.
+- **IBKR's own conversion is not used.** It is cheaper below about USD 6,700 and dearer above, but it exists only in a
+  cash account. The paper account lends instead: a buy without the currency left debts that stood for days. The
+  mandate forbids that debt, so no order relies on it; the live account's type settles whether to look again.
+- **Foreign cash comes home** once its wait at `home_return_annual` (6.5 % a year) has cost as much as converting it:
+  about 105 days for EUR 100, one for EUR 10,000; at once when it completes what a buy lacks in euros. A sum fixed at
+  EUR 1,000 left small ones abroad for good.
+- **Pence and agorot:** IBKR quotes and takes limits in a hundredth of the currency and reports trades in the whole
+  one. A mistake there is one of a hundredfold, so such a share gets no entry price until that is built.
+- **A debt the bot cannot convert away** (no pair) freezes entries until the owner accepts it, and again if it grows.
+
+Rejected: two routes by size (one cannot be tried on paper); keeping sales' money abroad for the next idea (a bet on it).
+
+### D239 · What a currency is expected to lose is counted before an idea in it is approved (§5.5; with D66, D122)
+
+- **Owner, 2026-12-28:** before converting and investing in a currency the bot must foresee its inflation (Turkish
+  bills near 30 %) and weigh another currency or a hedge. The FX engine measured past falls, for display only.
+- **Decision:** the forecast is the mean of the inflation gap and the policy-rate gap against the base. From ten
+  points a year (`fx_inflation.outlook.min_gap`) the gate scales an idea's target and invalidation by what the
+  currency keeps until its horizon, and so do its rank and price cap. A currency nothing forecasts withholds the idea.
+- **Why ten:** under it the forecast erred as much as "no change" (35 currencies, 1995-2026; the average loss was
+  1.6 % a year); from it up it erred a sixth less, a third less since 2005 (`research/explore/currency_outlook`).
+  Between ten and twelve alone it erred more: ten is the cautious end, since it only holds ideas back.
+- **Hedge or another base:** a hedge costs the gap between the two rates, so a hedged Turkish bill pays the euro's
+  rate; going through dollars changes nothing but the commission. Hedged classes still wait for their own test.
+- **H14:** its formulas stand; no idea in dollars or francs reaches ten points, so none of its record changes.
+
+Rejected: counting an expected gain (it would lift ideas on a forecast); exits on the outlook (an idea leaves by its own
+levels); holding high-interest currencies for their yield (still FX carry: 3 % a year, with years of -76 % and -64 %).
+
+## Money that waits (2026-12-28)
+
+### D240 · Money that waits is invested unless a purchase and a sale would cost more than it earns (§5.4, §5.11, §5.15, §11; amends D108, D120–D122, D211, D234)
+
+- **The owner's ask:** idle money must earn, net of costs. IBKR pays 0 % on the first EUR 10,000 of a currency and
+  2.35 % above, less for accounts under USD 100,000; the overnight fund pays about 2.7 % (`docs/knowledge/costs.md`).
+- **The cash floor falls from 5 % to 1 %.** The old one also hid what a conversion needs, so an idea in another
+  currency now raises its conversion's limit and working balance with its price.
+- **A dated withdrawal stays invested until 14 days before it**, planned and kept from ideas from the first day.
+  Cash is invested for it only if the overnight rate until then pays two trades. If the market falls, more is sold.
+- **No sale into cash that can buy nothing.** While a breaker or the alarm refuses every buy, the core sells for its
+  trend brake alone.
+- **A twin fund needs no measured correlation:** same index, another issuer, both hedged or neither. One measured
+  low is still refused. Without it a sale at a loss could leave the money idle for two months.
+
+Rejected: buying the overnight fund while a brake is on (EUR 10,000 for 30 days earn 22 less 12 of commissions, and a
+brake that buys is no brake); bills and short bonds (0.2 points more, less their commissions); IBKR's interest.
+
+## Shares of every market (2026-12-28)
+
+### D241 · The stock screen ranks shares abroad too, and the analyst may name them (§5.5; amends D180, D195)
+
+- **The owner's ask:** the strategy is global; a search among US shares alone is not acceptable.
+- **One screen, wider.** The shares are those the universe's iShares files hold (IEFA added: 2,593 names) on the nine
+  exchanges with a venue, a Yahoo symbol and a currency the bot converts. Accounts are Yahoo's: no regulator outside
+  the US serves them all free. The SEC's route stays as it was.
+- **Ranked within a currency, then merged by score:** prices and accounts are comparable inside a market, and US names
+  keep their order (H20). A rank is the middle of its share, so a market of few names has no head start.
+- **Earnings per share** are net income over year-end shares, in the quote's currency. After a split the name is not
+  ranked until its next report: Yahoo restates the counts only then.
+- **The screen's floors are taken for USD 1,500, not 700:** at 700 the minimum commissions left no share in Switzerland
+  or Australia and 83 of 927 in Japan; at 1,500 they leave 93, 209 and 370. A smaller account's gate still refuses.
+- **What is bought is what was ranked:** the idea's key is that listing (`abroad:7203.T`), never another share class.
+- **The analyst's prompt version goes to 2:** its choice is wider, so its record starts a new group.
+
+Rejected: a second screen beside the first; ranking all markets in one pool (cheap markets would fill it); IBKR's
+fundamentals (none in the Web API); London, Hong Kong, Israel and the Nordics until their unit, lots or venue are built.

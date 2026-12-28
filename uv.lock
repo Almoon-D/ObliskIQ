@@ -968,7 +968,7 @@ wheels = [
 
 [[package]]
 name = "obliskiq"
-version = "1.25.0"
+version = "1.29.0"
 source = { editable = "." }
 dependencies = [
     { name = "cryptography" },

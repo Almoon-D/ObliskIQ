@@ -152,12 +152,22 @@ execution:
   # foreign cash above what the pending orders need and a buffer is brought home. Amounts are in
   # the base currency and QUOTED.
   currency:
-    # IBKR's spot pairs a conversion trades (secType CASH, sent with isCcyConv and routed SMART,
-    # as IBKR's example sends it). Buying a pair sells its quote currency for its base; selling
-    # it sells the base. docs/knowledge/ibkr-orders.md, "Currency conversion".
-    # VERIFY-LIVE(conversion conid, sides and fxQty).
+    # IBKR's spot pairs a conversion trades (secType CASH), each as an ordinary limit order in
+    # units of its base, routed SMART. Buying a pair sells its quote currency for its base;
+    # selling it sells the base. Listed once it has filled both ways on paper: an instrument in a
+    # currency with no pair waits. docs/knowledge/ibkr-orders.md, "Currency conversion".
     pairs:
       - {symbol: EUR.USD, conid: 12087792, base: EUR, quote: USD}
+      - {symbol: EUR.GBP, conid: 12087807, base: EUR, quote: GBP}
+      - {symbol: EUR.CHF, conid: 12087817, base: EUR, quote: CHF}
+      - {symbol: EUR.JPY, conid: 14321016, base: EUR, quote: JPY}
+      - {symbol: EUR.CAD, conid: 15016068, base: EUR, quote: CAD}
+      - {symbol: EUR.AUD, conid: 15016065, base: EUR, quote: AUD}
+      - {symbol: EUR.HKD, conid: 12345770, base: EUR, quote: HKD}
+      - {symbol: EUR.SGD, conid: 37928764, base: EUR, quote: SGD}
+      - {symbol: EUR.ILS, conid: 44495104, base: EUR, quote: ILS}
+      - {symbol: EUR.MXN, conid: 37890904, base: EUR, quote: MXN}
+      - {symbol: EUR.NZD, conid: 47101302, base: EUR, quote: NZD}
     # The working balance kept in each foreign currency the account trades, beyond what its
     # pending orders need: room for fees, withholding and income paid in it. A judgement.
     buffer_base: "100"
@@ -165,13 +175,16 @@ execution:
     # the single-foreign-currency cap allow, so IBKR's minimum commission (USD 2.00 a
     # conversion, docs/knowledge/costs.md) weighs at most about 0.2 % of it. A judgement.
     min_conversion_base: "1000"
-    # Foreign cash beyond the buffer and the pending orders' needs is brought home once the
-    # excess reaches this. A judgement.
-    repatriate_above_base: "1000"
+    # What a year of idle foreign cash would have earned at home, as a fraction: beyond the buffer
+    # and the pending orders' needs it is brought home once that, since the currency last moved,
+    # reaches the conversion's commission. 1,000 euros wait about 10 days and 10,000 one. The
+    # reserve's yearly return after tax in its test (docs/ROADMAP.md, "Where the evidence stands").
+    home_return_annual: "0.065"
     # How far through the pair's reference rate a conversion's limit sits, as a fraction of it;
     # the collar bounds it too. A judgement.
     limit_fraction: "0.002"
-    # How long a conversion intent lives before it expires unsent.
+    # How long a conversion intent lives: past it, one not sent expires and one still working at
+    # the broker is cancelled by the next cycle.
     intent_ttl_minutes: 30
     # How long a cycle waits for a conversion to fill before the trades it funds wait for the next
     # cycle, and how often it reads the order meanwhile (IBKR paces the live orders at one read

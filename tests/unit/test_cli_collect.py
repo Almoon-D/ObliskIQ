@@ -15,6 +15,7 @@ from typing import Any
 import pytest
 import respx
 from httpx import Response
+from unpinned import CONID, CONTRACT, UNPINNED, add_unpinned
 
 from obliskiq.cli import research as research_cli
 from obliskiq.cli.app import EXIT_INVALID, EXIT_NO_CREDENTIALS, EXIT_OK, run
@@ -48,10 +49,13 @@ def _run(*argv: str) -> tuple[int, str]:
     return status, out.getvalue() + err.getvalue()
 
 
-def test_universe_validate_explains_the_grid_eligibility_venues_and_plan(data_dir: Path) -> None:
+def test_universe_validate_explains_the_grid_eligibility_venues_and_plan(
+    data_dir: Path, config_dir: Path
+) -> None:
+    add_unpinned(config_dir)
     status, out = _run("universe", "validate")
     assert status == EXIT_OK, out
-    assert out.startswith("universe is valid: 127 instruments")
+    assert out.startswith("universe is valid: 128 instruments")
     assert "  japan: broad N225, energy 1618" in out
     assert "eligibility: policy eu_priips (Regulation (EU) No 1286/2014" in out
     spy = next(line for line in out.splitlines() if line.startswith("  SPY:"))
@@ -258,12 +262,13 @@ def test_collect_runs_a_step_and_the_whole_job_as_run_records(
 ) -> None:
     from obliskiq.store import repos
 
+    add_unpinned(config_dir)
     settings = load_config(config_dir).settings
     today = date.today()
 
     def arrange(market: Any) -> None:
         _declare(market, settings, "EMIM", "IBGM", "ASML", "IEMA", "TPSA")
-        market.contracts[555001] = ("JDEP", "AEB", "EUR")
+        market.contracts.update(CONTRACT)
         # A week back, so every bar is of a completed session whatever the hour.
         last = today - timedelta(days=7)
         market.bars(settings.universe.instrument("EMIM").conid, [46.0] * 30, last=last)
@@ -271,7 +276,7 @@ def test_collect_runs_a_step_and_the_whole_job_as_run_records(
 
     broker["arrange"] = arrange
     status, out = _run("collect", "universe", "--venue", "XAMS")
-    assert "universe: degraded" in out  # JDEP resolves but is not pinned
+    assert "universe: degraded" in out  # one instrument resolves but is not pinned
     assert "run: degraded" in out
     assert status == 2  # the run log's exit code for degraded
     status, out = _run("collect", "backfill", "--venue", "XAMS")
@@ -288,14 +293,18 @@ def test_collect_runs_a_step_and_the_whole_job_as_run_records(
 def test_pin_writes_a_resolved_conid_into_the_universe_file(
     broker: dict[str, Any], config_dir: Path
 ) -> None:
+    add_unpinned(config_dir)
     broker["arrange"] = lambda _market: None
-    status, out = _run("universe", "pin", "JDEP")
+    status, out = _run("universe", "pin", UNPINNED)
     assert status == EXIT_INVALID
-    assert out.startswith("pin stopped: JDEP on")
-    broker["arrange"] = lambda market: market.contracts.update({555001: ("JDEP", "AEB", "EUR")})
-    status, out = _run("universe", "pin", "JDEP")
-    assert (status, out.strip()) == (EXIT_OK, "JDEP pinned to conid 555001 in universe.yaml")
-    assert load_config(config_dir).settings.universe.instrument("JDEP").conid == 555001
+    assert out.startswith(f"pin stopped: {UNPINNED} on")
+    broker["arrange"] = lambda market: market.contracts.update(CONTRACT)
+    status, out = _run("universe", "pin", UNPINNED)
+    assert (status, out.strip()) == (
+        EXIT_OK,
+        f"{UNPINNED} pinned to conid {CONID} in universe.yaml",
+    )
+    assert load_config(config_dir).settings.universe.instrument(UNPINNED).conid == CONID
 
 
 def test_pin_resolves_a_candidate_for_a_thesis(

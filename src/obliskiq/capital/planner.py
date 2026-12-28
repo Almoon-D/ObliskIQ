@@ -1,9 +1,11 @@
 """The reservation planner: a dated withdrawal is planned for the moment it is announced
 (MASTER_PLAN §5.15, DECISIONS D108).
 
-Investable capital drops by every open reservation at once (``capital/managed.py``), so the
-targets are recomputed on the reduced capital. The planner then raises the cash, reservation by
-reservation, earliest due first:
+Investable capital drops by every open reservation at once (``capital/managed.py``), so no idea is
+sized on its money. The money stays in the reserve, where it earns, until the reservation's window
+opens, ``capital.reservations.raise_days`` before it is due (DECISIONS D240): the plan, its
+questions included, is made and shown from the first day, and no sale starts before the window. The
+planner raises the cash, reservation by reservation, earliest due first:
 
 1. **The cash line** first: the book's cash, and the proceeds of the sales already working.
 2. **Sales**, chosen to minimise ``tax + trading + strategy`` cost per euro raised, each weighed by
@@ -25,9 +27,10 @@ last safe session is the last session of the sale's venue whose T+n (``settlemen
 the venue's calendar) still meets it, so a holiday moves it earlier. A sale that cannot settle in
 time is not planned.
 
-**Pacing** (``capital.pacing``). A sale the strategy would make anyway, an overweight, or a
-position expected to do little is sold at once (in ``tranches``, one per session); a position
-expected to do well, and a protected one, is held to the last ``hold_sessions`` safe sessions —
+**Pacing** (``capital.pacing``), inside the window. A sale the strategy would make anyway, an
+overweight, or a position expected to do little is sold at once (in ``tranches``, one per session);
+a position expected to do well, and a protected one, is held to the last ``hold_sessions`` safe
+sessions —
 with a later date offered to the owner when its expected return is strong — and is never held past
 the last safe session. An expected return counts only from a layer whose outcome is sufficient.
 
@@ -411,6 +414,7 @@ class ReservationPlanner:
         self._planner = config.planner
         self._pacing = config.pacing
         self._buffer = timedelta(days=config.reservations.buffer_days)
+        self._raise_days = config.reservations.raise_days
         self._postpone = timedelta(days=config.questions.postpone_days)
 
     # ── the survey ──
@@ -866,6 +870,10 @@ class ReservationPlanner:
                 start = max(start, freed)
         if not_before is not None:
             start = max(start, self._first_session(venue, not_before) or start)
+        opens = line.reservation.raised_from(self._raise_days)
+        if opens > today:
+            start = max(start, self._first_session(venue, opens) or start)
+            why += f"; it stays invested until {opens.isoformat()}, when its window opens"
         window = self._sessions(venue, min(start, last), last)
         if pace is Pace.NOW:
             window = window[:1]

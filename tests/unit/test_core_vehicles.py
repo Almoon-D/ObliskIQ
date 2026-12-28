@@ -40,16 +40,21 @@ def reading(value: float) -> CorrelationReading:
     return CorrelationReading(value, 60, date(2021, 10, 31), date(2026, 9, 30), None)
 
 
-def test_the_primary_is_the_best_ranked_vehicle_and_a_partner_needs_its_correlation(
+def test_the_primary_is_the_best_ranked_vehicle_and_its_twin_is_its_partner(
     shipped_settings: ObliskConfig,
 ) -> None:
     pick = chooser(shipped_settings)
     found = pick.choose(["world_equity"], {}, inputs(), UNMEASURED, partners=True, refused={})
     world = found.choices["world_equity"]
     assert world.primary == SPPW
-    assert world.partner is None
-    assert "no swap partner (XDWD: correlation with SPPW unmeasured" in world.reason
+    assert world.partner == XDWD  # the same index from another issuer: no measure is needed
     assert found.selections["world_equity"].best is not None
+    apart = MeasuredCorrelations({}, {("SPPW", "XDWD"): reading(0.5)}, "not read")
+    world = pick.choose(["world_equity"], {}, inputs(), apart, partners=True, refused={}).choices[
+        "world_equity"
+    ]
+    assert world.partner is None
+    assert "no swap partner (XDWD: correlation with SPPW" in world.reason
     measured = MeasuredCorrelations({}, {("SPPW", "XDWD"): reading(1.0)}, "not read")
     world = pick.choose(
         ["world_equity"], {}, inputs(), measured, partners=True, refused={}

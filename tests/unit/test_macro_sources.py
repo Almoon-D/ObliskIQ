@@ -44,6 +44,7 @@ from obliskiq.data.macro.pull import MacroPull, UnitsChangedError
 from obliskiq.data.macro.sdmx import decode, envelope, parse_period
 from obliskiq.data.market.plumbing import Pacer
 from obliskiq.domain.macro import MacroObservation
+from obliskiq.engines.fx.outlook import CurrencyOutlooks
 from obliskiq.errors import UpstreamError
 from obliskiq.store import Store, repos
 from obliskiq.store import sources as source_repo
@@ -879,6 +880,48 @@ async def test_the_bis_csv_is_read_with_its_unit_code(
             Window(date(2026, 10, 14), TODAY),
         )
     assert {(r.value, r.units) for r in policy} == {(1.25, "368")}
+
+
+async def test_the_bis_s_consumer_prices_are_stored_in_their_declared_unit_and_read_as_a_rate(
+    shipped_settings: ObliskConfig, client: httpx.AsyncClient, store: Store
+) -> None:
+    """The declared key, unit and lag of Turkey's inflation, from the answer to the outlook."""
+    declared = MacroCatalog.from_settings(shipped_settings).spec("BIS_CPI_TR")
+    assert declared is not None
+    with respx.mock as router:
+        router.get(f"{BIS}/WS_LONG_CPI/M.TR.771").mock(
+            return_value=httpx.Response(200, text=fixture("bis_cpi_tr.csv"))
+        )
+        rows = await BisFetcher(shipped_settings, client, no_retries(shipped_settings)).fetch(
+            declared, Window(date(2026, 9, 1), TODAY)
+        )
+    assert {row.units for row in rows} == {declared.units}
+    now = datetime(2026, 12, 28, 18, 0, tzinfo=UTC)
+    repos.upsert_macro(
+        store,
+        [
+            MacroObservation(
+                series_id=declared.id,
+                source=declared.source,
+                reference_date=row.reference_date,
+                release_date=declared.release_date_for(
+                    row.reference_date, from_api=row.release_date, collected_on=now.date()
+                ),
+                value=row.value or 0.0,
+                frequency=declared.frequency,
+                units=declared.units,
+                collected_at=now,
+            )
+            for row in rows
+        ],
+    )
+
+    def inflation(day: date) -> float | None:
+        found = CurrencyOutlooks(store, shipped_settings, as_of=day).outlook("TRY")
+        return found.local.inflation.value
+
+    assert inflation(date(2026, 12, 28)) == pytest.approx(0.297687, abs=1e-6)
+    assert inflation(date(2026, 12, 31)) == pytest.approx(0.300816, abs=1e-6)  # 60 days later
 
 
 async def test_a_bis_answer_that_is_not_its_csv_is_refused(

@@ -17,6 +17,7 @@ from obliskiq.ibkr.order_decode import (
     Question,
     Refused,
     UnexpectedAnswer,
+    WhatIf,
     decode_cancel,
     decode_live_order_rows,
     decode_live_orders,
@@ -224,6 +225,42 @@ def test_whatif() -> None:
     assert decode_whatif({"warn": "x/not a number"}).warning_code is None
     with pytest.raises(DecodeError):
         decode_whatif([])
+
+
+def test_a_whatifs_cost_is_the_most_it_says() -> None:
+    """IBKR's own texts (paper, 2026-12-28): a commission it cannot say yet is a range, whose top
+    holds the transaction tax, and the total then counts its middle."""
+
+    def read(amount: str, commission: str, total: str) -> WhatIf:
+        return decode_whatif(
+            {"amount": {"amount": amount, "commission": commission, "total": total}}
+        )
+
+    taxed = read("1,070 EUR (100 Shares)", "3.00 ... 5.14 EUR", "~ 1,074.07 EUR")
+    assert (taxed.commission, taxed.total) == (Decimal("5.14"), Decimal("1074.07"))
+    assert (taxed.cost, taxed.currency) == (Decimal("1075.14"), "EUR")
+    flat = read("1,977.60 USD (10 Shares)", "1 USD", "1,978.60 USD")
+    assert flat.cost == Decimal("1978.60")
+    # A commission in another currency is not added: the total is IBKR's own sum.
+    assert read("1,000 USD (10 Shares)", "3.00 ... 5.00 EUR", "~ 1,004.60 USD").cost == Decimal(
+        "1004.60"
+    )
+
+
+@pytest.mark.parametrize(
+    ("commission", "total"),
+    [("3.00 ... EUR", "?"), ("3.00 ... ", "~"), ("4.00 EUR", None), (None, None)],
+    ids=["range_without_top", "cut_off", "another_currency", "absent"],
+)
+def test_a_whatif_without_its_commission_has_no_cost(
+    commission: str | None, total: str | None
+) -> None:
+    """The amount alone is less than the order takes, so it never stands for the cost."""
+    preview = decode_whatif(
+        {"amount": {"amount": "1,070 USD (100 Shares)", "commission": commission, "total": total}}
+    )
+    assert preview.amount == Decimal(1070)
+    assert preview.cost is None
 
 
 def test_cancel_answers() -> None:

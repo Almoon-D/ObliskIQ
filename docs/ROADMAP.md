@@ -159,6 +159,106 @@ Session 4c (D61). Entries before Session 13 are in `docs/archive/ROADMAP_LOG.md`
 
 ## Session log
 
+### Shares of every market (2026-12-28, v1.29.0)
+
+- **Found:** the screen and the analyst read the SEC's list alone, so every idea of the bot's own was a US share.
+- **Landed (D241):** the screen ranks the shares the iShares funds hold on Xetra, Paris, Amsterdam, Milan, Madrid, SIX,
+  Tokyo, Toronto and Sydney, with the US ones; the sheet, the analyst and `idea add --stock` name them by Yahoo's
+  symbol. New source `stocks_abroad` (migration 034); the fund IEFA for its holdings; Italy's transaction tax.
+- **Run on real data from the cloud:** 1,767 shares abroad found, 1,760 with accounts, all but 2 with prices; 1,189
+  pass the floors and 1,007 are ranked: 373 in euros, 309 in yen, 182 in Australian dollars, 80 in francs, 63 in
+  Canadian dollars. Tickers read in IBKR's search (Toyota, Roche, Rogers, Enel, BHP) match symbol and exchange.
+- **Limits:** large and mid companies held today (survivors); no filings in their dossier; Tokyo's lots of 100 leave out
+  dear shares; an account under some EUR 22,000 cannot open many of these ideas (its idea is under USD 1,500).
+- **Deferred:** London, Tel Aviv, Hong Kong, the Nordics, Brussels, Lisbon, Vienna, Singapore and New Zealand, and
+  their ISINs (Follow-ups).
+- **VERIFY-LIVE:** the first runs on the machine and the first ideas IBKR resolves (the queue).
+
+### The real spreads, read (2026-12-28)
+
+- **Read (D224), on the owner's machine:** 37 of the 43 European listings with an open market gave a spread the
+  live gate trusts, and 30 of New York's 31. The European median is 0.05 %, a New York share's 0.13 %.
+- **It matters:** 26 of the 32 European funds the assumed cost refused at any size now cost 0.2 to 1.1 %
+  there and back, before commission. Three small US companies read 0.41, 0.76 and 1.04 %: two open, from about
+  EUR 7,500 and from 18,000 to 21,000, and the widest never does.
+- **Settled:** four thin funds read as stale in the morning and were trusted in the afternoon. The 60 s limit
+  stays. No code changes.
+- **Live findings:** `docs/knowledge/costs.md` ("Spreads read in a session").
+
+### More currencies, and idle cash home (2026-12-28, v1.28.0)
+
+- **Found:** the store reads some twenty markets and the bot could convert to dollars alone. Foreign cash under
+  EUR 1,000 never came home. Shares in seven of the markets had no commission, so real money refused them all.
+- **Landed (D238):** pounds, Swiss francs, yen, shekels, Mexican pesos and the dollars of Canada, Australia, New
+  Zealand, Hong Kong and Singapore, each after filling both ways on paper. Idle foreign cash comes home when its wait has cost the conversion. The
+  commissions of Canada, Mexico, Israel, Japan, Hong Kong, Singapore and Australia. Shares are counted in the
+  venue's board lot (Tokyo's 100) from the gate to the order.
+- **Fixed:** `reconcile accept` did not last while a currency stood below zero: the next run froze entries again.
+- **Not built:** IBKR's own conversion (only in a cash account; the paper one lends), shares quoted in pence or agorot
+  (withheld), the yuan (its pair never filled).
+- **Live findings:** `docs/knowledge/ibkr-orders.md` ("Currency conversion", "Prices in a hundredth of the
+  currency") and `docs/knowledge/costs.md` ("AutoFX").
+- **VERIFY-LIVE:** a purchase abroad on paper with its conversion (the queue).
+
+### Money that waits (2026-12-28, v1.27.0)
+
+- **Asked by the owner:** money that waits must earn (bills, money-market funds, IBKR's interest), net of what
+  buying and selling costs. Decided in D240; the figures are in `docs/knowledge/costs.md`.
+- **Read:** IBKR pays 0 % on the first EUR 10,000 of a currency and 2.35 % above, less for accounts under USD
+  100,000. The overnight fund the reserve already uses pays about 2.7 %, so its interest is never a reason to wait.
+- **Landed:** a cash floor of 1 % instead of 5 %; a dated withdrawal stays invested until 14 days before it; the
+  core does not sell into cash while nothing may be bought, its trend brake apart; a twin fund replaces one the
+  two-month rule bars without a measured correlation; the reserve raises for an idea in another currency what its
+  conversion needs too; every report says how much cash there is and what it waits for.
+- **On the machine:** until the owner's `breakers reset` the book now keeps its bond and other funds (D234's move
+  to world equities waits for the reset whole, sales and buys together).
+- **VERIFY-LIVE:** the day's idle-cash line on the machine's store, and a dated withdrawal on paper (the queue).
+
+### What a currency is expected to lose (2026-12-28, v1.26.0)
+
+- **Found:** the FX engine measured what 16 markets had lost in euros and nothing that decides read it; inflation
+  came for four currencies; an idea was judged in its own currency alone, so a Turkish one looked excellent.
+- **Landed (D239):** inflation and policy rates of 22 more currencies (the BIS), the real rate of eight more markets
+  on the macro board, and a forecast per currency (`engines/fx/outlook.py`). The gate, the rank and the price cap
+  count a loss of ten points a year or more until the idea's horizon; a currency nothing forecasts withholds it.
+  `obliskiq currencies` lists them all and weighs a yield left open, hedged or not taken.
+- **Explored** (`research/explore/currency_outlook`): under ten points the forecast says no more than "no change".
+- **On the November figures:** Turkey alone is counted (22 % a year); a bill at 36 % leaves about 5 % open, 2.5 % hedged.
+- **Changes nothing today:** no idea in dollars or francs reaches ten points. Until the BIS's rows are collected
+  an idea in Swiss francs waits (`currency_unknown`).
+- **VERIFY-LIVE:** the first collection of the BIS's prices (its API was down all day; the queue).
+
+### A buy's whole cost (2026-12-28, v1.25.3)
+
+- **Live finding** (paper, the market tests' thread): IBKR previews a commission it cannot say exactly as a range,
+  and the total as "~ " and a figure that counts the middle of it (`docs/knowledge/ibkr-orders.md`).
+- **Landed:** the reader took "~" for no figure, so the gate held such a buy to the value of its shares alone. It
+  now takes the top of the range, and refuses a preview without a readable commission or total.
+- **VERIFY-LIVE:** whether and how the transaction tax is charged stays open until 29 December (the queue).
+
+### A conversion as an ordinary order (2026-12-28, v1.25.2)
+
+- **Found on the machine:** since 23 December IBKR has refused every order with its conversion flag, on 16 pairs
+  and in every shape its pages describe. No idea in dollars could be bought in paper; shadow did not show it.
+- **Landed (D237):** a conversion is a limit order on the pair, in whole units of its base, never above the cash the
+  gate cleared. The preview is now the order that is sent. The tests' broker refuses the flag, as IBKR does.
+- **Live findings (`docs/knowledge/ibkr-orders.md`):** the plain order filled both ways on paper (100 EUR, 2.00 USD a
+  leg), left no position and moved only the two currencies.
+- **VERIFY-LIVE:** a conversion the bot itself makes on paper with this version; one on the live account.
+
+### The live store, read (2026-12-28, v1.25.1)
+
+- **Landed (D236):** the analyst waits out a loaded model once a run; a price of 0 is a missing price; Shanghai's
+  fund is confirmed by its contract's currency (CNH); four Milan funds ask for history without an exchange.
+- **Live findings, from the laptop's store (v1.18.2):** 11 of the 20 New York sessions from 27 November to 24
+  December were lost, with the machine off or the bot stopped (D231 answers it). KRX's history holds four sessions
+  with a close and a low of 0 (`docs/knowledge/ibkr.md`). GDELT refuses the laptop too. Kalshi and Polymarket
+  failed until 21 December on a certificate of another host, and answered on 22 and 24 December.
+- **Checked, no fault:** the option solver's empty result, the census (untested without a budget), BIS dates, and
+  K200's 20 % rise on 31 July 2026, which cannot be told from its neighbours' swings.
+- **Deferred (Follow-ups):** a company whose contract is replaced, TTF's curve, GDELT.
+- **VERIFY-LIVE:** the bars of 510300 and of the four Milan funds, and `mid`'s dossiers, on the first runs.
+
 ### Session 41, step 2 — The exam on companies' filings, built (2026-12-26, v1.25.0)
 
 - **Landed:** `obliskiq research replay read` loads the SEC's, FINRA's and Yahoo's files, fixes the events, reads
@@ -1174,10 +1274,9 @@ it stopped, for every step that logs in (docs/RUNBOOK.md, "What runs").
 8. **Delayed-quote behaviour (`o354`).** In the same report: whether EXV1's quote is delayed,
    whether `o354` is among the replies and that it was confirmed only inside the collar; with
    the live account logged in elsewhere and not (the snapshot availability row).
-9. **The execution test and its `--finish`** (part B): the conversion as sent and IBKR's text of
-   `o10164` (a session then decides D101), **stop-limit behaviour** (`STOP_LIMIT`, `o10331`, a
-   GTC stop listed the next day and readable by id), IBKR's reporting lag, from which
-   `execution.reconcile.grace_seconds` is set.
+9. **The execution test and its `--finish`** (part B): the conversion as sent (D237), **stop-limit
+   behaviour** (`STOP_LIMIT`, `o10331`, a GTC stop listed the next day and readable by id), IBKR's
+   reporting lag, from which `execution.reconcile.grace_seconds` is set.
 10. **The reserve on paper** (parts C and D), then **`serve` under the supervisor and the ten
     shadow days** (part E): the reserve's nine roles, a whole cycle, the digest, the daily reset
     re-logged in unattended, the weekly report.
@@ -1205,11 +1304,14 @@ settles it.
 
 | Item | Added | Settled by |
 |---|---|---|
+| The day's report says the cash the book holds and what each part waits for, and the parts match the account; a withdrawal announced a month ahead sells nothing until 14 days before it and is in cash on its date (D240) | 2026-12-28 | the first digest with v1.27.0; the first dated withdrawal on paper |
+| The BIS's API answers again and serves `WS_LONG_CPI/M.<area>.771` as its bulk file does: 22 series of prices and 13 of policy rates collected, the 13 new ECB rates too, and `obliskiq currencies` leaves no currency unread (`VERIFY-LIVE(the BIS's consumer prices)`, D239) | 2026-12-28 | the first collection on the machine with v1.26.0 |
 | A protective stop sent between the order window's end and the close, the closing auction included, is accepted and rests, in New York and on Xetra (`VERIFY-LIVE(a stop placed in the last minutes of a session)`, D228) | 2026-12-25 | the first entry that fills in its window's last minutes on paper |
 | The off-hours alarm's prices: that SPY (ARCA) before 15:30 and after 22:00 in Madrid, and XDWD in Xetra's session, come with a bid, an ask and an `_updated` that moves, so `alarm status` reads calm and not blind; the paper login's delay against `max_quote_age_minutes`; and that the day's close is served soon after it (`VERIFY-LIVE(quotes outside the regular session)`, D225) | 2026-12-24 | two days of `alarm status` on the machine, once the owner turns it on |
-| The spreads the universe shows in its session, and how many quotes the gate trusts: a thin fund whose quote changes less than once a minute may read as stale and keep the assumed cost (D224) | 2026-12-24 | `capital spreads` on the machine with v1.20.0, the service stopped, on Monday 28 December: once from 10:00 to 17:00 in Madrid for Xetra, once from 16:30 to 21:30 for New York |
-| How IBKR reports a purchase's transaction tax (Spain, France, the United Kingdom): inside the trade's `commission` or as a cash line of its own, which above the 5 EUR tolerance would read as unexplained and freeze buys (`VERIFY-LIVE(a fill's transaction tax)`, D230) | 2026-12-25 | the first real purchase of a Spanish, French or British share |
-| Which plan (fixed or tiered) and which account type (cash or margin) IBKR has the live account on, and whether AutoFX applies to it (D216) | 36 | the owner, in Client Portal, before live-small |
+| How IBKR reports a purchase's transaction tax (Spain, France, the United Kingdom): inside the trade's `commission` or as a cash line of its own, which above the 5 EUR tolerance would read as unexplained and freeze buys (`VERIFY-LIVE(a fill's transaction tax)`, D230). On 28 December the preview counted it and the paper fills of 100 SAN and 15 TTE did not, held to the 29th | 2026-12-25 | the first real purchase of a Spanish, French or British share |
+| Which plan (fixed or tiered) IBKR has the live account on, and whether it converts by itself what a buy lacks (AutoFX): the account is a cash account (the owner, 2026-12-28), where IBKR's documents say it does (`VERIFY-LIVE(whether IBKR converts by itself in the live account)`, D216, D238) | 36 | the owner's word or IBKR's connector signed in again, before live-small |
+| A purchase abroad on paper by the bot itself, in yen or Swiss francs: one conversion, its commission in the pair's quote currency, the board lot, the venue's commission as `costs.yaml` has it, and what is left coming home (`VERIFY-LIVE(commissions outside Europe and the US)`, D238) | 2026-12-28 | the first idea outside the euro and the dollar |
+| The shares abroad on the machine: `sources run stocks_abroad` three times and then `stock_bars` until the sheet's line names how many it ranked in each currency; whether the iShares UK site, which refused the cloud container, answers there; and that a fund's ticker is IBKR's symbol on each exchange (`VERIFY-LIVE(holdings ticker to IBKR symbol per venue)`, D241) | 2026-12-28 | the first runs with v1.29.0; the first ideas abroad that IBKR resolves |
 | No protective stop on the machine is one IBKR never got: with v1.20.1 the first cycles send no "Protección repuesta" message, or send it once and the stop shows at IBKR (D223) | 2026-12-24 | the first hour after the update of 28 December |
 | `tax rebuild` on the machine's store gives the figures of the session log (gains of 2026 about -5.98, the FCX lot of 1 December back, no `CCY:USD` lot), and trades placed by hand afterwards send no message (D222) | 2026-12-24 | the owner's word after the paper market test ends on 29 December |
 | VAGT and IUST resolve on IBIS2 in EUR through `/iserver/secdef/search`; IBKR's connector does not list these lines (D215) | 39 | `universe pin VAGT` and `universe pin IUST` on the machine |
@@ -1241,7 +1343,7 @@ settles it.
 | The arm64 image (built under QEMU in `release.yml`) and the private package pulled with a `read:packages` token | 19 | the first release after 19 |
 | The cockpit from Claude through an SSH tunnel, and the Telegram bot's commands, `/confirm` and the pushed questions on the owner's chat | 19 | the machine's first deployment |
 | US Treasury commission and the EUR-bond schedule above EUR 8,500 of face | 2 | 19a (bond rule) |
-| Transaction taxes: FR's rate against CGI art. 235 ter ZD (Légifrance refused the container, 2026-10-22); IT's regulated-market rate and paying side in Legge 228/2012 art. 1 c. 491 and 494 (Legge 199/2025's 0.4 % standard rate read on Normattiva, 2026-10-22); GB, HK against a trade confirmation (ES's 0.2 % read in Ley 5/2020's BOE text, 2026-10-21). The core's ETFs and ETCs pay none of them | 2 | 15 (the first French or Italian share a thesis orders) |
+| Transaction taxes: FR's rate against CGI art. 235 ter ZD (Légifrance refused the container, 2026-10-22); IT's 0.2 % on regulated markets, owed by the buyer, against Legge 228/2012 art. 1 c. 491 and 494 (read in secondary sources, 2026-12-28; Legge 199/2025's 0.4 % standard rate read on Normattiva, 2026-10-22); GB, HK against a trade confirmation (ES's 0.2 % read in Ley 5/2020's BOE text, 2026-10-21). The core's ETFs and ETCs pay none of them | 2 | 15 (the first French or Italian share a thesis orders) |
 | Friction tiers (spread, slippage, impact, option half-spread) are legacy assumptions | 2 | 18 (TCA) |
 | Snapshot availability and delay: a US stock (Cboe One/IEX), a European UCITS ETF, a US option (OPRA), a Eurex option (Eurex Core), each with the owner logged in live elsewhere and not | 3 | T1 or the first command list after it |
 | One market-scanner run (`/iserver/scanner/params`, `/run`) | 3 | T1 or the first command list after it |
@@ -1256,7 +1358,7 @@ settles it.
 | The cOID: maximum length, `order_ref` in live orders and trades, the duplicate-cOID refusal and its window | 4 | T1 (the paper order test) |
 | Warning ids on a stop-limit placement and modify (`o10331`; the reference's modify example shows `o0`) | 4 | the execution test (Session 5's command list) |
 | Routing by `conidex` for a non-SMART venue | 4 | T1 (the paper order test) |
-| A conversion as ObliskIQ sends it: `LMT` with `isCcyConv` and `fxQty` (the amount from) and no `quantity`; both sides; its trades' size and price; the `399` odd-lot notice as a reply or a notice (D98) | 4, 5 | the execution test |
+| A conversion the bot itself makes as an ordinary order on the pair (D237): the acceptance with the `399` notice, its trade and cash, reconciliation green after it. The same on the live account, where IBKR lets a retail client convert only the cash held | 4, 5 | the first paper cycle after v1.25.2; the live account's first conversion |
 | What a cancel of an order that has just filled answers | 4 | T1 (the paper order test) |
 | `Inactive` after acknowledgement (an order the destination rejected); read as working | 4 | T1 (the paper order test), the execution test |
 | Whether a `/tickle` between a warning and its answer invalidates the warning | 4 | T1 (the paper order test) |
@@ -1276,14 +1378,14 @@ settles it.
 | The cOID kept unique for 24 hours (the place-order reference) | 5 | T1 (the paper order test) |
 | The Adaptive algo's parameters and its limit cap, before `execution.pricing.algos` enables it | 5 | a paper order with the algo (Session 6 on) |
 | The core's vehicles' conids through `/iserver/secdef/search` and `/iserver/contract/{conid}/info` (every vehicle a core role may hold is confirmed at each start; Session 9 pinned them on MCP) | 6, 13 | the core's live paper cycle (`run-cycle --dry-run`) |
-| A whole cycle on paper: variant D50's start (a conversion first if a chosen fund trades in another currency, and IBKR's text of `o10164` on it), the buys, their fills, the holdings registered to the core, reconciliation green, the digest with the core's variant, trigger and roles | 6, 13 | the core's live paper cycle |
+| A whole cycle on paper: variant D50's start (a conversion first if a chosen fund trades in another currency), the buys, their fills, the holdings registered to the core, reconciliation green, the digest with the core's variant, trigger and roles | 6, 13 | the core's live paper cycle |
 | Telegram's `sendMessage` in HTML mode from the machine, and a digest split under the cap | 6 | the core's live paper cycle (with `TELEGRAM_*` set) |
 | The shadow fill at the touch (D103) against paper fills of the same orders | 6 | 18 (TCA) |
 | The health ping (`OBLISK_HEALTH_PING_URL`) from the machine | 6 | the first week of `serve` |
 | The Gateway login on Java 21 and on Java 25 (the side test): passed once each, 2026-10-21 [CP ✓ 2026-10-21]; a second day lets them into `ibkr.gateway.java_major_versions` (D96) | D96 | a second day of the side runs (the order test's rerun day) |
 | Playwright 1.64 logs in on Ubuntu 26.04 with the pinned-key flag: settled, six first-attempt logins on 2026-10-21 under WSL2 Ubuntu 26.04.1 [CP ✓ 2026-10-21] | D96 | settled (T1) |
 | A manual Gateway login on the machine through an SSH-forwarded browser: not needed, the unattended login was accepted with a session | D96 | closed (T1) |
-| European commissions (`europe_eur`, `europe_usd`, `lse_gbp`, `six_gbp`, `six_chf`, SmartRouting since D97) against an executed UCITS order | 4b | T1 (the paper order test), 6, 18 (TCA) |
+| European commissions (`europe_eur`'s rate above its minimum, which paper fills were charged on 1 and 7 December; `europe_usd`, `lse_gbp`, `six_gbp`, `six_chf`, SmartRouting since D97) against an executed UCITS order | 4b | T1 (the paper order test), 6, 18 (TCA) |
 | Tax-free fund switches at IBKR (`fund_switch_deferral_at_broker: false` until verified) | 4b | 19a (mutual funds) |
 | The savings scale for tax year 2027 (the table is verified through 2026) | 4b | the monthly tax-source check (§5.16), 2027 |
 | `yfinance_history` against Yahoo from the deployment machine (the call is network code outside the coverage floor; its frame is pinned by a fixture). From the cloud container it worked on 2026-10-17 (4c loaded TIP, IEF, GLD and CRSOX) | 4b | T1 |
@@ -1306,7 +1408,7 @@ settles it.
 | UIQK's currency and share class (IBKR describes conid 128562052 as "H. CHF"; its ISIN is the USD A-acc class) | 9 | the capability probe |
 | The PRIIPs KIDs of TIP1D, UIQK and Xetra-Gold, and Xetra-Gold's custody fee at IBKR (ubs.com refused the container; ineligible until read) | 9 | the next universe review |
 | The DGT's reading of a bullion-backed ETC's result (a gain, or capital income under LIRPF art. 25.2) in an official text | 9 | the monthly tax-source check (§5.16) |
-| GDELT's collection end to end from the deployment machine (the cloud session's shared egress met HTTP 429 on nearly every request, 2026-10-23; the fixtures are that day's live answers) | 10 | the first week of `serve` |
+| GDELT's collection end to end from the deployment machine: settled, HTTP 429 there too on every run since 2 December 2026, six days held (`docs/knowledge/macro-sources.md`) | 10 | settled (the data audit) |
 | An NYSE-listed halt in Nasdaq Trader's feed and its `Market` code (only NASDAQ and AMEX were listed on 2026-10-23); until seen, XNYS's mapping can add blocks and never lift one | 10 | the first NYSE halt while `serve` runs |
 | A halt with its resumption as the feed shows it (`ResumptionDate`, `ResumptionTradeTime` formats; none was listed on 2026-10-23) | 10 | the first resumed halt while `serve` runs |
 | The LLM transport's first calls: settled, Gemini's OpenAI-compatible reply (`choices[0].message.content`), its `usage` (`prompt_tokens`, `completion_tokens`) and a `json_schema` response format with inlined objects, enums, `format: date` and `additionalProperties: false` accepted [Gemini ✓ 2026-11-14] | 10 | settled (28) |
@@ -1317,7 +1419,8 @@ settles it.
 | The equity reference's quote beside each managed NAV: that XDWD (IBIS2) returns a usable delayed or closing quote at every cycle, the Asian morning and New York's last hour included (`VERIFY-LIVE(the equity reference's quote outside its venue's hours)`); without one a fall is not excused | 25 | the first week of `serve` |
 | IBKR's daily reset as the session reports it on the machine: a `session_lost` then a `reauthenticated` in `session_events` on or the day before each trading day, so L1's re-login criterion passes (`VERIFY-LIVE(the daily reset in session_events)`, D172) | 18a | the first week of `serve` |
 | Anthropic's Messages API: the first structured answer of `claude-fable-5-2` (the schema with its unsupported keywords stripped, `output_config.effort`, no temperature) and its token counts against the budget's worst case (`VERIFY-LIVE(the Messages API's first structured answer)`, D198) | 33 | the first analyst run with the owner's Anthropic key |
-| Gemini Flash (`gemini-3.8-flash`) as `mid`'s dossier model: a structured answer inside the schema (it answered 503 "high demand" on 2026-11-27) | 33 | the first analyst run on the machine |
+| Gemini Flash (`gemini-3.8-flash`) as `mid`'s dossier model: settled, it answers inside the schema, 8 of 21 dossiers from 30 November to 2 December 2026, the rest refused for load or quota (D236) | 33 | settled (the data audit) |
+| Daily bars of 510300 (its contract confirmed in CNH) and, asked for without an exchange, of VHVE, TIP1D, VDTA and SGLD; how many of `mid`'s dossiers and reviews the longer waits save (D236) | the data audit | the first collection and analyst run of v1.25.1 |
 | The SEC's quarterly `xbrl.idx` (pipe rows after a dashed line) and the bulk `companyfacts.zip` (one `CIK##########.json` a company) as `research replay load` reads them (`VERIFY-LIVE(the SEC's bulk files)`, D199): settled from the cloud [SEC ✓ 2026-12-23], `docs/knowledge/research-sources.md` | 35 | settled (37) |
 | Gemini Helium's reasoning and 120 answers inside 32,768 output tokens, and whether the reply's `usage` counts the reasoning in `completion_tokens` or only in its total (`VERIFY-LIVE(the exam's first batches)`, H19's first check) | 37 | the exam's first ten batches |
 | Gemma 4 31B on the free plan: its calls a day (H20 needs 100), a call of 24,000 characters within its tokens a minute, a system instruction, a temperature of 0, high reasoning and a structured answer (`VERIFY-LIVE(Gemma 4 on the free plan)`) | 41 | the first `research replay read --allowance` and first check, after H19's last call |
@@ -1333,6 +1436,40 @@ settles it.
 
 ## Follow-ups
 
+- **Markets the stock screen leaves out** (D241): London and Tel Aviv wait for the entry on pence below, Hong Kong for
+  the one on lots. Brussels, Lisbon, Vienna, Dublin, Stockholm, Copenhagen, Oslo, Helsinki, Singapore and New Zealand
+  have no venue in `venues.yaml`; the krona, Danish krone and Norwegian krone no conversion pair either.
+- **The ISIN of a share abroad:** on paper and with real money the owner gives it by hand. The N-PORT reports the
+  iShares US funds file with the SEC state each holding's ISIN, free: to be read when Session 38 reads N-PORT.
+- **The iShares UK site** answers the cloud container 400 ("Unknown site: uk"), so the funds read there kept no file.
+  If the machine is refused too, their files are the US site's or none.
+- **Shares quoted in pence and agorot** (London, Tel Aviv; D238): the order's limit and its status go in a hundredth
+  of the currency, trades and cash in the whole one. To build: one place that turns the quote into the currency
+  and the limit back, with both read from IBKR's `priceMagnifier`, and a paper round trip in each.
+- **Hong Kong's lots** differ by share and the bot does not know them, so an order there may be refused as an odd lot
+  after its conversion. The rules' `sizeIncrement` is the lot there and in Tokyo, not in Singapore or São Paulo
+  (`docs/knowledge/ibkr-orders.md`, "Lots"): read it where the venue says so. Until then, state `lot_size` in the
+  universe's entry.
+- **The yuan:** EUR.CNH never filled on paper. Shanghai's shares are declared in CNY and settle in CNH, which is to be
+  settled first.
+- **The trend brake in shadow (seen 2026-12-28):** the simulated book keeps no tax lots, so the core holds every trend
+  reduction ("the tax exceeds the benefit") and the simulated reserve would stay in shares through a fall. Paper and
+  live read their lots and sell. Simulated lots, or a reduction made without them in shadow alone, would close it.
+- **A closed idea's grade is in its own currency** (`engines/thesis/grading.py`), while H13 and H14 mark in the
+  base: in a currency that falls fast the grade flatters the idea. It matters once an idea in one is opened.
+- **The analyst does not see the currency outlook.** Its sheet shows inflation and policy rates by market; a line per
+  currency belongs with its next prompt version, when it may name shares outside the euro, the dollar and the franc.
+- **A currency hedge needs its own pre-registration** (owner, 1 December; D122): on the forecast alone a hedged class
+  earns the euro's rate, so its case is less risk, not more return.
+- **A company whose contract is replaced:** Sysco became Sysco Holdings on 16 December 2026, with a new CUSIP and
+  the same ticker, and IBKR answers "Contract details are not available" for the old conid. The two ideas on it
+  were never opened. An open one would have no price, which stops the whole book's valuation
+  (`capital/managed.py`), and nothing follows it to the new contract. It matters more if the book comes to trade
+  special situations (H20).
+- **TTF's curve:** ICEEU lists no future of it on any run; the contract is ICE Endex's. The code IBKR gives that
+  exchange and the root's symbol there are to be read before it is declared.
+- **GDELT:** six days held; HTTP 429 on every run of the laptop since 2 December, as from the cloud. Its lines
+  on the sheet need 20 days. Drop it if January brings none.
 - **Macro series nobody reads:** the BIS policy rates (12), credit gaps (4) and effective exchange rates (4),
   Japan's monetary base and dollar rate, and the Fed's excess bond premium and spread. Put the policy rates on
   the analyst's sheet or stop collecting them.
@@ -1381,6 +1518,9 @@ settles it.
   not in its year; and a London line quoted in pence would be read as pounds (none is pinned).
 - **Retired sessions (D212):** a line below that names Session 15, 16, 24 or 26 waits for nothing;
   it is read only if a new hypothesis brings that work back.
+- **The sale's spread (D224):** the gate prices the sale with the spread read at the purchase, and one
+  reading swings (`docs/knowledge/costs.md`). Change it only if the paper ideas' stored checks
+  (`thesis_live_checks`) show an idea let in by a spread that a later reading puts over the ceiling.
 - **Slippage (D224):** it is still assumed, on every round trip. The account's own fills measure it at
   live-small, not before: IBKR simulates the paper ones.
 - **Session 31:** live keeps `capital.satellite_ceiling` at H13's locked share ceiling (0.50) on the
@@ -1514,10 +1654,6 @@ settles it.
   `claude/blissful-lamport-8in96f` and `claude/session-4d-execution-ahadas`. The repository's
   description on GitHub still names the earlier design (reflexivity, risk parity, an AI that
   decides); it should say what README.md says.
-- The session that records the owner's paste from docs/RUNBOOK.md ("From the order test to the
-  reserve on paper") decides `o10164` on a conversion from IBKR's text (D101), in a pull request
-  of its own: until a conversion fills on paper no order in a foreign currency can be funded,
-  and Session 26, if it ever runs, waits for it.
 - **Owner:** `GEMINI_API_KEY` on the deployment machine (the analyst and the extractor are
   skipped without it, and say so) and the monthly budget (`llm.budget.monthly_usd`, US$5); the
   thesis book's exploration share before the live account (a tenth of investable capital unless

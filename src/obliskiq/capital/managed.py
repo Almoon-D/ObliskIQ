@@ -12,7 +12,9 @@
 
 **Investable capital** is ``min(managed, NAV - unmanaged) - reserved``, never below zero: the
 holdings no sleeve owns are counted but never traded, and every open withdrawal reservation comes
-off at once, so targets are recomputed on the reduced capital the moment a reservation exists.
+off at once, so no idea is sized on money the owner will take out. A reservation whose window has
+not opened yet (``capital.reservations.raise_days`` before it is due) is **waiting**: its money
+stays in the reserve, where it earns (``allocation.reserve_budget``, DECISIONS D240).
 
 Anything that cannot be read or valued — the NAV, a holding, a currency, an open reservation —
 manages nothing (honest degradation): the reader returns why instead of a number.
@@ -72,6 +74,7 @@ class CapitalView:
     ``whole_account`` the account's NAV less the book's holdings and the unmanaged ones.
     ``account_bound``: the capped book's own value is above what the account holds outside
     unmanaged holdings, so ``managed`` is the account's and not the book's.
+    ``waiting``: the part of ``reserved`` whose window has not opened, which stays invested.
     ``apart``: why the book's cash and holdings are not of the same moment, or a holding's units
     and price not of the same shares (``None``: they are); its value is then not the book's.
     """
@@ -88,11 +91,17 @@ class CapitalView:
     detail: str
     account_bound: bool = False
     apart: str | None = None
+    waiting: Decimal = ZERO
+
+    @property
+    def due(self) -> Decimal:
+        """The reservations whose window is open: the book's cash is theirs first."""
+        return self.reserved - self.waiting
 
     @property
     def unfunded(self) -> Decimal:
-        """How much of the open reservations the book's cash does not cover yet."""
-        return max(ZERO, self.reserved - max(self.book_cash, ZERO))
+        """How much of the reservations being raised the book's cash does not cover yet."""
+        return max(ZERO, self.due - max(self.book_cash, ZERO))
 
     def holding(self, conid: int) -> BookHolding | None:
         return next((h for h in self.holdings if h.conid == conid), None)
@@ -106,6 +115,7 @@ def compose(
     book_cash: Decimal | None,
     unmanaged: Decimal,
     reserved: Decimal,
+    waiting: Decimal = ZERO,
     holdings: Sequence[BookHolding] = (),
 ) -> CapitalView:
     """Managed and investable capital from the readings. ``book_cash`` is the book's own cash in
@@ -140,6 +150,7 @@ def compose(
         holdings=tuple(holdings),
         detail=detail,
         account_bound=bound,
+        waiting=waiting,
     )
 
 
@@ -165,6 +176,7 @@ class CapitalReader:
         self._valuer = valuer
         self._now = now
         self._pairs = tuple(settings.execution.currency.pairs)
+        self._raise_days = settings.capital.reservations.raise_days
         self._book = CappedBook(settings, directory=directory)
 
     @property
@@ -219,9 +231,11 @@ class CapitalReader:
             total += position.market_value * rate
         return total
 
-    async def reserved(self, cash: CashRead) -> Decimal | str:
-        """The open reservations in the base currency."""
-        total = ZERO
+    async def reserved(self, cash: CashRead) -> tuple[Decimal, Decimal] | str:
+        """The open reservations in the base currency, and the part of them still waiting for its
+        window."""
+        total = waiting = ZERO
+        today = self._now().date()
         for reservation in await self.open_reservations():
             rate = await self._valuer.rate(reservation.currency, cash)
             if rate is None:
@@ -229,7 +243,9 @@ class CapitalReader:
                     f"reservation {reservation.reservation_id}'s {reservation.currency} has no rate"
                 )
             total += reservation.amount * rate
-        return total
+            if reservation.raised_from(self._raise_days) > today:
+                waiting += reservation.amount * rate
+        return total, waiting
 
     async def open_reservations(self) -> list[WithdrawalReservation]:
         return await self._worker.run(capital_repo.reservations, [ReservationState.OPEN])
@@ -264,6 +280,7 @@ class CapitalReader:
         reserved = await self.reserved(cash)
         if isinstance(reserved, str):
             return reserved
+        promised, waiting = reserved
         book_cash: Decimal | None = None
         if self._settings.capital.mode == "cap":
             amounts = await self.virtual_cash(mode)
@@ -278,7 +295,8 @@ class CapitalReader:
             book_value=book_value,
             book_cash=book_cash,
             unmanaged=unmanaged,
-            reserved=reserved,
+            reserved=promised,
+            waiting=waiting,
             holdings=holdings,
         )
         doubts = await self._worker.run(open_doubts)

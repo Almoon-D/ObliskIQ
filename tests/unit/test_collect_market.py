@@ -20,6 +20,7 @@ import respx
 import yaml
 from fake_market import Chain, Option
 from market_rig import AFTER_CLOSE, ASML, EMIM, IBGM, SPX, SPY, MarketRig, build_market_rig
+from unpinned import CONID, CONTRACT, UNPINNED, add_unpinned, with_unpinned
 
 from obliskiq.calendars.service import Calendars
 from obliskiq.config import ObliskConfig
@@ -42,10 +43,10 @@ from obliskiq.store.share_changes import changes, changes_of
 
 SESSION = date(2026, 10, 21)
 XAMS = {"XAMS"}
-#: The universe's one unpinned instrument on XAMS, and the conid the fake search resolves it to.
-JDEP = 555001
 #: The other Amsterdam listings the universe pins: core candidates (Session 9).
 IEMA, TPSA = 100292766, 100292445
+#: Shanghai's CSI 300 fund: quoted in CNY, and a CNH contract to IBKR.
+CSI300 = 571433003
 
 
 @pytest.fixture
@@ -57,7 +58,7 @@ async def rig(
 ) -> AsyncIterator[MarketRig]:
     with respx.mock(assert_all_called=False) as router:
         built = await build_market_rig(
-            settings=shipped_settings,
+            settings=with_unpinned(shipped_settings),
             session=make_session(),
             router=router,
             calendars=calendars,
@@ -69,8 +70,8 @@ async def rig(
 
 def declare(rig: MarketRig, *conids: int) -> None:
     """The contract details IBKR answers for the universe's own declarations, and a contract
-    for its one unpinned instrument on XAMS."""
-    rig.market.contracts[JDEP] = ("JDEP", "AEB", "EUR")
+    for the unpinned instrument on XAMS."""
+    rig.market.contracts.update(CONTRACT)
     for declared in rig.settings.universe.instruments:
         if declared.conid in conids:
             rig.market.contracts[declared.conid] = (
@@ -99,10 +100,10 @@ async def test_pinned_instruments_are_confirmed_and_seeded_and_a_rerun_changes_n
     declare(rig, EMIM, IBGM, ASML, IEMA, TPSA)
     collection = await rig.collector.universe.run(XAMS)
     outcomes = {o.target: o for o in collection.outcomes}
-    assert set(outcomes) == {"EMIM", "IBGM", "ASML", "IEMA", "TPSA", "JDEP"}
+    assert set(outcomes) == {"EMIM", "IBGM", "ASML", "IEMA", "TPSA", UNPINNED}
     pinned = ("EMIM", "IBGM", "ASML", "IEMA", "TPSA")
     assert all(outcomes[s].ok and not outcomes[s].degraded for s in pinned)
-    assert outcomes["JDEP"].degraded  # resolved, not pinned
+    assert outcomes[UNPINNED].degraded  # resolved, not pinned
     assert collection.status == DEGRADED
     stored = await rig.store(repos.list_instruments, as_of=SESSION, include_superseded=False)
     assert {i.conid for i in stored} == {EMIM, IBGM, ASML, IEMA, TPSA}
@@ -113,14 +114,30 @@ async def test_pinned_instruments_are_confirmed_and_seeded_and_a_rerun_changes_n
     assert len(await rig.store(repos.list_instruments, as_of=SESSION, include_superseded=True)) == 5
 
 
+async def test_a_contract_in_another_currency_than_its_quote_is_confirmed_as_declared(
+    rig: MarketRig,
+) -> None:
+    csi300 = target(rig, CSI300)
+    rig.market.contracts[CSI300] = ("510300", "SEHKNTL", "CNH")  # what IBKR reports
+    collection = await rig.collector.universe.run({csi300.venue})
+    assert [(o.target, o.ok) for o in collection.outcomes] == [("510300", True)]
+    (stored,) = await rig.store(repos.list_instruments, as_of=SESSION, include_superseded=False)
+    assert (stored.conid, stored.currency) == (CSI300, "CNY")
+    rig.market.contracts[CSI300] = ("510300", "SEHKNTL", "HKD")
+    (refused,) = (await rig.collector.universe.run({csi300.venue})).outcomes
+    assert "not the declared CNH" in refused.reason
+
+
 async def test_a_pin_that_does_not_confirm_is_not_seeded_and_not_collected(rig: MarketRig) -> None:
     declare(rig, EMIM, IBGM, IEMA, TPSA)
-    del rig.market.contracts[JDEP]  # and the unpinned one resolves to nothing
+    del rig.market.contracts[CONID]  # and the unpinned one resolves to nothing
     rig.market.contracts[ASML] = ("ASML", "AEB", "USD")  # IBKR says another currency
     collection = await rig.collector.universe.run(XAMS)
     assert collection.status == PARTIAL
-    assert "JDEP on AEB resolved to 0 contracts" in str([o.reason for o in collection.outcomes])
-    collection.outcomes = [o for o in collection.outcomes if o.target != "JDEP"]
+    assert f"{UNPINNED} on AEB resolved to 0 contracts" in str(
+        [o.reason for o in collection.outcomes]
+    )
+    collection.outcomes = [o for o in collection.outcomes if o.target != UNPINNED]
     (failed,) = [o for o in collection.outcomes if not o.ok]
     assert failed.target == "ASML"
     assert "its pin does not confirm" in failed.reason
@@ -190,9 +207,10 @@ async def test_pinned_stock_candidates_are_seeded_as_tradable_shares(rig: Market
 
 
 def test_pin_in_file_writes_the_conid_and_keeps_every_comment(config_dir: Path) -> None:
+    add_unpinned(config_dir)
     path = config_dir / "universe.yaml"
     before = path.read_text(encoding="utf-8")
-    universe_module.pin_in_file(path, "JDEP", 12345)
+    universe_module.pin_in_file(path, UNPINNED, 12345)
     after = path.read_text(encoding="utf-8")
     assert after.count("conid: 12345") == 1
     assert len(after.splitlines()) == len(before.splitlines())
@@ -200,7 +218,7 @@ def test_pin_in_file_writes_the_conid_and_keeps_every_comment(config_dir: Path) 
         line for line in before.splitlines() if line.lstrip().startswith("#")
     ]
     with pytest.raises(Exception, match="no `conid: null`"):
-        universe_module.pin_in_file(path, "JDEP", 1)
+        universe_module.pin_in_file(path, UNPINNED, 1)
     with pytest.raises(Exception, match="declared 0 times"):
         universe_module.pin_in_file(path, "NOPE", 1)
 
@@ -208,11 +226,12 @@ def test_pin_in_file_writes_the_conid_and_keeps_every_comment(config_dir: Path) 
 def test_pin_in_file_writes_ibkrs_description_where_none_is_declared(config_dir: Path) -> None:
     """An unpinned instrument has no description either; pinning it writes IBKR's, quoted, so
     the vehicle selector's "pinned and described" gate can pass."""
+    add_unpinned(config_dir)
     path = config_dir / "universe.yaml"
-    universe_module.pin_in_file(path, "JDEP", 12345, 'JDE PEET\'S N.V. "A": #1')
+    universe_module.pin_in_file(path, UNPINNED, 12345, 'NEWCO\'S N.V. "A": #1')
     loaded = yaml.safe_load(path.read_text(encoding="utf-8"))
-    jdep = next(i for i in loaded["universe"]["instruments"] if i["symbol"] == "JDEP")
-    assert (jdep["conid"], jdep["description"]) == (12345, 'JDE PEET\'S N.V. "A": #1')
+    row = next(i for i in loaded["universe"]["instruments"] if i["symbol"] == UNPINNED)
+    assert (row["conid"], row["description"]) == (12345, 'NEWCO\'S N.V. "A": #1')
 
 
 # ── backfill ──
@@ -353,6 +372,17 @@ def test_a_bar_is_dated_by_its_venue_session_not_its_utc_date(rig: MarketRig) ->
     no_close = HistoryBar(start=tokyo_midnight, open=1, high=1, low=1, close=None, volume=1)
     assert session_bars(1, [no_close], timezone_of(rig, "XTKS")) == []
     assert years_before(date(2028, 2, 29), 2) == date(2026, 2, 28)
+
+
+def test_a_zero_ibkr_serves_is_a_missing_price(rig: MarketRig) -> None:
+    day = datetime(2026, 1, 19, 15, 0, tzinfo=UTC)  # 00:00 on the 20th in Seoul
+    served = [
+        HistoryBar(start=day, open=12650, high=13180, low=0, close=0, volume=1502462),
+        HistoryBar(start=day + timedelta(days=1), open=0, high=13215, low=0, close=13135, volume=1),
+    ]
+    (bar,) = session_bars(1, served, timezone_of(rig, "XKRX"))
+    assert bar.session_date == date(2026, 1, 21)
+    assert (bar.open, bar.high, bar.low, bar.close) == (None, 13215, None, 13135)
 
 
 # ── snapshots ──
@@ -555,7 +585,7 @@ async def test_a_job_records_every_step_and_a_broken_step_does_not_stop_the_next
     record = await rig.collector.run("collect:XAMS", SESSION, venues=XAMS)
     statuses = {o.name: o.status for o in record.outcomes}
     assert statuses["backfill"] == ERROR
-    assert statuses["universe"] == DEGRADED  # JDEP resolves but is not pinned
+    assert statuses["universe"] == DEGRADED  # one instrument resolves but is not pinned
     assert statuses["snapshots"] in (OK, PARTIAL, ERROR)
     assert statuses["curves"] == SKIPPED  # no root on XAMS
     assert list(statuses) == ["universe", "backfill", "snapshots", "chains", "curves"]

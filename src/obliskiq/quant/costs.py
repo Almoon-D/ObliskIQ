@@ -297,6 +297,11 @@ class CostBook:
             amount = min(amount, value * schedule.maximum_fraction_of_value)
         return CommissionEstimate(amount, None, schedule.id, unverified, schedule.scope_note)
 
+    @property
+    def conversion_currencies(self) -> frozenset[str]:
+        """The currencies a conversion's commission is charged in: pricing one needs their rate."""
+        return frozenset(s.currency for s in self._commissions if AssetClass.FX in s.asset_classes)
+
     def conversion_cost(
         self, value_base: Decimal, *, base: str, rate_to_base: Callable[[str], Decimal | None]
     ) -> ConversionCost:

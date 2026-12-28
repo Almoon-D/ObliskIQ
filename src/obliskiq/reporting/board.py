@@ -58,6 +58,9 @@ def _plan(digest: Digest) -> dict[str, Any]:
         },
         "core_budget": _text(plan.core_capital),
         "spendable": _text(plan.spendable),
+        "idle_cash": None
+        if plan.idle is None
+        else {reason.value: _text(amount) for reason, amount in plan.idle.parts},
         "core": None
         if portfolio is None
         else {

@@ -13,14 +13,15 @@ capital:
   cap_base: "1000"
 
   # The sleeve budgets, as shares of investable capital (managed less reserved less unmanaged).
-  # MASTER_PLAN §11 row 2: core 70, equity satellite 20, option premium 5 (at most 5, D88), cash at
-  # least 5. A sleeve with no active layer leaves its budget in the core, so until a Hunter test
-  # passes the reserve holds 95 (capital/budgets.py). The cash floor stays cash. QUOTED.
+  # MASTER_PLAN §11 row 2: core 74, equity satellite 20, option premium 5 (at most 5, D88), cash at
+  # least 1. A sleeve with no active layer leaves its budget in the core, so until a Hunter test
+  # passes the reserve holds 99 (capital/budgets.py). The cash floor stays cash and earns nothing,
+  # so it is only what fees and a day's price moves need (DECISIONS D240). QUOTED.
   budgets:
-    core: "0.70"
+    core: "0.74"
     equity_satellite: "0.20"
     option_premium: "0.05"
-    cash_floor: "0.05"
+    cash_floor: "0.01"
   # The most of investable capital the satellite, and so the thesis book, may hold on the live
   # account, whatever share its record has earned it: 0.50, H13's locked ceiling, which a value
   # above it cannot pass. The reserve gives up what the book commits (D196), so nothing else is
@@ -52,9 +53,20 @@ capital:
     tranche_days: 1
 
   reservations:
+    # Calendar days before a withdrawal's due date at which its money starts to be raised. Until
+    # then it stays in the reserve, where it earns; no idea may use it from the day it is
+    # announced. Fourteen leave a week of sessions before the last sale that settles in time, a
+    # run of holidays included. A judgement (DECISIONS D240).
+    raise_days: 14
     # Calendar days between the day a sale's cash settles and the withdrawal's due date, for the
     # conversion back to the base currency and the transfer out. A judgement.
     buffer_days: 2
+
+  idle:
+    # Money that waits is measured by the base currency's overnight rate (capital/idle.py). A rate
+    # whose last reading is older than this many days is not used: the longest run of days without
+    # one is Easter's or Christmas's, under a week. A judgement.
+    max_rate_age_days: 10
 
   planner:
     # How the reservation planner weighs a sale's costs, each in the base currency: the tax it adds

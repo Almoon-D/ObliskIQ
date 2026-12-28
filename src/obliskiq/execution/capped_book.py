@@ -16,7 +16,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 from collections import deque
 from collections.abc import Collection, Mapping, Sequence
-from datetime import date
+from datetime import UTC, date, datetime, time
 from decimal import Decimal
 
 from ..config.schema import ObliskConfig
@@ -80,6 +80,7 @@ class CappedBook:
         self._cap = settings.capital.cap_base
         self._base = settings.account.base_currency
         self._pairs = tuple(settings.execution.currency.pairs)
+        self._raise_days = settings.capital.reservations.raise_days
         self._directory = directory
         #: Whether the bot manages a capped book; otherwise the account's cash is the book's.
         self.applies = settings.capital.mode == "cap"
@@ -151,10 +152,42 @@ class CappedBook:
             for currency, amount in held.items()
         }
 
-    def _reserved(self, store: Store) -> dict[str, Decimal]:
-        """The withdrawals the owner has asked for, by currency."""
+    def _moved_by(self, conid: int) -> Collection[str]:
+        """The currencies a fill of ``conid`` moves; none for a contract nobody describes."""
+        pair = pair_of(conid, self._pairs)
+        if pair is not None:
+            return (pair.base, pair.quote)
+        instrument = self._directory.describe(conid)
+        return () if instrument is None else (instrument.currency,)
+
+    def idle_since(
+        self, store: Store, mode: ExecutionMode, currency: str, *, as_of: datetime
+    ) -> datetime | None:
+        """Since when the money in ``currency`` has lain still: the last fill or flow that moved
+        it, else the first cash read that showed any. ``None``: nothing says."""
+        moves = [
+            datetime.combine(flow.on, time(), tzinfo=UTC)
+            for flow in capital_repo.cash_flows(store, as_of=as_of.date())
+            if flow.live and flow.in_book and flow.currency == currency
+        ]
+        moves += [
+            entry.fill.executed_at
+            for entry in book_fills(repo.intent_fills(store), mode)
+            if entry.fill.executed_at <= as_of
+            and not is_test_conversion(entry)
+            and currency in self._moved_by(entry.fill.conid)
+        ]
+        if moves:
+            return max(moves)
+        return repo.cash_first_held(store, currency, as_of=as_of)
+
+    def _reserved(self, store: Store, *, as_of: date) -> dict[str, Decimal]:
+        """The withdrawals being raised on ``as_of``, by currency: until its window opens, a
+        withdrawal's money stays invested (``capital/managed.py``)."""
         reserved: dict[str, Decimal] = {}
         for reservation in capital_repo.reservations(store, [ReservationState.OPEN]):
+            if reservation.raised_from(self._raise_days) > as_of:
+                continue
             reserved[reservation.currency] = (
                 reserved.get(reservation.currency, ZERO) + reservation.amount
             )
@@ -163,12 +196,12 @@ class CappedBook:
     def spendable(
         self, store: Store, mode: ExecutionMode, rates: Mapping[str, Decimal], *, as_of: date
     ) -> Decimal | str:
-        """The book's cash less the open reservations, in the base currency; why, when it cannot
-        be valued."""
+        """The book's cash less the withdrawals being raised, in the base currency; why, when it
+        cannot be valued."""
         cash = self.cash(store, mode, as_of=as_of)
         if isinstance(cash, str):
             return cash
-        for currency, amount in self._reserved(store).items():
+        for currency, amount in self._reserved(store, as_of=as_of).items():
             cash[currency] = cash.get(currency, ZERO) - amount
         return _valued(cash, rates)
 
@@ -190,7 +223,7 @@ class CappedBook:
             return {
                 *(line.currency for line in cash.lines if line.rate_to_base is not None),
                 *(currency for currency, amount in owned.items() if amount != ZERO),
-                *self._reserved(store),
+                *self._reserved(store, as_of=as_of),
             }
 
         found: dict[str, Decimal] = {}

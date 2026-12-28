@@ -907,6 +907,20 @@ def cash_as_of(store: Store, *, as_of: datetime) -> AccountRead[CashBalance] | N
     )
 
 
+def cash_first_held(store: Store, currency: str, *, as_of: datetime) -> datetime | None:
+    """When a cash read first showed money in ``currency``; ``None`` when none has."""
+    row = store.execute(
+        "SELECT MIN(r.observed_at) AS first FROM account_reads r "
+        "JOIN cash_snap c ON c.read_id = r.read_id "
+        "WHERE r.kind = 'cash' AND r.observed_at <= ? AND c.currency = ? "
+        "AND CAST(c.cash AS REAL) > 0",
+        (stamp_text(as_of), currency),
+    ).fetchone()
+    if row["first"] is None:
+        return None
+    return read_stamp(row["first"], "account_reads", "observed_at")
+
+
 def _cash_from_row(row: sqlite3.Row, observed: datetime) -> CashBalance:
     table = "cash_snap"
     return _build(

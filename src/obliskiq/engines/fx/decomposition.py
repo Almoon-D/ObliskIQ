@@ -45,6 +45,7 @@ from ...grid.frames import (
     bar_frame,
     calendar_days,
     cpi_yoy,
+    currency_spec,
     fx_ratio,
     market_spec,
 )
@@ -132,18 +133,7 @@ class FxEngine:
         self._horizons = tuple(settings.grid.macro_board.change_horizons_months)
         self._fx = settings.fx_inflation
         self._catalog = MacroCatalog.from_settings(settings)
-        universe = settings.universe
-        regions = universe.macro_board.regions
-        base_region = next(
-            (
-                name
-                for name in sorted(regions)
-                if regions[name].currency is not None
-                and market_spec(universe, name).currency == self._base
-            ),
-            None,
-        )
-        self._base_spec = None if base_region is None else market_spec(universe, base_region)
+        self._base_spec = currency_spec(settings.universe, self._base)
         self._digest = inputs_hash(
             {"fx": repr(self._fx), "horizons": self._horizons, "base": self._base}
         )

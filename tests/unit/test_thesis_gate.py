@@ -13,6 +13,7 @@ from thesis_rig import HORIZON, ISIN, NOW, TODAY, approved, draft, facts, fill, 
 
 from obliskiq.config import ObliskConfig
 from obliskiq.domain.thesis import Conviction, ThesisSource, ThesisState, View
+from obliskiq.engines.fx.outlook import Kept
 from obliskiq.engines.thesis.book import Slot, base_size, position_size
 from obliskiq.engines.thesis.exits import exit_due
 from obliskiq.engines.thesis.friction import RoundTrip
@@ -140,6 +141,17 @@ def test_an_idea_that_passes_is_sized_in_whole_units(gate: ThesisGate) -> None:
     assert judged.passed
     assert judged.permanent == ()
     assert (judged.size_base, judged.quantity) == (D(125), D(2))  # two units at 45
+
+
+def test_an_idea_in_tokyo_is_sized_by_the_hundred(gate: ThesisGate) -> None:
+    """A lot of 100 at 45 yen is 27 euros at 0.006: 125 euros buy four of them, not 462 shares."""
+    yen = {"reference": D(45), "rate": D("0.006"), "lot": D(100)}
+    judged = gate.evaluate(thesis(), facts(**yen))
+    assert (judged.size_base, judged.quantity) == (D(125), D(400))
+    small = gate.evaluate(thesis(), facts(**yen, capital=D(200)))
+    (finding,) = small.findings
+    assert finding.code.value == "too_small"
+    assert "less than one lot of 100" in finding.reason
 
 
 def test_a_braked_entry_is_sized_at_the_brake_s_share_and_an_approved_one_keeps_its_size(
@@ -302,15 +314,70 @@ def test_the_most_an_entry_pays_is_the_last_price_the_gate_passes_and_its_spread
     gate: ThesisGate,
 ) -> None:
     idea = thesis(target=D(70))
-    last = highest_entry(idea, D(2), D(0))
+    last = highest_entry(idea, D(2), D(0), D(1))
     assert last == D(50)  # 20 to gain, 10 to lose
     assert gate.evaluate(idea, facts(reference=last)).passed
     above = gate.evaluate(idea, facts(reference=last + D("0.01")))
     assert codes(above.findings) == ["gain_to_loss"]
-    assert highest_entry(idea, D(2), D("0.005")) == D("50.25")
+    assert highest_entry(idea, D(2), D("0.005"), D(1)) == D("50.25")
     # The idea's own entry limit is never passed, by the spread either.
-    assert highest_entry(thesis(target=D(70), entry_max=D(48)), D(2), D("0.005")) == D(48)
-    assert highest_entry(thesis(target=D(70), entry_max=D(55)), D(2), D("0.005")) == D("50.25")
+    assert highest_entry(thesis(target=D(70), entry_max=D(48)), D(2), D("0.005"), D(1)) == D(48)
+    limited = thesis(target=D(70), entry_max=D(55))
+    assert highest_entry(limited, D(2), D("0.005"), D(1)) == D("50.25")
+
+
+# ── what its currency is expected to lose ──
+
+
+def losing(share: str) -> dict[str, Kept]:
+    return {"kept": Kept(D(share), "TRY is expected to lose 22.5% a year against EUR")}
+
+
+def test_an_idea_is_judged_again_after_what_its_currency_may_lose(gate: ThesisGate) -> None:
+    """At 45, a target of 60 pays three times the loss in lira; kept at 80 % it is worth 48."""
+    idea = thesis()
+    assert gain_to_loss(idea, D(45), D("0.8")) == D(3) / D(13)
+    judged = gate.evaluate(idea, facts(**losing("0.8")))
+    assert codes(judged.findings) == ["currency_loss"]
+    assert judged.permanent == ()  # another day's price or outlook may pass it
+    (found,) = judged.findings
+    assert "its 3.00 becomes a gain of 0.23 times the loss in EUR, below 2" in found.reason
+    assert "keeps 80.0% of its value (TRY is expected to lose 22.5% a year" in found.reason
+    gone = gate.evaluate(idea, facts(**losing("0.7")))
+    assert "no gain in EUR" in gone.findings[0].reason
+    assert gate.evaluate(idea, facts(**losing("0.98"))).passed
+
+
+def test_an_idea_that_fails_in_its_own_currency_says_that_alone(gate: ThesisGate) -> None:
+    judged = gate.evaluate(thesis(), facts(reference=D(55), **losing("0.8")))
+    assert codes(judged.findings) == ["gain_to_loss"]
+
+
+def test_a_currency_nothing_forecasts_withholds_the_idea(gate: ThesisGate) -> None:
+    kept = Kept(None, "nothing says what XXX may lose against EUR")
+    judged = gate.evaluate(thesis(), facts(kept=kept))
+    assert codes(judged.findings) == ["currency_unknown"]
+    assert judged.permanent == ()
+    assert judged.findings[0].reason == kept.words
+    # A price that is missing too is said beside it.
+    both = gate.evaluate(thesis(), facts(kept=kept, reference=None))
+    assert set(codes(both.findings)) == {"currency_unknown", "no_quote"}
+
+
+def test_only_the_gain_of_a_put_shrinks_with_its_currency() -> None:
+    """Its premium is paid today; what it brings is paid in the currency of that day."""
+    put = thesis(target=D(30), invalidation=D(50), view="bearish", expression="option")
+    assert gain_to_loss(put, D(45)) == D(3)
+    assert gain_to_loss(put, D(45), D("0.8")) == D("2.4")
+
+
+def test_the_most_an_entry_pays_falls_with_what_the_currency_keeps(gate: ThesisGate) -> None:
+    idea = thesis(target=D(70))
+    last = highest_entry(idea, D(2), D(0), D("0.9"))
+    assert last == D(45)
+    assert gate.evaluate(idea, facts(reference=last, **losing("0.9"))).passed
+    above = gate.evaluate(idea, facts(reference=last + D("0.01"), **losing("0.9")))
+    assert codes(above.findings) == ["currency_loss"]
 
 
 # ── the thesis's own exits ──

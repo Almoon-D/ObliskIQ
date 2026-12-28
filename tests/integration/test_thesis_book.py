@@ -14,6 +14,7 @@ from typing import Any
 import ideas_rig
 import pytest
 from alarm_rig import SPY, alarmed, confirmed
+from currency_rig import reading, seed_policy_rates
 from eligibility_double import AllowlistEligibility
 from service_rig import CURRENCY, EMIM, ServiceRig
 from thesis_rig import draft
@@ -75,6 +76,7 @@ CURRENCY.update({SPPW: "EUR", FCX: "USD", ALB: "USD", CCJ: "USD"})
 #: Monday 26 October 2026: 09:00 UTC is 10:00 on Xetra; the NYSE opens at 13:30 UTC.
 EUROPE = datetime(2026, 10, 26, 9, 0, tzinfo=UTC)
 NEW_YORK = datetime(2026, 10, 26, 14, 30, tzinfo=UTC)
+TOKYO = datetime(2026, 10, 26, 1, 0, tzinfo=UTC)
 MONDAY = EUROPE.date()
 HORIZON = "2027-04-30"
 #: Units a day that make an instrument near 45 trade as a large company's share does.
@@ -151,7 +153,7 @@ def walked(s: ServiceRig, conid: int, last: str) -> None:
 
 
 async def started(make: Any, shipped_settings: ObliskConfig, **kw: Any) -> ServiceRig:
-    paper = kw.pop("paper", False)
+    paper, usd = kw.pop("paper", False), kw.pop("usd", 3.6)
     s: ServiceRig = await make(settings=sized(shipped_settings, **kw), paper=paper)
     s.clock.wall.now = EUROPE
     await s.rig.reconciled()
@@ -161,6 +163,8 @@ async def started(make: Any, shipped_settings: ObliskConfig, **kw: Any) -> Servi
     quote(s, FCX, "45")
     await seed_bars(s, SPPW, 45.0)
     await seed_bars(s, FCX, 45.0)
+    if usd is not None:  # the dollar's policy rate, in per cent: what its outlook reads
+        await s.rig.store(lambda store: seed_policy_rates(store, MONDAY, usd=usd))
     return s
 
 
@@ -530,6 +534,63 @@ async def test_entries_wait_for_a_recent_reconciliation_and_a_dry_run_still_plan
     assert rehearsal.entries_blocked is None
 
 
+# ── what an instrument's currency is expected to lose (D239) ──
+
+
+async def dollars(s: ServiceRig, **levels: Any) -> ThesisPlan:
+    """A survey of one idea in dollars while New York trades."""
+    s.clock.wall.now = NEW_YORK
+    await idea(s, symbol="FCX", **levels)
+    return await surveyed(s)
+
+
+async def test_an_idea_waits_when_its_currency_eats_its_gain(
+    make: Any, shipped_settings: ObliskConfig
+) -> None:
+    """A dollar with interest at 40 % against the euro's 2.5 % keeps 85 % until the horizon: 15 to
+    gain and 5 to lose at 45 become 6 and 11."""
+    s = await started(make, shipped_settings, usd=40.0)
+    plan = await dollars(s)
+    assert (only(plan).action, codes(plan)) == ("wait", ["currency_loss"])
+    assert "its 3.00 becomes a gain of 0.57 times the loss in EUR" in only(plan).reason
+    assert "USD is expected to lose 26.8% a year against EUR" in only(plan).reason
+    assert not only(plan).ledger  # its own checks did not pass: nothing to grade
+    assert await book(s).apply(plan) == []
+    assert (await log(s))[-1].startswith("withheld: currency_loss: at 45")
+    assert (await state(s)).state is ThesisState.CANDIDATE
+    # The day the rates close, the same idea is entered.
+    await s.rig.store(lambda store: seed_policy_rates(store, MONDAY, usd=3.6))
+    assert only(await surveyed(s)).action == "enter"
+
+
+async def test_a_target_far_enough_pays_the_currency_and_its_order_is_capped_lower(
+    make: Any, shipped_settings: ObliskConfig
+) -> None:
+    s = await started(make, shipped_settings, usd=40.0)
+    plan = await dollars(s, target=D(90))
+    assert only(plan).action == "enter", plan.render()
+    assert only(plan).ledger
+    (entry,) = await book(s).apply(plan)
+    # 0.853 x (90 + 2 x 40) / 3 and 0.5 % for the spread; 56.95 were the dollar to keep its value.
+    assert entry.price_cap is not None
+    assert entry.price_cap.quantize(D("0.01")) == D("48.58")
+
+
+async def test_an_idea_waits_while_nothing_says_what_its_currency_may_lose(
+    make: Any, shipped_settings: ObliskConfig
+) -> None:
+    s = await started(make, shipped_settings, usd=None)
+    plan = await dollars(s)
+    assert (only(plan).action, codes(plan)) == ("wait", ["currency_unknown"])
+    assert "nothing says what USD may lose against EUR" in only(plan).reason
+    assert not only(plan).ledger
+    assert await book(s).apply(plan) == []
+    await idea(s)  # an idea in the base currency asks for nothing
+    s.clock.wall.now = EUROPE
+    in_euros = next(d for d in (await surveyed(s)).decisions if d.thesis.thesis_id == 2)
+    assert in_euros.action == "enter"
+
+
 async def test_entries_wait_for_the_kill_switch_a_freeze_the_venue_and_cash(
     make: Any, shipped_settings: ObliskConfig
 ) -> None:
@@ -722,6 +783,8 @@ async def test_a_universe_instrument_nobody_describes_waits(
 # ── a share outside the universe file ──
 
 TOYOTA, TOYOTA_CONID, TOYOTA_ISIN = "jp:toyota_motor", 13976, "JP3633400001"
+EURJPY = 14321016
+CURRENCY.update({TOYOTA_CONID: "JPY", EURJPY: "JPY"})
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures" / "ishares"
 
 
@@ -734,10 +797,8 @@ async def toyota(s: ServiceRig, **changes: Any) -> Thesis:
         config=s.path.settings.collectors.candidates,
     )
     await s.rig.store(universe_repo.save_holdings, parsed.file, parsed.lines)
-    return await idea(
-        s, symbol=None, candidate=TOYOTA, isin=TOYOTA_ISIN, target=D(4000),
-        invalidation=D(2500), **changes,
-    )  # fmt: skip
+    levels = {"target": D(4000), "invalidation": D(2500)}
+    return await idea(s, symbol=None, candidate=TOYOTA, isin=TOYOTA_ISIN, **{**levels, **changes})
 
 
 async def test_a_stock_candidate_is_resolved_pinned_and_described_then_judged(
@@ -835,6 +896,46 @@ async def test_a_failed_conversion_places_no_entry(
     (entry,) = await thesis_intents(s)
     assert entry.state is IntentState.STAGED
     assert (await state(s)).state is ThesisState.APPROVED
+
+
+async def test_a_share_in_tokyo_is_bought_by_the_lot_with_yen_converted_for_it(
+    make: Any, shipped_settings: ObliskConfig
+) -> None:
+    s = await started(make, shipped_settings, paper=True)
+    s.broker.settle_cash = True
+    s.broker.pairs[EURJPY] = ("EUR", "JPY")
+    s.broker.rules_by_conid[EURJPY] = {
+        "orderTypes": ["limit"],
+        "incrementRules": [{"lowerEdge": 0.0, "increment": 0.005}],
+    }
+    s.broker.quote(EURJPY, bid="169.99", ask="170.01", last="170", sigma="8%")
+    s.broker.contracts[TOYOTA_CONID] = ("7203", "TSEJ", "JPY")
+    yen_rate = reading("IRSTCI01JPM156N", 2.5, on=MONDAY)  # the euro's: the yen keeps its value
+    await s.rig.store(repos.upsert_macro, [yen_rate])
+    s.clock.wall.now = TOKYO
+    await s.rig.reconciled()
+    await toyota(s, target=D(1200), invalidation=D(800))
+    await cycle(s)  # pinned
+    quote(s, TOYOTA_CONID, "900")
+    await seed_bars(s, TOYOTA_CONID, 900.0, volume=LIQUID)
+    plan = await cycle(s)
+    assert only(plan).action == "enter", plan.render()
+    # 1,250 euros at 170 yen are 236 shares of 900 yen: two lots of a hundred.
+    (buy,) = stock_orders(s, TOYOTA_CONID)
+    assert (buy["side"], buy["quantity"]) == ("BUY", 200)
+    # What they cost at the limit, 180,000 yen less four cents a share, and the buffer of 100
+    # euros in yen, for euros at no less than 169.66.
+    (conversion,) = s.conversions()
+    assert (conversion["conid"], conversion["side"]) == (EURJPY, "SELL")
+    assert (conversion["price"], conversion["quantity"]) == (169.66, 1162)
+    s.rig.clock.advance(1)
+    s.fill_working()
+    s.rig.clock.advance(1)
+    await s.service.jobs.heartbeat()
+    (stop,) = [o for o in s.broker.live() if o.conid == TOYOTA_CONID]
+    assert (stop.side, stop.quantity, stop.aux_price) == ("SELL", D(200), D(800))
+    found = await s.path.reconciler.run()
+    assert found.findings == ()
 
 
 async def test_an_entry_on_paper_is_funded_placed_and_protected_and_leaves_without_its_stop(
@@ -1449,7 +1550,7 @@ async def test_the_reserve_sells_nothing_for_an_idea_real_money_may_not_buy(
 ) -> None:
     """The one sale a cycle is left for the owner's idea behind it."""
     s = await small_account(make, shipped_settings, cap_base=100000)
-    s.broker.cash = {"EUR": (D(3000), None)}
+    s.broker.cash = {"EUR": (D(2000), None)}
     s.broker.nav = D(100000)
     await analyst_idea(s)
     await idea(s)
@@ -1459,6 +1560,26 @@ async def test_the_reserve_sells_nothing_for_an_idea_real_money_may_not_buy(
     assert [f.code.value for f in first.findings] == ["no_cash", "not_proven"], plan.render()
     assert (first.action, second.action) == ("wait", "fund"), plan.render()
     assert len(reserve.asked) == 1
+
+
+async def test_the_reserve_raises_what_the_conversion_needs_beside_the_idea(
+    make: Any, shipped_settings: ObliskConfig
+) -> None:
+    """An idea in dollars: its size, the conversion's limit and the dollars' working balance."""
+    s = await small_account(make, shipped_settings, cap_base=100000)
+    s.broker.cash = {"EUR": (D(2000), None)}
+    s.broker.nav = D(100000)
+    await idea(s, symbol="FCX")
+    reserve = _Reserve()
+    plan = await book(s, funding=reserve).survey(ExecutionMode.LIVE)
+    funded = only(plan)
+    assert funded.action == "fund", plan.render()
+    assert funded.size_base is not None
+    currency = s.path.settings.execution.currency
+    floor = D(100000) * s.path.settings.capital.budgets.cash_floor
+    free = D(2000) - s.path.settings.execution.pretrade.cash_floor - floor - currency.buffer_base
+    (need,) = reserve.asked
+    assert need == funded.size_base * (1 + currency.limit_fraction) - free
 
 
 async def test_an_idea_of_the_analyst_already_held_leaves_whatever_its_conditions(

@@ -145,8 +145,8 @@ def week_of(day: date) -> tuple[date, date]:
 
 
 def names(symbol: str) -> re.Pattern[str]:
-    """A line names ``symbol`` when it appears as a word of its own."""
-    return re.compile(rf"(?<![A-Za-z0-9.]){re.escape(symbol)}(?![A-Za-z0-9])")
+    """A line names ``symbol`` when it appears as a word of its own (``BMW`` is not ``BMW.DE``)."""
+    return re.compile(rf"(?<![A-Za-z0-9.]){re.escape(symbol)}(?![A-Za-z0-9]|\.[A-Z])")
 
 
 def lines_for(
@@ -270,7 +270,7 @@ def _envelope(content: str, key: str) -> list[object]:
 
 
 def taken_by(open_theses: Sequence[Thesis]) -> dict[str, str]:
-    return {thesis.instrument.symbol: f"open thesis {thesis.ref}" for thesis in open_theses}
+    return {thesis.instrument.sheet_symbol: f"open thesis {thesis.ref}" for thesis in open_theses}
 
 
 def parse_drafts(
@@ -381,6 +381,8 @@ class _Tally:
     failed: int = 0
     calls: list[AnalystCall] = field(default_factory=list)
     proposals: list[Proposal] = field(default_factory=list)
+    #: The models a call of this run failed on: each later call to one is tried once.
+    refusing: set[str] = field(default_factory=set)
 
     def add(self, call: AnalystCall) -> None:
         self.spent += call.cost_usd
@@ -469,6 +471,8 @@ class Analyst:
         self._policy = dataclasses.replace(
             RetryPolicy.from_settings(settings.http),
             timeout_seconds=float(config.request_timeout_seconds),
+            base_delay_seconds=config.retry_base_delay_seconds,
+            max_delay_seconds=config.retry_max_delay_seconds,
         )
         #: The sheet's sections are in the hash: a replay segment is never the forward one (H15).
         self.prompt_hash = analyst_prompt_hash(settings, segment, sections=sections)
@@ -681,7 +685,7 @@ class Analyst:
         owed = [t for t in targets if t.thesis_id not in done][: max(0, cap - len(done))]
         for thesis in owed:
             facts = lines_for(
-                sheet, thesis.instrument.symbol, (), self._config.dossier.context_sections
+                sheet, thesis.instrument.sheet_symbol, (), self._config.dossier.context_sections
             )
             messages = self._messages(
                 REVIEW_SYSTEM,
@@ -776,8 +780,11 @@ class Analyst:
             for _ in range(self._config.retries_on_invalid + 1):
                 attempts += 1
                 try:
-                    reply = await self._call(step, messages, schema)
+                    reply = await self._call(
+                        step, messages, schema, once=step.model.model_id in tally.refusing
+                    )
                 except Exception as exc:  # the call failed: nothing of it is used
+                    tally.refusing.add(step.model.model_id)
                     status, problem = ExtractionStatus.FAILED, f"{type(exc).__name__}: {exc}"
                     break
                 used_in += reply.input_tokens
@@ -828,7 +835,12 @@ class Analyst:
         return _Asked(stored, parsed if status is ExtractionStatus.OK else None)
 
     async def _call(
-        self, step: _Pass, messages: list[dict[str, str]], schema: dict[str, object]
+        self,
+        step: _Pass,
+        messages: list[dict[str, str]],
+        schema: dict[str, object],
+        *,
+        once: bool,
     ) -> Reply:
         return await TRANSPORTS[step.provider.protocol](
             self._client,
@@ -839,7 +851,7 @@ class Analyst:
             schema=schema,
             temperature=self._config.temperature,
             max_tokens=step.max_output_tokens,
-            policy=self._policy,
+            policy=dataclasses.replace(self._policy, retries=0) if once else self._policy,
             worst_input_tokens=self._input_tokens(messages),
             api_version=step.provider.api_version,
             effort=step.model.effort,

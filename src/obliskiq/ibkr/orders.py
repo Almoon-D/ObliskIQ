@@ -134,21 +134,30 @@ def _number(value: Decimal) -> int | float:
     return int(value) if value == value.to_integral_value() else float(value)
 
 
-def _conversion_units(terms: OrderTerms, amount: Decimal) -> Decimal:
-    """A conversion's size in the pair's base currency, whole units rounded down: the euros a
-    sell of EUR.USD gives up, or those a buy brings in at its limit.
+def _conversion_units(terms: OrderTerms) -> Decimal:
+    """A conversion's size in the pair's base currency: the euros a sell of EUR.USD gives up, or
+    those a buy brings in at its limit.
 
-    IBKR's tutorial sends ``quantity`` beside ``fxQty`` and a body without it was refused on
-    paper (docs/knowledge/ibkr-orders.md). The tutorial shows only a buy, where the amount
-    transferred to is the base; a sell sends the base too, so either reading of ``quantity``
-    converts no more than ``fxQty``. A sell (2026-12-01) and a buy (2026-12-07) filled on paper.
+    Whole units, rounded down: at its limit or better the order never takes more of the currency
+    it converts from than ``cash_quantity``, the amount the gate cleared. Raises ``ValueError``
+    when that amount is less than one unit.
     """
+    amount = terms.cash_quantity
+    if amount is None:  # pragma: no cover - OrderTerms refuses it
+        raise ValueError("a conversion is sized in cash")
     units = amount / terms.price.limit if terms.side is OrderSide.BUY else amount
-    return max(units.to_integral_value(rounding=ROUND_DOWN), Decimal(1))
+    units = units.to_integral_value(rounding=ROUND_DOWN)
+    if units < 1:
+        raise ValueError(f"a conversion of {amount} is less than one unit of the pair at its limit")
+    return units
 
 
 def order_body(terms: OrderTerms, *, coid: str, account_id: str) -> dict[str, Any]:
-    """The order as IBKR's ``orders`` endpoint takes it. Every order type it emits is capped."""
+    """The order as IBKR's ``orders`` endpoint takes it. Every order type it emits is capped.
+
+    A currency conversion is an ordinary limit order on the pair, in units of its base currency:
+    IBKR refuses its own conversion flag (``isCcyConv``) without a reason (DECISIONS D237).
+    """
     price = terms.price
     body: dict[str, Any] = {"acctId": account_id, "cOID": coid, "side": terms.side.value}
     if terms.venue == SMART_ROUTER:
@@ -168,11 +177,7 @@ def order_body(terms: OrderTerms, *, coid: str, account_id: str) -> dict[str, An
             body["strategy"] = price.strategy
             body["strategyParameters"] = {p.name: p.value for p in price.parameters}
     if terms.conversion:
-        if terms.cash_quantity is None:  # pragma: no cover - OrderTerms refuses it
-            raise ValueError("a conversion is sized in cash")
-        body["isCcyConv"] = True
-        body["fxQty"] = _number(terms.cash_quantity)
-        body["quantity"] = _number(_conversion_units(terms, terms.cash_quantity))
+        body["quantity"] = _number(_conversion_units(terms))
     elif terms.quantity is not None:
         body["quantity"] = _number(terms.quantity)
     elif terms.cash_quantity is not None:

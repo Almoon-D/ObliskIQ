@@ -11,8 +11,10 @@ every gate) and that:
    cannot be told apart and is refused;
 3. moves with the vehicle: the correlation of their returns (``vehicles.correlation``), measured
    on research history by the caller (:mod:`obliskiq.research.tracking`), is at least
-   ``vehicles.swap_partners.min_correlation``. An unmeasured correlation refuses: a partner whose
-   tracking nobody has measured is not a partner.
+   ``vehicles.swap_partners.min_correlation``. An unmeasured correlation refuses a partner on
+   another index, whose tracking nobody has measured; one that tracks the same index, both hedged
+   or neither, moves with the vehicle by construction, so only a measured correlation below the
+   floor refuses it (DECISIONS D240).
 
 Every candidate that is not a partner says why.
 
@@ -35,7 +37,8 @@ from .vehicle_selector import RankedVehicle, Selection
 @dataclass(frozen=True, slots=True)
 class Partner:
     symbol: str
-    correlation: float
+    #: ``None``: not measured, and the partner tracks the same index.
+    correlation: float | None
     reason: str
 
 
@@ -135,6 +138,14 @@ class SwapPartners:
         reading = correlations.get((held.symbol, symbol))
         if reading is None or reading.value is None:
             why = "no reading was taken" if reading is None else reading.describe()
+            twin = index is not None and index == held_identity.tracked_index
+            if twin and candidate.hedged is held.hedged:
+                return Partner(
+                    symbol,
+                    None,
+                    f"issuer {identity.issuer}, the same index {index}; correlation with "
+                    f"{held.symbol} {why}",
+                )
             return PartnerRefusal(symbol, f"correlation with {held.symbol} {why}")
         floor = self._config.min_correlation
         if Decimal(repr(reading.value)) < floor:

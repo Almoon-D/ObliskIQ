@@ -51,6 +51,7 @@ from ..store import universe as universe_repo
 from ..store.worker import StoreWorker
 from ..util.http import RetryPolicy, get_with_retry
 from .market.plumbing import Collection, Pacer, failure_text
+from .stocks.abroad import normalised_name
 
 STEP = "candidates"
 ISHARES = "iShares"
@@ -143,14 +144,6 @@ def holdings_date(line: str, formats: Sequence[str]) -> date:
         except ValueError:
             continue
     raise DataSourceError(f"the holdings date {value!r} is in none of the known forms")
-
-
-def normalised_name(name: str, noise: Iterable[str]) -> str:
-    """The company's name without punctuation and the configured noise words."""
-    dropped = set(noise)
-    words = re.sub(r"[^A-Z0-9 ]", " ", name.upper()).split()
-    kept = [word for word in words if word not in dropped]
-    return " ".join(kept or words)
 
 
 def candidate_key(country: str | None, name: str, noise: Iterable[str]) -> str:
@@ -375,6 +368,14 @@ class CandidateCollector:
 
     async def run(self, *, dry_run: bool = False, force: bool = False) -> Collection:
         collection = Collection(STEP)
+        await self.refresh(collection, dry_run=dry_run, force=force)
+        await self._scan(collection, self._now(), dry_run=dry_run)
+        return collection
+
+    async def refresh(
+        self, collection: Collection, *, dry_run: bool = False, force: bool = False
+    ) -> None:
+        """Download each holdings file whose newest one held is ``refresh_days`` old."""
         now = self._now()
         held = {
             f.fund_symbol: f
@@ -399,8 +400,6 @@ class CandidateCollector:
             if not dry_run:
                 await self._worker.run(universe_repo.save_holdings, parsed.file, parsed.lines)
             collection.succeeded(declared.symbol, len(parsed.lines), held=str(parsed.file.as_of))
-        await self._scan(collection, now, dry_run=dry_run)
-        return collection
 
     async def _download(self, fund: str, url: str, now: datetime) -> ParsedHoldings:
         content = await self._fetch(url)

@@ -311,7 +311,8 @@ class FakeBroker:
         if order.sec_type == "CASH":
             self._convert(order, amount, Decimal(price))
         elif not self.stale_positions:
-            held, currency = self.positions.get(order.conid, (Decimal(0), "USD"))
+            listed = self.contracts.get(order.conid, ("", "", "USD"))[2]
+            held, currency = self.positions.get(order.conid, (Decimal(0), listed))
             signed = amount if order.side == "BUY" else -amount
             self.positions[order.conid] = (held + signed, currency)
             if self.settle_cash:
@@ -337,13 +338,23 @@ class FakeBroker:
 
     def _convert(self, order: FakeOrder, amount: Decimal, rate: Decimal) -> None:
         """A conversion of ``amount`` of the pair's base currency at ``rate`` (quote per base):
-        both balances move, and the commission, reported in the quote currency, leaves the base."""
+        both balances move, and the commission, reported in the quote currency, leaves the base.
+        A currency the ledger did not list is listed from then on, with its rate."""
         base, quote = self.pairs[order.conid]
+        self.cash.setdefault(quote, (Decimal(0), 1 / rate))
         sign = 1 if order.side == "BUY" else -1
         fee = Decimal("1.00") / rate
         for currency, change in ((base, sign * amount - fee), (quote, -sign * amount * rate)):
             cash, known = self.cash.get(currency, (Decimal(0), None))
             self.cash[currency] = (cash + change, known)
+
+    def conversions(self) -> list[dict[str, Any]]:
+        """The orders sent on a spot pair."""
+        return [body for body in self.placements if body.get("conid") in self.pairs]
+
+    def securities(self) -> list[dict[str, Any]]:
+        """The orders sent on anything else."""
+        return [body for body in self.placements if body.get("conid") not in self.pairs]
 
     def live(self) -> list[FakeOrder]:
         return [o for o in self.orders.values() if o.status not in ("Filled", "Cancelled")]
@@ -386,12 +397,12 @@ class FakeBroker:
             coid=coid,
             conid=conid,
             side=body["side"],
-            quantity=Decimal(str(body.get("quantity", body.get("cashQty", body.get("fxQty", 0))))),
+            quantity=Decimal(str(body.get("quantity", body.get("cashQty", 0)))),
             order_type=body["orderType"],
             price=Decimal(str(body["price"])),
             aux_price=Decimal(str(body["auxPrice"])) if "auxPrice" in body else None,
             tif=body["tif"],
-            sec_type="CASH" if body.get("isCcyConv") else "STK",
+            sec_type="CASH" if conid in self.pairs else "STK",
             hidden_reads=self.listing_delay,
             body=body,
         )
@@ -402,12 +413,10 @@ class FakeBroker:
         if self.lose_next_answer:
             self.lose_next_answer = False
             raise httpx.ReadTimeout("the answer was lost after the order was taken")
-        return httpx.Response(
-            200,
-            json=[
-                {"order_id": order.order_id, "order_status": "Submitted", "encrypt_message": "1"}
-            ],
-        )
+        answer = {"order_id": order.order_id, "order_status": "Submitted", "encrypt_message": "1"}
+        if order.sec_type == "CASH":  # the odd-lot notice comes with the acceptance
+            answer |= {"warning_message": "399", "text": "routed as an odd lot order"}
+        return httpx.Response(200, json=[answer])
 
     def _place(self, request: httpx.Request, account: str) -> httpx.Response:
         body = self._json(request)
@@ -427,6 +436,8 @@ class FakeBroker:
                     "already registered."
                 },
             )
+        if order.get("isCcyConv"):  # refused without a reason, as IBKR does (DECISIONS D237)
+            return httpx.Response(200, json={"error": "Order couldn't be submitted"})
         pending = Pending(order_id=None, body=order, questions=self.questions)
         self.questions = deque()
         if pending.questions:

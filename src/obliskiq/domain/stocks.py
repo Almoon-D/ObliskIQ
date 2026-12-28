@@ -1,6 +1,7 @@
 """What the stock collector keeps for the thesis book's stock screen (MASTER_PLAN §5.5; DECISIONS
 D180): the SEC's listings, snapshot by snapshot, the names that left them, each company's SIC,
-the XBRL frame values the screen reads, and Yahoo's daily bars.
+the XBRL frame values the screen reads, and Yahoo's daily bars; and, for the shares listed
+elsewhere, their listing and their annual accounts (DECISIONS D241).
 
 Every record carries ``known_at``, the instant it was collected: a read as of a date sees only
 what had been collected by its end. Nothing here is a price history before the first run.
@@ -12,7 +13,7 @@ from datetime import date
 
 from pydantic import Field, NonNegativeFloat, PositiveInt
 
-from .base import DomainModel, NonEmptyText, UtcDatetime
+from .base import CountryCode, CurrencyCode, DomainModel, NonEmptyText, UtcDatetime
 from .calendar import Mic
 
 
@@ -61,6 +62,37 @@ class StockFact(DomainModel):
     period_end: date
     value: float
     accession: NonEmptyText
+    known_at: UtcDatetime
+
+
+class StockAbroad(DomainModel):
+    """A share listed outside the SEC's exchanges, as the newest holdings files of the universe's
+    funds name it (``data/stocks/abroad.py``)."""
+
+    #: Yahoo's symbol (``7203.T``): what its bars are stored under and what the sheet calls it.
+    symbol: NonEmptyText
+    #: The exchange's own ticker, and that exchange as IBKR names it.
+    ticker: NonEmptyText
+    exchange: NonEmptyText
+    venue: Mic
+    currency: CurrencyCode
+    name: NonEmptyText
+    #: The company, whatever its share classes and listings (``Holding.candidate_key``).
+    company: NonEmptyText
+    #: The grid's sector and the issuer's country, as the fund states them.
+    sector: NonEmptyText
+    country: CountryCode
+
+
+class StockAccount(DomainModel):
+    """One of the screen's inputs from a company's annual accounts as Yahoo serves them, read on
+    ``known_at``, in the accounts' currency. A later read that differs is a new record."""
+
+    symbol: NonEmptyText
+    input: NonEmptyText
+    period_end: date
+    currency: CurrencyCode
+    value: float
     known_at: UtcDatetime
 
 

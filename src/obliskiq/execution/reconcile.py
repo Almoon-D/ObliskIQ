@@ -24,7 +24,8 @@ a positions and a cash snapshot) and compares:
   deposit that arrived, a withdrawal that left), which is stamped and explains it; anything else
   is an unexplained cash event (``cash_events``) that freezes new buys until the owner classifies
   it (a dividend, interest, a fee, an unannounced deposit; ``obliskiq cash classify``). A negative
-  balance is always drift: no leverage.
+  balance is a loan and always drift, but for one in a currency no pair converts into, which the
+  bot neither made nor can mend: the owner's acceptance holds until it grows beyond the tolerance.
 
 * **The capped book's cash** (``capital.mode: cap``). The account can hold plenty while the
   managed book has spent more than its own: a negative ``execution/capped_book.py`` value beyond
@@ -205,13 +206,7 @@ class Reconciler:
         for position in positions.positions:
             if position.quantity != 0:
                 findings += await self.register(position.conid)
-        findings += [
-            _freeze(
-                "negative_cash", f"{line.currency} is {line.cash}: a negative balance is a loan"
-            )
-            for line in cash.lines
-            if line.cash < 0
-        ]
+        findings += self._negative(cash, () if anchor is None else anchor[1].rows)
         if anchor is not None:
             since = anchor[0].observed_at
             fills = await self._worker.run(repo.fills_between, since=since, as_of=now)
@@ -343,7 +338,7 @@ class Reconciler:
         findings = []
         for order in live.orders:
             if order.coid is None or (order.sec_type or "").upper() == CONVERSION_SEC_TYPE:
-                continue  # a conversion's fills are in the pair's base currency, not its size
+                continue  # a conversion's fills are checked by the cash they moved
             have = sum((fill.quantity for fill in recorded.get(order.coid, [])), ZERO)
             if (order.filled_quantity or ZERO) > have:
                 findings.append(
@@ -460,6 +455,34 @@ class Reconciler:
 
     # ── cash ──
 
+    def _negative(self, cash: CashRead, accepted: Sequence[CashBalance]) -> list[ReconcileFinding]:
+        """The currencies below zero: drift. One the bot has no pair to convert into is not its
+        own and it cannot mend it: accepted by the owner (a green run holds one only so), it is
+        noted while it does not grow."""
+        convertible = {self._base} | {c for pair in self._pairs for c in (pair.base, pair.quote)}
+        before = {
+            row.currency: row.cash
+            for row in accepted
+            if row.cash < 0 and row.currency not in convertible
+        }
+        findings: list[ReconcileFinding] = []
+        for line in cash.lines:
+            if line.cash >= 0:
+                continue
+            detail = f"{line.currency} is {line.cash}: a negative balance is a loan"
+            known = before.get(line.currency)
+            if known is not None and line.cash >= known - self._margin(line.rate_to_base):
+                findings.append(_note("negative_cash_accepted", f"{detail} the owner accepted"))
+            else:
+                findings.append(_freeze("negative_cash", detail))
+        return findings
+
+    def _margin(self, rate_to_base: Decimal | None) -> Decimal:
+        """``cash_tolerance_base`` in a currency; none where its rate is unknown."""
+        if rate_to_base is None or rate_to_base <= 0:
+            return ZERO
+        return self._tolerance / rate_to_base
+
     async def _book_cash(self, cash: CashRead, now: datetime) -> list[ReconcileFinding]:
         """The capped book's own cash, of the book the mode runs."""
         if not self._capped.applies:
@@ -515,8 +538,7 @@ class Reconciler:
                 for moved in recorded
                 for flow in known
             ]
-            rate = None if line is None else line.rate_to_base
-            tolerance = ZERO if rate is None or rate <= 0 else self._tolerance / rate
+            tolerance = self._margin(None if line is None else line.rate_to_base)
             if any(abs(held - value) <= tolerance for value in expected):
                 continue
             detail = (

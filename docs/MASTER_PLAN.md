@@ -409,10 +409,13 @@ honest test is forward: the book exists to produce that record and to trade on i
   from a company's own filings (below); the owner, through
   `obliskiq idea add` and later the cockpit; a detector or pattern once its test is
   sufficient. The engine runs without the owner.
-- **The stock screen** (DECISIONS D180). Today's listed US common stocks that pass the
-  account's floors, with their free SEC fundamentals and free prices, collected forward and
-  kept, so a name that later disappears stays in the store. The fact sheet shows the top of
-  a ranking by cheapness, quality and industry trend, each line labelled untested. The
+- **The stock screen** (DECISIONS D180, D241). Today's listed common stocks that pass the
+  account's floors: the US ones on the SEC's lists with its fundamentals, and those abroad that
+  the iShares funds of the universe hold, on the exchanges whose currency the bot converts
+  (`stocks.abroad.exchanges`), with Yahoo's annual accounts. All with free prices, collected
+  forward and kept, so a name that later disappears stays in the store. The fact sheet shows the
+  top of one ranking by cheapness, quality and industry trend, each name scored among those quoted
+  in its own currency and each line labelled untested. The
   analyst may write theses from it, as a segment of its own; the screen sizes nothing, has
   no weight in any gate and no performance record of its own. A collection that fails or is
   throttled is a status, never a delisting. A name's first read loads the trend window's
@@ -452,7 +455,8 @@ honest test is forward: the book exists to produce that record and to trade on i
   instrument outside the universe file is resolved through IBKR's contract search and joins
   the order path's directory before it trades; one that cannot be resolved, or whose venue
   has no calendar, is refused. A US stock on the SEC's listings enters under the SEC's
-  identity; it reaches a broker only with its ISIN, which the tax lots are kept by (D195).
+  identity, a share the screen reads abroad under Yahoo's symbol of that one listing; either
+  reaches a broker only with its ISIN, which the tax lots are kept by (D195, D241).
 - **Direction.** Long only (§2). A bearish view is a thesis on what holds or gains in a fall
   (a cash fund, government bonds, gold) or a long put; the book never shorts and holds no
   inverse product. A slot without a thesis holds nothing of its own: its capital stays in
@@ -474,6 +478,11 @@ honest test is forward: the book exists to produce that record and to trade on i
   one in the quote the idea was priced on, when that quote is fresh, two-sided and of the venue's
   session; without one it is the friction tier's assumption, which is stricter for anything but a
   large company (DECISIONS D224).
+- **The currency of an idea** (DECISIONS D239). What a currency is expected to lose against the base is
+  forecast from its inflation and its policy rate beside the base's (`engines/fx/outlook.py`). From
+  `fx_inflation.outlook.min_gap` a year the gain-to-loss ratio must also hold after that loss until the
+  horizon; a smaller loss, or a gain, is shown and not counted, and a currency nothing forecasts
+  withholds the idea. `obliskiq currencies` shows every one, and what a yield leaves open and hedged.
 - **Conviction.** The owner marks his idea `normal`, `high` or `max`. `normal` is sized as
   any other idea; `high` and `max` multiply the base size by configured factors within the
   position cap. Each level is graded apart, so the record says whether his stronger
@@ -731,7 +740,8 @@ decision only when its activation condition holds (§2).
   halfway through an order has no value: no close, no buy (DECISIONS D219). Both measure the managed book's fall, flows neutralised, beyond the
   equity reference's over the same days, so a market's fall trips neither (DECISIONS D163).
   Their thresholds are keys of their own, and the owner sets no drawdown limit beside them (§11,
-  DECISIONS D147). Neither sells.
+  DECISIONS D147). Neither sells, and while one refuses every buy the reserve sells for its trend
+  brake alone: any other sale would leave cash that earns nothing (DECISIONS D240).
 - **The brakes hold at execution too** (DECISIONS D211). The breakers and the loss brake are read
   again when an order is cleared and in every order cycle, for the book the order belongs to:
   a buy not sent yet waits, one working at the broker is cancelled, and so is the conversion
@@ -798,9 +808,10 @@ decision only when its activation condition holds (§2).
 - **Currency manager.** The base currency is selectable; working balances in other
   currencies are allowed within lite's single-foreign-currency cap. A trade is funded in
   its own currency by a limit-capped spot conversion shortly before the trade, batched to
-  amortise the minimum commission; no balance may go negative; foreign cash above a buffer
-  is repatriated. Under `capital.mode: cap` it uses and repatriates the book's own foreign cash
-  alone, never the rest of the account's (DECISIONS D220).
+  amortise the minimum commission; no balance may go negative; foreign cash beyond a buffer
+  comes home once its wait has cost as much as converting it, and at once when it completes what a
+  buy lacks in the base currency (DECISIONS D238). Under `capital.mode: cap` it uses and
+  repatriates the book's own foreign cash alone, never the rest of the account's (DECISIONS D220).
 - **Pricing.** An IBKR algo or peg with a limit cap where the venue and asset class support
   it through the Web API (listed per contract by `/iserver/contract/{conid}/algos`;
   verified live per venue); otherwise a patient limit at the reference mid ± ticks,
@@ -891,11 +902,13 @@ idempotent intents.
   confirmed): *deposit* ("I added 1,237.57 € to your cash") raises managed capital and
   deploys it toward targets, optionally in tranches; *withdrawal with a date* ("in 15
   days I need 1,000 €") creates a reservation.
-- **Reservation planner — acts as soon as the need is known.** Investable capital drops at
-  once and targets are recomputed on the reduced capital. The plan is built immediately:
-  cheap sources execute at the next windows (the cash line, overweights, exits the
-  strategy would make anyway); the rest is scheduled before `due date − settlement lag −
-  buffer`, choosing sells that minimise tax cost + trading cost + **strategy cost**.
+- **Reservation planner — plans as soon as the need is known.** Investable capital drops at
+  once, so no idea is sized on the money. The plan, and any question it needs, is made
+  immediately; the money stays in the reserve, where it earns, until `capital.reservations.
+  raise_days` before the due date (DECISIONS D240). From then cheap sources execute first
+  (the cash line, overweights, exits the strategy would make anyway); the rest is scheduled
+  before `due date − settlement lag − buffer`, choosing sells that minimise tax cost +
+  trading cost + **strategy cost**.
   Strategy cost is the expected return forgone and the tracking error to the new targets;
   it is highest for positions in their entry window, probe positions awaiting
   confirmation, theses with a pending catalyst and positions with strong trend, and lowest
@@ -914,6 +927,12 @@ idempotent intents.
   where the date allows (for example, selling after year-end defers the tax by a year).
   Without an answer by the decision deadline, the withdrawal wins and the plan executes.
 - **Unexplained cash changes** at the broker freeze new buys and alert until classified.
+- **Idle cash** (DECISIONS D240). The book's cash is what a withdrawal being raised, a deposit in
+  tranches, working buys, approved ideas and a floor of 1 % need; the rest is invested. Cash meant
+  for a later withdrawal is invested only if, at the overnight rate, it would earn more than a
+  purchase and a sale cost. Each day's report says how much cash there is and what each part
+  waits for. IBKR pays nothing on the first EUR 10,000 of a currency and less than an overnight
+  fund above it (`docs/knowledge/costs.md`), so its interest is never a reason to hold cash.
 - **Splits** (DECISIONS D233). After ten new shares for one, a price says nothing of what was
   written on the old shares. First in every heartbeat, and before a cycle reconciles, the bot looks
   at what it holds and at its open ideas. When IBKR restates the closes it had served, the split is
@@ -985,7 +1004,7 @@ engine and tax ledger that call them.
 |---|---|---|---|
 | IBKR Client Portal Web API | bars, snapshots, chains, curves, contract rules, trading schedules, market scanner, account, positions, NAV, orders | the paper username and password for the Gateway's automated login (paper); OAuth keys for the live account where granted (DECISIONS D42) | read path verified live over OAuth (lite); Gateway route and order path new |
 | Stock history that keeps delisted companies (Sharadar, Norgate, CRSP through WRDS) | the Hunter's test, when one is registered on it (§5.5, DECISIONS D180) | the vendor's key or login, on the machine its licence allows; never in the repository | none held; no free source keeps delisted names (docs/knowledge/research-sources.md) |
-| SEC company tickers and XBRL frames; Yahoo daily bars | the stock screen, collected forward from a first read that loads the trend window (§5.5, D190) | none (a declared User-Agent for the SEC) | collected forward by `stock_listings`, `stock_fundamentals` and `stock_bars` (DECISIONS D183) |
+| SEC company tickers and XBRL frames; iShares holdings files; Yahoo daily bars and annual accounts | the stock screen, collected forward from a first read that loads the trend window (§5.5, D190) | none (a declared User-Agent for the SEC) | collected forward by `stock_listings`, `stock_fundamentals`, `stocks_abroad` and `stock_bars` (DECISIONS D183, D241) |
 | FRED / ALFRED (+ API v2 bulk) | US and global rates, curves, breakevens, credit, CPI, Eurostat HICP redistribution | `FRED_API_KEY` | verified |
 | ECB Data Portal | €STR, deposit rate, FX reference rates, yield curves | none | verified |
 | Bank of Japan Time-Series API | JGB yields, FX, monetary base | none | verify |
@@ -1312,7 +1331,7 @@ on L2.
 | # | Question | Decision |
 |---|---|---|
 | 1 | Account size, minimum ticket, core lines | Any size. `trading.min_trade` supports an absolute amount, a % of managed capital, or both combined; never below the commission floor. Core granularity follows capital. |
-| 2 | Capital budgets | The thesis book may hold all investable capital while its forward record stays above its boundary; capital without a thesis waits in the reserve (D185). With real money it holds at most a half, and the analyst's ideas only once they have passed an exam, eight weeks of paper and a round trip of 1 % or less (D232). The systematic stock book, if a test ever funds it, takes up to 50 % on a sufficient test and steps to 100 % by the live rule of §5.19, with no owner command (D149); the reserve holds the rest, less a cash floor of 5 %. Until a test passes the reserve holds 95, since an inactive sleeve's share stays in it. Option premium at most 5 once the sleeve's activation condition holds, with lite's penalty balance. |
+| 2 | Capital budgets | The thesis book may hold all investable capital while its forward record stays above its boundary; capital without a thesis waits in the reserve (D185). With real money it holds at most a half, and the analyst's ideas only once they have passed an exam, eight weeks of paper and a round trip of 1 % or less (D232). The systematic stock book, if a test ever funds it, takes up to 50 % on a sufficient test and steps to 100 % by the live rule of §5.19, with no owner command (D149); the reserve holds the rest, less a cash floor of 1 % (D240). Until a test passes the reserve holds 99, since an inactive sleeve's share stays in it. Option premium at most 5 once the sleeve's activation condition holds, with lite's penalty balance. |
 | 3 | Autonomy | Fully autonomous: selection, allocation and execution. The owner's command moves the bot to the live account and works the kill switch and `flatten`. He may hand the engine an idea; it never waits for one (row 22). |
 | 4 | LLM providers | Modular registry; expected a low-cost provider with a monthly budget and free Gemini as backup. |
 | 5 | Machine | Free tiers being sought; deployment is provider-agnostic. |

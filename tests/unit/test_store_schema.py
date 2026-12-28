@@ -426,6 +426,11 @@ SHAPE = {
     "stock_bars": (
         "symbol:TEXT!*, session:TEXT!*, close:REAL!, volume:REAL, change:REAL, known_at:TEXT!"
     ),
+    # 034_stock_accounts
+    "stock_accounts": (
+        "symbol:TEXT!*, input:TEXT!*, period_end:TEXT!*, currency:TEXT!, value:REAL!, "
+        "known_at:TEXT!*"
+    ),
     # 020_stock_incorporations
     "stock_incorporations": "cik:INTEGER*, code:TEXT, known_at:TEXT!",
     # 021_idea_ledger

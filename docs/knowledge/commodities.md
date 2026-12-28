@@ -22,8 +22,8 @@ in the universe says what may carry the view:
 | precious_monetary | GC, SI | an EU-listed physical ETC |
 | industrial_metals | HG | a producer equity |
 | grains_oilseeds | ZC, ZW, ZS | the fertiliser complex and Bunge, as a macro signal |
-| softs | KC, CC | JDE Peet's; Barry Callebaut and Lindt |
-| softs | SB, CT | nothing: a macro signal only |
+| softs | CC | Barry Callebaut and Lindt |
+| softs | KC, SB, CT | nothing: a macro signal only |
 
 - **Gold** is driven by real yields, the dollar and central-bank buying, not the industrial
   cycle. **Silver** is roughly half industrial: it sits between the buckets and both drivers

@@ -136,8 +136,14 @@ ALLOWLISTED_PACKAGES = ("execution", "decision")
 #: The protocol and unit constants those packages hold, by module, with the fact each names.
 PROTOCOL_CONSTANTS: dict[str, dict[str, str]] = {
     "execution/quotes.py": {"SECONDS_PER_HOUR": "seconds in an hour (a unit)"},
-    "decision/rebalance_core.py": {"ZERO": "the zero amount"},
-    "decision/book_cash.py": {"ZERO": "the zero amount"},
+    "decision/rebalance_core.py": {
+        "ZERO": "the zero amount",
+        "ONE": "the scale of a role the trend does not reduce (a unit)",
+    },
+    "decision/book_cash.py": {
+        "ZERO": "the zero amount",
+        "ONE": "a conversion's whole amount (a unit)",
+    },
     "decision/breakers.py": {"ZERO": "the zero amount", "ONE": "the whole (a unit)"},
     "decision/market_alarm.py": {"ONE": "the whole close a fall is measured from (a unit)"},
     "decision/share_guard.py": {"ONE": "the whole close a jump is measured from (a unit)"},
@@ -157,7 +163,7 @@ PROTOCOL_CONSTANTS: dict[str, dict[str, str]] = {
     "execution/capped_book.py": {"ZERO": "the zero amount"},
     "execution/book_holdings.py": {"ZERO": "the zero amount"},
     "execution/exits.py": {"ZERO": "the zero amount"},
-    "execution/currency.py": {"ZERO": "the zero amount"},
+    "execution/currency.py": {"ZERO": "the zero amount", "YEAR": "a year (a unit)"},
     "execution/protective.py": {"ZERO": "the zero amount"},
     "execution/executor.py": {"ZERO": "the zero amount"},
     "execution/reconcile.py": {"ZERO": "the zero amount"},

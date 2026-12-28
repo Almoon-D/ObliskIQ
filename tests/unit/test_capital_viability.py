@@ -217,7 +217,7 @@ def test_the_paper_book_sizes_on_its_own_share_and_never_asks_the_ceiling(
     shipped_settings: ObliskConfig,
 ) -> None:
     paper = normal(shipped_settings, 1000, us_share(), ExecutionMode.PAPER)
-    assert paper.size == D("118.75")  # the owner's whole share less the cash floor, over eight
+    assert paper.size == D("123.75")  # the owner's whole share less the cash floor, over eight
     assert paper.refusal is None
     assert paper.trip is not None
     assert paper.trip.share is not None

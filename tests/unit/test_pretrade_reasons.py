@@ -52,7 +52,7 @@ from obliskiq.execution.intents import new_intent
 from obliskiq.execution.modes import Modes
 from obliskiq.execution.pretrade import PretradeRefusal, Reason
 from obliskiq.ibkr.guard import AccountGuard
-from obliskiq.ibkr.orders import PlacementStatus
+from obliskiq.ibkr.orders import PlacementStatus, order_body
 from obliskiq.store import breakers as breaker_repo
 from obliskiq.store import orders as repo
 from obliskiq.store.breakers import ManagedReading
@@ -327,34 +327,26 @@ async def test_a_conversion_the_whatif_refuses_is_refused(rig: Any) -> None:
     assert "no trading permission" in answer.reason
 
 
-async def test_a_conversion_is_previewed_as_the_plain_order_on_its_pair(
-    rig: Any, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """IBKR's whatif answers 503 to isCcyConv/fxQty (T1, 2026-10-20): the gate previews the
-    equivalent limit order in units and still clears the conversion itself."""
+async def test_a_conversion_is_previewed_as_the_order_it_sends(rig: Any) -> None:
     pair_quote(rig)
-    seen: list[Any] = []
-    whatif = rig.reader.whatif
+    seen: list[dict[str, Any]] = []
 
-    async def spy(order_terms: Any) -> Any:
-        seen.append(order_terms)
-        return await whatif(order_terms)
+    def previewed(body: dict[str, Any]) -> dict[str, Any]:
+        seen.append(body)
+        return whatif_answer("1165", "USD")
 
-    monkeypatch.setattr(rig.reader, "whatif", spy)
-    stored = await conversion(rig, cash="1000")
-    clearance = await cleared(rig, stored)
-    assert [(t.conversion, t.cash_quantity, t.quantity) for t in seen] == [
-        (False, None, Decimal(1000))
-    ]
-    assert clearance.terms.conversion is True
-    assert clearance.terms.cash_quantity == Decimal(1000)
+    rig.broker.whatif_for = previewed
+    clearance = await cleared(rig, await conversion(rig, cash="1000"))
+    (body,) = seen
+    assert body["quantity"] == 1000
+    assert body == order_body(clearance.terms, coid=body["cOID"], account_id=body["acctId"])
 
 
 async def test_a_conversion_too_small_to_preview_is_refused(rig: Any) -> None:
     pair_quote(rig)
     stored = await conversion(rig, side=OrderSide.BUY, cash="0.4", limit="1.168")
     answer = await refused(rig, stored, Reason.WHATIF_REFUSED)
-    assert "less than one" in answer.reason
+    assert "less than one unit" in answer.reason
 
 
 async def test_a_conversion_whose_whatif_fails_is_refused_and_a_check_clears_it(
@@ -871,8 +863,9 @@ async def test_reason_fx_rate_unavailable(rig: Any) -> None:
         whatif_answer("1001.00", "USD", error="no trading permission"),
         whatif_answer("1001.00", "EUR"),
         {"amount": {}, "error": None},
+        {"amount": {"amount": "1,000 USD (10 Shares)", "commission": "?"}, "error": None},
     ],
-    ids=["error", "other_currency", "no_cost"],
+    ids=["error", "other_currency", "no_cost", "no_commission"],
 )
 async def test_reason_whatif_refused(rig: Any, answer: dict[str, Any]) -> None:
     stored = await rig.staged()

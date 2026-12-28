@@ -223,7 +223,7 @@ def describe_open(theses: Sequence[Thesis]) -> str:
     if not theses:
         return "none"
     return "; ".join(
-        f"{t.ref} {t.instrument.symbol} {t.view.value} target {t.target} invalidation "
+        f"{t.ref} {t.instrument.sheet_symbol} {t.view.value} target {t.target} invalidation "
         f"{t.invalidation} horizon {t.horizon.isoformat()} ({t.source.value}, {t.state.value})"
         for t in theses
     )
@@ -233,9 +233,9 @@ def describe_idea(thesis: Thesis) -> str:
     """The owner's idea as the model is shown it: its words and levels, nothing else."""
     instrument = thesis.instrument
     return (
-        f"{thesis.ref}: {instrument.symbol} ({instrument.description}), view {thesis.view.value}. "
-        f"Expected: {thesis.expectation}. Target {thesis.target}, invalidation "
-        f"{thesis.invalidation}, horizon {thesis.horizon.isoformat()}."
+        f"{thesis.ref}: {instrument.sheet_symbol} ({instrument.description}), view "
+        f"{thesis.view.value}. Expected: {thesis.expectation}. Target {thesis.target}, "
+        f"invalidation {thesis.invalidation}, horizon {thesis.horizon.isoformat()}."
     )
 
 

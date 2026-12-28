@@ -44,9 +44,9 @@ def test_the_book_hunts_with_the_owner_s_share_and_the_reserve_holds_the_rest(
     allocation = book_allocation(shipped_settings, D(1000), mode)
     # The book may take all that the cash floor leaves; the reserve is budgeted the same until
     # the book commits it (capital/allocation.py: reserve_budget).
-    assert (allocation.thesis_book, allocation.core, allocation.options) == (D(950), D(950), D(0))
-    assert allocation.cash_floor == D(50)
-    assert allocation.of(Sleeve.SATELLITE) == D(950)
+    assert (allocation.thesis_book, allocation.core, allocation.options) == (D(990), D(990), D(0))
+    assert allocation.cash_floor == D(10)
+    assert allocation.of(Sleeve.SATELLITE) == D(990)
 
 
 def test_a_smaller_share_is_that_share_of_investable_capital(
@@ -55,7 +55,7 @@ def test_a_smaller_share_is_that_share_of_investable_capital(
     thesis = shipped_settings.thesis.model_copy(update={"capital_share": D("0.25")})
     quarter = shipped_settings.model_copy(update={"thesis": thesis})
     allocation = book_allocation(quarter, D(1000), ExecutionMode.SHADOW)
-    assert (allocation.thesis_book, allocation.core) == (D(250), D(950))
+    assert (allocation.thesis_book, allocation.core) == (D(250), D(990))
 
 
 @pytest.mark.parametrize("mode", [ExecutionMode.LIVE_SMALL, ExecutionMode.LIVE])
@@ -64,7 +64,7 @@ def test_the_book_has_no_share_on_the_live_account_without_the_rule(
 ) -> None:
     assert thesis_share(shipped_settings, mode) == D(0)
     allocation = book_allocation(shipped_settings, D(1000), mode)
-    assert (allocation.core, allocation.satellite, allocation.thesis_book) == (D(950), D(0), D(0))
+    assert (allocation.core, allocation.satellite, allocation.thesis_book) == (D(990), D(0), D(0))
 
 
 def test_on_the_live_account_the_reserve_keeps_the_book_s_share_until_it_is_committed(
@@ -72,7 +72,7 @@ def test_on_the_live_account_the_reserve_keeps_the_book_s_share_until_it_is_comm
 ) -> None:
     shares = LiveShares(satellite=D("0.20"), options=D(0), thesis=D("0.20"))
     allocation = live_allocation(shipped_settings, D(1000), shares)
-    assert (allocation.thesis_book, allocation.core) == (D(200), D(950))
+    assert (allocation.thesis_book, allocation.core) == (D(200), D(990))
 
 
 def test_a_share_of_nothing_leaves_everything_in_the_reserve(
@@ -81,7 +81,7 @@ def test_a_share_of_nothing_leaves_everything_in_the_reserve(
     thesis = shipped_settings.thesis.model_copy(update={"capital_share": D(0)})
     alone = shipped_settings.model_copy(update={"thesis": thesis})
     allocation = book_allocation(alone, D(1000), ExecutionMode.SHADOW)
-    assert (allocation.core, allocation.thesis_book) == (D(950), D(0))
+    assert (allocation.core, allocation.thesis_book) == (D(990), D(0))
 
 
 def test_a_layer_never_takes_more_than_the_satellite_s_budget(

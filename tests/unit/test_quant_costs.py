@@ -15,6 +15,7 @@ from typing import Any
 
 import pytest
 from pydantic import ValidationError
+from tests.support.cost_rig import without_tax_rate
 
 from obliskiq.config import ObliskConfig
 from obliskiq.config.schema_calendars import Provenance
@@ -44,6 +45,12 @@ SOURCE_UNVERIFIED = Provenance(origin="test", verify_live=True)
 @pytest.fixture(scope="module")
 def book(shipped_settings: ObliskConfig) -> CostBook:
     return CostBook.from_config(shipped_settings)
+
+
+@pytest.fixture(scope="module")
+def without_italys_rate(shipped_settings: ObliskConfig) -> CostBook:
+    """The shipped costs with one tax whose rate is not known."""
+    return CostBook.from_config(without_tax_rate(shipped_settings, "IT"))
 
 
 def shares(quantity: str = "100", price: str = "100", venue: str = "XNAS", currency: str = "USD"):
@@ -107,6 +114,31 @@ def test_a_us_share_pays_the_per_share_rate_above_the_minimum(book):
     assert estimate.gap is None
     assert estimate.schedule_id == "us_stock"
     assert estimate.unverified
+
+
+@pytest.mark.parametrize(
+    ("venue", "currency", "quantity", "price", "commission"),
+    [
+        # The worked examples of IBKR's page (docs/knowledge/costs.md).
+        ("XTSE", "CAD", "100", "25", "1.00"),
+        ("XMEX", "MXN", "700", "100", "70"),
+        ("XTAE", "ILS", "200", "75", "15"),
+        ("XTKS", "JPY", "100", "10000", "800"),
+        ("XASX", "AUD", "400", "50", "16"),
+        # Its minimums, and Canada's cap of 0.5 % of the value.
+        ("XTSE", "CAD", "1000", "1", "5"),
+        ("XTKS", "JPY", "100", "500", "80"),
+        ("XHKG", "HKD", "100", "100", "18"),
+        ("XSES", "SGD", "100", "10", "2.50"),
+        ("XSES", "USD", "100", "10", "2"),
+        ("CHIA", "AUD", "10", "50", "6"),
+    ],
+)
+def test_a_share_outside_europe_and_the_us_pays_its_market_s_fixed_schedule(
+    book, venue, currency, quantity, price, commission
+):
+    order = OrderTerms(venue, AssetClass.STOCK, currency, D(quantity), D(price))
+    assert book.commission(order).amount == D(commission)
 
 
 def test_a_small_us_order_pays_the_minimum(book):
@@ -184,7 +216,10 @@ def test_a_euro_bond_pays_up_to_its_tier_and_is_unpriced_beyond_it(book):
     [
         OrderTerms("XWBO", AssetClass.STOCK, "EUR", D(10), D(100)),  # no Vienna share schedule
         OrderTerms("XNAS", AssetClass.STOCK, "EUR", D(10), D(100)),  # right venue, wrong currency
-        OrderTerms("XTKS", AssetClass.ETF, "JPY", D(100), D(3000)),
+        # The page gives no row for New Zealand and only a tiered one for Brazil and Korea.
+        OrderTerms("XNZE", AssetClass.STOCK, "NZD", D(100), D(30)),
+        OrderTerms("BVMF", AssetClass.STOCK, "BRL", D(100), D(30)),
+        OrderTerms("XKRX", AssetClass.STOCK, "KRW", D(10), D(70000)),
         OrderTerms("XNAS", AssetClass.FUND, "USD", D(10), D(100)),
     ],
 )
@@ -275,7 +310,15 @@ def test_the_french_tax_starts_when_its_current_rate_did(book):
     assert "tabled" in france.note
 
 
-def test_a_tax_whose_rate_is_not_known_is_unknown_never_zero(book):
+def test_the_italian_buyer_pays_the_rate_of_regulated_markets(book):
+    italy = apply(book, "IT", on=date(2026, 1, 2))
+    assert italy.amount == D("20.000")
+    assert italy.confirmation == "secondary"
+    assert apply(book, "IT", side="sell", on=date(2026, 1, 2)).applies is False
+
+
+def test_a_tax_whose_rate_is_not_known_is_unknown_never_zero(without_italys_rate):
+    book = without_italys_rate
     italy = apply(book, "IT")
     assert italy.gap is CostGap.TAX_UNKNOWN
     assert italy.rule_id == "it_financial_transaction_tax"
@@ -552,7 +595,8 @@ def test_a_leg_with_a_gap_has_no_total(book):
     assert cost.spread_cost == D("10.000")  # the parts that can be priced still are
 
 
-def test_an_italian_share_has_no_total_until_its_tax_rate_is_known(book):
+def test_a_share_has_no_total_while_its_tax_rate_is_not_known(without_italys_rate):
+    book = without_italys_rate
     milan = OrderTerms("XMIL", AssetClass.STOCK, "EUR", D(100), D(100))
     cost = leg(book, milan, issuer_country="IT")
     assert cost.gaps == (CostGap.TAX_UNKNOWN,)
