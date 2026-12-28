@@ -110,7 +110,7 @@ each way, limits 0.2 % through the quote:
   field (`-100`, then `0`) counts the pair's trades and is no holding.
 - The whatif takes the same order (112.35 USD, commission 1.78 EUR for 100 EUR) [CP ✓ 2026-10-20].
 - The rules give `sizeIncrement` 1000 and `defaultSize` 20000, yet 5, 100 and 871 filled; the tick is
-  0.00001; `cqtTypes` is empty, so the pair takes no cash quantity.
+  0.00001; `cqtTypes` (cash-quantity order types) is empty.
 - **Refused** with `FX trade would expose account to currency leverage` when the cash does not cover the
   order [OBS 2026-12-24 CP paper]. Users of wertpapier-forum.de report the same on real
   accounts of IBKR Ireland's retail clients, who may convert only the cash they hold (read through a
