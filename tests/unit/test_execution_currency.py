@@ -361,6 +361,29 @@ async def test_yen_come_home_priced_by_a_dollar_the_account_does_not_hold(rig: A
     assert (order.conid, order.side) == (yen, "BUY")
 
 
+async def test_only_the_money_a_buy_lacks_comes_home_and_never_crumbs(rig: Any) -> None:
+    """The dollars settle it alone: the yen stay, and so would half a euro of any currency."""
+    yen = next(p.conid for p in rig.settings.execution.currency.pairs if p.quote == "JPY")
+    rig.broker.quote(yen, bid="173.42", ask="173.44", last="173.43", sigma="8%")
+    rig.broker.cash = {
+        "EUR": (Decimal(500), None),
+        "JPY": (Decimal(100000), Decimal("0.00576")),
+        "USD": (Decimal(5000), Decimal("0.86")),
+    }
+    await seen(rig, days=0)
+    await rig.staged(EUR_ETF, quantity="40")
+    assert [o.amount for o in await manager(rig).repatriate()] == [Decimal(4883)]
+    for order in rig.broker.live():
+        rig.broker.fill(order.order_id, price="1.165")
+    await rig.reconciled()
+    # 100 euros of buffer and half a euro more: less than its commission, whatever a buy lacks.
+    rig.broker.cash = {
+        "EUR": (Decimal("3999.9"), None),
+        "JPY": (Decimal(17448), Decimal("0.00576")),
+    }
+    assert await manager(rig).repatriate() == []
+
+
 async def test_a_sale_or_an_unknown_contract_asks_no_euros(rig: Any) -> None:
     rig.broker.cash = {
         "EUR": (Decimal(500), None),
@@ -479,6 +502,7 @@ async def test_a_books_cash_that_cannot_be_known_converts_nothing(rig: Any) -> N
 
 async def test_repatriation_reads_fail_quietly(rig: Any) -> None:
     rig.broker.cash["USD"] = (Decimal(5000), Decimal("0.86"))
+    await seen(rig, days=3)
     del rig.broker.quotes[EURUSD]
     assert await manager(rig).repatriate() == []
     rig.broker.unavailable.add("ledger")
@@ -488,6 +512,7 @@ async def test_repatriation_reads_fail_quietly(rig: Any) -> None:
 
 async def test_repatriation_waits_in_shadow(rig: Any) -> None:
     rig.broker.cash["USD"] = (Decimal(5000), Decimal("0.86"))
+    await seen(rig, days=3)
     await rig.modes.downgrade(ExecutionMode.SHADOW, actor="test", reason="test")
     assert await manager(rig).repatriate() == []
 
@@ -672,6 +697,7 @@ async def test_a_pending_conversion_or_missing_rules_or_mode_stop_repatriation(
     from order_rig import terms
 
     rig.broker.cash["USD"] = (Decimal(5000), Decimal("0.86"))
+    await seen(rig, days=3)
     pending = await rig.intent(
         terms(side=OrderSide.SELL, cash="1000", limit="1.162", conversion=True, conid=EURUSD),
         role=IntentRole.CONVERSION,

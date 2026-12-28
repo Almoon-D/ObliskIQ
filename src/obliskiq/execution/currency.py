@@ -114,12 +114,18 @@ class _Need:
 
 @dataclass(frozen=True, slots=True)
 class _Idle:
-    """Foreign cash no pending buy needs, beyond its buffer, and the leg that brings it home."""
+    """Foreign cash no pending buy needs, beyond its buffer: the leg that brings it home, what it
+    is worth in the base currency and what converting it costs."""
 
     leg: ConversionLeg
     reference: Decimal
     excess: Decimal
-    in_base: Decimal
+    worth: Decimal
+    cost: Decimal
+
+    def brings(self, limit_fraction: Decimal) -> Decimal:
+        """The least that arrives, at the conversion's limit and less its commission."""
+        return self.worth * (1 - limit_fraction) - self.cost
 
 
 class CurrencyManager:
@@ -388,16 +394,25 @@ class CurrencyManager:
                 continue
             committed, _ = await self._open(currency, set())
             excess = usable.get(currency, ZERO) - committed - self._buffer / rate
-            if excess > 0:
-                idle.append(_Idle(leg, reference, excess, excess * rate))
+            if excess <= 0:
+                continue
+            cost = await self._cost_home(currency, excess * rate, cash)
+            if cost is None:
+                continue
+            money = _Idle(leg, reference, excess, excess * rate, cost)
+            if money.brings(self._limit_fraction) > 0:
+                idle.append(money)
         if not idle:
             return []
         waiting = [s.intent for s in pending if s.intent.state is IntentState.STAGED]
         short = await self._base_short(waiting, cash, usable)
-        wanted = ZERO < short <= sum((money.in_base for money in idle), ZERO)
+        if short > sum((money.brings(self._limit_fraction) for money in idle), ZERO):
+            short = ZERO  # it would not settle the buys: the usual wait goes on
         outcomes = []
-        for money in idle:
-            if not wanted and not await self._pays_to_come_home(money, mode, cash):
+        for money in sorted(idle, key=lambda money: money.worth, reverse=True):
+            if short > 0:
+                short -= money.brings(self._limit_fraction)
+            elif not await self._pays_to_come_home(money, mode):
                 continue
             limit = await self._limit(money.leg, money.reference)
             if limit is None:
@@ -441,30 +456,32 @@ class CurrencyManager:
         committed, _ = await self._open(self._base, set())
         return cost + committed + self._floor - line.cash
 
-    async def _pays_to_come_home(self, money: _Idle, mode: ExecutionMode, cash: CashRead) -> bool:
-        """Whether what ``money`` would have earned at home since its currency last moved reaches
-        what converting it costs. Not knowing when the next buy comes, that never costs more than
-        twice the best choice."""
-        currency = money.leg.source
+    async def _cost_home(self, currency: str, worth: Decimal, cash: CashRead) -> Decimal | None:
+        """What converting ``worth`` (base currency) of ``currency`` home costs; ``None`` when it
+        has no price."""
         rates = {line.currency: line.rate_to_base for line in cash.lines}
         for unit in self._costs.conversion_currencies:
             if rates.get(unit) is None:
                 rates[unit] = await rate_to_base(
                     unit, cash, base=self._base, pairs=self._pairs, reader=self._reader
                 )
-        cost = self._costs.conversion_cost(money.in_base, base=self._base, rate_to_base=rates.get)
+        cost = self._costs.conversion_cost(worth, base=self._base, rate_to_base=rates.get)
         if cost.amount_base is None:
             log.warning(
                 "no repatriation: the conversion has no price",
                 extra={"currency": currency, "why": cost.detail},
             )
-            return False
+        return cost.amount_base
+
+    async def _pays_to_come_home(self, money: _Idle, mode: ExecutionMode) -> bool:
+        """Whether what ``money`` would have earned at home since its currency last moved reaches
+        what converting it costs. Not knowing when the next buy comes, that never costs more than
+        twice the best choice."""
         now = self._now()
-        since = await self._worker.run(self._managed.idle_since, mode, currency, as_of=now)
+        since = await self._worker.run(self._managed.idle_since, mode, money.leg.source, as_of=now)
         if since is None:
             return False
-        forgone = money.in_base * self._home_return * Decimal((now - since) / YEAR)
-        return forgone >= cost.amount_base
+        return money.worth * self._home_return * Decimal((now - since) / YEAR) >= money.cost
 
     async def _mode(self) -> ExecutionMode | None:
         try:
