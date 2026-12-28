@@ -245,7 +245,8 @@ def build_service_rig(
         rig.clock.advance(seconds)
         for order in rig.broker.live():
             if order.sec_type == "CASH":
-                rig.broker.fill(order.order_id, price="1.1651")
+                rate = "1.1651" if order.conid == EURUSD else str(order.price)
+                rig.broker.fill(order.order_id, price=rate)
 
     path = assemble(
         settings,

@@ -115,9 +115,32 @@ each way, limits 0.2 % through the quote:
   order [OBS 2026-12-24 CP paper]. Users of wertpapier-forum.de report the same on real
   accounts of IBKR Ireland's retail clients, who may convert only the cash they hold (read through a
   search result). VERIFY-LIVE(a conversion on the live account).
-- **Small pairs may never fill:** EUR.DKK in three tries and EUR.NOK in one rested, though marketable
-  [OBS 2026-12-28 CP paper]. A conversion unfilled after `execution.currency.intent_ttl_minutes` is
-  cancelled. Only EUR.USD is configured.
+- **Which pairs fill** at EUR 100 to 7,700, limits 0.2 to 0.5 % through the quote [OBS 2026-12-23 to
+  12-28 CP paper]. A conversion unfilled after `execution.currency.intent_ttl_minutes` is cancelled.
+
+| Pair | Seen |
+|---|---|
+| EUR.USD, GBP, CHF, JPY, CAD, HKD | both ways, in under 4 s |
+| EUR.AUD, SGD, ILS | both ways, in up to 20 s |
+| EUR.NZD | both ways at 100 and 1,000, in up to 11 s |
+| EUR.MXN | both ways at 100 and 1,000, in 10 to 33 s; on 24 December 100 not in 47 s |
+| EUR.CZK, PLN | both ways at about 100, in up to 38 s; no venue of ours trades in them |
+| EUR.NOK | not at 100; both ways at 1,000, in about 50 s and with one try in three left unfilled |
+| EUR.CNH, DKK | never, in four and six tries at 18 to 1,000, 0.5 % through the quote included |
+| EUR.SEK | 9 filled, 100 did not |
+
+- An order far through a live quote may still rest `Submitted`; a wider limit did not help DKK or CNH.
+  Whether that is the paper simulator or how IBKR routes odd lots is not known.
+
+- **No pair:** TWD, INR and BRL are in neither the euro's nor the dollar's list
+  (`/iserver/currency/pairs`). KRW is listed, and a Korean purchase answered `Not allowed to open
+  position in KRW` [OBS 2026-12-24 CP paper].
+- **The commission's figure is in the pair's quote currency** and is about USD 2.00: JPY 325.98, HKD
+  15.69, ILS 6.68, CHF 1.73, GBP 1.57 [OBS 2026-12-28 CP paper]. The euros pay it.
+- **Without a conversion first, the paper account lends.** It is `INDIVIDUAL`, `STKNOPT`; its purchases
+  of 24 December left TWD, KRW, INR and CNH below zero, and four days later IBKR had converted none of
+  them [OBS 2026-12-28 CP paper]. So IBKR's own conversion (docs/knowledge/costs.md, "AutoFX") cannot be
+  tried there. TWD went from -15,505 to -12,355 with no trade of ours; why is not known.
 
 **IBKR's own flag is refused.** The documents describe `isCcyConv: true` with `fxQty`, the amount
 converted **from**: the page "Forex Cash Quantity Order" (added 2026-11-20) sends `price`, `side`,
@@ -139,6 +162,28 @@ Why it stopped working is not known.
 IBKR's spot-currency commissions (fixed, Tier I): 0.20 basis point of the trade value, at least USD
 2.00 an order, charged in the base currency; a modified order counts as a cancellation and a
 replacement for the minimum (docs/knowledge/costs.md).
+
+## Lots
+
+The rules' `sizeIncrement` is the exchange's lot in Tokyo (7203: 100) and Hong Kong (HSBC 400, the
+fund 2800 500), and is not in Singapore (DBS says 10, with a `defaultSize` of 100, its lot). Elsewhere it does
+not bind: Petrobras says 100 and one share was accepted, the currency pairs say 1000 and 5 filled
+[OBS 2026-12-28 CP paper].
+
+## Prices in a hundredth of the currency
+
+London quotes many shares in pence and Tel Aviv in agorot. IBKR uses both units, by the call
+[OBS 2026-12-24 CP paper, read 2026-12-28]:
+
+| Read or sent | VOD | TEVA |
+|---|---|---|
+| `priceMagnifier` in the contract's rules | 100 | 100 |
+| Snapshot's bid and ask, the order's limit, the order status's `average_price` | 127.40 (pence) | 13,350 (agorot) |
+| The trade's `price` and `net_amount`, the cash that moves | 1.274 (GBP) | 133.50 (ILS) |
+| The rules' `increment` | 0.0001 | 0.1 |
+
+An instrument quoted in its own currency has no magnifier (IGLN, in USD). ObliskIQ gives no entry price
+to an instrument with one (`execution/pricing.py`, DECISIONS D238); a sale is priced as usual.
 
 ## Attached orders
 

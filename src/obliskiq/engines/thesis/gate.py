@@ -221,7 +221,8 @@ class GateFacts:
     value over ``sessions`` stored bars. ``slots`` are the book's positions and approved ideas,
     this thesis left out. ``minimum`` is the smallest trade worth making, in the base currency.
     ``real_money`` says the account is the live one: the cost ceiling is asked there alone, of
-    ``trip``, which prices the round trip of a number of units (``None``: nothing can).
+    ``trip``, which prices the round trip of a number of units (``None``: nothing can). ``lot`` is
+    the number of units it trades by.
     """
 
     real_money: bool
@@ -244,6 +245,7 @@ class GateFacts:
     #: is on (``decision/breakers.py``; DECISIONS D193).
     entry_size: Decimal = ONE
     trip: Trip | None = None
+    lot: Decimal = ONE
 
 
 @dataclass(frozen=True, slots=True)
@@ -436,6 +438,7 @@ class ThesisGate:
             minimum=facts.minimum,
             real_money=facts.real_money,
             trip=facts.trip,
+            lot=facts.lot,
         )
 
     def worth(
@@ -448,15 +451,17 @@ class ThesisGate:
         minimum: Decimal,
         real_money: bool,
         trip: Trip | None,
+        lot: Decimal = ONE,
     ) -> Verdict:
         """Whether ``size`` (base currency) is worth trading in ``symbol`` at ``price``: at least
-        one whole unit, the minimum trade and, with ``real_money``, a priced round trip within
+        one ``lot`` of it, the minimum trade and, with ``real_money``, a priced round trip within
         ``thesis.max_round_trip_cost`` of the position."""
-        quantity = whole_units(size, price * rate)
-        if quantity < ONE or quantity * price * rate < minimum:
+        quantity = whole_units(size, price * rate, lot)
+        if quantity < lot or quantity * price * rate < minimum:
+            unit = "unit" if lot == ONE else f"lot of {lot}"
             reason = (
                 f"its size {size:.2f} buys {quantity} of {symbol} at {price}: less than one "
-                f"unit or below the minimum trade {minimum:.2f}"
+                f"{unit} or below the minimum trade {minimum:.2f}"
             )
             return Verdict((Finding(Reason.TOO_SMALL, reason),))
         if real_money:

@@ -187,6 +187,36 @@ async def test_a_conversion_moves_both_currencies_as_expected(rig: Any) -> None:
     assert run.status is ReconcileStatus.GREEN, run.findings
 
 
+async def test_a_negative_balance_the_bot_cannot_convert_is_the_owners_to_accept(rig: Any) -> None:
+    """Taiwan's dollars, left short on paper by trades by hand: no pair converts into them."""
+    rig.broker.cash["TWD"] = (Decimal(-12355), Decimal("0.03"))
+    run = await rig.reconciler.run()
+    assert run.status is ReconcileStatus.DRIFT
+    assert "negative_cash" in kinds(run)
+    await rig.reconciler.accept(actor="owner", reason="left by trades by hand")
+    for cash in (-12355, -12400):  # 45 dollars, 1.35 euros, are within the tolerance of 5
+        rig.clock.advance(300)
+        rig.broker.cash["TWD"] = (Decimal(cash), Decimal("0.03"))
+        run = await rig.reconciler.run()
+        assert (run.status, kinds(run)) == (ReconcileStatus.GREEN, ["negative_cash_accepted"])
+    rig.clock.advance(300)
+    rig.broker.cash["TWD"] = (Decimal(-12700), Decimal("0.03"))
+    grown = await rig.reconciler.run()
+    assert grown.status is ReconcileStatus.DRIFT
+    assert "negative_cash" in kinds(grown)
+    rig.broker.cash["TWD"] = (Decimal(-12400), None)  # no rate: no tolerance, and none is needed
+    assert (await rig.reconciler.run()).status is ReconcileStatus.GREEN
+
+
+async def test_a_negative_balance_the_bot_could_convert_stays_drift_once_accepted(rig: Any) -> None:
+    rig.broker.cash["GBP"] = (Decimal(-10), Decimal("1.19"))
+    await rig.reconciler.accept(actor="owner", reason="test")
+    rig.clock.advance(300)
+    run = await rig.reconciler.run()
+    assert run.status is ReconcileStatus.DRIFT
+    assert "negative_cash" in kinds(run)
+
+
 async def test_a_negative_balance_is_always_drift(rig: Any) -> None:
     rig.broker.cash["USD"] = (Decimal(-5), Decimal("0.86"))
     run = await rig.reconciler.run()

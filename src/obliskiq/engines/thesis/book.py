@@ -45,9 +45,10 @@ def position_size(capital: Decimal, conviction: Conviction, thesis: ThesisBookCo
     return min(base_size(capital, thesis) * multiple, thesis.caps.position * capital)
 
 
-def whole_units(size: Decimal, unit_base: Decimal) -> Decimal:
-    """The whole units ``size`` buys at ``unit_base`` each, both in the base currency."""
-    return (size / unit_base).to_integral_value(rounding=ROUND_FLOOR)
+def whole_units(size: Decimal, unit_base: Decimal, lot: Decimal = Decimal(1)) -> Decimal:
+    """The units ``size`` buys at ``unit_base`` each, both in the base currency, in whole lots of
+    ``lot`` units (Tokyo trades shares by the hundred)."""
+    return (size / (unit_base * lot)).to_integral_value(rounding=ROUND_FLOOR) * lot
 
 
 def rank_score(

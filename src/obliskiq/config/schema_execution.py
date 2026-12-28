@@ -189,7 +189,7 @@ class CurrencyConfig(FrozenModel):
     pairs: list[CurrencyPair]
     buffer_base: Money
     min_conversion_base: Money
-    repatriate_above_base: Annotated[Decimal, Field(gt=0, allow_inf_nan=False)]
+    home_return_annual: Share
     limit_fraction: Share
     intent_ttl_minutes: PositiveInt
     fill_timeout_seconds: PositiveFloat

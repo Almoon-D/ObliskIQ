@@ -16,7 +16,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 from collections import deque
 from collections.abc import Collection, Mapping, Sequence
-from datetime import date
+from datetime import UTC, date, datetime, time
 from decimal import Decimal
 
 from ..config.schema import ObliskConfig
@@ -151,6 +151,35 @@ class CappedBook:
             currency: min(amount, max(ZERO, own.get(currency, ZERO)))
             for currency, amount in held.items()
         }
+
+    def _moved_by(self, conid: int) -> Collection[str]:
+        """The currencies a fill of ``conid`` moves; none for a contract nobody describes."""
+        pair = pair_of(conid, self._pairs)
+        if pair is not None:
+            return (pair.base, pair.quote)
+        instrument = self._directory.describe(conid)
+        return () if instrument is None else (instrument.currency,)
+
+    def idle_since(
+        self, store: Store, mode: ExecutionMode, currency: str, *, as_of: datetime
+    ) -> datetime | None:
+        """Since when the money in ``currency`` has lain still: the last fill or flow that moved
+        it, else the first cash read that showed any. ``None``: nothing says."""
+        moves = [
+            datetime.combine(flow.on, time(), tzinfo=UTC)
+            for flow in capital_repo.cash_flows(store, as_of=as_of.date())
+            if flow.live and flow.in_book and flow.currency == currency
+        ]
+        moves += [
+            entry.fill.executed_at
+            for entry in book_fills(repo.intent_fills(store), mode)
+            if entry.fill.executed_at <= as_of
+            and not is_test_conversion(entry)
+            and currency in self._moved_by(entry.fill.conid)
+        ]
+        if moves:
+            return max(moves)
+        return repo.cash_first_held(store, currency, as_of=as_of)
 
     def _reserved(self, store: Store, *, as_of: date) -> dict[str, Decimal]:
         """The withdrawals being raised on ``as_of``, by currency: until its window opens, a

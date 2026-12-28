@@ -14,7 +14,7 @@ from typing import Any
 import ideas_rig
 import pytest
 from alarm_rig import SPY, alarmed, confirmed
-from currency_rig import seed_policy_rates
+from currency_rig import reading, seed_policy_rates
 from eligibility_double import AllowlistEligibility
 from service_rig import CURRENCY, EMIM, ServiceRig
 from thesis_rig import draft
@@ -76,6 +76,7 @@ CURRENCY.update({SPPW: "EUR", FCX: "USD", ALB: "USD", CCJ: "USD"})
 #: Monday 26 October 2026: 09:00 UTC is 10:00 on Xetra; the NYSE opens at 13:30 UTC.
 EUROPE = datetime(2026, 10, 26, 9, 0, tzinfo=UTC)
 NEW_YORK = datetime(2026, 10, 26, 14, 30, tzinfo=UTC)
+TOKYO = datetime(2026, 10, 26, 1, 0, tzinfo=UTC)
 MONDAY = EUROPE.date()
 HORIZON = "2027-04-30"
 #: Units a day that make an instrument near 45 trade as a large company's share does.
@@ -782,6 +783,8 @@ async def test_a_universe_instrument_nobody_describes_waits(
 # ── a share outside the universe file ──
 
 TOYOTA, TOYOTA_CONID, TOYOTA_ISIN = "jp:toyota_motor", 13976, "JP3633400001"
+EURJPY = 14321016
+CURRENCY.update({TOYOTA_CONID: "JPY", EURJPY: "JPY"})
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures" / "ishares"
 
 
@@ -794,10 +797,8 @@ async def toyota(s: ServiceRig, **changes: Any) -> Thesis:
         config=s.path.settings.collectors.candidates,
     )
     await s.rig.store(universe_repo.save_holdings, parsed.file, parsed.lines)
-    return await idea(
-        s, symbol=None, candidate=TOYOTA, isin=TOYOTA_ISIN, target=D(4000),
-        invalidation=D(2500), **changes,
-    )  # fmt: skip
+    levels = {"target": D(4000), "invalidation": D(2500)}
+    return await idea(s, symbol=None, candidate=TOYOTA, isin=TOYOTA_ISIN, **{**levels, **changes})
 
 
 async def test_a_stock_candidate_is_resolved_pinned_and_described_then_judged(
@@ -895,6 +896,46 @@ async def test_a_failed_conversion_places_no_entry(
     (entry,) = await thesis_intents(s)
     assert entry.state is IntentState.STAGED
     assert (await state(s)).state is ThesisState.APPROVED
+
+
+async def test_a_share_in_tokyo_is_bought_by_the_lot_with_yen_converted_for_it(
+    make: Any, shipped_settings: ObliskConfig
+) -> None:
+    s = await started(make, shipped_settings, paper=True)
+    s.broker.settle_cash = True
+    s.broker.pairs[EURJPY] = ("EUR", "JPY")
+    s.broker.rules_by_conid[EURJPY] = {
+        "orderTypes": ["limit"],
+        "incrementRules": [{"lowerEdge": 0.0, "increment": 0.005}],
+    }
+    s.broker.quote(EURJPY, bid="169.99", ask="170.01", last="170", sigma="8%")
+    s.broker.contracts[TOYOTA_CONID] = ("7203", "TSEJ", "JPY")
+    yen_rate = reading("IRSTCI01JPM156N", 2.5, on=MONDAY)  # the euro's: the yen keeps its value
+    await s.rig.store(repos.upsert_macro, [yen_rate])
+    s.clock.wall.now = TOKYO
+    await s.rig.reconciled()
+    await toyota(s, target=D(1200), invalidation=D(800))
+    await cycle(s)  # pinned
+    quote(s, TOYOTA_CONID, "900")
+    await seed_bars(s, TOYOTA_CONID, 900.0, volume=LIQUID)
+    plan = await cycle(s)
+    assert only(plan).action == "enter", plan.render()
+    # 1,250 euros at 170 yen are 236 shares of 900 yen: two lots of a hundred.
+    (buy,) = stock_orders(s, TOYOTA_CONID)
+    assert (buy["side"], buy["quantity"]) == ("BUY", 200)
+    # What they cost at the limit, 180,000 yen less four cents a share, and the buffer of 100
+    # euros in yen, for euros at no less than 169.66.
+    (conversion,) = s.conversions()
+    assert (conversion["conid"], conversion["side"]) == (EURJPY, "SELL")
+    assert (conversion["price"], conversion["quantity"]) == (169.66, 1162)
+    s.rig.clock.advance(1)
+    s.fill_working()
+    s.rig.clock.advance(1)
+    await s.service.jobs.heartbeat()
+    (stop,) = [o for o in s.broker.live() if o.conid == TOYOTA_CONID]
+    assert (stop.side, stop.quantity, stop.aux_price) == ("SELL", D(200), D(800))
+    found = await s.path.reconciler.run()
+    assert found.findings == ()
 
 
 async def test_an_entry_on_paper_is_funded_placed_and_protected_and_leaves_without_its_stop(

@@ -63,8 +63,8 @@ UNQUOTED = Spread(None, "no quote was read for it")
 class Listing:
     """What is traded, as the cost model asks for it: the listing venue's MIC, the price of one
     share and the average daily traded value in its currency, the issuer's country (its
-    transaction tax), its market capitalisation, a fund's size (``None``: nothing states it) and
-    its spread."""
+    transaction tax), its market capitalisation, a fund's size (``None``: nothing states it),
+    its spread and the lot its units trade in."""
 
     venue: str
     asset_class: AssetClass
@@ -74,6 +74,7 @@ class Listing:
     market_cap_usd: Decimal | None = None
     daily_value: Decimal | None = None
     spread: Spread = UNQUOTED
+    lot: Decimal = ONE
 
 
 @dataclass(frozen=True, slots=True)
@@ -131,16 +132,7 @@ class RoundTripPricer:
         self._base = settings.account.base_currency
         #: The currencies a price needs a rate for, beside the listing's own: the liquidity
         #: threshold's and the one a conversion's commission is charged in.
-        self.rates_needed = frozenset(
-            {
-                USD,
-                *(
-                    schedule.currency
-                    for schedule in settings.costs.commissions
-                    if AssetClass.FX in schedule.asset_classes
-                ),
-            }
-        )
+        self.rates_needed = self._costs.conversion_currencies | {USD}
 
     def price(
         self,

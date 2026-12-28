@@ -25,6 +25,10 @@ the estimator returns `no_schedule` instead of a number.
 | `europe_usd` | 0.05 % of value, minimum USD 4.00, on the LSE, Euronext Amsterdam and SIX | the same page | `VERIFY-LIVE(European commissions)` |
 | `lse_gbp` | 0.05 % of value, minimum GBP 3.00, on the LSE | the same page (United Kingdom) | `VERIFY-LIVE(European commissions)` |
 | `six_gbp`, `six_chf` | 0.05 % of value, minimum GBP 3.00 and CHF 5.00, on SIX | the same page (Switzerland) | `VERIFY-LIVE(European commissions)` |
+| `canada_cad` | CAD 0.01 a share, minimum CAD 1.00, at most 0.5 % of value | IBKR's published page "Commissions Stocks", Fixed `[IBKR ✓ 2026-12-28]` | `VERIFY-LIVE(commissions outside Europe and the US)` |
+| `mexico_mxn`, `israel_ils` | 0.10 % of value, minimum MXN 60.00 and ILS 15.00 | the same page | the same |
+| `japan_jpy`, `australia_aud`, `singapore_sgd`, `singapore_usd` | 0.08 % of value, minimum JPY 80, AUD 6.00, SGD 2.50 and USD 2.00 | the same page | the same |
+| `hong_kong_hkd` | 0.08 % of value, minimum HKD 18.00, the regulatory fees on top not included | the same page | the same |
 | `spot_fx` | 0.20 basis point (0.002 %) of the trade value in USD, minimum USD 2.00 an order; charged in the base currency | IBKR's published page "Spot Currencies" (IDEALPRO), Fixed, Tier I up to USD 1 bn a month `[IBKR ✓ 2026-10-20]` | `VERIFY-LIVE(conversion commission)` |
 
 - The European rows price **IB SmartRouting**, the way the order path routes every order
@@ -39,6 +43,11 @@ the estimator returns `no_schedule` instead of a number.
   conversion can cost another minimum `[IBKR ✓ 2026-10-20]`. Conversions are batched for that
   minimum (`execution.currency.min_conversion_base`). The research simulator does not price
   conversions yet (a follow-up in the ROADMAP).
+- **No row:** New Zealand (the page has none), and Brazil, Korea and Taiwan (a tiered plan only). An
+  idea there has no price for its round trip, so real money refuses it.
+- The page's worked examples agree with the rows: 100 shares at CAD 25 cost CAD 1.00, 700 at MXN 100
+  MXN 70, 200 at ILS 75 ILS 15, 100 at JPY 10,000 JPY 800, 400 at AUD 50 AUD 16 and 400 at HKD 70 HKD
+  22.40 `[IBKR ✓ 2026-12-28]`.
 - The schedule is chosen by the instrument's **listing venue**, never `SMART` (DECISIONS D67).
 
 - The EUR bond row is defined only up to `up_to_face`; an order above it falls into a tier the
@@ -87,11 +96,22 @@ leg, computed from them:
   order path sends for a share, can. Under both plans an order that works overnight or is modified
   pays its minimum again.
 
-**AutoFX.** In a cash account IBKR flattens the negative balance a buy leaves in another currency
-with a spot trade of its own, at about 0.03 % on the rate and no commission `[IBKR ✓ 2026-12-24]`:
-EUR 0.10 on a EUR 345 position instead of 1.82. It never acts on a sale. Whether an account under
-IBKR Ireland is eligible IBKR's pages do not settle. Not used: the mandate allows no negative
-balance, so the order path converts first. VERIFY-LIVE(AutoFX for the account).
+**AutoFX, the conversion IBKR makes by itself** (its FAQ "What is AutoFX?" and IBKR Ireland's pages
+"Commissions Spot Currencies" and "Currency Trading") `[IBKR ✓ 2026-12-28]`:
+
+- **Only in a cash account, only for a buy.** It converts what a buy lacks in its currency, from the
+  base currency first, at 0.03 % on the rate (at IBKR's discretion), with no commission and no
+  minimum. It never acts on a sale: the money stays in the sale's currency. It cannot be switched
+  off, only avoided by holding settled cash in the currency. A margin account borrows instead.
+- **Which way is cheaper.** The spot order costs at least USD 2.00, so AutoFX is cheaper below about
+  USD 6,700 of conversion and dearer above. One way, in USD: 0.30 against 2.00 at 1,000; 1.50
+  against 2.00 at 5,000; 3.00 against 2.00 at 10,000.
+- **Currencies IBKR converts:** USD, AED, AUD, BRL, CAD, CHF, CNH, CZK, DKK, EUR, GBP, HKD, HUF, ILS,
+  JPY, MXN, NOK, NZD, PLN, RON, SAR, SEK, SGD, TRY and ZAR, and KRW, MYR and TWD by AutoFX alone
+  (nobody can trade or fund them). INR and CLP are not on the list.
+- **Not used** (DECISIONS D238). The paper account does not convert by itself, it lends
+  (docs/knowledge/ibkr-orders.md, "Currency conversion"), so the way cannot be tried there.
+  VERIFY-LIVE(the live account's type and whether IBKR converts by itself in it).
 
 ## What cash earns while it waits
 

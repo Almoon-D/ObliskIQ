@@ -744,6 +744,7 @@ class ThesisRebalancer:
             return None
         found = read.market.get(described.conid)
         declared = self._settings.universe.pinned(described.conid)
+        own_lot = None if declared is None else declared.attributes.lot_size
         return Listing(
             venue=venue,
             asset_class=described.asset_class,
@@ -754,6 +755,7 @@ class ThesisRebalancer:
             market_cap_usd=None if declared is None else declared.attributes.fund_size_usd,
             daily_value=None if found is None else found.average_daily_value,
             spread=self._spreads.read(described, quote, now=self._now()),
+            lot=Decimal(own_lot or self._settings.venues[venue].board_lot or 1),
         )
 
     def _trip(self, listing: Listing | None, read: BookRead, plan: ThesisPlan) -> Trip | None:
@@ -827,6 +829,7 @@ class ThesisRebalancer:
             sized_as=_sized_as(thesis, read),
             entry_size=read.entry_size,
             trip=self._trip(listing, read, plan),
+            lot=Decimal(1) if listing is None else listing.lot,
         )
 
     async def _funded(

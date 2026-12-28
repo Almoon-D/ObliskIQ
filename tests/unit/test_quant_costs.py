@@ -109,6 +109,31 @@ def test_a_us_share_pays_the_per_share_rate_above_the_minimum(book):
     assert estimate.unverified
 
 
+@pytest.mark.parametrize(
+    ("venue", "currency", "quantity", "price", "commission"),
+    [
+        # The worked examples of IBKR's page (docs/knowledge/costs.md).
+        ("XTSE", "CAD", "100", "25", "1.00"),
+        ("XMEX", "MXN", "700", "100", "70"),
+        ("XTAE", "ILS", "200", "75", "15"),
+        ("XTKS", "JPY", "100", "10000", "800"),
+        ("XASX", "AUD", "400", "50", "16"),
+        # Its minimums, and Canada's cap of 0.5 % of the value.
+        ("XTSE", "CAD", "1000", "1", "5"),
+        ("XTKS", "JPY", "100", "500", "80"),
+        ("XHKG", "HKD", "100", "100", "18"),
+        ("XSES", "SGD", "100", "10", "2.50"),
+        ("XSES", "USD", "100", "10", "2"),
+        ("CHIA", "AUD", "10", "50", "6"),
+    ],
+)
+def test_a_share_outside_europe_and_the_us_pays_its_market_s_fixed_schedule(
+    book, venue, currency, quantity, price, commission
+):
+    order = OrderTerms(venue, AssetClass.STOCK, currency, D(quantity), D(price))
+    assert book.commission(order).amount == D(commission)
+
+
 def test_a_small_us_order_pays_the_minimum(book):
     assert book.commission(shares("10", "100")).amount == D("1.00")  # 0.05 -> minimum
 
@@ -184,7 +209,10 @@ def test_a_euro_bond_pays_up_to_its_tier_and_is_unpriced_beyond_it(book):
     [
         OrderTerms("XWBO", AssetClass.STOCK, "EUR", D(10), D(100)),  # no Vienna share schedule
         OrderTerms("XNAS", AssetClass.STOCK, "EUR", D(10), D(100)),  # right venue, wrong currency
-        OrderTerms("XTKS", AssetClass.ETF, "JPY", D(100), D(3000)),
+        # The page gives no row for New Zealand and only a tiered one for Brazil and Korea.
+        OrderTerms("XNZE", AssetClass.STOCK, "NZD", D(100), D(30)),
+        OrderTerms("BVMF", AssetClass.STOCK, "BRL", D(100), D(30)),
+        OrderTerms("XKRX", AssetClass.STOCK, "KRW", D(10), D(70000)),
         OrderTerms("XNAS", AssetClass.FUND, "USD", D(10), D(100)),
     ],
 )

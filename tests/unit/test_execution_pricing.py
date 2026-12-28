@@ -125,6 +125,24 @@ def test_an_algo_off_in_configuration_is_never_used(pricer: Pricer) -> None:
     assert isinstance(priced.price, LimitPrice)
 
 
+def test_a_listing_quoted_in_pence_is_not_bought_and_can_still_be_sold(pricer: Pricer) -> None:
+    pence = CENTS.model_copy(update={"price_magnifier": 100})
+    buy, sell = (
+        pricer.initial(
+            INSTRUMENTS[STOCK], side, quote(), sigma=None, rules=pence, algos=(), venue="XLON"
+        )
+        for side in (OrderSide.BUY, OrderSide.SELL)
+    )
+    assert buy.price is None
+    assert buy.detail == "IBKR quotes it in 1/100 of its currency, which is not built"
+    assert isinstance(sell.price, LimitPrice)  # nothing held is ever kept from leaving
+    whole = CENTS.model_copy(update={"price_magnifier": 1})
+    priced = pricer.initial(
+        INSTRUMENTS[STOCK], OrderSide.BUY, quote(), sigma=None, rules=whole, algos=(), venue="XLON"
+    )
+    assert isinstance(priced.price, LimitPrice)
+
+
 def test_a_patient_sell_starts_above_the_mid_on_a_whole_tick(pricer: Pricer) -> None:
     priced = pricer.initial(
         INSTRUMENTS[STOCK],

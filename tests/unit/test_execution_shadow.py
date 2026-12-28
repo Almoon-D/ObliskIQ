@@ -132,7 +132,7 @@ def test_nothing_is_invented(filler: ShadowFiller) -> None:
     )
     assert "no reference price" in _simulate(filler, terms(), bare).reason
     assert "conversions" in _simulate(filler, terms(cash="100", conversion=True)).reason
-    gap = _simulate(filler, terms(limit="100.5"), venue="XTKS", currency="JPY")
+    gap = _simulate(filler, terms(limit="100.5"), venue="XNZE", currency="NZD")
     assert gap.fill is None
     assert "cannot price" in gap.reason
 

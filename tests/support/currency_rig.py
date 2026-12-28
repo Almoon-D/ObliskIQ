@@ -13,6 +13,7 @@ STAMP = datetime(2026, 1, 2, tzinfo=UTC)
 DECLARED = {
     "DFF": ("fred", "daily", "%"),
     "ECB_DFR": ("ecb", "daily", "%"),
+    "IRSTCI01JPM156N": ("fred", "monthly", "%"),
     "CPIAUCSL": ("fred", "monthly", "Index 1982-1984=100"),
     "CP0000EZCCM086NEST": ("fred", "monthly", "Index 2025=100"),
     "EURTRY": ("ecb", "daily", "TRY per EUR"),
