@@ -7,13 +7,13 @@ pre-release; the release workflow publishes each version's section as its releas
 
 ## [1.28.0] - 2026-12-28
 
-The bot can convert euros to eight more currencies, and brings idle foreign cash home when that pays (D238). No change
+The bot can convert euros to ten more currencies, and brings idle foreign cash home when that pays (D238). No change
 of the store.
 
 ### Added
 
-- Conversions between the euro and pounds, Swiss francs, yen, shekels and the dollars of Canada, Australia, Hong Kong
-  and Singapore. Each pair filled both ways on the paper account first.
+- Conversions between the euro and pounds, Swiss francs, yen, shekels, Mexican pesos and the dollars of Canada,
+  Australia, New Zealand, Hong Kong and Singapore. Each pair filled both ways on the paper account first.
 - The commissions of Canada, Mexico, Israel, Japan, Hong Kong, Singapore and Australia, so real money can weigh a
   share there.
 - Shares are counted in the venue's board lot (Tokyo's 100). An idea too small for one lot is refused for that reason.

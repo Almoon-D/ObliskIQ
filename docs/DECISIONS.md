@@ -4943,12 +4943,12 @@ Rejected: another model when the first is loaded (it would mix two in one record
 Rejected: trying the flag first and the plain order after a refusal (two ways to send money, one that fails without
 saying why); a market order, as in IBKR's tutorial (never sent).
 
-### D238 · Eight more currencies, each converted by order; idle cash comes home when it has cost the trip (§5.12; amends D98)
+### D238 · Ten more currencies, each converted by order; idle cash comes home when it has cost the trip (§5.12; amends D98)
 
 - **Owner, 2026-12-28:** convert whichever way is cheaper, grouped or by IBKR itself, and add the currencies of the
   markets we analyse. Dollars alone could be bought, though the store reads some twenty markets.
-- **A currency is listed once its pair has filled both ways on paper:** GBP, CHF, JPY, CAD, AUD, HKD, SGD and ILS join
-  USD. EUR.CNH never filled, EUR.MXN only in crumbs, EUR.NZD is untried; TWD, INR and BRL have no pair and KRW is refused.
+- **A currency is listed once its pair has filled both ways on paper:** GBP, CHF, JPY, CAD, AUD, HKD, SGD, ILS, MXN
+  and NZD join USD. EUR.CNH never filled; TWD, INR and BRL have no pair, and KRW is refused.
 - **IBKR's own conversion is not used.** It is cheaper below about USD 6,700 and dearer above, but it exists only in a
   cash account. The paper account lends instead: a buy without the currency left debts that stood for days. The
   mandate forbids that debt, so no order relies on it; the live account's type settles whether to look again.

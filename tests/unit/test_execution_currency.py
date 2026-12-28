@@ -344,6 +344,35 @@ async def test_dollars_come_home_for_a_buy_in_a_third_currency(rig: Any) -> None
     assert (body["conid"], body["side"]) == (EURUSD, "BUY")
 
 
+async def test_yen_come_home_priced_by_a_dollar_the_account_does_not_hold(rig: Any) -> None:
+    """A conversion's commission is in dollars: their rate is then the pair's own quote."""
+    yen = next(p.conid for p in rig.settings.execution.currency.pairs if p.quote == "JPY")
+    rig.broker.quote(yen, bid="173.42", ask="173.44", last="173.43", sigma="8%")
+    rig.broker.cash = {
+        "EUR": (Decimal(10000), None),
+        "JPY": (Decimal(870000), Decimal("0.00576")),
+    }
+    await seen(rig, days=1)  # some 4,900 euros
+    assert await manager(rig).repatriate() == []
+    await later(rig, days=2)
+    (outcome,) = await manager(rig).repatriate()
+    assert outcome.status == "working"
+    (order,) = rig.broker.live()
+    assert (order.conid, order.side) == (yen, "BUY")
+
+
+async def test_a_sale_or_an_unknown_contract_asks_no_euros(rig: Any) -> None:
+    rig.broker.cash = {
+        "EUR": (Decimal(500), None),
+        "USD": (Decimal(5000), Decimal("0.86")),
+    }
+    await seen(rig, days=0)
+    await rig.staged(EUR_ETF, quantity="40", side=OrderSide.SELL, limit="99.9")
+    unknown = await rig.staged(EUR_ETF, quantity="40")
+    del rig.directory.instruments[unknown.intent.conid]
+    assert await manager(rig).repatriate() == []
+
+
 async def test_a_trade_in_the_currency_starts_the_wait_again(rig: Any) -> None:
     """A sale's dollars are likely to pay for the next buy: the days before it count for nothing."""
     rig.broker.cash["USD"] = (Decimal(5000), Decimal("0.86"))

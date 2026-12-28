@@ -115,18 +115,22 @@ each way, limits 0.2 % through the quote:
   order [OBS 2026-12-24 CP paper]. Users of wertpapier-forum.de report the same on real
   accounts of IBKR Ireland's retail clients, who may convert only the cash they hold (read through a
   search result). VERIFY-LIVE(a conversion on the live account).
-- **Which pairs fill** at about EUR 100 to 7,700, limits 0.5 % through the quote [OBS 2026-12-23 to
+- **Which pairs fill** at EUR 100 to 7,700, limits 0.2 to 0.5 % through the quote [OBS 2026-12-23 to
   12-28 CP paper]. A conversion unfilled after `execution.currency.intent_ttl_minutes` is cancelled.
 
 | Pair | Seen |
 |---|---|
 | EUR.USD, GBP, CHF, JPY, CAD, HKD | both ways, in under 4 s |
 | EUR.AUD, SGD, ILS | both ways, in up to 20 s |
-| EUR.CZK | both ways, in up to 29 s; no venue of ours trades in it |
-| EUR.MXN, PLN | 100 not in 47 s; 6 and 7 filled, after 16 and 88 s |
-| EUR.CNH, DKK, NOK | never: 200 once, 18 to 100 three times, 100 once |
-| EUR.SEK | 9 filled, one way |
-| EUR.NZD | listed, not tried |
+| EUR.NZD | both ways at 100 and 1,000, in up to 11 s |
+| EUR.MXN | both ways at 100 and 1,000, in 10 to 33 s; on 24 December 100 not in 47 s |
+| EUR.CZK, PLN | both ways at about 100, in up to 38 s; no venue of ours trades in them |
+| EUR.NOK | not at 100; both ways at 1,000, in about 50 s and with one try in three left unfilled |
+| EUR.CNH, DKK | never, in four and six tries at 18 to 1,000, 0.5 % through the quote included |
+| EUR.SEK | 9 filled, 100 did not |
+
+- An order far through a live quote may still rest `Submitted`; a wider limit did not help DKK or CNH.
+  Whether that is the paper simulator or how IBKR routes odd lots is not known.
 
 - **No pair:** TWD, INR and BRL are in neither the euro's nor the dollar's list
   (`/iserver/currency/pairs`). KRW is listed, and a Korean purchase answered `Not allowed to open
@@ -158,6 +162,13 @@ Why it stopped working is not known.
 IBKR's spot-currency commissions (fixed, Tier I): 0.20 basis point of the trade value, at least USD
 2.00 an order, charged in the base currency; a modified order counts as a cancellation and a
 replacement for the minimum (docs/knowledge/costs.md).
+
+## Lots
+
+The rules' `sizeIncrement` is the exchange's lot in Tokyo (7203: 100) and Hong Kong (HSBC 400, the
+fund 2800 500), and is not in Singapore (DBS says 10, with a `defaultSize` of 100, its lot). Elsewhere it does
+not bind: Petrobras says 100 and one share was accepted, the currency pairs say 1000 and 5 filled
+[OBS 2026-12-28 CP paper].
 
 ## Prices in a hundredth of the currency
 

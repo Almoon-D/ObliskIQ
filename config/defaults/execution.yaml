@@ -166,6 +166,8 @@ execution:
       - {symbol: EUR.HKD, conid: 12345770, base: EUR, quote: HKD}
       - {symbol: EUR.SGD, conid: 37928764, base: EUR, quote: SGD}
       - {symbol: EUR.ILS, conid: 44495104, base: EUR, quote: ILS}
+      - {symbol: EUR.MXN, conid: 37890904, base: EUR, quote: MXN}
+      - {symbol: EUR.NZD, conid: 47101302, base: EUR, quote: NZD}
     # The working balance kept in each foreign currency the account trades, beyond what its
     # pending orders need: room for fees, withholding and income paid in it. A judgement.
     buffer_base: "100"

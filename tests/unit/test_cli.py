@@ -84,7 +84,12 @@ def test_the_environment_override_shows_as_such(config_dir, monkeypatch):
 
 def test_the_config_dir_comes_from_the_environment(config_dir, monkeypatch):
     monkeypatch.setenv("OBLISK_CONFIG_DIR", str(config_dir))
-    _write(config_dir / "owner.yaml", "account: {base_currency: USD}\njurisdiction: es\n")
+    pair = "{symbol: EUR.USD, conid: 12087792, base: EUR, quote: USD}"
+    _write(
+        config_dir / "owner.yaml",
+        "account: {base_currency: USD}\njurisdiction: es\n"
+        f"execution: {{currency: {{pairs: [{pair}]}}}}\n",
+    )
     status, out, _ = _run("config", "validate")
     assert status == EXIT_OK
     assert "base currency  USD" in out

@@ -163,13 +163,13 @@ Session 4c (D61). Entries before Session 13 are in `docs/archive/ROADMAP_LOG.md`
 
 - **Found:** the store reads some twenty markets and the bot could convert to dollars alone. Foreign cash under
   EUR 1,000 never came home. Shares in seven of the markets had no commission, so real money refused them all.
-- **Landed (D238):** pounds, Swiss francs, yen, shekels and the dollars of Canada, Australia, Hong Kong and Singapore,
-  each after filling both ways on paper. Idle foreign cash comes home when its wait has cost the conversion. The
+- **Landed (D238):** pounds, Swiss francs, yen, shekels, Mexican pesos and the dollars of Canada, Australia, New
+  Zealand, Hong Kong and Singapore, each after filling both ways on paper. Idle foreign cash comes home when its wait has cost the conversion. The
   commissions of Canada, Mexico, Israel, Japan, Hong Kong, Singapore and Australia. Shares are counted in the
   venue's board lot (Tokyo's 100) from the gate to the order.
 - **Fixed:** `reconcile accept` did not last while a currency stood below zero: the next run froze entries again.
 - **Not built:** IBKR's own conversion (only in a cash account; the paper one lends), shares quoted in pence or agorot
-  (withheld), CNH, MXN, NZD.
+  (withheld), the yuan (its pair never filled).
 - **Live findings:** `docs/knowledge/ibkr-orders.md` ("Currency conversion", "Prices in a hundredth of the
   currency") and `docs/knowledge/costs.md` ("AutoFX").
 - **Changes little today:** the analyst names US-listed shares; an idea elsewhere is the owner's (`--candidate`).
@@ -1400,10 +1400,11 @@ settles it.
   of the currency, trades and cash in the whole one. To build: one place that turns the quote into the currency
   and the limit back, with both read from IBKR's `priceMagnifier`, and a paper round trip in each.
 - **Hong Kong's lots** differ by share and the bot does not know them, so an order there may be refused as an odd lot
-  after its conversion. Read whether the rules' `sizeIncrement` is the lot; until then, state `lot_size` in the
+  after its conversion. The rules' `sizeIncrement` is the lot there and in Tokyo, not in Singapore or São Paulo
+  (`docs/knowledge/ibkr-orders.md`, "Lots"): read it where the venue says so. Until then, state `lot_size` in the
   universe's entry.
-- **CNH, MXN and NZD:** a pair joins once it has filled both ways on paper at EUR 1,000. Shanghai's shares are declared
-  in CNY and settle in CNH, which is to be settled first.
+- **The yuan:** EUR.CNH never filled on paper. Shanghai's shares are declared in CNY and settle in CNH, which is to be
+  settled first.
 - **A closed idea's grade is in its own currency** (`engines/thesis/grading.py`), while H13 and H14 mark in the
   base: in a currency that falls fast the grade flatters the idea. It matters once an idea in one is opened.
 - **The analyst does not see the currency outlook.** Its sheet shows inflation and policy rates by market; a line per
