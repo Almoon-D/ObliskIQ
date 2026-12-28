@@ -1151,7 +1151,7 @@ class PretradeGate:
             )
         elif rate is None:
             fail(Reason.FX_RATE_UNAVAILABLE, f"the ledger gives no rate from {currency} to base")
-        cost = whatif.total if whatif.total is not None else whatif.amount
+        cost = whatif.cost
         if whatif.error is not None:
             fail(Reason.WHATIF_REFUSED, f"the whatif refused the order: {whatif.error}")
         elif cost is None or cost <= 0:

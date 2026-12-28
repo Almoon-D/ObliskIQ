@@ -207,11 +207,12 @@ def spec(stop: str, offset: Decimal = TEST_OFFSET) -> ProtectiveSpec:
 
 
 def whatif_answer(total: str, currency: str, **extra: Any) -> dict[str, Any]:
-    """A whatif the broker answers: the cost ``total`` in ``currency``, no margin change."""
+    """A whatif the broker answers: the cost ``total`` in ``currency``, a commission of 1 in it,
+    no margin change."""
     zero = {"current": "0", "change": "0", "after": "0"}
     answer: dict[str, Any] = {
         "amount": {
-            "amount": f"{total} {currency} (10 Shares)",
+            "amount": f"{Decimal(total) - 1} {currency} (10 Shares)",
             "commission": f"1 {currency}",
             "total": f"{total} {currency}",
         },

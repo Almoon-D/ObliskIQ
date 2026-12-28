@@ -36,6 +36,11 @@ WARNING_CODE_SEPARATOR = "/"
 
 _CURRENCY_RE = re.compile(r"[A-Z]{3}")
 
+#: How a whatif writes what it cannot say exactly (docs/knowledge/ibkr-orders.md): a commission as
+#: a range, "3.00 ... 5.14 EUR", and a total as an approximation, "~ 1,074.07 EUR".
+_RANGE_RE = re.compile(r"\.{3}|…")
+_APPROXIMATE = "~"
+
 _SIDES = {"B": OrderSide.BUY, "BUY": OrderSide.BUY, "S": OrderSide.SELL, "SELL": OrderSide.SELL}
 
 
@@ -102,7 +107,8 @@ class Impact:
 
 @dataclass(frozen=True, slots=True)
 class WhatIf:
-    """A previewed order: its cost and its effect on equity, margin and the position."""
+    """A previewed order: its cost and its effect on equity, margin and the position. The
+    commission is the most of a range."""
 
     amount: Decimal | None
     commission: Decimal | None
@@ -116,6 +122,18 @@ class WhatIf:
     error: str | None
     #: The currency the amounts are in, as the display strings name it (``"… USD (10 Shares)"``).
     currency: str | None = None
+    commission_currency: str | None = None
+
+    @property
+    def cost(self) -> Decimal | None:
+        """The most a buy may take, in ``currency``: the total, or the amount with its whole
+        commission where that is more (of a range, IBKR's total counts the middle). ``None`` when
+        no figure holds the commission: the amount alone is less than the order takes."""
+        whole = None
+        same = self.commission_currency in (None, self.currency)
+        if same and self.amount is not None and self.commission is not None:
+            whole = self.amount + self.commission
+        return max((cost for cost in (self.total, whole) if cost is not None), default=None)
 
 
 @dataclass(frozen=True, slots=True)
@@ -154,9 +172,16 @@ def _strings(raw: Any) -> tuple[str, ...]:
     return tuple(text for item in raw if (text := _text(item)) is not None)
 
 
+def _figure(raw: Any) -> str | None:
+    """A display string from its figure on: without the mark of an approximation and, of a range,
+    its top: ``"3.00 ... 5.14 EUR"`` → ``"5.14 EUR"``."""
+    text = _text(raw)
+    return None if text is None else _text(_RANGE_RE.split(text)[-1].lstrip(f"{_APPROXIMATE} "))
+
+
 def _leading_amount(raw: Any) -> Decimal | None:
     """The amount at the start of a display string: ``"1,977.60 USD (10 Shares)"`` → 1977.60."""
-    text = _text(raw)
+    text = _figure(raw)
     if text is None:
         return None
     return to_decimal(text.split()[0])
@@ -164,7 +189,7 @@ def _leading_amount(raw: Any) -> Decimal | None:
 
 def _amount_currency(raw: Any) -> str | None:
     """The currency a display string names after its amount: ``"1,978.60 USD"`` → ``USD``."""
-    text = _text(raw)
+    text = _figure(raw)
     if text is None:
         return None
     words = text.split()
@@ -355,6 +380,7 @@ def decode_whatif(body: Any) -> WhatIf:
         warning=warning,
         error=_text(body.get("error")),
         currency=_amount_currency(amount.get("total")) or _amount_currency(amount.get("amount")),
+        commission_currency=_amount_currency(amount.get("commission")),
     )
 
 
