@@ -25,7 +25,6 @@ from obliskiq.capital.planner import FundingPlan
 from obliskiq.cli import idea as idea_cli
 from obliskiq.cli.app import EXIT_INVALID, EXIT_OK, run
 from obliskiq.config import ObliskConfig
-from obliskiq.config.schema_execution import CurrencyPair
 from obliskiq.data.candidates import parse_ishares
 from obliskiq.decision import rebalance_thesis, thesis_intake
 from obliskiq.decision.rebalance_thesis import ThesisPlan, ThesisRebalancer
@@ -902,13 +901,7 @@ async def test_a_failed_conversion_places_no_entry(
 async def test_a_share_in_tokyo_is_bought_by_the_lot_with_yen_converted_for_it(
     make: Any, shipped_settings: ObliskConfig
 ) -> None:
-    currency = shipped_settings.execution.currency
-    pair = CurrencyPair(symbol="EUR.JPY", conid=EURJPY, base="EUR", quote="JPY")
-    execution = shipped_settings.execution.model_copy(
-        update={"currency": currency.model_copy(update={"pairs": [*currency.pairs, pair]})}
-    )
-    settings = shipped_settings.model_copy(update={"execution": execution})
-    s = await started(make, settings, paper=True)
+    s = await started(make, shipped_settings, paper=True)
     s.broker.settle_cash = True
     s.broker.pairs[EURJPY] = ("EUR", "JPY")
     s.broker.rules_by_conid[EURJPY] = {

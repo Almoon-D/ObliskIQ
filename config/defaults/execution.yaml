@@ -154,9 +154,18 @@ execution:
   currency:
     # IBKR's spot pairs a conversion trades (secType CASH), each as an ordinary limit order in
     # units of its base, routed SMART. Buying a pair sells its quote currency for its base;
-    # selling it sells the base. docs/knowledge/ibkr-orders.md, "Currency conversion".
+    # selling it sells the base. Listed once it has filled both ways on paper: an instrument in a
+    # currency with no pair waits. docs/knowledge/ibkr-orders.md, "Currency conversion".
     pairs:
       - {symbol: EUR.USD, conid: 12087792, base: EUR, quote: USD}
+      - {symbol: EUR.GBP, conid: 12087807, base: EUR, quote: GBP}
+      - {symbol: EUR.CHF, conid: 12087817, base: EUR, quote: CHF}
+      - {symbol: EUR.JPY, conid: 14321016, base: EUR, quote: JPY}
+      - {symbol: EUR.CAD, conid: 15016068, base: EUR, quote: CAD}
+      - {symbol: EUR.AUD, conid: 15016065, base: EUR, quote: AUD}
+      - {symbol: EUR.HKD, conid: 12345770, base: EUR, quote: HKD}
+      - {symbol: EUR.SGD, conid: 37928764, base: EUR, quote: SGD}
+      - {symbol: EUR.ILS, conid: 44495104, base: EUR, quote: ILS}
     # The working balance kept in each foreign currency the account trades, beyond what its
     # pending orders need: room for fees, withholding and income paid in it. A judgement.
     buffer_base: "100"

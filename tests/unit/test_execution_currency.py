@@ -417,7 +417,7 @@ def test_a_legs_amounts_follow_its_side(shipped_settings: ObliskConfig) -> None:
     from obliskiq.domain.orders import Fill
     from obliskiq.execution.fx import ConversionLeg, conversion_leg, leg_for
 
-    (pair,) = shipped_settings.execution.currency.pairs
+    pair, *_ = shipped_settings.execution.currency.pairs
     home = leg_for(pair, source="USD", target="EUR")
     away = leg_for(pair, source="EUR", target="USD")
     assert (home, away) == (ConversionLeg(pair, OrderSide.BUY), ConversionLeg(pair, OrderSide.SELL))

@@ -123,14 +123,21 @@ class Pricer:
         cap: Decimal | None = None,
     ) -> Priced:
         """The first price of an order on ``instrument`` listed on ``venue`` (a MIC); ``cap``: the
-        most a buy may pay."""
+        most a buy may pay. A listing IBKR quotes in a fraction of its currency (London's pence,
+        Tel Aviv's agorot) is not bought: its quote and limits are in that fraction and its trades
+        and cash in the currency (docs/knowledge/ibkr-orders.md), which nothing here converts."""
+        buying = side is OrderSide.BUY
+        if buying and (rules.price_magnifier or 1) != 1:
+            return Priced(
+                None,
+                f"IBKR quotes it in 1/{rules.price_magnifier} of its currency, which is not built",
+            )
         band = self._band(quote, sigma)
         if isinstance(band, str):
             return Priced(None, band)
         tick = tick_for(rules, band.reference)
         if tick is None:
             return Priced(None, "the contract's rules give no tick at this price")
-        buying = side is OrderSide.BUY
         rule = self._algo(instrument, venue, algos)
         if rule is not None:
             edge = to_tick(band.upper if buying else band.lower, tick, up=not buying)
