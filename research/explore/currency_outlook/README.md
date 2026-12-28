@@ -19,6 +19,10 @@ Cash left open at the policy rate, in calendar years that began with inflation o
 the euro's: 51 years, 3.0 % a year above euro cash when compounded, with a deviation of 24 points and
 years of -76 %, -64 % and -35 %. High interest has paid for the fall on average and for little else.
 
+Where it is weak: from ten to twelve points alone (199 cases, 14 currencies) the currencies rose 1.2 %
+and the forecast erred more than "no change"; the gain comes from the wider gaps. The threshold stays at
+ten because it only holds ideas back: twelve would be a choice made on that one band.
+
 What it does not show: a strategy. Nothing here is net of costs or tax, most of those currencies
 could not be traded by us, and the high gaps since 2011 are six currencies. Carry stays rejected
 (DECISIONS, "Rejected with evidence").

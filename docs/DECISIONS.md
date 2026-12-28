@@ -4952,6 +4952,7 @@ saying why); a market order, as in IBKR's tutorial (never sent).
   currency keeps until its horizon, and so do its rank and price cap. A currency nothing forecasts withholds the idea.
 - **Why ten:** under it the forecast erred as much as "no change" (35 currencies, 1995-2026; the average loss was
   1.6 % a year); from it up it erred a sixth less, a third less since 2005 (`research/explore/currency_outlook`).
+  Between ten and twelve alone it erred more: ten is the cautious end, since it only holds ideas back.
 - **Hedge or another base:** a hedge costs the gap between the two rates, so a hedged Turkish bill pays the euro's
   rate; going through dollars changes nothing but the commission. Hedged classes still wait for their own test.
 - **H14:** its formulas stand; no idea in dollars or francs reaches ten points, so none of its record changes.
