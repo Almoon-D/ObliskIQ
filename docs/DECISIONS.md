@@ -4943,6 +4943,23 @@ Rejected: another model when the first is loaded (it would mix two in one record
 Rejected: trying the flag first and the plain order after a refusal (two ways to send money, one that fails without
 saying why); a market order, as in IBKR's tutorial (never sent).
 
+### D238 · Eight more currencies, each converted by order; idle cash comes home when it has cost the trip (§5.12; amends D98)
+
+- **Owner, 2026-12-28:** convert whichever way is cheaper, grouped or by IBKR itself, and add the currencies of the
+  markets we analyse. Dollars alone could be bought, though the store reads some twenty markets.
+- **A currency is listed once its pair has filled both ways on paper:** GBP, CHF, JPY, CAD, AUD, HKD, SGD and ILS join
+  USD. EUR.CNH never filled, EUR.MXN only in crumbs, EUR.NZD is untried; TWD, INR and BRL have no pair and KRW is refused.
+- **IBKR's own conversion is not used.** It is cheaper below about USD 6,700 and dearer above, but it exists only in a
+  cash account. The paper account lends instead: a buy without the currency left debts that stood for days. The
+  mandate forbids that debt, so no order relies on it; the live account's type settles whether to look again.
+- **Foreign cash comes home** once its wait at `home_return_annual` (6.5 % a year) has cost as much as converting it:
+  about 105 days for EUR 100, one for EUR 10,000. A sum fixed at EUR 1,000 left small ones abroad for good.
+- **Pence and agorot:** IBKR quotes and takes limits in a hundredth of the currency and reports trades in the whole
+  one. A mistake there is one of a hundredfold, so such a share gets no entry price until that is built.
+- **A debt the bot cannot convert away** (no pair) freezes entries until the owner accepts it, and again if it grows.
+
+Rejected: two routes by size (one cannot be tried on paper); keeping sales' money abroad for the next idea (a bet on it).
+
 ### D239 · What a currency is expected to lose is counted before an idea in it is approved (§5.5; with D66, D122)
 
 - **Owner, 2026-12-28:** before converting and investing in a currency the bot must foresee its inflation (Turkish

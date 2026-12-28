@@ -5,6 +5,28 @@ All notable changes to ObliskIQ are recorded here. The format follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Every version below 1.0.0 is a
 pre-release; the release workflow publishes each version's section as its release notes.
 
+## [1.28.0] - 2026-12-28
+
+The bot can convert euros to eight more currencies, and brings idle foreign cash home when that pays (D238). No change
+of the store.
+
+### Added
+
+- Conversions between the euro and pounds, Swiss francs, yen, shekels and the dollars of Canada, Australia, Hong Kong
+  and Singapore. Each pair filled both ways on the paper account first.
+- The commissions of Canada, Mexico, Israel, Japan, Hong Kong, Singapore and Australia: real money can weigh a share there.
+- Shares are counted in the venue's board lot (Tokyo's 100). An idea too small for one lot is refused for that reason.
+
+### Changed
+
+- Foreign cash the book is not using comes home once its wait has cost as much as converting it, at 6.5 % a year:
+  1,000 euros after about 10 days. `execution.currency.home_return_annual` replaces `repatriate_above_base`.
+- A share IBKR quotes in pence or agorot is not bought until that unit is handled.
+
+### Fixed
+
+- `reconcile accept` lasts for a negative balance in a currency the bot cannot convert, until it grows.
+
 ## [1.26.0] - 2026-12-28
 
 Before an idea in a foreign currency is approved, the bot counts what that currency is expected to lose against the

@@ -159,6 +159,22 @@ Session 4c (D61). Entries before Session 13 are in `docs/archive/ROADMAP_LOG.md`
 
 ## Session log
 
+### More currencies, and idle cash home (2026-12-28, v1.28.0)
+
+- **Found:** the store reads some twenty markets and the bot could convert to dollars alone. Foreign cash under
+  EUR 1,000 never came home. Shares in seven of the markets had no commission, so real money refused them all.
+- **Landed (D238):** pounds, Swiss francs, yen, shekels and the dollars of Canada, Australia, Hong Kong and Singapore,
+  each after filling both ways on paper. Idle foreign cash comes home when its wait has cost the conversion. The
+  commissions of Canada, Mexico, Israel, Japan, Hong Kong, Singapore and Australia. Shares are counted in the
+  venue's board lot (Tokyo's 100) from the gate to the order.
+- **Fixed:** `reconcile accept` did not last while a currency stood below zero: the next run froze entries again.
+- **Not built:** IBKR's own conversion (only in a cash account; the paper one lends), shares quoted in pence or agorot
+  (withheld), CNH, MXN, NZD.
+- **Live findings:** `docs/knowledge/ibkr-orders.md` ("Currency conversion", "Prices in a hundredth of the
+  currency") and `docs/knowledge/costs.md` ("AutoFX").
+- **Changes little today:** the analyst names US-listed shares; an idea elsewhere is the owner's (`--candidate`).
+- **VERIFY-LIVE:** a purchase abroad on paper with its conversion; the live account's type (the queue).
+
 ### What a currency is expected to lose (2026-12-28, v1.26.0)
 
 - **Found:** the FX engine measured what 16 markets had lost in euros and nothing that decides read it; inflation
@@ -1254,7 +1270,8 @@ settles it.
 | The off-hours alarm's prices: that SPY (ARCA) before 15:30 and after 22:00 in Madrid, and XDWD in Xetra's session, come with a bid, an ask and an `_updated` that moves, so `alarm status` reads calm and not blind; the paper login's delay against `max_quote_age_minutes`; and that the day's close is served soon after it (`VERIFY-LIVE(quotes outside the regular session)`, D225) | 2026-12-24 | two days of `alarm status` on the machine, once the owner turns it on |
 | The spreads the universe shows in its session, and how many quotes the gate trusts: a thin fund whose quote changes less than once a minute may read as stale and keep the assumed cost (D224) | 2026-12-24 | `capital spreads` on the machine with v1.20.0, the service stopped, on Monday 28 December: once from 10:00 to 17:00 in Madrid for Xetra, once from 16:30 to 21:30 for New York |
 | How IBKR reports a purchase's transaction tax (Spain, France, the United Kingdom): inside the trade's `commission` or as a cash line of its own, which above the 5 EUR tolerance would read as unexplained and freeze buys (`VERIFY-LIVE(a fill's transaction tax)`, D230). On 28 December the preview counted it and the paper fills of 100 SAN and 15 TTE did not, held to the 29th | 2026-12-25 | the first real purchase of a Spanish, French or British share |
-| Which plan (fixed or tiered) and which account type (cash or margin) IBKR has the live account on, and whether AutoFX applies to it (D216) | 36 | the owner, in Client Portal, before live-small |
+| Which plan (fixed or tiered) and which account type (cash or margin) IBKR has the live account on, and whether it converts by itself what a buy lacks (AutoFX) or lends it (`VERIFY-LIVE(the live account's type and whether IBKR converts by itself in it)`, D216, D238) | 36 | the owner's word or IBKR's connector signed in again, before live-small |
+| A purchase abroad on paper by the bot itself, in yen or Swiss francs: one conversion, its commission in the pair's quote currency, the board lot, the venue's commission as `costs.yaml` has it, and what is left coming home (`VERIFY-LIVE(commissions outside Europe and the US)`, D238) | 2026-12-28 | the first idea of the owner's outside the euro and the dollar |
 | No protective stop on the machine is one IBKR never got: with v1.20.1 the first cycles send no "Protección repuesta" message, or send it once and the stop shows at IBKR (D223) | 2026-12-24 | the first hour after the update of 28 December |
 | `tax rebuild` on the machine's store gives the figures of the session log (gains of 2026 about -5.98, the FCX lot of 1 December back, no `CCY:USD` lot), and trades placed by hand afterwards send no message (D222) | 2026-12-24 | the owner's word after the paper market test ends on 29 December |
 | VAGT and IUST resolve on IBIS2 in EUR through `/iserver/secdef/search`; IBKR's connector does not list these lines (D215) | 39 | `universe pin VAGT` and `universe pin IUST` on the machine |
@@ -1379,6 +1396,14 @@ settles it.
 
 ## Follow-ups
 
+- **Shares quoted in pence and agorot** (London, Tel Aviv; D238): the order's limit and its status go in a hundredth
+  of the currency, trades and cash in the whole one. To build: one place that turns the quote into the currency
+  and the limit back, with both read from IBKR's `priceMagnifier`, and a paper round trip in each.
+- **Hong Kong's lots** differ by share and the bot does not know them, so an order there may be refused as an odd lot
+  after its conversion. Read whether the rules' `sizeIncrement` is the lot; until then, state `lot_size` in the
+  universe's entry.
+- **CNH, MXN and NZD:** a pair joins once it has filled both ways on paper at EUR 1,000. Shanghai's shares are declared
+  in CNY and settle in CNH, which is to be settled first.
 - **A closed idea's grade is in its own currency** (`engines/thesis/grading.py`), while H13 and H14 mark in the
   base: in a currency that falls fast the grade flatters the idea. It matters once an idea in one is opened.
 - **The analyst does not see the currency outlook.** Its sheet shows inflation and policy rates by market; a line per

@@ -109,6 +109,9 @@ leg, computed from them:
 - **Currencies IBKR converts:** USD, AED, AUD, BRL, CAD, CHF, CNH, CZK, DKK, EUR, GBP, HKD, HUF, ILS,
   JPY, MXN, NOK, NZD, PLN, RON, SAR, SEK, SGD, TRY and ZAR, and KRW, MYR and TWD by AutoFX alone
   (nobody can trade or fund them). INR and CLP are not on the list.
+- **Not used** (DECISIONS D238). The paper account does not convert by itself, it lends
+  (docs/knowledge/ibkr-orders.md, "Currency conversion"), so the way cannot be tried there.
+  VERIFY-LIVE(the live account's type and whether IBKR converts by itself in it).
 
 ## Transaction taxes (by the issuer's country)
 

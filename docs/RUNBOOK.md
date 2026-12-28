@@ -192,7 +192,7 @@ To read about a message from Telegram, search the record for its title:
 | You see | Do |
 |---|---|
 | `status` shows the heartbeat STALE | The service is down or hung: `sudo systemctl status obliskiq.service`, its journal (`sudo journalctl -u obliskiq.service`), then restart it. |
-| `reconciliation drift` (digest, alert) | New buys are frozen. `uv run obliskiq reconcile run` (stop the service first) shows the findings. If IBKR is right (a dividend, a manual trade), `uv run obliskiq reconcile accept --reason "…"`. |
+| `reconciliation drift` (digest, alert) | New buys are frozen. `uv run obliskiq reconcile run` (stop the service first) shows the findings. If IBKR is right (a dividend, a manual trade), `uv run obliskiq reconcile accept --reason "…"`. A currency below zero is a debt: one the bot can convert (`execution.currency.pairs`) has to be covered; in any other the acceptance lasts until the debt grows. |
 | `reconciliation incomplete` | IBKR's data was partial; the next heartbeat retries. If it persists, check the Gateway. |
 | a plan or an order says `no reconciliation has run yet` or `the latest green reconciliation … is … old` | New risk waits for a green reconciliation at most 15 minutes old (`execution.reconcile.max_age_seconds`). The service reconciles every heartbeat and before a cycle that finds none, so this lasts one heartbeat after a start; if it persists the heartbeat is failing: read `status`. Sells and stops are never frozen. |
 | `session.reauthentication_failed` | The Gateway could not log in again (after IBKR's daily reset, say). Protective stops rest at IBKR, so this costs cycles, not protection. Check the Gateway's log; the keepalive retries once its re-login interval passes. |
