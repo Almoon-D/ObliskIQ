@@ -50,8 +50,9 @@ report prints the readings to record in the configuration and here.
   on options. FCX and SPY add `midprice`, `relative`, `marketonclose` and `limitonclose`; the rest
   is in `capabilities.yaml`.
 - **Algos.** Ten on FCX and SPY, four on the SPY option, by name in `capabilities.yaml`. The
-  endpoint listed none for every European instrument, yet an Adaptive order on DTE filled on paper
-  that morning: an empty list is not proof that no algo works. `[CP ✓ 2026-12-28]`
+  endpoint listed none for every European instrument (`{}` for EMIM, asked twice), yet an Adaptive
+  order on DTE filled on paper that morning: an empty list is not proof that no algo works.
+  `[CP ✓ 2026-12-28]`
 - **Permission field 7768** came back empty for every share, ETF and ETC and `1` for both options,
   SPY's refused preview included, so it does not say whether an order is accepted
   `[CP ✓ 2026-12-28]`.

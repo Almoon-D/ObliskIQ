@@ -32,7 +32,9 @@ the estimator returns `no_schedule` instead of a number.
   (EUR 4.00, USD 6.00, GBP 4.00 on the LSE and 6.00 on SIX, CHF 6.00) and the tiered plan at
   0.05 % with a cap (EUR 29.00); fixed pricing includes the exchange, clearing and regulatory
   fees. The page's worked examples agree: 75 shares at EUR 80 cost EUR 3.00 smart-routed, 100
-  shares at EUR 40 cost EUR 4.00 direct-routed `[IBKR ✓ 2026-10-16]`.
+  shares at EUR 40 cost EUR 4.00 direct-routed `[IBKR ✓ 2026-10-16]`. On paper, one share of DTE,
+  SAN or TTE previews at EUR 3 through SMART and at EUR 4 with `listingExchange` naming the
+  exchange, and an order sent that way is charged EUR 4 `[CP ✓ 2026-12-28]`.
 - A **conversion** is priced by `spot_fx` on its value in US dollars; the spot-currency page
   says the commission is converted to and charged in the base currency, and that a modified
   order counts as a cancellation and a replacement for the minimum, so each reprice of a
