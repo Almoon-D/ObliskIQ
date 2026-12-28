@@ -1,6 +1,6 @@
 """The freeze in the core's rebalancer and the breakers' reading over the capital reader: no buy
-while a breaker is tripped or unreadable, sales as they were, no sale a breaker made, and what a
-cycle's reading stores.
+while a breaker is tripped or unreadable, no sale into cash that could buy nothing except a trend
+reduction, no sale a breaker made, and what a cycle's reading stores.
 
 SPDX-License-Identifier: AGPL-3.0-or-later
 """
@@ -163,7 +163,7 @@ async def test_no_buy_while_the_rolling_month_breaker_is_tripped(rig: Any) -> No
     assert await make_rebalancer(rig).apply(plan) == []
 
 
-async def test_sales_stay_allowed_while_frozen_and_no_breaker_creates_one(rig: Any) -> None:
+async def test_a_sale_waits_while_its_proceeds_could_buy_nothing(rig: Any) -> None:
     await hold(rig, IBGM, "4", "EUR")  # beyond its band: one is sold back
     await hold(rig, EMIM, "1", "EUR")  # short of its two: one more is bought
     await hold(rig, IWDA, "1", "USD")
@@ -174,8 +174,10 @@ async def test_sales_stay_allowed_while_frozen_and_no_breaker_creates_one(rig: A
         frozen = await make_rebalancer(rig).survey(ExecutionMode.PAPER)
         assert frozen.breakers is not None
         assert frozen.breakers.buys_refused is not None
-        assert sells(frozen) == sells(free)  # the same sale, and no other
-        assert buys(frozen) == []
+        assert (sells(frozen), buys(frozen)) == ([], [])
+        (kept,) = [d for d in frozen.decisions if d.conid == IBGM]
+        assert kept.reason.startswith("sell: nothing may be bought with its proceeds")
+        assert "only a trend reduction sells meanwhile" in kept.reason
     assert frozen.breakers.hard.status == TRIPPED_STATE
     # A survey only reads: the mode is forced by the cycle's breakers step, never by a plan.
     assert await rig.modes.current() is ExecutionMode.SHADOW
@@ -194,7 +196,7 @@ async def test_no_buy_while_the_off_hours_alarm_holds_the_market(rig: Any) -> No
     assert len(buys(await make_rebalancer(rig).survey(ExecutionMode.SHADOW))) == 3
 
 
-async def test_the_alarm_makes_no_sale_and_stops_none(rig: Any) -> None:
+async def test_the_alarm_makes_no_sale_and_leaves_the_others_waiting(rig: Any) -> None:
     await hold(rig, IBGM, "4", "EUR")
     await hold(rig, IWDA, "1", "USD")
     free = await make_rebalancer(rig).survey(ExecutionMode.PAPER)
@@ -202,7 +204,17 @@ async def test_the_alarm_makes_no_sale_and_stops_none(rig: Any) -> None:
     for conid in (SPY, IBGM, IWDA):
         await confirmed(rig.store, conid, rig.clock())
     held = await make_rebalancer(rig).survey(ExecutionMode.PAPER)
-    assert sells(held) == sells(free) == [(IBGM, Decimal(1))]
+    assert (sells(free), sells(held)) == ([(IBGM, Decimal(1))], [])
+
+
+async def test_a_holdings_fall_stops_no_sale(rig: Any) -> None:
+    """The alarm holds the buys of what fell; the book can still use a sale's proceeds."""
+    await hold(rig, IBGM, "4", "EUR")
+    await hold(rig, IWDA, "1", "USD")
+    rig.settings = alarmed(rig.settings)
+    await confirmed(rig.store, IBGM, rig.clock())
+    held = await make_rebalancer(rig).survey(ExecutionMode.PAPER)
+    assert sells(held) == [(IBGM, Decimal(1))]
 
 
 async def test_a_holdings_fall_stops_its_buys_and_no_other(rig: Any) -> None:

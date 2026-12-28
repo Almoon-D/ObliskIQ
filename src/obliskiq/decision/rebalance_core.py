@@ -4,8 +4,8 @@
 The core holds the variant ``core.variant`` names (``engines/core/variants.py``) on its budget
 (``capital/budgets.py``): investable capital (managed less reserved less unmanaged,
 ``capital/managed.py``) times the core's share, which keeps the budgets of the sleeves that do not
-trade yet, leaves the thesis book its share and leaves the cash floor as cash. At each decision
-cycle:
+trade yet, leaves the thesis book its share and leaves the cash floor as cash, plus the
+withdrawals whose window has not opened (``capital/allocation.py``). At each decision cycle:
 
 1. every role's **vehicles** are chosen through the vehicle selector and the swap-partner rule
    (``decision/core_vehicles.py``), the book's held vehicles kept; a vehicle without a quote this
@@ -17,18 +17,20 @@ cycle:
    targets deployed into the roles below theirs, or nothing;
 4. each trade passes the **live guards**, and a trade that fails one is left, with its reason: an
    instrument nobody describes, an identity IBKR did not confirm, a venue not tradable now, an
-   intent of this mode already working on it, a sale while an open reservation is not yet covered
-   by the book's cash (the reservation planner chooses those sales, ``capital/planner.py``), a buy
+   intent of this mode already working on it, a sale while a withdrawal being raised is not yet
+   covered by the book's cash (the reservation planner chooses those sales,
+   ``capital/planner.py``), a buy
    that would take a loss the two-month rule still holds open (the live tax lots, DECISIONS D110:
    the rebalancer never buys back inside an open window; a tax-aware variant's engine has already
    sent it to the swap partner when one would not), a buy while a breaker freezes new buys or
-   cannot be read, or while the off-hours alarm holds it (``decision/breakers.py``: sales stay
-   allowed, and neither makes one), and a trade below the minimum trade (``trading.min_trade``) or
-   its own commission. Buys are made within what the book may spend now: the smaller of the
-   account's cash and the book's own cash, less the open withdrawal reservations, the part of a
-   deposit not yet released for deployment (``capital/deploy.py``), every open buy's commitment
-   and ``execution.pretrade.cash_floor``, scaled by one factor as the engine scales them. A
-   band's buys that wait for its sales' proceeds are bought from that cash at a later cycle.
+   cannot be read, or while the off-hours alarm holds it (``decision/breakers.py``: neither makes
+   a sale), a sale while nothing may be bought unless it is a trend reduction (its proceeds would
+   sit in cash that earns nothing, DECISIONS D240), and a trade below the minimum trade
+   (``trading.min_trade``) or its own commission. Buys are made within what the book may spend
+   now (``decision/book_cash.py``), scaled by one factor as the engine scales them; cash meant for
+   a withdrawal whose window has not opened is invested only when what it would earn until then
+   pays a purchase and a sale (``capital/idle.py``). A band's buys that wait for its sales'
+   proceeds are bought from that cash at a later cycle.
 
 The book is not rebalanced at all when a held position cannot be valued, the capital cannot be
 read, the kill switch is on or reconciliation freezes new risk. Holdings are the broker's
@@ -49,11 +51,12 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
-from decimal import Decimal
+from decimal import ROUND_CEILING, Decimal
 
 from ..calendars.service import Calendars
-from ..capital.allocation import reserve_budget
+from ..capital.allocation import approved_now, approved_unfilled, reserve_budget
 from ..capital.core_value import CoreStrategyValue
+from ..capital.idle import IdleCash, IdleReason, WaitingYield, split_idle, waiting_yield
 from ..capital.managed import BookHolding, CapitalReader, CapitalView
 from ..config.schema import ObliskConfig
 from ..config.schema_runtime import TradingConfig
@@ -91,7 +94,7 @@ from ..store import orders as repo
 from ..store.worker import StoreWorker
 from ..tax.book import TaxBook, TaxHooks
 from ..util.timeutil import utc_now
-from .book_cash import BookCash
+from .book_cash import BookCash, CashRoom
 from .breakers import BreakerReport, Breakers
 from .core_vehicles import (
     CoreVehicleChooser,
@@ -106,6 +109,7 @@ from .vehicle_selector import SelectorInputs, VehicleMarket, VehicleSelector, re
 log = get_logger("decision.rebalance")
 
 ZERO = Decimal(0)
+ONE = Decimal(1)
 
 #: The reason every rebalancing intent gives (an allowed exit reason, discipline).
 REASON = "rebalance"
@@ -148,6 +152,8 @@ class RebalancePlan:
     spendable: Decimal | None = None
     portfolio: TargetPortfolio | None = None
     breakers: BreakerReport | None = None
+    #: The book's cash and what each part of it waits for, the plan's buys counted as made.
+    idle: IdleCash | None = None
     decisions: list[RoleDecision] = field(default_factory=list)
     blocked: str | None = None
 
@@ -168,6 +174,8 @@ class RebalancePlan:
             lines.append(f"  the core's budget {self.core_capital:.2f}")
         if self.spendable is not None:
             lines.append(f"  the book may spend {self.spendable:.2f}")
+        if self.idle is not None:
+            lines.append(f"  {self.idle.line()}")
         portfolio = self.portfolio
         if portfolio is not None:
             trend = (
@@ -297,6 +305,7 @@ class CoreRebalancer:
         self._correlations = correlations
         self._now = now
         self._reconcile_age = timedelta(seconds=settings.execution.reconcile.max_age_seconds)
+        self._raise_days = settings.capital.reservations.raise_days
         self._sleeve = Sleeve.CORE
         self._trading = settings.trading
         self._cash = BookCash(
@@ -499,13 +508,15 @@ class CoreRebalancer:
         plan.capital = view
         budget = await reserve_budget(self._worker, self._settings, view, mode, today=today)
         plan.core_capital = budget
-        spendable = await self._cash.spendable(mode, view, cash)
-        if isinstance(spendable, str):
-            plan.blocked = spendable
+        room = await self._cash.room(mode, view, cash)
+        if isinstance(room, str):
+            plan.blocked = room
             return plan
-        plan.spendable = spendable
         held = {h.conid: h for h in view.holdings if h.sleeve is self._sleeve}
         inputs = await self._selector_inputs(cash, today)
+        kept = await self._kept_for_withdrawals(view, room.spendable, held, cash, inputs, today)
+        spendable = room.spendable - kept
+        plan.spendable = spendable
         vehicles = self._chooser.choose(
             self._variant.roles,
             {conid: h.value or ZERO for conid, h in held.items()},
@@ -573,7 +584,92 @@ class CoreRebalancer:
             hooks=hooks,
             report=plan.breakers,
         )
+        plan.idle = await self._idle(plan, view, room, kept, busy, today)
         return plan
+
+    async def _kept_for_withdrawals(
+        self,
+        view: CapitalView,
+        spendable: Decimal,
+        held: Mapping[int, BookHolding],
+        cash: CashRead,
+        inputs: SelectorInputs,
+        today: date,
+    ) -> Decimal:
+        """The part of the spendable cash left for the withdrawals whose window has not opened:
+        all that would not earn, by the day it opens, what buying and selling the cash fund
+        costs. Without a rate or a price to tell, it is left whole."""
+        if view.waiting <= ZERO:
+            return ZERO
+        found = await self._worker.run(waiting_yield, self._settings, as_of=today)
+        fund: _Priced | None = None
+        if isinstance(found, str):
+            log.warning("the overnight rate cannot be read", extra={"why": found})
+        else:
+            fund = (await self._price([found.conid], held, cash))[0].get(found.conid)
+        kept, left = ZERO, spendable
+        for reservation in await self._capital.open_reservations():
+            days = (reservation.raised_from(self._raise_days) - today).days
+            rate = await self._capital.valuer.rate(reservation.currency, cash)
+            if days <= 0 or rate is None:
+                continue
+            amount = min(left, reservation.amount * rate)
+            left -= amount
+            if (
+                isinstance(found, str)
+                or fund is None
+                or not self._pays(found, fund, amount, days, today, inputs.market)
+            ):
+                kept += amount
+        return kept
+
+    def _pays(
+        self,
+        found: WaitingYield,
+        fund: _Priced,
+        amount: Decimal,
+        days: int,
+        today: date,
+        market: Mapping[int, VehicleMarket],
+    ) -> bool:
+        """Whether ``amount`` earns more in ``days`` than its purchase and its sale cost."""
+        units = (amount / fund.unit).to_integral_value(rounding=ROUND_CEILING)
+        venue = self._venue(fund.instrument)
+        buy = self._leg_cost(fund, venue, units, BUY, today, market)
+        sell = self._leg_cost(fund, venue, units, SELL, today, market)
+        return (
+            buy is not None and sell is not None and found.pays(amount, days, round_trip=buy + sell)
+        )
+
+    async def _idle(
+        self,
+        plan: RebalancePlan,
+        view: CapitalView,
+        room: CashRoom,
+        kept: Decimal,
+        busy: set[int],
+        today: date,
+    ) -> IdleCash:
+        """What each part of the book's cash waits for once the plan's buys are made."""
+        approved = [
+            thesis
+            for thesis in await approved_now(self._worker, plan.mode, today=today)
+            if thesis.instrument.conid not in busy
+        ]
+        buys = sum((d.notional for d in plan.decisions if d.action == BUY), ZERO)
+        frozen = plan.breakers is not None and plan.breakers.buys_refused is not None
+        floor = view.investable * self._settings.capital.budgets.cash_floor
+        return split_idle(
+            view.book_cash,
+            [
+                (IdleReason.WITHDRAWAL, room.due + kept),
+                (IdleReason.DEPOSIT, room.held_back),
+                (IdleReason.BUYS, room.committed + buys),
+                (IdleReason.IDEAS, approved_unfilled(view, approved)),
+                (IdleReason.FLOOR, max(floor, room.floor)),
+                (IdleReason.FROZEN, view.book_cash if frozen else ZERO),
+            ],
+        )
 
     def _decide(
         self,
@@ -591,6 +687,7 @@ class CoreRebalancer:
         report: BreakerReport,
     ) -> list[RoleDecision]:
         trades = {trade.conid: trade for trade in portfolio.trades}
+        reduced = {role.role for role in portfolio.roles if role.scale < ONE}
         rows: dict[int, RoleDecision] = {}
         buys: list[tuple[VehicleTarget, PlannedTrade]] = []
         for vehicle in portfolio.vehicles:
@@ -611,7 +708,13 @@ class CoreRebalancer:
                 at,
                 sells_paused=sells_paused,
                 hooks=hooks,
-                frozen=report.refused(trade.conid),
+                frozen=(
+                    report.refused(trade.conid)
+                    if trade.side is OrderSide.BUY
+                    else None
+                    if trade.role in reduced
+                    else report.buys_refused
+                ),
             )
             if refusal is not None:
                 rows[vehicle.conid] = _row(portfolio, vehicle, found, SKIP, refusal)
@@ -694,10 +797,16 @@ class CoreRebalancer:
         hooks: TaxHooks | None,
         frozen: str | None,
     ) -> str | None:
-        """Why a planned trade is not made now, or ``None`` when it may be."""
+        """Why a planned trade is not made now, or ``None`` when it may be. ``frozen``: why its
+        security may not be bought, or for a sale that is no trend reduction, why nothing may."""
         side = "sell" if trade.side is OrderSide.SELL else "buy"
-        if trade.side is OrderSide.BUY and frozen is not None:
-            return f"buy: {frozen}"
+        if frozen is not None:
+            return (
+                f"buy: {frozen}"
+                if trade.side is OrderSide.BUY
+                else f"sell: nothing may be bought with its proceeds, which would earn nothing "
+                f"({frozen}); only a trend reduction sells meanwhile"
+            )
         if found is None:
             return f"{side}: no instrument describes the conid or it has no price"
         if trade.conid in self._refused:
@@ -706,8 +815,8 @@ class CoreRebalancer:
             return "an intent already works on it"
         if trade.side is OrderSide.SELL and sells_paused:
             return (
-                "sell: an open reservation is not yet covered; the reservation planner chooses "
-                "those sales"
+                "sell: a withdrawal being raised is not yet covered; the reservation planner "
+                "chooses those sales"
             )
         if (
             trade.side is OrderSide.BUY

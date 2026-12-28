@@ -5,6 +5,26 @@ All notable changes to ObliskIQ are recorded here. The format follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Every version below 1.0.0 is a
 pre-release; the release workflow publishes each version's section as its release notes.
 
+## [1.27.0] - 2026-12-28
+
+Money that waits earns. IBKR pays nothing on the first EUR 10,000 of a currency, so the bot keeps in cash only
+what it needs and says what for (D240). No change of the store.
+
+### Changed
+
+- The cash that is never invested falls from 5 % of the book to 1 %.
+- A withdrawal with a date stays invested until two weeks before it (`capital.reservations.raise_days`). No idea may
+  use the money meanwhile, and cash is invested for it only if that pays a purchase and a sale.
+- While a brake or the alarm refuses every buy, the reserve no longer sells funds into cash; its trend brake still
+  sells.
+- When a recent loss bars buying a fund again for two months, its twin from another issuer is bought even where
+  their correlation was never measured.
+- The reserve raises for an idea in another currency what its conversion needs too, which the larger floor covered.
+
+### Added
+
+- Each day's report, the board and the plan say how much cash the book holds and what each part waits for.
+
 ## [1.26.0] - 2026-12-28
 
 Before an idea in a foreign currency is approved, the bot counts what that currency is expected to lose against the

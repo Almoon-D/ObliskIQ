@@ -96,7 +96,23 @@ class DeploymentConfig(FrozenModel):
 
 
 class ReservationsConfig(FrozenModel):
+    """When a dated withdrawal is raised, in calendar days before its due date: from
+    ``raise_days`` before it, settled by ``buffer_days`` before it."""
+
+    raise_days: PositiveInt
     buffer_days: Annotated[int, Field(ge=0)]
+
+    @model_validator(mode="after")
+    def _raised_before_settled(self) -> Self:
+        if self.raise_days <= self.buffer_days:
+            raise ValueError("reservations.raise_days must be above reservations.buffer_days")
+        return self
+
+
+class IdleConfig(FrozenModel):
+    """What money that waits is measured by (``capital/idle.py``)."""
+
+    max_rate_age_days: PositiveInt
 
 
 class PlannerWeightsConfig(FrozenModel):
@@ -197,6 +213,7 @@ class CapitalConfig(FrozenModel):
     viability: ViabilityConfig
     deployment: DeploymentConfig
     reservations: ReservationsConfig
+    idle: IdleConfig
     planner: PlannerConfig
     pacing: PacingConfig
     questions: QuestionsConfig

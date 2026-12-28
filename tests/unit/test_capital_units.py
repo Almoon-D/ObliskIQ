@@ -107,6 +107,20 @@ def test_a_view_finds_its_holdings() -> None:
     assert view.holding(1) is None
 
 
+def test_only_the_withdrawals_being_raised_are_unfunded(shipped_settings: ObliskConfig) -> None:
+    view = compose(
+        shipped_settings,
+        nav=D(100000),
+        book_value=D(900),
+        book_cash=D(100),
+        unmanaged=D(0),
+        reserved=D(500),
+        waiting=D(350),
+    )
+    assert view.investable == D(500)  # both off what ideas are sized on
+    assert (view.due, view.unfunded) == (D(150), D(50))
+
+
 def test_the_book_in_shadow_is_its_simulated_fills_and_on_paper_the_brokers() -> None:
     def entry(mode: ExecutionMode, simulated: bool) -> IntentFill:
         fill = Fill(
@@ -134,13 +148,13 @@ def test_an_inactive_sleeves_budget_stays_in_the_core(shipped_settings: ObliskCo
     budgets = SleeveBudgets(shipped_settings.capital)
     alone = budgets.allocate(D(1000), active={Sleeve.CORE})
     assert (alone.core, alone.satellite, alone.options, alone.cash_floor) == (
-        D(950),
+        D(990),
         D(0),
         D(0),
-        D(50),
+        D(10),
     )
     every = budgets.allocate(D(1000), active=set(Sleeve))
-    assert (every.core, every.satellite, every.options) == (D(700), D(200), D(50))
+    assert (every.core, every.satellite, every.options) == (D(740), D(200), D(50))
     assert every.of(Sleeve.SATELLITE) == D(200)
     assert every.of(Sleeve.OPTIONS) == D(50)
     assert budgets.satellite_ceiling == D("0.50")

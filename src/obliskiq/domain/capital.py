@@ -9,7 +9,7 @@ Dates are the day a flow takes effect; stamps are UTC.
 SPDX-License-Identifier: AGPL-3.0-or-later
 """
 
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from enum import StrEnum
 from typing import Annotated, Literal, Self
@@ -122,8 +122,9 @@ class ReservationState(StrEnum):
 
 
 class WithdrawalReservation(DomainModel):
-    """Money the owner will take out by ``due_date``. Investable capital drops by it at once, and
-    the planner raises the cash before ``due_date`` less settlement and a buffer."""
+    """Money the owner will take out by ``due_date``. Investable capital drops by it at once; the
+    reserve keeps it invested until its window opens (:meth:`raised_from`), and the planner then
+    raises the cash before ``due_date`` less settlement and a buffer."""
 
     reservation_id: RecordId | None = None
     amount: PositiveMoney
@@ -140,6 +141,11 @@ class WithdrawalReservation(DomainModel):
         if self.due_date < self.created_at.date():
             raise ValueError("a reservation is due on or after the day it is made")
         return self
+
+    def raised_from(self, days: int) -> date:
+        """The day its window opens: its money is raised from ``days`` before the due date
+        (``capital.reservations.raise_days``)."""
+        return self.due_date - timedelta(days=days)
 
 
 class ReservationEvent(DomainModel):

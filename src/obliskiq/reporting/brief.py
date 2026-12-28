@@ -16,6 +16,7 @@ from typing import Final
 from zoneinfo import ZoneInfo
 
 from ..capital.allocation import THESIS_BOOK
+from ..capital.idle import IdleCash, IdleReason
 from ..decision.breakers import UNREADABLE, BreakerReport
 from ..domain.capital import (
     OptionEffect,
@@ -101,6 +102,16 @@ _SAID_ELSEWHERE: Final = frozenset(
         "service.venue_blocked",
     }
 )
+#: What each part of the book's idle cash waits for.
+_IDLE: Final[Mapping[IdleReason, str]] = {
+    IdleReason.WITHDRAWAL: "para tus retiradas",
+    IdleReason.DEPOSIT: "de un ingreso que entra por partes",
+    IdleReason.BUYS: "para compras en marcha",
+    IdleReason.IDEAS: "para ideas aprobadas",
+    IdleReason.FLOOR: "para comisiones",
+    IdleReason.FROZEN: "a la espera de que se pueda volver a comprar",
+    IdleReason.REMAINDER: "que no llegan para otra compra",
+}
 #: What a reconciliation that is not green means for the owner.
 _NOT_GREEN: Final[Mapping[ReconcileStatus, str]] = {
     ReconcileStatus.INCOMPLETE: "IBKR no ha dado los datos completos: no compra nada nuevo.",
@@ -288,7 +299,21 @@ def _worth(found: Digest, currency: str) -> list[str]:
             f"En ideas: {money(hunt.in_theses, currency)}. En la reserva: "
             f"{money(hunt.in_reserve, currency)}."
         )
+    if found.plan is not None and found.plan.idle is not None:
+        lines += _idle(found.plan.idle, currency)
     return lines
+
+
+def _idle(idle: IdleCash, currency: str) -> list[str]:
+    """How much cash earns nothing and what it waits for, in whole units of the currency."""
+    parts = [
+        f"{money(amount, currency, places=0)} {_IDLE[reason]}"
+        for reason, amount in idle.parts
+        if round(amount) > ZERO
+    ]
+    if not parts:
+        return []
+    return [f"En efectivo: {money(idle.total, currency, places=0)} ({listed(parts)})."]
 
 
 def _traded(found: Digest, rows: int, names: Names) -> list[str]:

@@ -272,8 +272,10 @@ Correcting a flow (`cash reclassify`, `cash cancel`, a deposit recorded late) al
 daily closes behind the growth and the breakers, so it reads as neither a loss nor a gain. It
 releases no tripped breaker: that takes `breakers reset`.
 
-A reservation lowers investable capital at once; the bot raises the cash before the date and asks
-before selling a protected position. Without an answer by the deadline, the withdrawal wins.
+A reservation lowers what ideas may use at once. Its money stays invested in the reserve until two
+weeks before the date (`capital.reservations.raise_days`); the bot then raises the cash, and asks
+before selling a protected position. Without an answer by the deadline, the withdrawal wins. If the
+market falls meanwhile, the amount is still met: more of the reserve is sold.
 
 ## Your ideas (the thesis book)
 
