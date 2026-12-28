@@ -6,6 +6,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 """
 
 from collections.abc import Awaitable, Callable
+from datetime import timedelta
 from decimal import Decimal
 from typing import Any
 
@@ -14,7 +15,14 @@ from fake_broker import EURUSD
 from order_rig import EUR_ETF, STOCK, US_ETF, whatif_answer, whole_account
 
 from obliskiq.config import ObliskConfig
-from obliskiq.domain.orders import ExecutionMode, Fill, IntentRole, IntentState, OrderSide
+from obliskiq.domain.orders import (
+    CashBalance,
+    ExecutionMode,
+    Fill,
+    IntentRole,
+    IntentState,
+    OrderSide,
+)
 from obliskiq.execution.boundary import OrderAlertKind
 from obliskiq.execution.currency import CurrencyManager
 from obliskiq.execution.pretrade import PretradeClearance, PretradeRefusal, Reason
@@ -69,6 +77,23 @@ def rig(order_rig: Any) -> Any:
     order_rig.broker.cash = {"EUR": (Decimal(10000), None), "USD": (Decimal(100), Decimal("0.86"))}
     order_rig.broker.quote(EURUSD, bid="1.1649", ask="1.1651", last="1.165", sigma="8%")
     return order_rig
+
+
+async def seen(rig: Any, *, days: float) -> None:
+    """The account's cash read now, as reconciliation records it, and ``days`` going by."""
+    now = rig.clock()
+    balances = [
+        CashBalance(currency=currency, cash=cash, settled_cash=None, observed_at=now)
+        for currency, (cash, _) in rig.broker.cash.items()
+    ]
+    await rig.store(repo.record_cash, balances, observed_at=now)
+    await later(rig, days=days)
+
+
+async def later(rig: Any, *, days: float) -> None:
+    """``days`` go by, with a green reconciliation at their end."""
+    rig.clock.advance(days * 86400)
+    await rig.reconciled()
 
 
 def conversions(rig: Any) -> list[dict[str, Any]]:
@@ -226,6 +251,7 @@ async def test_without_a_pair_a_quote_or_the_cash_nothing_is_converted(rig: Any)
 
 async def test_dollars_beyond_the_buffer_are_brought_home(rig: Any) -> None:
     rig.broker.cash["USD"] = (Decimal(5000), Decimal("0.86"))
+    await seen(rig, days=3)
     (outcome,) = await manager(rig).repatriate()
     assert outcome.status == "working"
     (body,) = conversions(rig)
@@ -235,11 +261,58 @@ async def test_dollars_beyond_the_buffer_are_brought_home(rig: Any) -> None:
     assert body["price"] == pytest.approx(1.16735)
 
 
-async def test_nothing_comes_home_below_the_threshold_or_while_a_buy_needs_it(rig: Any) -> None:
-    rig.broker.cash["USD"] = (Decimal(1000), Decimal("0.86"))  # 760 euros beyond the buffer
+async def test_dollars_wait_until_waiting_has_cost_what_converting_costs(rig: Any) -> None:
+    """1,000 dollars are 760 euros beyond the buffer: at 6.5 % a year they miss 0.135 euros a day,
+    and the conversion's 2 dollars are 1.72 euros, so they come home on the thirteenth day."""
+    rig.broker.cash["USD"] = (Decimal(1000), Decimal("0.86"))
+    await seen(rig, days=12)
     assert await manager(rig).repatriate() == []
+    await later(rig, days=1)
+    (outcome,) = await manager(rig).repatriate()
+    assert outcome.status == "working"
+
+
+async def test_a_large_sum_waits_less_and_the_buffer_never_comes_home(rig: Any) -> None:
+    rig.broker.cash["USD"] = (Decimal(50000), Decimal("0.86"))
+    await seen(rig, days=0.3)
+    assert len(await manager(rig).repatriate()) == 1
+    rig.broker.cash["USD"] = (Decimal(116), Decimal("0.86"))  # 99.76 euros
+    await later(rig, days=400)
+    assert len(conversions(rig)) == 1
+    assert await manager(rig).repatriate() == []
+
+
+async def test_a_trade_in_the_currency_starts_the_wait_again(rig: Any) -> None:
+    """A sale's dollars are likely to pay for the next buy: the days before it count for nothing."""
     rig.broker.cash["USD"] = (Decimal(5000), Decimal("0.86"))
-    await rig.staged(quantity="1")  # a dollar buy still pending
+    await seen(rig, days=30)
+    sold = await rig.staged(side=OrderSide.SELL, limit="99.9", state=IntentState.SUBMITTED)
+    trade = Fill(
+        execution_id="sale",
+        coid=sold.coid,
+        conid=STOCK,
+        side=OrderSide.SELL,
+        quantity=Decimal(1),
+        price=Decimal(100),
+        commission=Decimal(1),
+        executed_at=rig.clock(),
+    )
+    await rig.store(repo.upsert_fills, [trade])
+    await rig.book.advance(sold.intent.intent_id, IntentState.FILLED, "test")
+    assert await manager(rig).repatriate() == []
+    await later(rig, days=3)
+    assert len(await manager(rig).repatriate()) == 1
+
+
+async def test_nothing_comes_home_without_a_date_a_price_or_while_a_buy_needs_it(rig: Any) -> None:
+    rig.broker.cash["USD"] = (Decimal(5000), Decimal("0.86"))
+    assert await manager(rig).repatriate() == []  # nothing says since when they lie still
+    await seen(rig, days=30)
+    unpriced = whole_account(rig.settings)
+    costs = unpriced.costs.model_copy(update={"commissions": []})
+    unpriced = unpriced.model_copy(update={"costs": costs})
+    assert await manager(rig, settings=unpriced).repatriate() == []
+    await rig.staged(quantity="1", ttl=timedelta(days=60))  # a dollar buy still pending
     assert await manager(rig).repatriate() == []
     assert conversions(rig) == []
 
@@ -247,11 +320,12 @@ async def test_nothing_comes_home_below_the_threshold_or_while_a_buy_needs_it(ri
 async def test_a_capped_book_leaves_the_accounts_dollars_alone(rig: Any) -> None:
     """DECISIONS D220: 20,000 idle dollars were sold and booked to a small book."""
     rig.broker.cash["USD"] = (Decimal(20000), Decimal("0.86"))
+    await seen(rig, days=30)
     funds = manager(rig, settings=rig.settings)  # capital.mode: cap
     assert await funds.repatriate() == []
-    await rig.book_owns("1000")  # 760 euros beyond the buffer: below the threshold
-    assert await funds.repatriate() == []
-    await rig.book_owns("1000")
+    await rig.book_owns("2000")
+    assert await funds.repatriate() == []  # the book's own have only just come
+    await later(rig, days=8)
     (outcome,) = await funds.repatriate()
     assert outcome.status == "working"
     (body,) = conversions(rig)
@@ -395,6 +469,7 @@ async def test_the_open_orders_and_conversions_of_a_currency_are_counted_once(ri
     from order_rig import terms
 
     rig.broker.cash["USD"] = (Decimal(5000), Decimal("0.86"))
+    await seen(rig, days=3)
     (home,) = await manager(rig).repatriate()  # 4,883 dollars on their way home, not filled
     assert home.status == "working"
     await rig.intent(

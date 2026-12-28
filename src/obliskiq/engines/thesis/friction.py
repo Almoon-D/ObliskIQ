@@ -131,16 +131,7 @@ class RoundTripPricer:
         self._base = settings.account.base_currency
         #: The currencies a price needs a rate for, beside the listing's own: the liquidity
         #: threshold's and the one a conversion's commission is charged in.
-        self.rates_needed = frozenset(
-            {
-                USD,
-                *(
-                    schedule.currency
-                    for schedule in settings.costs.commissions
-                    if AssetClass.FX in schedule.asset_classes
-                ),
-            }
-        )
+        self.rates_needed = self._costs.conversion_currencies | {USD}
 
     def price(
         self,

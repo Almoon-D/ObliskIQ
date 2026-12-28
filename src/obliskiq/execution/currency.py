@@ -7,8 +7,10 @@ limit-capped spot conversion shortly before it; foreign cash above what is neede
   will bring. A shortfall is converted from the base currency in **one** conversion per currency
   for every buy of the batch (batching amortises IBKR's minimum commission), raised to
   ``min_conversion_base`` where the base cash and the single-foreign-currency cap leave room.
-* **Repatriation.** A foreign currency no pending buy needs, whose cash beyond its buffer and its
-  open commitments reaches ``repatriate_above_base``, is converted home.
+* **Repatriation.** A foreign currency no pending buy needs is converted home, beyond its buffer
+  and its open commitments, once waiting has cost as much as converting: what the excess would have
+  earned at home (``home_return_annual``) since the currency last moved, against the conversion's
+  commission. Money a new buy will use soon is not converted twice, and none waits for ever.
 * **Whose cash.** Under ``capital.mode: cap`` both go by the book's own cash in the currency
   (``execution/capped_book.py``), never by what else the account holds: money outside the book
   neither pays for its buys nor is brought home, and a shortfall is converted alone, never raised
@@ -55,10 +57,11 @@ from ..domain.orders import (
 from ..errors import ObliskError
 from ..ibkr.orders import SMART_ROUTER, PlacementStatus, is_live
 from ..logging_setup import get_logger
+from ..quant.costs import CostBook
 from ..store import orders as repo
 from ..store.worker import StoreWorker
 from ..util.timeutil import utc_now
-from .account import AccountReader, CashRead
+from .account import AccountReader, CashRead, rate_to_base
 from .boundary import OrderAlert, OrderAlertHook, OrderAlertKind, WriteBoundary, raise_alert
 from .capped_book import CappedBook
 from .fx import ConversionLeg, conversion_leg, leg_for
@@ -73,6 +76,8 @@ from .state import BROKER_STATES, IntentBook
 log = get_logger("execution.currency")
 
 ZERO = Decimal(0)
+DAYS_PER_YEAR = Decimal(365)
+SECONDS_PER_DAY = Decimal(86400)
 
 #: States in which an intent may still become an order.
 _PENDING = frozenset(IntentState) - TERMINAL_STATES
@@ -143,7 +148,8 @@ class CurrencyManager:
         self._pairs = tuple(config.pairs)
         self._buffer = config.buffer_base
         self._minimum = config.min_conversion_base
-        self._repatriate = config.repatriate_above_base
+        self._home_return = config.home_return_annual
+        self._costs = CostBook.from_config(settings)
         self._limit_fraction = config.limit_fraction
         self._ttl = timedelta(minutes=config.intent_ttl_minutes)
         self._timeout = config.fill_timeout_seconds
@@ -372,7 +378,9 @@ class CurrencyManager:
                 continue
             committed, _ = await self._open(currency, set())
             excess = usable.get(currency, ZERO) - committed - self._buffer / rate
-            if excess * rate < self._repatriate:
+            if excess <= 0 or not await self._pays_to_come_home(
+                currency, excess * rate, mode, cash
+            ):
                 continue
             limit = await self._limit(leg, reference)
             if limit is None:
@@ -389,6 +397,33 @@ class CurrencyManager:
                 )
             )
         return outcomes
+
+    async def _pays_to_come_home(
+        self, currency: str, excess_base: Decimal, mode: ExecutionMode, cash: CashRead
+    ) -> bool:
+        """Whether what ``excess_base`` would have earned at home since ``currency`` last moved
+        reaches what converting it costs. Not knowing when the next buy comes, that never costs
+        more than twice the best choice."""
+        rates = {line.currency: line.rate_to_base for line in cash.lines}
+        for unit in self._costs.conversion_currencies:
+            if rates.get(unit) is None:
+                rates[unit] = await rate_to_base(
+                    unit, cash, base=self._base, pairs=self._pairs, reader=self._reader
+                )
+        cost = self._costs.conversion_cost(excess_base, base=self._base, rate_to_base=rates.get)
+        if cost.amount_base is None:
+            log.warning(
+                "no repatriation: the conversion has no price",
+                extra={"currency": currency, "why": cost.detail},
+            )
+            return False
+        now = self._now()
+        since = await self._worker.run(self._managed.idle_since, mode, currency, as_of=now)
+        if since is None:
+            return False
+        idle_days = Decimal((now - since).total_seconds()) / SECONDS_PER_DAY
+        forgone = excess_base * self._home_return * idle_days / DAYS_PER_YEAR
+        return forgone >= cost.amount_base
 
     async def _mode(self) -> ExecutionMode | None:
         try:

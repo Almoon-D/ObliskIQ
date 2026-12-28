@@ -164,9 +164,11 @@ execution:
     # the single-foreign-currency cap allow, so IBKR's minimum commission (USD 2.00 a
     # conversion, docs/knowledge/costs.md) weighs at most about 0.2 % of it. A judgement.
     min_conversion_base: "1000"
-    # Foreign cash beyond the buffer and the pending orders' needs is brought home once the
-    # excess reaches this. A judgement.
-    repatriate_above_base: "1000"
+    # What a year of idle foreign cash would have earned at home, as a fraction: beyond the buffer
+    # and the pending orders' needs it is brought home once that, since the currency last moved,
+    # reaches the conversion's commission. 1,000 euros wait about 10 days and 10,000 one. The
+    # reserve's yearly return after tax in its test (docs/ROADMAP.md, "Where the evidence stands").
+    home_return_annual: "0.065"
     # How far through the pair's reference rate a conversion's limit sits, as a fraction of it;
     # the collar bounds it too. A judgement.
     limit_fraction: "0.002"
