@@ -49,7 +49,7 @@ from ..store.orders import StoredIntent
 from ..util.timeutil import utc_now
 from .account import QuoteRead
 from .capped_book import TEST_CONVERSION
-from .fx import conversion_leg, preview_terms
+from .fx import conversion_leg
 from .intents import new_intent
 from .paper_test import TEST_SLEEVE, PaperOrderReport, _probe_id, reconciled
 from .pretrade import PretradeRefusal
@@ -186,15 +186,13 @@ class ExecutionTest:
         leg = conversion_leg(path.settings.execution.currency.pairs, terms)
         if leg is None:  # pragma: no cover - the terms came from a configured pair
             return report.add("(a) conversion", False, f"conid {terms.conid} is no configured pair")
-        whatif = await path.orders.whatif(
-            preview_terms(leg, terms), coid=path.orders.coid_for(_probe_id())
-        )
+        whatif = await path.orders.whatif(terms, coid=path.orders.coid_for(_probe_id()))
         report.add(
             "(a) conversion whatif",
             whatif.error is None,
-            f"{terms.side.value} conid {terms.conid} fxQty {terms.cash_quantity} at most "
-            f"{terms.price.limit}; amount {whatif.amount} {whatif.currency or ''}, commission "
-            f"{whatif.commission}; warning {whatif.warning_code or 'none'}"
+            f"{terms.side.value} conid {terms.conid} from {leg.source} {terms.cash_quantity}, "
+            f"limit {terms.price.limit}; amount {whatif.amount} {whatif.currency or ''}, "
+            f"commission {whatif.commission}; warning {whatif.warning_code or 'none'}"
             + (f"; error {whatif.error}" if whatif.error else ""),
         )
         before = await path.reader.cash()

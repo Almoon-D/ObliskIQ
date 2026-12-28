@@ -5,7 +5,7 @@ All notable changes to ObliskIQ are recorded here. The format follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Every version below 1.0.0 is a
 pre-release; the release workflow publishes each version's section as its release notes.
 
-## [1.25.1] - 2026-12-28
+## [1.25.3] - 2026-12-28
 
 A buy is checked against all it may cost. No change of the store.
 
@@ -14,6 +14,32 @@ A buy is checked against all it may cost. No change of the store.
 - Before a buy, the cash check read only the value of the shares when IBKR's preview gave the commission as a
   range ("3.00 ... 5.14 EUR"): it left out the commission and the transaction tax, about EUR 5 in 1,070. It now
   counts the top of the range. A preview that does not say its commission refuses the buy.
+
+## [1.25.2] - 2026-12-28
+
+The bot can change euros into dollars again. Since 23 December IBKR has refused its conversions on the paper
+account without a reason, so no idea in dollars could be bought (D237).
+
+### Fixed
+
+- A currency conversion is sent as an ordinary limit order on the pair instead of with IBKR's conversion flag, which
+  IBKR refuses in every form. It never takes more than the cash that was checked, and no currency goes below zero.
+- The preview of a conversion is the same order that is then sent.
+
+## [1.25.1] - 2026-12-28
+
+Faults the first reading of the live store showed. The store does not change, and no IBKR call was made to fix them.
+
+### Fixed
+
+- A price IBKR serves as 0 is a missing price, not a fall of 100 %. Three Korean funds held four such days each,
+  which an idea on them would have been graded on.
+- Shanghai's CSI 300 fund is collected: IBKR names its contract's currency CNH, its price is in CNY, and the
+  difference refused it on every run.
+- Four funds listed in Milan (VHVE, TIP1D, VDTA, SGLD) ask for their history without naming the exchange, which
+  IBKR refuses there. They had no price at all.
+- The analyst waits minutes, not seconds, for a model that refuses for load. The mid model had lost 13 of its 21
+  dossiers from 30 November to 2 December. Once a model has failed, the run asks it only once for each later call.
 
 ## [1.25.0] - 2026-12-26
 

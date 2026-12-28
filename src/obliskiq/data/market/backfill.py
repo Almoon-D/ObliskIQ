@@ -59,18 +59,20 @@ def years_before(day: date, years: int) -> date:
 
 def session_bars(conid: int, served: Iterable[HistoryBar], zone: ZoneInfo) -> list[Bar]:
     """The bars IBKR served, dated in the venue's time zone; a bar without a close is not a bar,
-    and a session served twice keeps its last bar."""
+    and a session served twice keeps its last bar. IBKR writes 0 where it has no price [CP ✓
+    2026-12-28: the close and low of three Korean funds on four sessions they traded in], so a 0
+    is a missing field."""
     by_session: dict[date, Bar] = {}
     for bar in served:
-        if bar.close is None or bar.close < 0:
+        if bar.close is None or bar.close <= 0:
             continue
         session = bar.start.astimezone(zone).date()
         by_session[session] = Bar(
             conid=conid,
             session_date=session,
-            open=bar.open,
-            high=bar.high,
-            low=bar.low,
+            open=bar.open or None,
+            high=bar.high or None,
+            low=bar.low or None,
             close=bar.close,
             volume=bar.volume,
             source=MARKET_SOURCE,

@@ -292,6 +292,21 @@ def test_the_newest_bar_and_the_count(seeded: Store, make_bar: Callable[..., Bar
     assert repos.bar_count(seeded, OTHER, as_of=date(2026, 10, 31)) == 0
 
 
+def test_a_stored_close_of_zero_is_no_bar_to_any_read(
+    seeded: Store, make_bar: Callable[..., Bar]
+) -> None:
+    held = _bars(make_bar, days=5)
+    held[0] = make_bar(session_date=held[0].session_date, low=0.0, close=0.0)
+    held[-1] = make_bar(session_date=held[-1].session_date, low=0.0, close=0.0)
+    repos.upsert_bars(seeded, held)
+    until = date(2026, 10, 31)
+    assert repos.bar_series(seeded, SPY, as_of=until) == tuple(held[1:-1])
+    assert repos.bar_series(seeded, SPY, as_of=until, limit=1) == (held[-2],)
+    assert repos.earliest_bar_date(seeded, SPY, as_of=until) == held[1].session_date
+    assert repos.latest_bar_date(seeded, SPY, as_of=until) == held[-2].session_date
+    assert repos.bar_count(seeded, SPY, as_of=until) == 3
+
+
 def test_a_batch_with_one_bad_row_writes_nothing(
     seeded: Store, make_bar: Callable[..., Bar]
 ) -> None:

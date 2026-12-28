@@ -125,7 +125,7 @@ from .brake import BuyBrake, held_by
 from .capped_book import CappedBook, is_shadow_family
 from .exposure import SellRequest, UnreadableOrdersError, count_sells, store_position
 from .freeze import new_risk_frozen
-from .fx import ConversionLeg, conversion_leg, preview_terms
+from .fx import ConversionLeg, conversion_leg
 from .instruments import InstrumentDirectory, prohibited_reasons
 from .killswitch import CONVERSION_SEC_TYPE, KillSwitch
 from .modes import Modes, crosses_modes, write_refusal
@@ -772,7 +772,7 @@ class PretradeGate:
             found.fail(Reason.COLLAR, collar.reason)
         if not found.failures and found.leg is not None:
             try:
-                found.whatif = await reader.whatif(preview_terms(found.leg, request.terms))
+                found.whatif = await reader.whatif(request.terms)
             except (IbkrError, ObliskError, ValueError) as exc:
                 found.fail(Reason.WHATIF_REFUSED, f"the whatif failed: {exc}")
 

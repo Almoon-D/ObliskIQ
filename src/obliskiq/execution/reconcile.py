@@ -343,7 +343,7 @@ class Reconciler:
         findings = []
         for order in live.orders:
             if order.coid is None or (order.sec_type or "").upper() == CONVERSION_SEC_TYPE:
-                continue  # a conversion's fills are in the pair's base currency, not its size
+                continue  # a conversion's fills are checked by the cash they moved
             have = sum((fill.quantity for fill in recorded.get(order.coid, [])), ZERO)
             if (order.filled_quantity or ZERO) > have:
                 findings.append(

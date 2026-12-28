@@ -230,11 +230,12 @@ def bar_series(
 ) -> tuple[Bar, ...]:
     """Daily bars up to and including the session ``as_of``, oldest first.
 
+    A stored close of 0 is IBKR's way of having none, never a price: no read of the bars counts it.
     ``limit`` keeps the newest bars. Callers pass the last *completed* session as ``as_of``
     (the calendars' ``last_completed_session``), never the day a session is still open.
     """
     _positive(limit)
-    sql = f"SELECT {BAR_COLUMNS} FROM bars WHERE conid = ? AND session_date <= ?"
+    sql = f"SELECT {BAR_COLUMNS} FROM bars WHERE conid = ? AND session_date <= ? AND close > 0"
     params: list[object] = [conid, date_text(as_of)]
     if since is not None:
         sql += " AND session_date >= ?"
@@ -254,7 +255,7 @@ def latest_bar_date(store: Store, conid: int, *, as_of: date) -> date | None:
     narrower than the answer would report the stalest instruments as having no bars at all.
     """
     row = store.execute(
-        "SELECT MAX(session_date) FROM bars WHERE conid = ? AND session_date <= ?",
+        "SELECT MAX(session_date) FROM bars WHERE conid = ? AND session_date <= ? AND close > 0",
         (conid, date_text(as_of)),
     ).fetchone()
     return None if row[0] is None else read_date(row[0], "bars", "session_date")
@@ -263,7 +264,7 @@ def latest_bar_date(store: Store, conid: int, *, as_of: date) -> date | None:
 def earliest_bar_date(store: Store, conid: int, *, as_of: date) -> date | None:
     """The oldest session with a bar on or before ``as_of``: where held history begins."""
     row = store.execute(
-        "SELECT MIN(session_date) FROM bars WHERE conid = ? AND session_date <= ?",
+        "SELECT MIN(session_date) FROM bars WHERE conid = ? AND session_date <= ? AND close > 0",
         (conid, date_text(as_of)),
     ).fetchone()
     return None if row[0] is None else read_date(row[0], "bars", "session_date")
@@ -272,7 +273,7 @@ def earliest_bar_date(store: Store, conid: int, *, as_of: date) -> date | None:
 def bar_count(store: Store, conid: int, *, as_of: date) -> int:
     return _count(
         store,
-        "SELECT COUNT(*) FROM bars WHERE conid = ? AND session_date <= ?",
+        "SELECT COUNT(*) FROM bars WHERE conid = ? AND session_date <= ? AND close > 0",
         (conid, date_text(as_of)),
     )
 

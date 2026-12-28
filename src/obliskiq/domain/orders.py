@@ -184,8 +184,8 @@ class OrderTerms(DomainModel):
 
     One of ``quantity`` (units) and ``cash_quantity`` (money); a sell, but for a conversion, is
     sized in units, so the no-short check (I2) can count it. A currency conversion
-    (``conversion``) is sized in money, sent as IBKR's ``fxQty`` with ``isCcyConv``, and is a
-    plain limit.
+    (``conversion``) is sized in money, the most it may take of the currency it converts from,
+    and is a plain limit.
     """
 
     conid: Conid

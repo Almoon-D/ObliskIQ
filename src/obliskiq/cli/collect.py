@@ -334,7 +334,7 @@ def _universe_pin(loaded: Loaded, out: TextIO) -> int:
                 path.client.secdef,
                 declared.symbol,
                 listing_exchange=declared.listing_exchange,
-                currency=declared.currency,
+                currency=declared.reported_currency,
                 sec_type=SEARCH_SEC_TYPE[declared.asset_class],
             )
             pin_in_file(

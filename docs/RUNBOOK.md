@@ -638,22 +638,16 @@ book's: what is left of them stays in the account until you convert it in IBKR (
 5. `uv run obliskiq mode set paper --reason "execution test"`.
 6. `uv run obliskiq preflight --execution-test`. Expect `mode`, `reconciliation: green` (the
    test reconciles first, as the order test does), `FCX identity` and `(a) conversion whatif` to
-   pass. Then one of two outcomes:
-   - `[FAIL] (a) conversion: failed: declined: … (IBKR: '…')`, and the test stops. The reply
-     policy does not confirm `o10164` for a conversion (DECISIONS D101), so this is the outcome
-     expected today and not a fault of the machine. The quoted text is IBKR's own.
-   - the conversion fills: `(a) both balances`, `(c) attached orders: not probed`, then the
-     `(b)` lines (the buy, its fill, the stop placed and listed) and the `(d)` lines (how long
-     IBKR took to show the fill in the live orders, the trades and the positions).
-
-   Paste the whole report.
-7. `uv run obliskiq intents list --all --history` (no login). Under the conversion's intent, the
-   line that names `o10164` holds IBKR's text of the warning, kept in the intent's history.
-   Paste the conversion's intent and its history lines.
-8. Ten minutes later, `uv run obliskiq reconcile run`. Expect `green`. On 2026-10-20 IBKR kept
-   the declined conversion listed as `Inactive` and refused its cancel: if the run reports it,
-   paste the findings, do not `reconcile accept`, and run it again the next trading day. Part D
-   needs a green run first, because drift freezes new buys.
+   pass, then `(a) conversion: filled`, `(a) both balances`, `(c) attached orders: not probed`,
+   the `(b)` lines (the buy, its fill, the stop placed and listed) and the `(d)` lines (how long
+   IBKR took to show the fill in the live orders, the trades and the positions). With the dollars
+   already in the account the conversion is `skipped`. After `[FAIL] (a) conversion` the test
+   stops; the line quotes IBKR's own text. Paste the whole report.
+7. `uv run obliskiq intents list --all --history` (no login). Paste the conversion's intent and
+   its history lines: any question IBKR asked is there in its own words.
+8. Ten minutes later, `uv run obliskiq reconcile run`. Expect `green`. If it is not, paste the
+   findings, do not `reconcile accept`, and run it again the next trading day. Part D needs a
+   green run first, because drift freezes new buys.
 9. Only if step 6 reached the `(b)` lines: the next trading day, inside the NYSE's window,
    `uv run obliskiq preflight --execution-test --finish`. Expect the stop still listed after the
    restart, the sale, and the position and the stop gone. Paste the report.
@@ -717,8 +711,7 @@ is allowed. Inside Xetra's order window (09:30 to 17:15 Madrid time), after a gr
     digest.
 22. `uv run obliskiq mode set shadow --reason "reserve paper cycle done"`.
 23. Paste parts A to D into a short session: *"Record T1's order test, the execution test and
-    the core's live paper cycle per SESSION_PROMPTS §A.5."* That session decides `o10164` on a
-    conversion from IBKR's text, in a pull request of its own.
+    the core's live paper cycle per SESSION_PROMPTS §A.5."*
 
 ### E. `serve` under the supervisor, and the ten shadow days
 

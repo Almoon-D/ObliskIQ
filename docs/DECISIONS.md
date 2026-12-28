@@ -4910,3 +4910,35 @@ stops new ideas when they are cheapest); forgetting the fall once every idea is 
 
 Rejected: a verdict on small companies in February; spin-offs or bankruptcies alone (16 and 3 could be traded); a
 paid price history (the SEC's fails-to-deliver files price what Yahoo dropped).
+
+## The live store, read (2026-12-28)
+
+### D236 · A model that is loaded is waited for once a run; an IBKR price of 0 is a missing one (§5.5, §5.14; amends D188)
+
+- **Found:** `mid` lost 13 of 21 dossiers and 7 of 17 reviews to Gemini's "high demand" and to the free plan's 20
+  calls a day. Its four tries fell within three seconds, and each refused one spends a call of the day.
+- **The wait:** 60, 120 and 240 seconds between the same four tries. Once a call to a model has failed, the run's
+  later calls to it get one try: a model that is down costs one wait, not one a dossier, and 8 calls instead of 20.
+  The wait is outside the prompt's hash, since it changes when an answer comes and not what it is.
+- **A 0 from IBKR** as a close, open, high or low is no price. The bars held with one stay in the store and no read
+  returns them, so no migration is needed.
+- **A contract's currency** may be declared beside its quote's (`contract_currency`), for a data-only instrument
+  alone: an order priced in one and settled in the other is not built.
+
+Rejected: another model when the first is loaded (it would mix two in one record); asking all day until it answers.
+
+## A conversion as an ordinary order (2026-12-28)
+
+### D237 · A currency conversion is an ordinary limit order on the pair (§5.12; amends D98, D101, D206)
+
+- **Found 2026-12-28 (paper):** IBKR refuses every order with its conversion flag, `isCcyConv`, in all the shapes
+  its pages describe and on 16 pairs, with `Order couldn't be submitted` and no reason. The flag's accepted shape
+  had already changed twice since October. So no idea in dollars could be bought (`docs/knowledge/ibkr-orders.md`).
+- **Decision:** a conversion is sent as a limit order on the pair, in whole units of its base, rounded down so that
+  at its limit it never takes more than the cash the gate cleared. It filled both ways, moved the same cash at the
+  same commission and left no position. The whatif now previews the very order that is sent.
+- **Unchanged:** the limit, the collar, the cash checks and the floor (no currency goes below zero), one conversion
+  at a time, the cancel after `intent_ttl_minutes`, and `o2137` (D209).
+
+Rejected: trying the flag first and the plain order after a refusal (two ways to send money, one that fails without
+saying why); a market order, as in IBKR's tutorial (never sent).

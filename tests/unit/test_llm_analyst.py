@@ -589,6 +589,43 @@ async def test_a_failed_call_uses_nothing(
     assert "ConnectError" in (made.error or "")
 
 
+async def test_a_refusal_for_load_is_waited_out_then_the_run_asks_that_model_once(
+    store_worker: StoreWorker, store: Store, shipped_settings: ObliskConfig,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:  # fmt: skip
+    waits: list[float] = []
+
+    async def wait(seconds: float) -> None:
+        waits.append(seconds)
+
+    monkeypatch.setattr("obliskiq.util.http.asyncio.sleep", wait)
+    http = shipped_settings.http.model_copy(update={"jitter_seconds": 0.0})
+    settings = no_review(shipped_settings).model_copy(update={"http": http})
+    analyst = settings.llm.analyst
+    busy = httpx.Response(503, text="high demand")
+    named = scan(*(candidate(symbol=s, facts=["F1"]) for s in ("EMIM", "SPPW", "IGLN")))
+
+    # The load clears inside the call's patience: the dossier is not lost.
+    result, route = await run_with(
+        settings, store_worker, *gemini(scan(candidate())), busy, busy, busy,
+        *gemini(drafts(draft())), segment="mid",
+    )  # fmt: skip
+    assert (result.failed, len(result.proposals), route.call_count) == (0, 1, 5)
+    base = analyst.retry_base_delay_seconds
+    assert waits == [base, 2 * base, 4 * base]
+    assert max(waits) == analyst.retry_max_delay_seconds
+
+    # It does not clear: the first dossier waits, the other two are asked once, and another run
+    # starts afresh.
+    for _ in range(2):
+        waits.clear()
+        result, route = await run_with(
+            settings, store_worker, *gemini(named), *[busy] * 6, segment="mid"
+        )
+        assert (result.failed, result.proposals) == (3, ())
+        assert (route.call_count, len(waits)) == (1 + 4 + 1 + 1, 3)
+
+
 async def test_an_opinion_that_fails_is_asked_again_up_to_the_cap(
     store_worker: StoreWorker, store: Store, shipped_settings: ObliskConfig
 ) -> None:

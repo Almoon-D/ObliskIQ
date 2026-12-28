@@ -280,9 +280,7 @@ async def test_one_scheduled_run_yields_drafts_that_become_shadow_theses(
         assert "runs in shadow" in waiting[0].reason
         called = await s.rig.store(ledger_repo.called_theses)
         assert shadow.thesis_id in called, result.theses.render()
-        assert s.broker.placements == [] or all(
-            body.get("isCcyConv") for body in s.broker.placements
-        )
+        assert s.broker.securities() == []
 
 
 async def test_the_trading_path_runs_with_the_llm_unreachable(

@@ -680,7 +680,7 @@ def flat_bars(conid: int, count: int, *, close: float, ranged: bool) -> list[Bar
     ]
 
 
-def test_a_window_opening_on_a_zero_close_has_no_return_and_no_range(
+def test_stored_closes_of_zero_are_no_history_to_the_grid(
     store: Store, shipped_settings: ObliskConfig
 ) -> None:
     repos.upsert_instrument(store, instrument(SPX))
@@ -688,10 +688,10 @@ def test_a_window_opening_on_a_zero_close_has_no_return_and_no_range(
     cell = inputs(store, shipped_settings)
     returns = leaves(indicators.returns(cell))
     assert returns["return_21d_local"].status is NA
-    assert "not positive" in (returns["return_21d_local"].reason or "")
+    assert "only 0 bar(s)" in (returns["return_21d_local"].reason or "")
     for found in indicators.distance_from_high(cell):
         assert found.status is NA
-        assert "no usable closes" in (found.reason or "")
+        assert "only 0 weekly close(s)" in (found.reason or "")
 
 
 def test_a_bar_range_of_nothing_is_no_range_estimate(

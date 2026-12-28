@@ -221,6 +221,9 @@ class AnalystConfig(FrozenModel):
     review: ReviewConfig
     temperature: NonNegativeFloat
     request_timeout_seconds: PositiveInt
+    #: The waits between one call's tries; how many there are is ``http.retries``.
+    retry_base_delay_seconds: NonNegativeFloat
+    retry_max_delay_seconds: NonNegativeFloat
     retries_on_invalid: NonNegativeInt
     max_call_failures: PositiveInt
     max_drafts_per_week: NonNegativeInt

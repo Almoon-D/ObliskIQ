@@ -17,10 +17,12 @@ limit-capped spot conversion shortly before it; foreign cash above what is neede
   path — the cash it converts from against every open commitment and the floor, the cap on what
   it buys — and the write boundary places, so a conversion adds risk and the kill switch refuses
   it. Its limit sits ``limit_fraction`` through the pair's reference rate, on the pair's tick
-  away from the reference (the collar bounds it); its size is the amount it converts from
-  (IBKR's ``fxQty``), enough at the limit to bring in what is needed. The trades it funds wait
+  away from the reference (the collar bounds it); its size is the amount it converts from,
+  enough at the limit to bring in what is needed. The trades it funds wait
   for its fill, at most ``fill_timeout_seconds``, and while it works no second conversion into the
-  currency is made; one that is refused, rejected or cancelled leaves them unplaced and alerts.
+  currency is made; one still unfilled after ``intent_ttl_minutes`` is cancelled by the cycle
+  (``execution/executor.py``) and made afresh; one that is refused, rejected or cancelled leaves
+  them unplaced and alerts.
 * **Valuation.** Rates come from IBKR: the ledger's rate to the base currency, else the pair's own
   quote. ECB reference rates serve reporting only.
 * In **shadow** mode nothing is converted (a shadow fill of a conversion is not simulated,
