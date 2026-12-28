@@ -159,6 +159,16 @@ Session 4c (D61). Entries before Session 13 are in `docs/archive/ROADMAP_LOG.md`
 
 ## Session log
 
+### A conversion as an ordinary order (2026-12-28, v1.25.2)
+
+- **Found on the machine:** since 23 December IBKR has refused every order with its conversion flag, on 16 pairs
+  and in every shape its pages describe. No idea in dollars could be bought in paper; shadow did not show it.
+- **Landed (D237):** a conversion is a limit order on the pair, in whole units of its base, never above the cash the
+  gate cleared. The preview is now the order that is sent. The tests' broker refuses the flag, as IBKR does.
+- **Live findings (`docs/knowledge/ibkr-orders.md`):** the plain order filled both ways on paper (100 EUR, 2.00 USD a
+  leg), left no position and moved only the two currencies.
+- **VERIFY-LIVE:** a conversion the bot itself makes on paper with this version; one on the live account.
+
 ### The live store, read (2026-12-28, v1.25.1)
 
 - **Landed (D236):** the analyst waits out a loaded model once a run; a price of 0 is a missing price; Shanghai's
@@ -1187,10 +1197,9 @@ it stopped, for every step that logs in (docs/RUNBOOK.md, "What runs").
 8. **Delayed-quote behaviour (`o354`).** In the same report: whether EXV1's quote is delayed,
    whether `o354` is among the replies and that it was confirmed only inside the collar; with
    the live account logged in elsewhere and not (the snapshot availability row).
-9. **The execution test and its `--finish`** (part B): the conversion as sent and IBKR's text of
-   `o10164` (a session then decides D101), **stop-limit behaviour** (`STOP_LIMIT`, `o10331`, a
-   GTC stop listed the next day and readable by id), IBKR's reporting lag, from which
-   `execution.reconcile.grace_seconds` is set.
+9. **The execution test and its `--finish`** (part B): the conversion as sent (D237), **stop-limit
+   behaviour** (`STOP_LIMIT`, `o10331`, a GTC stop listed the next day and readable by id), IBKR's
+   reporting lag, from which `execution.reconcile.grace_seconds` is set.
 10. **The reserve on paper** (parts C and D), then **`serve` under the supervisor and the ten
     shadow days** (part E): the reserve's nine roles, a whole cycle, the digest, the daily reset
     re-logged in unattended, the weekly report.
@@ -1269,7 +1278,7 @@ settles it.
 | The cOID: maximum length, `order_ref` in live orders and trades, the duplicate-cOID refusal and its window | 4 | T1 (the paper order test) |
 | Warning ids on a stop-limit placement and modify (`o10331`; the reference's modify example shows `o0`) | 4 | the execution test (Session 5's command list) |
 | Routing by `conidex` for a non-SMART venue | 4 | T1 (the paper order test) |
-| A conversion as ObliskIQ sends it: `LMT` with `isCcyConv` and `fxQty` (the amount from) and no `quantity`; both sides; its trades' size and price; the `399` odd-lot notice as a reply or a notice (D98) | 4, 5 | the execution test |
+| A conversion the bot itself makes as an ordinary order on the pair (D237): the acceptance with the `399` notice, its trade and cash, reconciliation green after it. The same on the live account, where IBKR lets a retail client convert only the cash held | 4, 5 | the first paper cycle after v1.25.2; the live account's first conversion |
 | What a cancel of an order that has just filled answers | 4 | T1 (the paper order test) |
 | `Inactive` after acknowledgement (an order the destination rejected); read as working | 4 | T1 (the paper order test), the execution test |
 | Whether a `/tickle` between a warning and its answer invalidates the warning | 4 | T1 (the paper order test) |
@@ -1289,7 +1298,7 @@ settles it.
 | The cOID kept unique for 24 hours (the place-order reference) | 5 | T1 (the paper order test) |
 | The Adaptive algo's parameters and its limit cap, before `execution.pricing.algos` enables it | 5 | a paper order with the algo (Session 6 on) |
 | The core's vehicles' conids through `/iserver/secdef/search` and `/iserver/contract/{conid}/info` (every vehicle a core role may hold is confirmed at each start; Session 9 pinned them on MCP) | 6, 13 | the core's live paper cycle (`run-cycle --dry-run`) |
-| A whole cycle on paper: variant D50's start (a conversion first if a chosen fund trades in another currency, and IBKR's text of `o10164` on it), the buys, their fills, the holdings registered to the core, reconciliation green, the digest with the core's variant, trigger and roles | 6, 13 | the core's live paper cycle |
+| A whole cycle on paper: variant D50's start (a conversion first if a chosen fund trades in another currency), the buys, their fills, the holdings registered to the core, reconciliation green, the digest with the core's variant, trigger and roles | 6, 13 | the core's live paper cycle |
 | Telegram's `sendMessage` in HTML mode from the machine, and a digest split under the cap | 6 | the core's live paper cycle (with `TELEGRAM_*` set) |
 | The shadow fill at the touch (D103) against paper fills of the same orders | 6 | 18 (TCA) |
 | The health ping (`OBLISK_HEALTH_PING_URL`) from the machine | 6 | the first week of `serve` |
@@ -1537,10 +1546,6 @@ settles it.
   `claude/blissful-lamport-8in96f` and `claude/session-4d-execution-ahadas`. The repository's
   description on GitHub still names the earlier design (reflexivity, risk parity, an AI that
   decides); it should say what README.md says.
-- The session that records the owner's paste from docs/RUNBOOK.md ("From the order test to the
-  reserve on paper") decides `o10164` on a conversion from IBKR's text (D101), in a pull request
-  of its own: until a conversion fills on paper no order in a foreign currency can be funded,
-  and Session 26, if it ever runs, waits for it.
 - **Owner:** `GEMINI_API_KEY` on the deployment machine (the analyst and the extractor are
   skipped without it, and say so) and the monthly budget (`llm.budget.monthly_usd`, US$5); the
   thesis book's exploration share before the live account (a tenth of investable capital unless
