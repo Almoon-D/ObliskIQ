@@ -113,7 +113,7 @@ leg, computed from them:
   (nobody can trade or fund them). INR and CLP are not on the list.
 - **Not used** (DECISIONS D238). The paper account does not convert by itself, it lends
   (docs/knowledge/ibkr-orders.md, "Currency conversion"), so the way cannot be tried there.
-  VERIFY-LIVE(the live account's type and whether IBKR converts by itself in it).
+  VERIFY-LIVE(whether IBKR converts by itself in the live account).
 
 ## What cash earns while it waits
 
@@ -192,8 +192,8 @@ a company at the capitalisation threshold usually trades. The illiquid tier's as
 already takes the whole ceiling real money accepts, so on the live account that tier refuses a
 share or a fund of under USD 10 billion at any size. It applies only without a quote to trust:
 with one, the quote's own spread takes its place, and a flat slippage as large as half of it, at
-least the liquid tier's (`decision/spreads.py`, D224). `capital spreads` lists them. Still refused at any size: an Italian share, whose tax rate is
-not known, and a foreign company listed in New York, whose issuer country nothing states.
+least the liquid tier's (`decision/spreads.py`, D224). `capital spreads` lists them. Still refused at any size: a
+foreign company listed in New York, whose issuer country nothing states.
 
 ## Spreads read in a session
 

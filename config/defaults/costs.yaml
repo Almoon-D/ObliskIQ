@@ -335,15 +335,15 @@ costs:
     - id: it_financial_transaction_tax
       issuer_country: IT
       asset_classes: [stock]
-      sides: [buy, sell]
-      rate: null
-      effective_from: null
+      sides: [buy]
+      rate: "0.002"
+      effective_from: 2026-01-01
       needs_issuer_list: true
-      provision: Legge 24 dicembre 2012, n. 228, article 1 commas 491-500 (financial transaction tax on shares of Italian issuers)
-      confirmation: none
-      note: Legge 30 dicembre 2025, n. 199, art. 1 comma 29 replaces the rate of comma 491's first sentence, 0.2 %, with 0.4 % (and comma 495's 0.02 % with 0.04 %) for transfers from 2026-01-01 (comma 31). The rate on regulated markets and multilateral trading facilities and the side that owes the tax are set in Legge 228/2012's own text, which was not read, so no rate is entered.
+      provision: Legge 24 dicembre 2012, n. 228, article 1 commas 491-500 (financial transaction tax on shares of companies resident in Italy, owed by the buyer; 0.2 % on regulated markets and multilateral trading facilities, 0.4 % elsewhere), rates doubled by Legge 30 dicembre 2025, n. 199, art. 1 commas 29 and 31 for transfers from 2026-01-01
+      confirmation: secondary
+      note: Companies whose average capitalisation in November of the previous year is below EUR 500 million are exempt. The doubled 0.4 % off the regulated markets is read in the official text of Legge 199/2025; the 0.2 % on them and that the buyer owes it, in secondary sources.
       source:
-        origin: Legge 199/2025 art. 1 commi 29 and 31, official text on Normattiva read 2026-10-22; Legge 228/2012 art. 1 commi 491 and 494 not served by Normattiva that day; Il Sole 24 Ore summary read 2026-10-09
+        origin: Legge 199/2025 art. 1 commi 29 and 31, official text on Normattiva read 2026-10-22; money.it, quifinanza.it and fiscomania.com summaries read 2026-12-28
         verify_live: true
 
   # The legacy friction tiers, kept as labelled ASSUMPTIONS: none is measured, and transaction-cost

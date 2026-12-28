@@ -5587,6 +5587,55 @@ universe:
     bars_off_reason: null
     options_unavailable_reason: null
 
+  - symbol: IEFA
+    conid: 115826907
+    listing_exchange: BATS
+    history_exchange: BATS
+    option_exchange: null
+    currency: USD
+    asset_class: etf
+    description: ISHARES CORE MSCI EAFE ETF
+    roles: [data]
+    data_only_reason: >-
+      a US-domiciled ETF without a PRIIPs KID: its holdings file says which shares of the developed
+      markets outside North America the stock screen reads (DECISIONS D241)
+    attributes:
+      domicile: US
+      ucits: false
+      kid: unavailable
+      share_class: null
+      hedged: false
+      hedge_currency: null
+      fee: "0.0008"
+      fund_size_usd: null
+      lot_size: null
+      inception: 2012-10-18
+      isin: US46432F8427
+      issuer: iShares
+      tracked_index: MSCI EAFE IMI
+      replication: null
+      futures_root: null
+      bond_issuer: null
+      source: >-
+        iShares product page and holdings file (iShares Core MSCI EAFE ETF: ISIN, expense ratio of
+        the prospectus, inception), read 2026-12-28; a US-domiciled fund (ISIN prefix US) publishes
+        no PRIIPs KID
+    exposures:
+      grid: null
+      macro_board: []
+      core_roles: []
+      country: null
+      commodity_bucket: null
+    holdings:
+      url: https://www.ishares.com/us/products/244049/fund/latest-holdings.csv
+      format: ishares_csv
+      candidates_for: null
+    coverage_note: null
+    collect_bars: false
+    bars_off_reason: >-
+      only its holdings file is read
+    options_unavailable_reason: null
+
   - symbol: EWI
     conid: 253190540
     listing_exchange: ARCA

@@ -356,13 +356,19 @@ broker session, so it can start before the paper login exists. Start it once by 
 
 ```
 uv run obliskiq sources run stock_listings && uv run obliskiq sources run stock_fundamentals \
-    && uv run obliskiq sources run stock_bars
-uv run obliskiq sources health      # stock_listings, stock_fundamentals, stock_bars
+    && uv run obliskiq sources run stocks_abroad && uv run obliskiq sources run stock_bars
+uv run obliskiq sources health      # stock_listings, stock_fundamentals, stocks_abroad, stock_bars
 ```
 
 - **What runs.** The SEC's listing snapshot and the SIC of 600 new companies a day, its XBRL
-  frames, and Yahoo's bars of 1,200 names a run, four runs a day: every name about once a day,
+  frames, and Yahoo's bars of 1,500 names a run, four runs a day: every name about once a day,
   each read catching up every session since the last.
+- **Shares abroad** (DECISIONS D241). `stocks_abroad` downloads the iShares funds' holdings files
+  once a week and reads Yahoo's annual accounts of 600 names a run, two runs a day: the first pass
+  takes three runs, and each name is read again a month later. The markets are
+  `stocks.abroad.exchanges`. The sheet says how many names of each currency it ranked. An idea of
+  yours names one by Yahoo's symbol: `idea add ... --stock 7203.T`. On paper and with real money it
+  waits for its ISIN, as a US one does (`idea isin`).
 - **What it shows.** The digest's thesis book carries one line: names listed, names that left
   the listings since the first snapshot, the screen's status. A name's first read loads 400
   days of bars, so the screen is `immature` only until the first pass has read its names,

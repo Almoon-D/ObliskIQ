@@ -10,6 +10,7 @@ from typing import Any
 
 import pytest
 from pydantic import ValidationError
+from tests.support.cost_rig import without_tax_rate
 from vehicle_rig import (
     CORE_ROLES,
     REPO,
@@ -517,11 +518,11 @@ def test_a_share_has_no_class_to_hedge(shipped_settings: ObliskConfig) -> None:
 def test_a_leg_or_a_conversion_that_cannot_be_priced_says_why(
     shipped_settings: ObliskConfig,
 ) -> None:
-    # A share of an issuer whose transaction tax has no rate (Italy's) cannot be priced.
+    # A share of an issuer whose transaction tax has no rate cannot be priced.
     tte = shipped_settings.universe.instrument("TTE")
     assert tte is not None
     italian = replace_instrument(
-        with_checks(shipped_settings, (AssetClass.STOCK, "XPAR")),
+        with_checks(without_tax_rate(shipped_settings, "IT"), (AssetClass.STOCK, "XPAR")),
         "TTE",
         description="TOTALENERGIES SE",
         exposures=tte.exposures.model_copy(update={"country": "IT"}),

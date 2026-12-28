@@ -17,6 +17,8 @@ DECLARED = {
     "CPIAUCSL": ("fred", "monthly", "Index 1982-1984=100"),
     "CP0000EZCCM086NEST": ("fred", "monthly", "Index 2025=100"),
     "EURTRY": ("ecb", "daily", "TRY per EUR"),
+    "EURUSD": ("ecb", "daily", "USD per EUR"),
+    "EURJPY": ("ecb", "daily", "JPY per EUR"),
 }
 BIS_POLICY, BIS_INFLATION = ("bis", "daily", "368"), ("bis", "monthly", "771")
 

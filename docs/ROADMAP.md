@@ -159,6 +159,21 @@ Session 4c (D61). Entries before Session 13 are in `docs/archive/ROADMAP_LOG.md`
 
 ## Session log
 
+### Shares of every market (2026-12-28, v1.29.0)
+
+- **Found:** the screen and the analyst read the SEC's list alone, so every idea of the bot's own was a US share.
+- **Landed (D241):** the screen ranks the shares the iShares funds hold on Xetra, Paris, Amsterdam, Milan, Madrid, SIX,
+  Tokyo, Toronto and Sydney, with the US ones; the sheet, the analyst and `idea add --stock` name them by Yahoo's
+  symbol. New source `stocks_abroad` (migration 034); the fund IEFA for its holdings; Italy's transaction tax.
+- **Run on real data from the cloud:** 1,767 shares abroad found, 1,760 with accounts, all but 2 with prices; 1,189
+  pass the floors and 1,007 are ranked: 373 in euros, 309 in yen, 182 in Australian dollars, 80 in francs, 63 in
+  Canadian dollars. Tickers read in IBKR's search (Toyota, Roche, Rogers, Enel, BHP) match symbol and exchange.
+- **Limits:** large and mid companies held today (survivors); no filings in their dossier; Tokyo's lots of 100 leave out
+  dear shares; an account under some EUR 22,000 cannot open many of these ideas (its idea is under USD 1,500).
+- **Deferred:** London, Tel Aviv, Hong Kong, the Nordics, Brussels, Lisbon, Vienna, Singapore and New Zealand, and
+  their ISINs (Follow-ups).
+- **VERIFY-LIVE:** the first runs on the machine and the first ideas IBKR resolves (the queue).
+
 ### The real spreads, read (2026-12-28)
 
 - **Read (D224), on the owner's machine:** 37 of the 43 European listings with an open market gave a spread the
@@ -183,8 +198,8 @@ Session 4c (D61). Entries before Session 13 are in `docs/archive/ROADMAP_LOG.md`
   (withheld), the yuan (its pair never filled).
 - **Live findings:** `docs/knowledge/ibkr-orders.md` ("Currency conversion", "Prices in a hundredth of the
   currency") and `docs/knowledge/costs.md` ("AutoFX").
-- **Changes little today:** the analyst names US-listed shares; an idea elsewhere is the owner's (`--candidate`).
-- **VERIFY-LIVE:** a purchase abroad on paper with its conversion; the live account's type (the queue).
+- **VERIFY-LIVE:** a purchase abroad on paper with its conversion (the queue).
+
 ### Money that waits (2026-12-28, v1.27.0)
 
 - **Asked by the owner:** money that waits must earn (bills, money-market funds, IBKR's interest), net of what
@@ -1294,8 +1309,9 @@ settles it.
 | A protective stop sent between the order window's end and the close, the closing auction included, is accepted and rests, in New York and on Xetra (`VERIFY-LIVE(a stop placed in the last minutes of a session)`, D228) | 2026-12-25 | the first entry that fills in its window's last minutes on paper |
 | The off-hours alarm's prices: that SPY (ARCA) before 15:30 and after 22:00 in Madrid, and XDWD in Xetra's session, come with a bid, an ask and an `_updated` that moves, so `alarm status` reads calm and not blind; the paper login's delay against `max_quote_age_minutes`; and that the day's close is served soon after it (`VERIFY-LIVE(quotes outside the regular session)`, D225) | 2026-12-24 | two days of `alarm status` on the machine, once the owner turns it on |
 | How IBKR reports a purchase's transaction tax (Spain, France, the United Kingdom): inside the trade's `commission` or as a cash line of its own, which above the 5 EUR tolerance would read as unexplained and freeze buys (`VERIFY-LIVE(a fill's transaction tax)`, D230). On 28 December the preview counted it and the paper fills of 100 SAN and 15 TTE did not, held to the 29th | 2026-12-25 | the first real purchase of a Spanish, French or British share |
-| Which plan (fixed or tiered) and which account type (cash or margin) IBKR has the live account on, and whether it converts by itself what a buy lacks (AutoFX) or lends it (`VERIFY-LIVE(the live account's type and whether IBKR converts by itself in it)`, D216, D238) | 36 | the owner's word or IBKR's connector signed in again, before live-small |
-| A purchase abroad on paper by the bot itself, in yen or Swiss francs: one conversion, its commission in the pair's quote currency, the board lot, the venue's commission as `costs.yaml` has it, and what is left coming home (`VERIFY-LIVE(commissions outside Europe and the US)`, D238) | 2026-12-28 | the first idea of the owner's outside the euro and the dollar |
+| Which plan (fixed or tiered) IBKR has the live account on, and whether it converts by itself what a buy lacks (AutoFX): the account is a cash account (the owner, 2026-12-28), where IBKR's documents say it does (`VERIFY-LIVE(whether IBKR converts by itself in the live account)`, D216, D238) | 36 | the owner's word or IBKR's connector signed in again, before live-small |
+| A purchase abroad on paper by the bot itself, in yen or Swiss francs: one conversion, its commission in the pair's quote currency, the board lot, the venue's commission as `costs.yaml` has it, and what is left coming home (`VERIFY-LIVE(commissions outside Europe and the US)`, D238) | 2026-12-28 | the first idea outside the euro and the dollar |
+| The shares abroad on the machine: `sources run stocks_abroad` three times and then `stock_bars` until the sheet's line names how many it ranked in each currency; whether the iShares UK site, which refused the cloud container, answers there; and that a fund's ticker is IBKR's symbol on each exchange (`VERIFY-LIVE(holdings ticker to IBKR symbol per venue)`, D241) | 2026-12-28 | the first runs with v1.29.0; the first ideas abroad that IBKR resolves |
 | No protective stop on the machine is one IBKR never got: with v1.20.1 the first cycles send no "Protección repuesta" message, or send it once and the stop shows at IBKR (D223) | 2026-12-24 | the first hour after the update of 28 December |
 | `tax rebuild` on the machine's store gives the figures of the session log (gains of 2026 about -5.98, the FCX lot of 1 December back, no `CCY:USD` lot), and trades placed by hand afterwards send no message (D222) | 2026-12-24 | the owner's word after the paper market test ends on 29 December |
 | VAGT and IUST resolve on IBIS2 in EUR through `/iserver/secdef/search`; IBKR's connector does not list these lines (D215) | 39 | `universe pin VAGT` and `universe pin IUST` on the machine |
@@ -1327,7 +1343,7 @@ settles it.
 | The arm64 image (built under QEMU in `release.yml`) and the private package pulled with a `read:packages` token | 19 | the first release after 19 |
 | The cockpit from Claude through an SSH tunnel, and the Telegram bot's commands, `/confirm` and the pushed questions on the owner's chat | 19 | the machine's first deployment |
 | US Treasury commission and the EUR-bond schedule above EUR 8,500 of face | 2 | 19a (bond rule) |
-| Transaction taxes: FR's rate against CGI art. 235 ter ZD (Légifrance refused the container, 2026-10-22); IT's regulated-market rate and paying side in Legge 228/2012 art. 1 c. 491 and 494 (Legge 199/2025's 0.4 % standard rate read on Normattiva, 2026-10-22); GB, HK against a trade confirmation (ES's 0.2 % read in Ley 5/2020's BOE text, 2026-10-21). The core's ETFs and ETCs pay none of them | 2 | 15 (the first French or Italian share a thesis orders) |
+| Transaction taxes: FR's rate against CGI art. 235 ter ZD (Légifrance refused the container, 2026-10-22); IT's 0.2 % on regulated markets, owed by the buyer, against Legge 228/2012 art. 1 c. 491 and 494 (read in secondary sources, 2026-12-28; Legge 199/2025's 0.4 % standard rate read on Normattiva, 2026-10-22); GB, HK against a trade confirmation (ES's 0.2 % read in Ley 5/2020's BOE text, 2026-10-21). The core's ETFs and ETCs pay none of them | 2 | 15 (the first French or Italian share a thesis orders) |
 | Friction tiers (spread, slippage, impact, option half-spread) are legacy assumptions | 2 | 18 (TCA) |
 | Snapshot availability and delay: a US stock (Cboe One/IEX), a European UCITS ETF, a US option (OPRA), a Eurex option (Eurex Core), each with the owner logged in live elsewhere and not | 3 | T1 or the first command list after it |
 | One market-scanner run (`/iserver/scanner/params`, `/run`) | 3 | T1 or the first command list after it |
@@ -1420,6 +1436,13 @@ settles it.
 
 ## Follow-ups
 
+- **Markets the stock screen leaves out** (D241): London and Tel Aviv wait for the entry on pence below, Hong Kong for
+  the one on lots. Brussels, Lisbon, Vienna, Dublin, Stockholm, Copenhagen, Oslo, Helsinki, Singapore and New Zealand
+  have no venue in `venues.yaml`; the krona, Danish krone and Norwegian krone no conversion pair either.
+- **The ISIN of a share abroad:** on paper and with real money the owner gives it by hand. The N-PORT reports the
+  iShares US funds file with the SEC state each holding's ISIN, free: to be read when Session 38 reads N-PORT.
+- **The iShares UK site** answers the cloud container 400 ("Unknown site: uk"), so the funds read there kept no file.
+  If the machine is refused too, their files are the US site's or none.
 - **Shares quoted in pence and agorot** (London, Tel Aviv; D238): the order's limit and its status go in a hundredth
   of the currency, trades and cash in the whole one. To build: one place that turns the quote into the currency
   and the limit back, with both read from IBKR's `priceMagnifier`, and a paper round trip in each.

@@ -265,6 +265,7 @@ class ObliskConfig(FrozenModel):
             for code in sorted(set(self.sources.stocks.listings.ibkr_exchanges.values()))
             if code not in self.ibkr_exchanges
         ]
+        problems += self._abroad_problems()
         problems += [
             f"collectors.candidates.exchanges: {code} is not in ibkr_exchanges"
             for code in sorted(set(self.collectors.candidates.exchanges.values()))
@@ -488,6 +489,18 @@ class ObliskConfig(FrozenModel):
             for pair in self.execution.currency.pairs
             if base not in (pair.base, pair.quote)
         ]
+
+    def _abroad_problems(self) -> list[str]:
+        """A share abroad is priced by Yahoo and traded in sessions: its exchange has a venue and
+        a Yahoo suffix."""
+        problems: list[str] = []
+        for code in self.sources.stocks.abroad.exchanges:
+            where = f"sources.stocks.abroad.exchanges: {code}"
+            if code not in self.ibkr_exchanges:
+                problems.append(f"{where} is not in ibkr_exchanges")
+            elif code not in self.research.data.yahoo.suffixes:
+                problems.append(f"{where} has no Yahoo suffix (research.data.yahoo.suffixes)")
+        return problems
 
     def _outlook_problems(self) -> list[str]:
         """The outlook's own currencies are in no macro-board region (whose series it reads

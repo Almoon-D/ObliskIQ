@@ -1,6 +1,7 @@
 """The stock screen's records: the SEC's listing snapshots and the names that left them, each
-company's SIC and incorporation, the XBRL frame values as read, and Yahoo's daily bars
-(``019_stocks``, ``020_stock_incorporations``).
+company's SIC and incorporation, the XBRL frame values as read, Yahoo's daily bars and the annual
+accounts of shares listed elsewhere (``019_stocks``, ``020_stock_incorporations``,
+``034_stock_accounts``).
 
 Every read of what was collected takes a keyword-only ``as_of`` and sees the rows whose
 ``known_at`` falls before its end. The collector's own bookkeeping (what is held already, which
@@ -15,12 +16,20 @@ from collections.abc import Callable, Iterable, Iterator, Sequence
 from datetime import date, datetime
 from typing import NamedTuple
 
-from ..domain.stocks import LeftListing, ListingSnapshot, StockBar, StockFact, StockListing
+from ..domain.stocks import (
+    LeftListing,
+    ListingSnapshot,
+    StockAccount,
+    StockBar,
+    StockFact,
+    StockListing,
+)
 from ..errors import StoreError
 from .db import Store
 from .mappers import cutoff_text, date_text, read_date, read_stamp, stamp_text
 
 _FACT_COLUMNS = "cik, input, period, period_end, value, accession, known_at"
+_ACCOUNT_COLUMNS = "symbol, input, period_end, currency, value, known_at"
 _BAR_COLUMNS = "symbol, session, close, volume, change, known_at"
 
 
@@ -338,6 +347,67 @@ def facts(store: Store, *, as_of: date) -> tuple[StockFact, ...]:
         (cutoff_text(as_of),),
     ).fetchall()
     return tuple(_fact(row) for row in rows)
+
+
+# ── accounts abroad ──
+
+
+def accounts(store: Store, *, as_of: date) -> tuple[StockAccount, ...]:
+    """For each symbol, input and year, the newest value read by the end of ``as_of``."""
+    rows = store.execute(
+        f"SELECT {_ACCOUNT_COLUMNS} FROM stock_accounts a WHERE known_at = ("
+        "SELECT MAX(known_at) FROM stock_accounts b WHERE b.symbol = a.symbol "
+        "AND b.input = a.input AND b.period_end = a.period_end AND b.known_at < ?) "
+        "ORDER BY symbol, input, period_end",
+        (cutoff_text(as_of),),
+    ).fetchall()
+    return tuple(_account(row) for row in rows)
+
+
+def _account(row: sqlite3.Row) -> StockAccount:
+    return _read(
+        "stock_accounts",
+        row,
+        lambda: StockAccount(
+            symbol=row["symbol"],
+            input=row["input"],
+            period_end=read_date(row["period_end"], "stock_accounts", "period_end"),
+            currency=row["currency"],
+            value=row["value"],
+            known_at=read_stamp(row["known_at"], "stock_accounts", "known_at"),
+        ),
+    )
+
+
+def save_accounts(store: Store, found: Iterable[StockAccount]) -> int:
+    """Store each value that differs from the newest held for its symbol, input and year (or is
+    the first); return how many were new. Nothing held is changed."""
+    saved = 0
+    with store.transaction():
+        for account in found:
+            held = store.execute(
+                f"SELECT {_ACCOUNT_COLUMNS} FROM stock_accounts WHERE symbol = ? AND input = ? "
+                "AND period_end = ? ORDER BY known_at DESC LIMIT 1",
+                (account.symbol, account.input, date_text(account.period_end)),
+            ).fetchone()
+            if held is not None:
+                same = _account(held)
+                if (same.value, same.currency) == (account.value, account.currency):
+                    continue
+            store.execute(
+                f"INSERT INTO stock_accounts ({_ACCOUNT_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?) "
+                "ON CONFLICT DO NOTHING",
+                (
+                    account.symbol,
+                    account.input,
+                    date_text(account.period_end),
+                    account.currency,
+                    account.value,
+                    stamp_text(account.known_at),
+                ),
+            )
+            saved += 1
+    return saved
 
 
 # ── bars ──

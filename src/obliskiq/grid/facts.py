@@ -59,7 +59,7 @@ from ..store import sources as sources_repo
 from ..store.db import Store
 from .events import NO_SOURCE, event_view
 from .rankings import Rankings
-from .stock_screen import ScreenStatus, stock_screen
+from .stock_screen import USD, ScreenLine, ScreenStatus, stock_screen
 from .views import equity_grid, macro_board
 
 #: The prefix of a line's reference.
@@ -533,7 +533,7 @@ class FactSheetBuilder:
 
     def _stock_screen(self, as_of: date) -> None:
         head = (
-            "untested stock screen of listed US common stocks passing the account's floors, "
+            "untested stock screen of listed common stocks passing the account's floors, "
             "ranked by cheapness, quality and industry trend: no signal, no weight in any gate, "
             "no tested return (D180)"
         )
@@ -565,13 +565,23 @@ class FactSheetBuilder:
             f"last {self._config.price_stale_after_days} days, {screen.passing} pass the "
             f"floors{loaded}",
         )
+        if screen.abroad:
+            self._add(
+                as_of,
+                MeasurementStatus.OK.value,
+                SCREEN,
+                "the shares listed abroad are named by Yahoo's symbol, priced in their own "
+                "currency and ranked among the names quoted in it; they are the companies the "
+                "funds hold today (survivors only), and have no SEC filing. Ranked of listed: "
+                + ", ".join(f"{c.currency} {c.ranked} of {c.listed}" for c in screen.abroad),
+            )
         for line in screen.lines[: self._config.stock_screen_top]:
             self._stocks[line.ticker] = line.close
             self._add(
                 line.session,
                 MeasurementStatus.OK.value,
                 SCREEN,
-                f"#{line.rank} {line.ticker} ({line.name}, SIC division {line.division}): close "
+                f"#{line.rank} {line.ticker} ({line.name}, {_industry(line)}): close "
                 f"{number(line.close)}, earnings to price {number(line.earnings_yield)}, gross "
                 f"profit to assets {number(line.gross_profitability)}, industry 12-1 return "
                 f"{number(line.industry_trend)}, score {number(line.score)}; {UNTESTED}",
@@ -584,6 +594,13 @@ class FactSheetBuilder:
                 f"{screen.lacking} of the {screen.passing} names that pass the floors lack an "
                 "input and are not ranked",
             )
+
+
+def _industry(line: ScreenLine) -> str:
+    """What the screen's trend is of: a US name's SIC division, else its sector and currency."""
+    if line.currency == USD:
+        return f"SIC division {line.division}"
+    return f"{line.division}, quoted in {line.currency}"
 
 
 def build_fact_sheet(

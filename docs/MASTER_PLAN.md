@@ -409,10 +409,13 @@ honest test is forward: the book exists to produce that record and to trade on i
   from a company's own filings (below); the owner, through
   `obliskiq idea add` and later the cockpit; a detector or pattern once its test is
   sufficient. The engine runs without the owner.
-- **The stock screen** (DECISIONS D180). Today's listed US common stocks that pass the
-  account's floors, with their free SEC fundamentals and free prices, collected forward and
-  kept, so a name that later disappears stays in the store. The fact sheet shows the top of
-  a ranking by cheapness, quality and industry trend, each line labelled untested. The
+- **The stock screen** (DECISIONS D180, D241). Today's listed common stocks that pass the
+  account's floors: the US ones on the SEC's lists with its fundamentals, and those abroad that
+  the iShares funds of the universe hold, on the exchanges whose currency the bot converts
+  (`stocks.abroad.exchanges`), with Yahoo's annual accounts. All with free prices, collected
+  forward and kept, so a name that later disappears stays in the store. The fact sheet shows the
+  top of one ranking by cheapness, quality and industry trend, each name scored among those quoted
+  in its own currency and each line labelled untested. The
   analyst may write theses from it, as a segment of its own; the screen sizes nothing, has
   no weight in any gate and no performance record of its own. A collection that fails or is
   throttled is a status, never a delisting. A name's first read loads the trend window's
@@ -452,7 +455,8 @@ honest test is forward: the book exists to produce that record and to trade on i
   instrument outside the universe file is resolved through IBKR's contract search and joins
   the order path's directory before it trades; one that cannot be resolved, or whose venue
   has no calendar, is refused. A US stock on the SEC's listings enters under the SEC's
-  identity; it reaches a broker only with its ISIN, which the tax lots are kept by (D195).
+  identity, a share the screen reads abroad under Yahoo's symbol of that one listing; either
+  reaches a broker only with its ISIN, which the tax lots are kept by (D195, D241).
 - **Direction.** Long only (§2). A bearish view is a thesis on what holds or gains in a fall
   (a cash fund, government bonds, gold) or a long put; the book never shorts and holds no
   inverse product. A slot without a thesis holds nothing of its own: its capital stays in
@@ -1000,7 +1004,7 @@ engine and tax ledger that call them.
 |---|---|---|---|
 | IBKR Client Portal Web API | bars, snapshots, chains, curves, contract rules, trading schedules, market scanner, account, positions, NAV, orders | the paper username and password for the Gateway's automated login (paper); OAuth keys for the live account where granted (DECISIONS D42) | read path verified live over OAuth (lite); Gateway route and order path new |
 | Stock history that keeps delisted companies (Sharadar, Norgate, CRSP through WRDS) | the Hunter's test, when one is registered on it (§5.5, DECISIONS D180) | the vendor's key or login, on the machine its licence allows; never in the repository | none held; no free source keeps delisted names (docs/knowledge/research-sources.md) |
-| SEC company tickers and XBRL frames; Yahoo daily bars | the stock screen, collected forward from a first read that loads the trend window (§5.5, D190) | none (a declared User-Agent for the SEC) | collected forward by `stock_listings`, `stock_fundamentals` and `stock_bars` (DECISIONS D183) |
+| SEC company tickers and XBRL frames; iShares holdings files; Yahoo daily bars and annual accounts | the stock screen, collected forward from a first read that loads the trend window (§5.5, D190) | none (a declared User-Agent for the SEC) | collected forward by `stock_listings`, `stock_fundamentals`, `stocks_abroad` and `stock_bars` (DECISIONS D183, D241) |
 | FRED / ALFRED (+ API v2 bulk) | US and global rates, curves, breakevens, credit, CPI, Eurostat HICP redistribution | `FRED_API_KEY` | verified |
 | ECB Data Portal | €STR, deposit rate, FX reference rates, yield curves | none | verified |
 | Bank of Japan Time-Series API | JGB yields, FX, monetary base | none | verify |

@@ -6,12 +6,13 @@ opens no brokerage session, so it is safe beside a running service:
 1. the draft's own words are screened (``engines/thesis/gate.py``): a missing target, horizon or
    invalidation refuses it, with the reason;
 2. its **instrument** is found. A universe symbol must be a tradable candidate, pinned and
-   described, on a venue with a calendar. A share outside it is named by its stock candidate's
-   key (``data/candidates.py``): a company an issuer's holdings file lists as an equity line, with
-   a listing on a configured venue, and the ISIN the tax lots are kept by; or by its ticker on the
-   SEC's latest listings (``data/stocks``), its identity the SEC's (CIK, ticker, exchange) and its
-   ISIN given when known (DECISIONS D195). A fund, ETF or ETC enters through a reviewed universe
-   entry, because its eligibility is judged on declared attributes;
+   described, on a venue with a calendar. A share outside it is named by its stock candidate's key
+   (``data/candidates.py``): a company an issuer's holdings file lists as an equity line, with a
+   listing on a configured venue, and the ISIN the tax lots are kept by; or by its ticker on the
+   SEC's latest listings (``data/stocks``), its identity the SEC's (CIK, ticker, exchange), or by
+   Yahoo's symbol of a share the screen reads abroad (``7203.T``), its identity that one listing;
+   both take their ISIN when it is known (DECISIONS D195, D241). A fund, ETF or ETC enters through a
+   reviewed universe entry, because its eligibility is judged on declared attributes;
 3. a bearish view held long is accepted only on an instrument of a defensive core role; an idea
    that is an option or nothing (it says ``option``, or its levels describe a fall) needs an
    instrument whose option chain is collected, which need not be one the account may buy: the
@@ -32,10 +33,11 @@ from datetime import date, datetime, timedelta
 
 from ..config.schema import ObliskConfig
 from ..data.candidates import Candidate, Quoted, candidate_cells
+from ..data.stocks.abroad import shares_abroad
 from ..domain.enums import AssetClass
 from ..domain.orders import TERMINAL_STATES
 from ..domain.share_change import ShareDoubt
-from ..domain.stocks import StockListing
+from ..domain.stocks import StockAbroad, StockListing
 from ..domain.tax import isin_check_digit_holds
 from ..domain.thesis import (
     UNSTORED,
@@ -45,6 +47,7 @@ from ..domain.thesis import (
     ThesisInstrument,
     ThesisSource,
     ThesisState,
+    abroad_key,
     sec_key,
 )
 from ..engines.thesis.gate import Finding, Reason, screen, view_findings
@@ -139,12 +142,32 @@ def listing_candidate(settings: ObliskConfig, listing: StockListing) -> Candidat
     )
 
 
+def abroad_candidate(share: StockAbroad) -> Candidate:
+    """A share abroad as IBKR's contract search is asked for it: that listing and no other of its
+    company, so that what is bought is what the screen ranked and priced."""
+    return Candidate(
+        key=abroad_key(share.symbol),
+        name=share.name,
+        listings=(Quoted(share.ticker, share.exchange, share.currency),),
+        country=share.country,
+        weight=None,
+        sources=("holdings",),
+        since=None,
+    )
+
+
 def stock_candidate(
     settings: ObliskConfig, store: Store, instrument: ThesisInstrument, *, as_of: date
 ) -> Candidate | str:
     """The share a thesis names outside the universe file, as the contract search is asked for
     it, or why it cannot be asked any more."""
     key = instrument.candidate_key or ""
+    symbol = instrument.abroad_symbol
+    if symbol is not None:
+        share = shares_abroad(store, settings, as_of=as_of).get(symbol)
+        if share is None:
+            return f"no fund's holdings name {symbol} any more"
+        return abroad_candidate(share)
     cik = instrument.sec_cik
     if cik is None:
         found = find_candidate(settings, store, key, as_of=as_of)
@@ -284,9 +307,14 @@ class ThesisIntake:
     ) -> ThesisInstrument | list[Finding]:
         listing = find_listing(store, as_of=today, ticker=ticker)
         if listing is None:
+            symbol = ticker.strip().upper()
+            share = shares_abroad(store, self._settings, as_of=today).get(symbol)
+            if share is not None:
+                return self._from_abroad(share, isin)
             return _refused(
                 Reason.INSTRUMENT_UNKNOWN,
-                f"{ticker.upper()} is not on the SEC's listings as of {today.isoformat()}",
+                f"{symbol} is neither on the SEC's listings nor a share abroad that the screen "
+                f"reads (stocks.abroad) as of {today.isoformat()}",
             )
         if listing_candidate(self._settings, listing) is None:
             return _refused(
@@ -303,6 +331,22 @@ class ThesisIntake:
             description=listing.name,
             sector=listing_sector(self._settings, store, listing.cik, as_of=today),
             country=listing_country(self._settings, store, listing.cik, as_of=today),
+            defensive=False,
+            isin=isin,
+        )
+
+    @staticmethod
+    def _from_abroad(share: StockAbroad, isin: str | None) -> ThesisInstrument:
+        return ThesisInstrument(
+            symbol=share.ticker,
+            candidate_key=abroad_key(share.symbol),
+            conid=None,
+            listing_exchange=None,
+            currency=None,
+            asset_class=AssetClass.STOCK,
+            description=share.name,
+            sector=share.sector,
+            country=share.country,
             defensive=False,
             isin=isin,
         )
@@ -373,7 +417,7 @@ class ThesisIntake:
         thesis = thesis_repo.get_thesis(store, thesis_id)
         if thesis is None:
             return f"no thesis {thesis_id}"
-        if thesis.instrument.sec_cik is None:
+        if not thesis.instrument.from_listing:
             return f"{thesis.ref} names no listed stock: its instrument carries its ISIN already"
         if thesis.state is not ThesisState.CANDIDATE:
             return (
