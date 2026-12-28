@@ -15,6 +15,11 @@ D121 and D122. Tags as in `README.md`; not investment or tax advice.
 - **Conids from IBKR's contract search.** The conid, IBKR's symbol, listing exchange and currency
   were read by ISIN through IBKR's MCP connector `[MCP ✓ 2026-10-22]`; a listing the search did not
   return is not used (`ibkr-capabilities.md`). VERIFY-LIVE(conids on CP).
+- **One contract per share class and currency.** IBKR gives a fund's euro line one conid and one
+  symbol, whatever the exchange: IE00B1FZSC47 is TPSA (100292445) on AEB, IBIS2 and BVME.ETF alike,
+  and IE00BGYWFS63 is VDTA (399364034) on IBIS2 and BVME.ETF. The exchanges' own tickers, IUST and
+  VAGT on Xetra, find nothing by symbol; the ISIN does `[CP ✓ 2026-12-24]`. Orders route SMART, so
+  the venue declared here sets the trading hours and the capability check, not where an order fills.
 - **Preference.** Accumulating classes first (D121; `vehicles.ranking.weights.tax`), then a Xetra
   line in EUR, then another venue. The owner's market-data plan (`market_data.plan`) covers no
   European cash venue; the ETF and ETC quote policy accepts delayed quotes, so a vehicle on any of
@@ -32,8 +37,8 @@ monthly returns unless noted `[Yahoo ✓ 2026-10-22]`. Weekly returns read lower
 not tracking: closes in different time zones (XMME against MSCI EM: 0.704 weekly over three years,
 0.977 monthly over five) and isolated bad ticks (XMME's Yahoo history, 2025-10-23 to 31).
 
-Selector: the verdict of `obliskiq universe vehicles <role>` on that date with the research store
-loaded and today's capabilities (`ibkr-capabilities.md`).
+Selector: whether `obliskiq universe vehicles <role>` proposes it with the capabilities read by
+2026-12-28 (`ibkr-capabilities.md`).
 
 ### world_equity — `msci_world_eur.level`
 
@@ -42,27 +47,27 @@ loaded and today's capabilities (`ibkr-capabilities.md`).
 | IWDA | IE00B4L5Y983 | iShares | MSCI World | acc, 0.20 % | LSEETF, USD | 78999785 | 0.964 | capability unverified (XLON) |
 | XDWD | IE00BJ0KDQ92 | Xtrackers | MSCI World | acc, 0.12 % | IBIS2, EUR | 163606916 | 0.972 | proposed |
 | SPPW | IE00BFY0GT14 | State Street SPDR | MSCI World | acc, 0.12 % | IBIS2, EUR | 355720826 | 0.972 | proposed |
-| VHVE | IE00BK5BQV03 | Vanguard | FTSE Developed | acc, 0.12 % | BVME.ETF, EUR | 399364016 | 0.966 | capability unverified (XMIL) |
+| VHVE | IE00BK5BQV03 | Vanguard | FTSE Developed | acc, 0.12 % | BVME.ETF, EUR | 399364016 | 0.966 | proposed |
 | IWLE | IE00BKBF6H24 | iShares | MSCI World, EUR-hedged | dist, 0.30 % | IBIS2, EUR | 393119102 | 0.908 | hedged class |
 
 ### em_equity — `msci_em_eur.level`
 
 | Symbol | ISIN | Issuer | Index | Class | IBKR listing | Conid | ρ | Selector |
 |---|---|---|---|---|---|---|---|---|
-| EMIM | IE00BKM4GZ66 | iShares | MSCI EM IMI | acc, 0.18 % | AEB, EUR | 153454120 | 0.973 | capability unverified (XAMS) |
+| EMIM | IE00BKM4GZ66 | iShares | MSCI EM IMI | acc, 0.18 % | AEB, EUR | 153454120 | 0.973 | proposed |
 | XMME | IE00BTJRMP35 | Xtrackers | MSCI Emerging Markets | acc, 0.18 % | IBIS2, EUR | 280737629 | 0.977 | proposed |
-| IEMA | IE00B4L5YC18 | iShares | MSCI Emerging Markets | acc, 0.18 % | AEB, EUR | 100292766 | 0.979 | capability unverified (XAMS) |
+| IEMA | IE00B4L5YC18 | iShares | MSCI Emerging Markets | acc, 0.18 % | AEB, EUR | 100292766 | 0.979 | proposed |
 | VFEA | IE00BK5BR733 | Vanguard | FTSE Emerging | acc, 0.17 % | IBIS2, EUR | 385047109 | 0.932 | proposed |
 
 ### euro_govt_intermediate — `bund_zero_05y.level`
 
 | Symbol | ISIN | Issuer | Index | Class | IBKR listing | Conid | ρ | Selector |
 |---|---|---|---|---|---|---|---|---|
-| IBGM | IE00B1FZS806 | iShares | Bloomberg Euro Govt 7-10 Year Term | dist, 0.15 % | AEB, EUR | 43614383 | 0.941 | capability unverified (XAMS) |
-| CSBGE7 | IE00B3VTML14 | iShares | Bloomberg Euro Govt 3-7 Year Term | acc, 0.15 % | EBS, EUR | 79000241 | 0.967 | capability unverified (XSWX) |
+| IBGM | IE00B1FZS806 | iShares | Bloomberg Euro Govt 7-10 Year Term | dist, 0.15 % | AEB, EUR | 43614383 | 0.941 | proposed |
+| CSBGE7 | IE00B3VTML14 | iShares | Bloomberg Euro Govt 3-7 Year Term | acc, 0.15 % | EBS, EUR | 79000241 | 0.967 | proposed |
 | DBXQ | LU0290356954 | Xtrackers | iBoxx EUR Eurozone 3-5 | acc, 0.15 % | IBIS2, EUR | 53507356 | 0.964 | proposed |
 | X57E | LU0290357176 | Xtrackers | iBoxx EUR Eurozone 5-7 | acc, 0.15 % | IBIS2, EUR | 53507360 | 0.961 | proposed |
-| MTB | LU1650488494 | Amundi | Bloomberg Euro Treasury 50bn 3-5 Year | acc, 0.15 % | SBF, EUR | 297475417 | 0.965 | capability unverified (XPAR) |
+| MTB | LU1650488494 | Amundi | Bloomberg Euro Treasury 50bn 3-5 Year | acc, 0.15 % | SBF, EUR | 297475417 | 0.965 | proposed |
 
 ### euro_govt_long — `bund_zero_17y.level`
 
@@ -75,11 +80,10 @@ loaded and today's capabilities (`ibkr-capabilities.md`).
 
 | Symbol | ISIN | Issuer | Index | Class | IBKR listing | Conid | ρ | Selector |
 |---|---|---|---|---|---|---|---|---|
-| TPSA | IE00B1FZSC47 | iShares | Bloomberg US Govt Inflation-Linked | acc, 0.10 % | AEB, EUR | 100292445 | 0.974 | capability unverified (XAMS) |
+| TPSA | IE00B1FZSC47 | iShares | Bloomberg US Govt Inflation-Linked | acc, 0.10 % | AEB, EUR | 100292445 | 0.974 | proposed |
 | IBC5 | IE00BDZVH966 | iShares | the same, EUR-hedged | acc, 0.12 % | IBIS2, EUR | 309787188 | 0.385 | hedged class |
 | TIUP | LU1452600270 | Amundi | Bloomberg US Govt Inflation-Linked | dist, 0.09 % | IBIS, EUR | 255605037 | 0.971 | proposed |
 | TIP1D | LU1459801434 | UBS | Bloomberg US Govt 1-10 Year Inflation-Linked | dist, 0.08 % | BVME.ETF, EUR | 255179957 | 0.932 | ineligible (KID unknown) |
-| IUST | IE00B1FZSC47 | iShares | TPSA's class on Xetra | acc, 0.10 % | IBIS2, EUR | – | – | not pinned |
 
 TIPA (IE00090GHHQ4, State Street SPDR Bloomberg U.S. TIPS, USD unhedged acc, 0.05 %) is not
 declared: launched in February 2026 with EUR 13 m (justETF, 2026-12-01), it has neither the three
@@ -89,16 +93,15 @@ years of history a tracking reading needs nor a size that makes its closure unli
 
 | Symbol | ISIN | Issuer | Index | Class | IBKR listing | Conid | ρ | Selector |
 |---|---|---|---|---|---|---|---|---|
-| CSBGU0 | IE00B3VWN518 | iShares | ICE US Treasury 7-10 Year | acc, 0.07 % | EBS, USD | 79000139 | 0.984 | capability unverified (XSWX) |
+| CSBGU0 | IE00B3VWN518 | iShares | ICE US Treasury 7-10 Year | acc, 0.07 % | EBS, USD | 79000139 | 0.984 | proposed |
 | IBB1 | IE00BGPP6697 | iShares | the same, EUR-hedged | dist, 0.10 % | IBIS2, EUR | 394126588 | 0.523 | hedged class |
-| VDTA | IE00BGYWFS63 | Vanguard | Bloomberg Global Agg US Treasury Float Adjusted | acc, 0.05 % | BVME.ETF, EUR | 399364034 | 0.921 | capability unverified (XMIL) |
+| VDTA | IE00BGYWFS63 | Vanguard | Bloomberg Global Agg US Treasury Float Adjusted | acc, 0.05 % | BVME.ETF, EUR | 399364034 | 0.921 | proposed |
 | XUTD | LU0429459356 | Xtrackers | iBoxx USD Treasuries | dist, 0.06 % | IBIS2, EUR | 220580484 | 0.931 | proposed |
-| VAGT | IE00BGYWFS63 | Vanguard | VDTA's class on Xetra | acc, 0.05 % | IBIS2, EUR | – | – | not pinned |
 
 The iShares 7-10 year accumulating class (IE00B3VWN518, the one core-allocation.md modelled)
 lists on Xetra as SXRM in USD only (justETF, 2026-12-23); Xetra is declared in EUR
 (`venues.XETR.currencies`), so it is not declared there. VUTA is IE00BGYWFS63's GBP line on
-London; its euro line is VAGT.
+London.
 
 **Fund sizes** (`attributes.fund_size_usd`, D215): justETF's profile of each candidate in EUR,
 read 2026-12-23, at the ECB rate of that day (1.0678). At USD 10 bn or more a fund takes the
@@ -113,7 +116,7 @@ securities backed by allocated bullion, eligible under `es` with a KID and taxed
 | Symbol | ISIN | Issuer | Index | Class | IBKR listing | Conid | ρ | Selector |
 |---|---|---|---|---|---|---|---|---|
 | IGLN | IE00B4ND3602 | iShares | LBMA Gold Price | ETC, 0.12 % | LSEETF, USD | 86656182 | 0.980 | capability unverified (XLON) |
-| SGLD | IE00B579F325 | Invesco | LBMA Gold Price | ETC, 0.12 % | BVME.ETF, EUR | 175394979 | 0.974 | capability unverified (XMIL) |
+| SGLD | IE00B579F325 | Invesco | LBMA Gold Price | ETC, 0.12 % | BVME.ETF, EUR | 175394979 | 0.974 | proposed |
 | 4GLD | DE000A0S9GB0 | Deutsche Börse Commodities | none (delivery right on 1 g) | ETC, custody at the depositary | IBIS, EUR | 50784405 | 0.974 | ineligible (KID unknown) |
 
 ### broad_commodities — `crsox.adj_close`
@@ -129,8 +132,8 @@ securities backed by allocated bullion, eligible under `es` with a KID and taxed
 | Symbol | ISIN | Issuer | Index | Class | IBKR listing | Conid | ρ | Selector |
 |---|---|---|---|---|---|---|---|---|
 | XEON | LU0290358497 | Xtrackers | Solactive €STR +8.5 Daily | acc, 0.10 % | IBIS2, EUR | 46041702 | 0.993 | proposed |
-| CSH2 | LU1190417599 | Amundi | €STR Compounded | acc, 0.10 % | SBF, EUR | 185829298 | unmeasured (19 monthly returns) | capability unverified (XPAR) |
-| CSH1 | FR0010510800 | Amundi | Solactive Euro Overnight Return | acc, 0.10 % | SBF, EUR | 46501995 | unmeasured (no Yahoo series) | capability unverified (XPAR) |
+| CSH2 | LU1190417599 | Amundi | €STR Compounded | acc, 0.10 % | SBF, EUR | 185829298 | unmeasured (19 monthly returns) | proposed |
+| CSH1 | FR0010510800 | Amundi | Solactive Euro Overnight Return | acc, 0.10 % | SBF, EUR | 46501995 | unmeasured (no Yahoo series) | proposed |
 
 ## Partner pairs
 

@@ -1,10 +1,10 @@
 """Session 13's acceptance: each variant Session 4c registered produces a target portfolio through
 the live rebalancer, from fixtures, for a small and a large account.
 
-The rebalancer runs on the shipped universe and capabilities: its vehicle selector proposes the
-Xetra lines the fake broker quotes, gold and broad commodities have no proposable vehicle (their
-venues' capabilities are unverified) and stay in cash, and a tilted variant reads its trend on
-the month-end closes stored for those vehicles.
+The rebalancer runs on the shipped universe with Xetra's funds alone verified
+(``xetra_rig.sized``): its vehicle selector proposes the Xetra lines the fake broker quotes, gold
+and broad commodities have no proposable vehicle and stay in cash, and a tilted variant reads its
+trend on the month-end closes stored for those vehicles.
 
 SPDX-License-Identifier: AGPL-3.0-or-later
 """

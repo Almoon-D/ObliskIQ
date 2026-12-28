@@ -6292,49 +6292,6 @@ universe:
     bars_off_reason: null
     options_unavailable_reason: null
 
-  - symbol: IUST
-    conid: null
-    listing_exchange: IBIS2
-    history_exchange: IBIS2
-    option_exchange: null
-    currency: EUR
-    asset_class: etf
-    description: null
-    roles: [tradable_candidate, data]
-    data_only_reason: null
-    attributes:
-      domicile: IE
-      ucits: true
-      kid: available
-      share_class: accumulating
-      hedged: false
-      hedge_currency: null
-      fee: "0.001"
-      fund_size_usd: "3580000000"
-      lot_size: null
-      inception: 2006-12-08
-      isin: IE00B1FZSC47
-      issuer: iShares
-      tracked_index: Bloomberg US Government Inflation-Linked Bond
-      replication: sampled
-      futures_root: null
-      bond_issuer: government
-      source: >-
-        iShares product page 251714 (ishares.com/de), key facts (ISIN, ticker, use of profits, TER, domicile, UCITS, benchmark, launch date, methodology) and its PRIIPs KID (Basisinformationsblatt) among its documents, read 2026-10-22; confirmed against the justETF profile (justetf.com/en/etf-profile.html?isin=IE00B1FZSC47), read 2026-10-22;
-        fund size: justETF's profile (EUR 3,356 m) read 2026-12-23, in USD at the ECB reference rate of 2026-12-23 (1.0678);
-        its Xetra line (justETF's listings: XETRA, EUR, IUST) read 2026-12-23, the same share class as TPSA; unpinned because IBKR's connector search did not return it on 2026-12-01: `obliskiq universe pin IUST` resolves it (VERIFY-LIVE(Xetra line on CP))
-    exposures:
-      grid: null
-      macro_board: []
-      core_roles: [inflation_linked]
-      country: null
-      commodity_bucket: null
-    holdings: null
-    coverage_note: null
-    collect_bars: true
-    bars_off_reason: null
-    options_unavailable_reason: null
-
   - symbol: IBC5
     conid: 309787188
     listing_exchange: IBIS2
@@ -6575,49 +6532,6 @@ universe:
       source: >-
         Vanguard UK product page 9598 (USD Treasury Bond UCITS ETF (USD) Accumulating): ISIN and a KID among its documents, read 2026-10-22; confirmed against the justETF profile (justetf.com/en/etf-profile.html?isin=IE00BGYWFS63), read 2026-10-22;
         fund size: justETF's profile (EUR 1,534 m) read 2026-12-23, in USD at the ECB reference rate of 2026-12-23 (1.0678)
-    exposures:
-      grid: null
-      macro_board: []
-      core_roles: [us_treasuries]
-      country: null
-      commodity_bucket: null
-    holdings: null
-    coverage_note: null
-    collect_bars: true
-    bars_off_reason: null
-    options_unavailable_reason: null
-
-  - symbol: VAGT
-    conid: null
-    listing_exchange: IBIS2
-    history_exchange: IBIS2
-    option_exchange: null
-    currency: EUR
-    asset_class: etf
-    description: null
-    roles: [tradable_candidate, data]
-    data_only_reason: null
-    attributes:
-      domicile: IE
-      ucits: true
-      kid: available
-      share_class: accumulating
-      hedged: false
-      hedge_currency: null
-      fee: "0.0005"
-      fund_size_usd: "1640000000"
-      lot_size: null
-      inception: 2019-02-19
-      isin: IE00BGYWFS63
-      issuer: Vanguard
-      tracked_index: Bloomberg Global Aggregate US Treasury Float Adjusted
-      replication: physical
-      futures_root: null
-      bond_issuer: government
-      source: >-
-        Vanguard UK product page 9598 (USD Treasury Bond UCITS ETF (USD) Accumulating): ISIN and a KID among its documents, read 2026-10-22; confirmed against the justETF profile (justetf.com/en/etf-profile.html?isin=IE00BGYWFS63), read 2026-10-22;
-        fund size: justETF's profile (EUR 1,534 m) read 2026-12-23, in USD at the ECB reference rate of 2026-12-23 (1.0678);
-        its Xetra line (justETF's listings: XETRA, EUR, VAGT) read 2026-12-23, the same share class as VDTA; unpinned because IBKR's connector search did not return it on 2026-12-01: `obliskiq universe pin VAGT` resolves it (VERIFY-LIVE(Xetra line on CP))
     exposures:
       grid: null
       macro_board: []

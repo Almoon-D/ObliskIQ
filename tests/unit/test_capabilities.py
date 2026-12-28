@@ -93,10 +93,11 @@ def test_a_verdict_names_what_is_missing(shipped_settings: ObliskConfig) -> None
     xetra = capabilities.assess(AssetClass.ETF, "XETR")
     assert xetra.verified
     assert xetra.missing == ()
-    assert "search 2026-10-21" in xetra.reason
-    amsterdam = capabilities.assess(AssetClass.STOCK, "XAMS")
-    assert not amsterdam.verified
-    assert amsterdam.missing == ("order",)
+    assert "search 2026-12-28" in xetra.reason
+    american = capabilities.assess(AssetClass.ETF, "XNYS")
+    assert not american.verified
+    assert american.missing == ("order",)
+    assert "order refused" in american.reason
     absent = capabilities.assess(AssetClass.BOND, "XETR")
     assert absent.missing == REQUIRED_CHECKS
     assert "nothing is known of bond on XETR" in absent.reason
@@ -107,7 +108,7 @@ def test_a_permission_is_held_where_a_preview_was_accepted(
 ) -> None:
     permissions = {p.venue: p for p in BrokerCapabilities(shipped_settings).permissions()}
     assert permissions["XETR"].held
-    assert "etf preview accepted 2026-10-21" in permissions["XETR"].evidence
+    assert "etf preview accepted 2026-12-28" in permissions["XETR"].evidence
     assert permissions["XETR"].permission == "Stocks: Germany"
     assert not permissions["XLON"].held
     assert permissions["XLON"].evidence == "no accepted preview yet"
@@ -173,6 +174,8 @@ async def test_the_probe_reads_each_capability_and_only_previews(rig: Any) -> No
     assert "resolved to 89005163" in found["search"].detail
     assert found["quote"].ok
     assert "permission field 7768" in found["quote"].detail
+    # IBKR's letters read as everywhere else, never "unread".
+    assert "availability flag RP (realtime)" in found["quote"].detail
     assert found["order types"].ok
     assert found["algos"].values == ("Adaptive",)
     assert found["order"].ok

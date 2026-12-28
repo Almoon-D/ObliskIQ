@@ -29,10 +29,11 @@ from ..config.schema_universe import UniverseInstrument
 from ..config.schema_vehicles import CapabilityCheck
 from ..data.market.strikes import nearest_strike
 from ..data.market.universe import SEARCH_SEC_TYPE
-from ..domain.enums import AssetClass, MarketDataStatus
+from ..domain.enums import AssetClass
 from ..domain.orders import LimitPrice, OrderSide, OrderTerms, TimeInForce
 from ..errors import ObliskError
 from ..ibkr.client import IbkrClient
+from ..ibkr.decode import decode_availability
 from ..ibkr.identity import resolve_identity
 from ..ibkr.models import ContractRules
 from ..ibkr.orders import SMART_ROUTER, OrderClient
@@ -167,7 +168,9 @@ class CapabilityProbe:
         bid = safe_float(row.get(self._fields.get("bid", "")), None)
         last = safe_float(row.get(self._fields.get("last", "")), None)
         flag = row.get(self._fields.get("market_data_status", ""))
-        status = MarketDataStatus.from_route_flag(None if flag is None else str(flag))
+        status, *_ = decode_availability(
+            flag, delayed_bound_seconds=self._settings.ibkr.marketdata.delayed_quote_bound_seconds
+        )
         priced = bid is not None or last is not None
         report.add(
             key,

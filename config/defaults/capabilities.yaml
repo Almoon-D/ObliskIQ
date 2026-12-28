@@ -33,17 +33,17 @@ broker_capabilities:
         observed_on: 2026-10-21
         evidence: "T1's paper order test: a limit buy previewed, commission 1.00 USD, no warning"
       order_types:
-        status: unverified
-        route: null
-        observed_on: null
-        values: []
-        evidence: "the contract rules were read but the order types not recorded; LMT was previewed"
+        status: verified
+        route: CP
+        observed_on: 2026-12-28
+        values: [limit, market, stop, stop_limit, mit, lit, trailing_stop, trailing_stop_limit, midprice, relative, marketonclose, limitonclose]
+        evidence: "FCX's contract rules"
       algos:
-        status: unverified
-        route: null
-        observed_on: null
-        values: []
-        evidence: "the algos were read but not recorded by name"
+        status: verified
+        route: CP
+        observed_on: 2026-12-28
+        values: [Adaptive, ArrivalPx, ClosePx, DarkIce, PctVol, PctVolPx, PctVolSz, Twap, PctVolTm, Vwap]
+        evidence: "FCX's algos"
     - asset_class: stock
       venue: XASX
       probe: null
@@ -80,60 +80,90 @@ broker_capabilities:
       search:
         status: verified
         route: CP
-        observed_on: 2026-09-10
-        evidence: "lite (live account, OAuth): ASML 117589399 on AEB, its option sections EUREX and FTA"
+        observed_on: 2026-12-28
+        evidence: "the probe on paper: ASML resolved to conid 117589399 on AEB"
       quote:
         status: verified
         route: CP
-        observed_on: 2026-09-10
-        evidence: "lite: ASML's snapshot read with availability DPB"
+        observed_on: 2026-12-28
+        evidence: "the probe on paper: bid 1254.6, flag RPB (real time)"
       order:
+        status: verified
+        route: CP
+        observed_on: 2026-12-28
+        evidence: "the probe on paper: a limit buy of 1 at 1191.8 previewed, commission 3 EUR, no warning"
+      order_types:
+        status: verified
+        route: CP
+        observed_on: 2026-12-28
+        values: [limit, market, stop, stop_limit, mit, lit, trailing_stop, trailing_stop_limit, relative, marketonclose, limitonclose]
+        evidence: "ASML's contract rules"
+      algos:
         status: unverified
-        route: null
-        observed_on: null
-        evidence: "no order or preview on Euronext Amsterdam yet"
-      order_types: {status: unverified, route: null, observed_on: null, values: [], evidence: "not read"}
-      algos: {status: unverified, route: null, observed_on: null, values: [], evidence: "not read"}
+        route: CP
+        observed_on: 2026-12-28
+        values: []
+        evidence: "the endpoint listed none on 2026-12-28 for any European instrument, yet an Adaptive order on DTE (IBIS) filled on paper that morning"
     - asset_class: stock
       venue: XMAD
       probe: SAN
       search:
         status: verified
         route: CP
-        observed_on: 2026-09-10
-        evidence: "lite (live account, OAuth): SAN 30314144 on BM, its option sections EUREX and MEFFRV"
+        observed_on: 2026-12-28
+        evidence: "the probe on paper: SAN resolved to conid 30314144 on BM"
       quote:
-        status: unverified
-        route: null
-        observed_on: null
-        evidence: "no snapshot of SAN itself is recorded"
+        status: verified
+        route: CP
+        observed_on: 2026-12-28
+        evidence: "the probe on paper: bid 10.698, flag RPB (real time)"
       order:
+        status: verified
+        route: CP
+        observed_on: 2026-12-28
+        evidence: "the probe on paper: a limit buy of 1 at 10.162 previewed, commission 3.00 EUR, no warning"
+      order_types:
+        status: verified
+        route: CP
+        observed_on: 2026-12-28
+        values: [limit, market, stop, stop_limit, mit, lit, trailing_stop, trailing_stop_limit]
+        evidence: "SAN's contract rules"
+      algos:
         status: unverified
-        route: null
-        observed_on: null
-        evidence: "no order or preview on the Bolsa de Madrid yet"
-      order_types: {status: unverified, route: null, observed_on: null, values: [], evidence: "not read"}
-      algos: {status: unverified, route: null, observed_on: null, values: [], evidence: "not read"}
+        route: CP
+        observed_on: 2026-12-28
+        values: []
+        evidence: "the endpoint listed none on 2026-12-28 for any European instrument, yet an Adaptive order on DTE (IBIS) filled on paper that morning"
     - asset_class: stock
       venue: XPAR
       probe: TTE
       search:
         status: verified
         route: CP
-        observed_on: 2026-09-10
-        evidence: "lite (live account, OAuth): TTE 29612193 on SBF, its option sections EUREX and MONEP"
+        observed_on: 2026-12-28
+        evidence: "the probe on paper: TTE resolved to conid 29612193 on SBF"
       quote:
-        status: unverified
-        route: null
-        observed_on: null
-        evidence: "no snapshot of TTE itself is recorded"
+        status: verified
+        route: CP
+        observed_on: 2026-12-28
+        evidence: "the probe on paper: bid 79.67, flag RPB (real time)"
       order:
+        status: verified
+        route: CP
+        observed_on: 2026-12-28
+        evidence: "the probe on paper: a limit buy of 1 at 75.68 previewed, commission 3.00 EUR, no warning"
+      order_types:
+        status: verified
+        route: CP
+        observed_on: 2026-12-28
+        values: [limit, market, stop, stop_limit, mit, lit, trailing_stop, trailing_stop_limit, relative, marketonclose, limitonclose]
+        evidence: "TTE's contract rules"
+      algos:
         status: unverified
-        route: null
-        observed_on: null
-        evidence: "no order or preview on Euronext Paris yet"
-      order_types: {status: unverified, route: null, observed_on: null, values: [], evidence: "not read"}
-      algos: {status: unverified, route: null, observed_on: null, values: [], evidence: "not read"}
+        route: CP
+        observed_on: 2026-12-28
+        values: []
+        evidence: "the endpoint listed none on 2026-12-28 for any European instrument, yet an Adaptive order on DTE (IBIS) filled on paper that morning"
 
     # ── ETFs (UCITS) ──
     - asset_class: etf
@@ -142,30 +172,30 @@ broker_capabilities:
       search:
         status: verified
         route: CP
-        observed_on: 2026-10-21
-        evidence: "T1's paper order test: EXV1 resolved to conid 89005163 on IBIS (also 2026-10-20); IBIS2, Xetra's ETF segment, not yet read on CP"
+        observed_on: 2026-12-28
+        evidence: "the probe on paper: XDWD resolved to conid 163606916 on IBIS2, Xetra's ETF segment (EXV1 on IBIS: 2026-10-21)"
       quote:
         status: verified
         route: CP
-        observed_on: 2026-10-21
-        evidence: "T1: EXV1 quote frozen (after Xetra's close), limit 36.960 set below the bid"
+        observed_on: 2026-12-28
+        evidence: "the probe on paper: bid 144.46, flag RB (real time)"
       order:
         status: verified
         route: CP
-        observed_on: 2026-10-21
-        evidence: "T1: a limit buy of EXV1 previewed, commission 3 EUR, no warning"
+        observed_on: 2026-12-28
+        evidence: "the probe on paper: a limit buy of 1 at 137.235 previewed, commission 3 EUR, no warning"
       order_types:
-        status: unverified
-        route: null
-        observed_on: null
-        values: []
-        evidence: "EXV1's contract rules were read but not recorded; LMT was previewed"
+        status: verified
+        route: CP
+        observed_on: 2026-12-28
+        values: [limit, market, stop, stop_limit, mit, lit, trailing_stop, trailing_stop_limit, relative, marketonclose]
+        evidence: "XDWD's contract rules"
       algos:
         status: unverified
-        route: null
-        observed_on: null
+        route: CP
+        observed_on: 2026-12-28
         values: []
-        evidence: "EXV1's algos were read but not recorded by name"
+        evidence: "the endpoint listed none on 2026-12-28 for any European instrument, yet an Adaptive order on DTE (IBIS) filled on paper that morning"
     - asset_class: etf
       venue: XNYS
       probe: SPY
@@ -180,22 +210,22 @@ broker_capabilities:
         observed_on: 2026-10-21
         evidence: "T1's read-only preflight: SPY delayed, flag DP, 1200 s"
       order:
-        status: unverified
-        route: null
-        observed_on: null
-        evidence: "SPY was not previewed (a US-domiciled ETF is not eligible under es: data and an option underlying)"
+        status: refused
+        route: CP
+        observed_on: 2026-12-28
+        evidence: "the probe on paper: SPY's preview refused, 'No Trading Permission, Customer Ineligible' (a retail client under MiFID); it is data and an option underlying"
       order_types:
-        status: unverified
-        route: null
-        observed_on: null
-        values: []
-        evidence: "SPY's contract rules listed 12 order types (2026-10-21); their names were not recorded"
+        status: verified
+        route: CP
+        observed_on: 2026-12-28
+        values: [limit, market, stop, stop_limit, mit, lit, trailing_stop, trailing_stop_limit, midprice, relative, marketonclose, limitonclose]
+        evidence: "SPY's contract rules"
       algos:
-        status: unverified
-        route: null
-        observed_on: null
-        values: []
-        evidence: "SPY's contract offered 10 algos (2026-10-21); their names were not recorded"
+        status: verified
+        route: CP
+        observed_on: 2026-12-28
+        values: [Adaptive, ArrivalPx, ClosePx, DarkIce, PctVol, PctVolPx, PctVolSz, Twap, PctVolTm, Vwap]
+        evidence: "SPY's algos"
     - asset_class: etf
       venue: XLON
       probe: IWDA
@@ -212,50 +242,122 @@ broker_capabilities:
       venue: XAMS
       probe: EMIM
       search:
+        status: verified
+        route: CP
+        observed_on: 2026-12-28
+        evidence: "the probe on paper: EMIM resolved to conid 153454120 on AEB"
+      quote:
+        status: verified
+        route: CP
+        observed_on: 2026-12-28
+        evidence: "the probe on paper: bid 43.892, flag RPB (real time)"
+      order:
+        status: verified
+        route: CP
+        observed_on: 2026-12-28
+        evidence: "the probe on paper: a limit buy of 1 at 41.695 previewed, commission 3.00 EUR, no warning; 1 TPSA bought and sold that morning"
+      order_types:
+        status: verified
+        route: CP
+        observed_on: 2026-12-28
+        values: [limit, market, stop, stop_limit, mit, lit, trailing_stop, trailing_stop_limit, relative, marketonclose, limitonclose]
+        evidence: "EMIM's contract rules"
+      algos:
         status: unverified
-        route: MCP
-        observed_on: 2026-10-22
-        evidence: "IBKR's connector lists EMIM 153454120 on AEB; not read on CP"
-      quote: {status: unverified, route: null, observed_on: null, evidence: "not read on CP"}
-      order: {status: unverified, route: null, observed_on: null, evidence: "not previewed"}
-      order_types: {status: unverified, route: null, observed_on: null, values: [], evidence: "not read"}
-      algos: {status: unverified, route: null, observed_on: null, values: [], evidence: "not read"}
+        route: CP
+        observed_on: 2026-12-28
+        values: []
+        evidence: "the endpoint listed none on 2026-12-28 for any European instrument, yet an Adaptive order on DTE (IBIS) filled on paper that morning"
     - asset_class: etf
       venue: XMIL
       probe: VHVE
       search:
+        status: verified
+        route: CP
+        observed_on: 2026-12-28
+        evidence: "the probe on paper: VHVE resolved to conid 399364016 on BVME.ETF"
+      quote:
+        status: verified
+        route: CP
+        observed_on: 2026-12-28
+        evidence: "the probe on paper: bid 136.57, flag DB (delayed)"
+      order:
+        status: verified
+        route: CP
+        observed_on: 2026-12-28
+        evidence: "the probe on paper: a limit buy of 1 at 129.74 previewed, commission 3, with IBKR's warning 4 (its percentage price check has no market data); 1 VDTA bought and sold that morning"
+      order_types:
+        status: verified
+        route: CP
+        observed_on: 2026-12-28
+        values: [limit, market, stop, stop_limit, mit, lit, trailing_stop, trailing_stop_limit, marketonclose]
+        evidence: "VHVE's contract rules"
+      algos:
         status: unverified
-        route: MCP
-        observed_on: 2026-10-22
-        evidence: "IBKR's connector lists VHVE 399364016 on BVME.ETF; not read on CP"
-      quote: {status: unverified, route: null, observed_on: null, evidence: "not read on CP"}
-      order: {status: unverified, route: null, observed_on: null, evidence: "not previewed"}
-      order_types: {status: unverified, route: null, observed_on: null, values: [], evidence: "not read"}
-      algos: {status: unverified, route: null, observed_on: null, values: [], evidence: "not read"}
+        route: CP
+        observed_on: 2026-12-28
+        values: []
+        evidence: "the endpoint listed none on 2026-12-28 for any European instrument, yet an Adaptive order on DTE (IBIS) filled on paper that morning"
     - asset_class: etf
       venue: XSWX
       probe: CSBGE7
       search:
+        status: verified
+        route: CP
+        observed_on: 2026-12-28
+        evidence: "the probe on paper: CSBGE7 resolved to conid 79000241 on EBS"
+      quote:
+        status: verified
+        route: CP
+        observed_on: 2026-12-28
+        evidence: "the probe on paper: bid 133.075, flag RB (real time)"
+      order:
+        status: verified
+        route: CP
+        observed_on: 2026-12-28
+        evidence: "the probe on paper: a limit buy of 1 at 126.420 previewed, commission 3.00 EUR, no warning"
+      order_types:
+        status: verified
+        route: CP
+        observed_on: 2026-12-28
+        values: [limit, market, stop, stop_limit, mit, lit, trailing_stop, trailing_stop_limit, relative, marketonclose, limitonclose]
+        evidence: "CSBGE7's contract rules"
+      algos:
         status: unverified
-        route: MCP
-        observed_on: 2026-10-22
-        evidence: "IBKR's connector lists CSBGE7 79000241 on EBS; not read on CP"
-      quote: {status: unverified, route: null, observed_on: null, evidence: "not read on CP"}
-      order: {status: unverified, route: null, observed_on: null, evidence: "not previewed"}
-      order_types: {status: unverified, route: null, observed_on: null, values: [], evidence: "not read"}
-      algos: {status: unverified, route: null, observed_on: null, values: [], evidence: "not read"}
+        route: CP
+        observed_on: 2026-12-28
+        values: []
+        evidence: "the endpoint listed none on 2026-12-28 for any European instrument, yet an Adaptive order on DTE (IBIS) filled on paper that morning"
     - asset_class: etf
       venue: XPAR
       probe: MTB
       search:
+        status: verified
+        route: CP
+        observed_on: 2026-12-28
+        evidence: "the probe on paper: MTB resolved to conid 297475417 on SBF"
+      quote:
+        status: verified
+        route: CP
+        observed_on: 2026-12-28
+        evidence: "the probe on paper: bid 151.83, flag RPB (real time)"
+      order:
+        status: verified
+        route: CP
+        observed_on: 2026-12-28
+        evidence: "the probe on paper: a limit buy of 1 at 144.23 previewed, commission 3.00 EUR, no warning"
+      order_types:
+        status: verified
+        route: CP
+        observed_on: 2026-12-28
+        values: [limit, market, stop, stop_limit, mit, lit, trailing_stop, trailing_stop_limit, relative, marketonclose, limitonclose]
+        evidence: "MTB's contract rules"
+      algos:
         status: unverified
-        route: MCP
-        observed_on: 2026-10-22
-        evidence: "IBKR's connector lists MTB 297475417 on SBF; not read on CP"
-      quote: {status: unverified, route: null, observed_on: null, evidence: "not read on CP"}
-      order: {status: unverified, route: null, observed_on: null, evidence: "not previewed"}
-      order_types: {status: unverified, route: null, observed_on: null, values: [], evidence: "not read"}
-      algos: {status: unverified, route: null, observed_on: null, values: [], evidence: "not read"}
+        route: CP
+        observed_on: 2026-12-28
+        values: []
+        evidence: "the endpoint listed none on 2026-12-28 for any European instrument, yet an Adaptive order on DTE (IBIS) filled on paper that morning"
 
     # ── ETCs ──
     - asset_class: etc
@@ -274,26 +376,62 @@ broker_capabilities:
       venue: XMIL
       probe: SGLD
       search:
+        status: verified
+        route: CP
+        observed_on: 2026-12-28
+        evidence: "the probe on paper: SGLD resolved to conid 175394979 on BVME.ETF"
+      quote:
+        status: verified
+        route: CP
+        observed_on: 2026-12-28
+        evidence: "the probe on paper: bid 324.16, flag DB (delayed)"
+      order:
+        status: verified
+        route: CP
+        observed_on: 2026-12-28
+        evidence: "the probe on paper: a limit buy of 1 at 307.95 previewed, commission 3 EUR, with IBKR's warning 20 (an order without market data for the instrument); 1 SGLD bought and sold that morning"
+      order_types:
+        status: verified
+        route: CP
+        observed_on: 2026-12-28
+        values: [limit, market, stop, stop_limit, mit, lit, trailing_stop, trailing_stop_limit, marketonclose]
+        evidence: "SGLD's contract rules"
+      algos:
         status: unverified
-        route: MCP
-        observed_on: 2026-10-22
-        evidence: "IBKR's connector lists SGLD 175394979 on BVME.ETF; not read on CP"
-      quote: {status: unverified, route: null, observed_on: null, evidence: "not read on CP"}
-      order: {status: unverified, route: null, observed_on: null, evidence: "not previewed"}
-      order_types: {status: unverified, route: null, observed_on: null, values: [], evidence: "not read"}
-      algos: {status: unverified, route: null, observed_on: null, values: [], evidence: "not read"}
+        route: CP
+        observed_on: 2026-12-28
+        values: []
+        evidence: "the endpoint listed none on 2026-12-28 for any European instrument, yet an Adaptive order on DTE (IBIS) filled on paper that morning"
     - asset_class: etc
       venue: XETR
       probe: 4GLD
       search:
+        status: verified
+        route: CP
+        observed_on: 2026-12-28
+        evidence: "the probe on paper: 4GLD resolved to conid 50784405 on IBIS"
+      quote:
+        status: verified
+        route: CP
+        observed_on: 2026-12-28
+        evidence: "the probe on paper: bid 108.47, flag RB (real time)"
+      order:
+        status: verified
+        route: CP
+        observed_on: 2026-12-28
+        evidence: "the probe on paper: a limit buy of 1 at 103.046 previewed, commission 3 EUR, no warning; 1 4GLD bought and sold that morning"
+      order_types:
+        status: verified
+        route: CP
+        observed_on: 2026-12-28
+        values: [limit, market, stop, stop_limit, mit, lit, trailing_stop, trailing_stop_limit, relative, marketonclose, limitonclose]
+        evidence: "4GLD's contract rules"
+      algos:
         status: unverified
-        route: MCP
-        observed_on: 2026-10-22
-        evidence: "IBKR's connector lists 4GLD 50784405 on IBIS; not read on CP"
-      quote: {status: unverified, route: null, observed_on: null, evidence: "not read on CP"}
-      order: {status: unverified, route: null, observed_on: null, evidence: "not previewed"}
-      order_types: {status: unverified, route: null, observed_on: null, values: [], evidence: "not read"}
-      algos: {status: unverified, route: null, observed_on: null, values: [], evidence: "not read"}
+        route: CP
+        observed_on: 2026-12-28
+        values: []
+        evidence: "the endpoint listed none on 2026-12-28 for any European instrument, yet an Adaptive order on DTE (IBIS) filled on paper that morning"
 
     # ── options (long only) ──
     - asset_class: option
@@ -310,12 +448,22 @@ broker_capabilities:
         observed_on: 2026-09-10
         evidence: "lite: US option quotes read through the day and after the close (87 % priced at 21:08 UTC, flag ZBd)"
       order:
-        status: unverified
-        route: null
-        observed_on: null
-        evidence: "no option order or preview yet"
-      order_types: {status: unverified, route: null, observed_on: null, values: [], evidence: "not read"}
-      algos: {status: unverified, route: null, observed_on: null, values: [], evidence: "not read"}
+        status: verified
+        route: CP
+        observed_on: 2026-12-28
+        evidence: "the probe on paper: a limit buy of 1 SPY DEC26 736 call (conid 955256521) at 4.01 previewed, commission 0.53 USD, no warning"
+      order_types:
+        status: verified
+        route: CP
+        observed_on: 2026-12-28
+        values: [limit, market, stop, stop_limit, mit, lit, trailing_stop, trailing_stop_limit, relative]
+        evidence: "the SPY call's contract rules"
+      algos:
+        status: verified
+        route: CP
+        observed_on: 2026-12-28
+        values: [Adaptive, BalanceImpactRisk, MinImpact, Twap]
+        evidence: "the SPY call's algos"
     - asset_class: option
       venue: XEUR
       probe: SAN
@@ -330,12 +478,22 @@ broker_capabilities:
         observed_on: 2026-09-14
         evidence: "lite: European option chains priced while their venue was open and stepping down at its close (SAN 8 of 8)"
       order:
+        status: verified
+        route: CP
+        observed_on: 2026-12-28
+        evidence: "the probe on paper: a limit buy of 1 SAN DEC26 10.5 call on EUREX (conid 948466105) at 0.11 previewed, commission 1.10 EUR, no warning"
+      order_types:
+        status: verified
+        route: CP
+        observed_on: 2026-12-28
+        values: [limit, market, stop, stop_limit, mit, lit, trailing_stop, trailing_stop_limit]
+        evidence: "the SAN call's contract rules"
+      algos:
         status: unverified
-        route: null
-        observed_on: null
-        evidence: "no option order or preview yet"
-      order_types: {status: unverified, route: null, observed_on: null, values: [], evidence: "not read"}
-      algos: {status: unverified, route: null, observed_on: null, values: [], evidence: "not read"}
+        route: CP
+        observed_on: 2026-12-28
+        values: []
+        evidence: "the endpoint listed none on 2026-12-28 for any European instrument, yet an Adaptive order on DTE (IBIS) filled on paper that morning"
 
   probe:
     # The previewed buy's limit sits this far below the bid, rounded down to the contract's tick,

@@ -10,7 +10,7 @@ from datetime import date
 from decimal import Decimal
 
 from capital_rig import REPO
-from vehicle_rig import inputs, selector
+from vehicle_rig import inputs, only_checks, selector
 
 from obliskiq.config import ObliskConfig
 from obliskiq.decision.core_vehicles import (
@@ -21,6 +21,7 @@ from obliskiq.decision.core_vehicles import (
 )
 from obliskiq.decision.swap_partners import SwapPartners
 from obliskiq.decision.vehicle_selector import resolve_exposure
+from obliskiq.domain.enums import AssetClass
 from obliskiq.jurisdiction import TAX_POLICIES, load_profile
 from obliskiq.quant.tracking import CorrelationReading
 
@@ -29,6 +30,8 @@ UNMEASURED = Unmeasured("no research history in this test")
 
 
 def chooser(settings: ObliskConfig) -> CoreVehicleChooser:
+    """A chooser with Xetra's funds alone verified."""
+    settings = only_checks(settings, (AssetClass.ETF, "XETR"))
     policy = TAX_POLICIES.resolve(load_profile(REPO / "config", "es"), settings)
     return CoreVehicleChooser(settings, selector(settings), SwapPartners(settings, policy))
 

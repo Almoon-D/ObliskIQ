@@ -59,7 +59,7 @@ def test_capabilities_prints_every_check_and_the_permissions(data_dir: Path) -> 
     status, out = _run("universe", "capabilities")
     assert status == EXIT_OK, out
     assert "etf on XETR (proposable, probe XDWD):" in out
-    assert "order verified CP 2026-10-21" in out
+    assert "order verified CP 2026-12-28" in out
     assert "etf on XLON (not proposable, probe IWDA):" in out
     assert "trading permissions:" in out
     assert "XLON Stocks: United Kingdom: unverified (no accepted preview yet)" in out
@@ -128,7 +128,10 @@ def test_vehicles_ranks_a_role_and_explains_every_rejection(data_dir: Path) -> N
     assert "unmeasured: no research store" in out
 
 
-def test_a_role_without_a_proposable_vehicle_says_so(data_dir: Path) -> None:
+def test_a_role_without_a_proposable_vehicle_says_so(data_dir: Path, config_dir: Path) -> None:
+    readings = config_dir / "defaults" / "capabilities.yaml"
+    withdrawn = readings.read_text().replace("status: verified", "status: unverified")
+    readings.write_text(withdrawn)
     status, out = _run("universe", "vehicles", "gold")
     assert status == EXIT_OK, out
     assert "none proposable: see the rejections" in out

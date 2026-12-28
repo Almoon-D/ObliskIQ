@@ -62,6 +62,19 @@ def with_checks(settings: ObliskConfig, *keys: tuple[AssetClass, str]) -> Oblisk
     )
 
 
+def only_checks(settings: ObliskConfig, *keys: tuple[AssetClass, str]) -> ObliskConfig:
+    """The settings with the previews of every check but ``keys`` withdrawn, so that what the
+    selector proposes does not depend on which venues the probe has read since."""
+    base = settings.broker_capabilities
+    checks = [
+        c if (c.asset_class, c.venue) in keys else c.model_copy(update={"order": unverified()})
+        for c in base.checks
+    ]
+    return settings.model_copy(
+        update={"broker_capabilities": base.model_copy(update={"checks": checks})}
+    )
+
+
 def with_vehicles(settings: ObliskConfig, **changes: Any) -> ObliskConfig:
     return settings.model_copy(update={"vehicles": settings.vehicles.model_copy(update=changes)})
 

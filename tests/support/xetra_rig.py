@@ -1,5 +1,6 @@
 """The order rig with the reserve's Xetra lines quoted: what the core's vehicle selector proposes on
-the shipped universe and capabilities, each with the month-end closes a tilted variant reads.
+the shipped universe when Xetra's funds alone are verified (:func:`sized`), each with the month-end
+closes a tilted variant reads.
 
 SPDX-License-Identifier: AGPL-3.0-or-later
 """
@@ -15,9 +16,11 @@ import respx
 from core_rig import month_ends, seed_closes, seed_vehicle
 from fake_broker import FakeBroker
 from order_rig import build_rig
+from vehicle_rig import only_checks
 
 from obliskiq.calendars.service import Calendars
 from obliskiq.config import ObliskConfig
+from obliskiq.domain.enums import AssetClass
 
 #: Monday 26 October 2026, 10:00 in Frankfurt: Xetra trades.
 OPEN = datetime(2026, 10, 26, 9, 0, tzinfo=UTC)
@@ -83,6 +86,9 @@ async def xetra_rig(
 
 
 def sized(settings: ObliskConfig, variant: str, cap: str) -> ObliskConfig:
+    """``settings`` on ``variant`` with ``cap`` to manage, its vehicles those on Xetra alone: the
+    lines the rig quotes."""
+    settings = only_checks(settings, (AssetClass.ETF, "XETR"))
     capital = settings.capital.model_copy(update={"cap_base": Decimal(cap)})
     core = settings.core.model_copy(update={"variant": variant})
     return settings.model_copy(update={"capital": capital, "core": core})

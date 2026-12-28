@@ -16,10 +16,10 @@ from vehicle_rig import (
     USD,
     attributes,
     inputs,
+    only_checks,
     replace_instrument,
     select,
     selector,
-    unverified,
     with_checks,
     with_vehicles,
 )
@@ -78,20 +78,11 @@ def test_an_unverified_capability_is_never_proposed(shipped_settings: ObliskConf
         refusals = [r for r in selection.rejected if r.gate is Gate.CAPABILITY_UNVERIFIED]
         for rejection in refusals:
             assert "not verified through the Web API" in rejection.reason
-    world = {r.symbol: r for r in select(shipped_settings, "world_equity").rejected}
-    assert world["IWDA"].gate is Gate.CAPABILITY_UNVERIFIED  # etf on XLON: read on MCP only
-    # Withdraw XETR's preview and its ETFs drop out, with the missing check named.
-    base = shipped_settings.broker_capabilities
-    checks = [
-        c.model_copy(update={"order": unverified()})
-        if (c.asset_class, c.venue) == (AssetClass.ETF, "XETR")
-        else c
-        for c in base.checks
-    ]
-    withdrawn = shipped_settings.model_copy(
-        update={"broker_capabilities": base.model_copy(update={"checks": checks})}
-    )
-    selection = select(withdrawn, "world_equity")
+    # Withdraw every preview and the funds drop out, each with the missing check named.
+    selection = select(only_checks(shipped_settings), "world_equity")
+    assert {r.gate for r in selection.rejected if r.symbol != "IWLE"} == {
+        Gate.CAPABILITY_UNVERIFIED
+    }
     assert selection.ranked == ()
     reasons = {r.symbol: r.reason for r in selection.rejected}
     assert "order unverified" in reasons["XDWD"]
@@ -272,16 +263,22 @@ def test_a_bond_fund_is_costed_by_its_size_not_its_exchange_volume(
     assert xutd.all_in_cost < Decimal("0.006")
 
 
-def test_an_unpinned_xetra_line_waits_for_its_pin(shipped_settings: ObliskConfig) -> None:
-    """VAGT and IUST, the accumulating classes' euro lines on Xetra, are declared without a conid
-    until `universe pin` resolves them; until then the gate says so."""
-    for role, symbol in (("us_treasuries", "VAGT"), ("inflation_linked", "IUST")):
-        refused = {r.symbol: r for r in select(shipped_settings, role).rejected}
-        assert "not pinned to a conid" in refused[symbol].reason
-        pinned = replace_instrument(
-            shipped_settings, symbol, conid=990000001, description="A DESCRIPTION"
-        )
-        assert symbol in [v.symbol for v in select(pinned, role).ranked]
+def test_an_unpinned_instrument_waits_for_its_pin(shipped_settings: ObliskConfig) -> None:
+    unpinned = replace_instrument(shipped_settings, "TIUP", conid=None)
+    refused = {r.symbol: r for r in select(unpinned, "inflation_linked").rejected}
+    assert "not pinned to a conid" in refused["TIUP"].reason
+    assert "TIUP" in [v.symbol for v in select(shipped_settings, "inflation_linked").ranked]
+
+
+def test_no_two_instruments_are_one_contract(shipped_settings: ObliskConfig) -> None:
+    """IBKR gives a share class one contract per currency, whatever the exchange: a second entry for
+    it on another venue would list the same fund twice (IUST is TPSA, VAGT is VDTA)."""
+    funds = [
+        (i.attributes.isin, i.currency)
+        for i in shipped_settings.universe.instruments
+        if i.tradable and i.attributes.isin is not None
+    ]
+    assert len(funds) == len(set(funds))
 
 
 def test_a_cost_that_cannot_be_priced_scores_zero_with_why(
