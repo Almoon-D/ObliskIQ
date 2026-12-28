@@ -75,6 +75,7 @@ from .capital import add_capital_commands
 from .cockpit import add_cockpit_commands
 from .collect import add_collect_commands
 from .compute import add_compute_commands
+from .currencies import add_currencies_command
 from .idea import add_idea_commands
 from .llm import add_llm_commands
 from .research import add_research_commands
@@ -644,6 +645,7 @@ def build_parser() -> argparse.ArgumentParser:
     add_research_commands(commands)
     add_collect_commands(commands)
     add_compute_commands(commands)
+    add_currencies_command(commands)
     add_sources_commands(commands)
     add_llm_commands(commands)
     add_scoreboard_commands(commands)

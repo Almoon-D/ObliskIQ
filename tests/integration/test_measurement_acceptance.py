@@ -133,7 +133,7 @@ def test_unmapped_and_unseeded_cells_are_told_apart(
     japan = view.cells[("japan", "broad")]
     assert japan.leaves["return_5d_local"].reason_code == "instrument_not_seeded"
     assert japan.leaves["policy_rate"].reason_code == "macro_series_absent"
-    assert japan.leaves["policy_rate_real"].status is INAPPLICABLE
+    assert japan.leaves["policy_rate_real"].reason_code == "macro_series_absent"
 
 
 def test_the_disclosure_flags_a_two_stock_fund(
