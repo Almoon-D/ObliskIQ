@@ -12,8 +12,9 @@ from typing import Annotated, Literal, Self
 
 from pydantic import Field, PositiveFloat, PositiveInt, model_validator
 
-from ..domain.base import NonEmptyText
+from ..domain.base import CurrencyCode, NonEmptyText
 from .base import FrozenModel, Identifier
+from .schema_sources import SeriesId
 
 #: A probability or a share, inside (0, 1).
 type Share = Annotated[float, Field(gt=0, lt=1)]
@@ -132,14 +133,38 @@ class PortfolioCircuitBreakerConfig(FrozenModel):
         return self
 
 
+class CurrencySeriesConfig(FrozenModel):
+    """The series of a currency no macro-board region is in: its rate against the base, its
+    inflation year on year and its policy rate (``null``: no source here serves it)."""
+
+    fx: SeriesId | None
+    inflation: SeriesId | None
+    policy: SeriesId | None
+
+    @model_validator(mode="after")
+    def _forecastable(self) -> Self:
+        if self.inflation is None and self.policy is None:
+            raise ValueError("a currency needs its inflation or its policy rate")
+        return self
+
+
+class CurrencyOutlookConfig(FrozenModel):
+    """What the currency outlook counts and reads (``engines/fx/outlook.py``)."""
+
+    min_gap: PositiveFloat
+    max_reading_age_days: PositiveInt
+    currencies: dict[CurrencyCode, CurrencySeriesConfig]
+
+
 class FxInflationConfig(FrozenModel):
-    """lite's ``fx_inflation`` keys the FX engine reads."""
+    """lite's ``fx_inflation`` keys the FX engine reads, and the currency outlook's."""
 
     require_four_way_decomposition: bool
     high_inflation_cpi_yoy: PositiveFloat
     high_depreciation_3y_annualised: PositiveFloat
     depreciation_window_years: PositiveInt
     carry_illusion_tolerance: PositiveFloat
+    outlook: CurrencyOutlookConfig
 
 
 class CommodityTermStructureConfig(FrozenModel):

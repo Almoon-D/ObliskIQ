@@ -60,7 +60,7 @@ from .schema_runtime import (
 from .schema_scoreboard import PromotionConfig, ScoreboardConfig
 from .schema_server import RemoteSettingsConfig, ServerConfig
 from .schema_share_changes import ShareChangesConfig
-from .schema_sources import SourcesConfig
+from .schema_sources import PERCENT_UNITS, SourcesConfig
 from .schema_thesis import ThesisBookConfig
 from .schema_universe import UniverseConfig
 from .schema_vehicles import BrokerCapabilitiesConfig, VehiclesConfig
@@ -95,8 +95,6 @@ def _file_name_in_data_dir(value: str) -> str:
 
 type DataFileName = Annotated[str, AfterValidator(_file_name_in_data_dir)]
 
-#: How a series in percent declares its units (``sources.macro.series[].units``).
-PERCENT_UNITS = "%"
 #: An at-the-money option's |delta|: a wing is read below it, on its own side of the smile.
 ATM_ABS_DELTA = 0.5
 
@@ -291,6 +289,7 @@ class ObliskConfig(FrozenModel):
         problems += self._capability_problems()
         problems += self._paper_order_problems()
         problems += self._currency_problems()
+        problems += self._outlook_problems()
         problems += self._source_problems()
         problems += self._grid_problems()
         problems += self._thesis_problems()
@@ -389,10 +388,10 @@ class ObliskConfig(FrozenModel):
         series = {entry.id: entry for entry in self.sources.macro.series}
         for currency, series_id in sorted(self.numerics.implied_vol.solve.risk_free_series.items()):
             entry = series.get(series_id)
-            if entry is None or entry.units != PERCENT_UNITS:
+            if entry is None or entry.units not in PERCENT_UNITS:
                 problems.append(
                     f"numerics.implied_vol.solve.risk_free_series.{currency}: {series_id} is not "
-                    f"a declared series in {PERCENT_UNITS}"
+                    "a declared series in per cent"
                 )
         return problems
 
@@ -489,6 +488,26 @@ class ObliskConfig(FrozenModel):
             for pair in self.execution.currency.pairs
             if base not in (pair.base, pair.quote)
         ]
+
+    def _outlook_problems(self) -> list[str]:
+        """The outlook's own currencies are in no macro-board region (whose series it reads
+        first), and each names declared series, its yearly rates in per cent."""
+        regions = {r.currency for r in self.universe.macro_board.regions.values()}
+        series = {entry.id: entry for entry in self.sources.macro.series}
+        problems: list[str] = []
+        for currency, named in sorted(self.fx_inflation.outlook.currencies.items()):
+            where = f"fx_inflation.outlook.currencies.{currency}"
+            if currency in regions:
+                problems.append(f"{where}: a macro-board region already names its series")
+            if named.fx is not None and named.fx not in series:
+                problems.append(f"{where}.fx: {named.fx} is not a declared series")
+            for field, series_id in (("inflation", named.inflation), ("policy", named.policy)):
+                entry = None if series_id is None else series.get(series_id)
+                if series_id is not None and (entry is None or entry.units not in PERCENT_UNITS):
+                    problems.append(
+                        f"{where}.{field}: {series_id} is not a declared series in per cent"
+                    )
+        return problems
 
     @model_validator(mode="after")
     def _relogin_alerted_within_a_heartbeat(self) -> Self:

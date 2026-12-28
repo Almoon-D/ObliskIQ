@@ -809,6 +809,15 @@ def test_a_pair_that_never_moves_apart_has_no_norm_to_shift_from(
     assert "no dispersion" in (found["correlation_shift_30d"].reason or "")
 
 
+def without_japans_cpi(settings: ObliskConfig) -> ObliskConfig:
+    """The shipped settings with Japan's CPI undeclared; its curve still names the policy rate."""
+    data = settings.model_dump(mode="json")
+    data["universe"]["macro_board"]["regions"]["japan"]["cells"]["real_rate"] = {
+        "series": [], "roots": [], "label": None, "unmapped": "no CPI is served",
+    }  # fmt: skip
+    return ObliskConfig.model_validate(data)
+
+
 def test_a_policy_rate_without_a_declared_cpi_keeps_the_real_rate_inapplicable(
     store: Store, shipped_settings: ObliskConfig
 ) -> None:
@@ -818,7 +827,8 @@ def test_a_policy_rate_without_a_declared_cpi_keeps_the_real_rate_inapplicable(
             "IRSTCI01JPM156N", "fred", months=12, start=0.5, step=0.0, units="%", lag_days=20
         ),
     )
-    found = leaves(indicators.policy_rate(inputs(store, shipped_settings, market="japan")))
+    settings = without_japans_cpi(shipped_settings)
+    found = leaves(indicators.policy_rate(inputs(store, settings, market="japan")))
     assert found["policy_rate"].status is OK
     assert found["policy_rate_real"].status is INAPPLICABLE
 
@@ -884,11 +894,11 @@ def test_cpi_year_on_year_is_read_as_published_or_from_a_print_a_year_back(
     store: Store, shipped_settings: ObliskConfig
 ) -> None:
     universe = shipped_settings.universe
-    japan = cpi_yoy(
-        reader(store, shipped_settings), market_spec(universe, "japan"), days_per_year=365.25
-    )
+    undeclared = market_spec(without_japans_cpi(shipped_settings).universe, "japan")
+    japan = cpi_yoy(reader(store, shipped_settings), undeclared, days_per_year=365.25)
     assert japan.value is None
-    assert japan.problem == market_spec(universe, "japan").cpi_gap
+    assert japan.problem == undeclared.cpi_gap
+    assert "no CPI is served" in (japan.problem or "")
     repos.upsert_macro(
         store,
         monthly_series("UK_CPI_YOY", "ons", months=3, start=3.2, step=0.0, units="%", lag_days=20),

@@ -52,13 +52,23 @@ def whole_units(size: Decimal, unit_base: Decimal, lot: Decimal = Decimal(1)) ->
 
 
 def rank_score(
-    p_eff: float, *, rises: bool, target: Decimal, invalidation: Decimal, price: Decimal
+    p_eff: float,
+    *,
+    rises: bool,
+    target: Decimal,
+    invalidation: Decimal,
+    price: Decimal,
+    kept: Decimal,
 ) -> float | None:
     """H14's rank: ``p_eff * gain - (1 - p_eff) * loss``, the target's gain and the
-    invalidation's loss as shares of ``price``, by the idea's view; ``None`` at no price."""
+    invalidation's loss as shares of ``price``, by the idea's view; ``None`` at no price. Both are
+    counted in the base, after what the currency is expected to keep (``gate.gain_to_loss``)."""
     if price <= 0:
         return None
-    sign = 1 if rises else -1
-    gain = float(sign * (target - price) / price)
-    loss = float(sign * (price - invalidation) / price)
+    if rises:
+        gain = float((kept * target - price) / price)
+        loss = float((price - kept * invalidation) / price)
+    else:
+        gain = float(kept * (price - target) / price)
+        loss = float((invalidation - price) / price)
     return p_eff * gain - (1 - p_eff) * loss

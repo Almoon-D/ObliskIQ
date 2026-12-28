@@ -1,8 +1,9 @@
 """One unit of a currency in the base currency, as known on a day (lite's ``BaseCurrencyRates``).
 
-**The direction is decided here, once.** The board's FX series are quoted as units of the local
-currency per unit of the base (``config/universe.yaml``, each region's ``fx_vs_base``, its units
-declared as ``"<local> per <base>"``), so an amount in the local currency becomes base by
+**The direction is decided here, once.** The declared FX series are quoted as units of the local
+currency per unit of the base (``config/universe.yaml``, each region's ``fx_vs_base``, and
+``fx_inflation.outlook.currencies`` for a currency no region is in, their units declared as
+``"<local> per <base>"``), so an amount in the local currency becomes base by
 **dividing** by the rate; :meth:`BaseRates.to_base` returns that multiplier. Inverting it at each
 call site is how a conversion silently runs backwards.
 
@@ -43,7 +44,11 @@ class BaseRates:
         self._as_of = as_of
         self._reader = MacroReader(store, MacroCatalog.from_settings(settings), as_of)
         universe = settings.universe
-        self._series: dict[str, str] = {}
+        self._series: dict[str, str] = {
+            currency: named.fx
+            for currency, named in settings.fx_inflation.outlook.currencies.items()
+            if named.fx is not None
+        }
         for region, entry in sorted(universe.macro_board.regions.items()):
             spec = market_spec(universe, region)
             if spec.fx is not None and entry.currency is not None:
@@ -91,11 +96,12 @@ class BaseRates:
         )
 
     def _series_of(self, currency: str) -> tuple[str | None, str]:
-        """The board's FX series for ``currency`` against the base, or why there is none."""
+        """The declared FX series for ``currency`` against the base, or why there is none."""
         series = self._series.get(currency)
         if series is None:
             return None, (
-                f"no macro-board region in {currency} declares an FX series against {self._base}"
+                f"no macro-board region in {currency} declares an FX series against {self._base}, "
+                "nor does fx_inflation.outlook.currencies"
             )
         expected = f"{currency} per {self._base}"
         units = self._reader.units(series)

@@ -12,10 +12,11 @@ Every idea, whoever wrote it, passes the same two stages:
    layer read them (:class:`GateFacts`): the mandate and the jurisdiction's eligibility (their
    verdicts, from the existing policies), an instrument another book holds, the levels against
    the price, the liquidity floor, the position, sector, country and currency caps, the minimum
-   gain-to-loss ratio, a free slot, and a size worth trading (:meth:`ThesisGate.worth`): a whole
-   unit, the minimum trade and, with real money, a round trip whose cost is at most
-   ``thesis.max_round_trip_cost`` of the position (DECISIONS D216). One nothing can price is
-   refused with it: an unknown cost never passes.
+   gain-to-loss ratio (in the instrument's currency and again in the base, after what the
+   currency is expected to lose by the horizon: DECISIONS D239), a free slot, and a size worth
+   trading (:meth:`ThesisGate.worth`): a whole unit, the minimum trade and, with real money, a
+   round trip whose cost is at most ``thesis.max_round_trip_cost`` of the position (DECISIONS
+   D216). One nothing can price is refused with it: an unknown cost never passes.
 
 A finding is **permanent** (the idea is refused, or expires if it was already approved) or it
 **withholds** the idea for now: a later cycle may pass it. An unmeasured input withholds; it never
@@ -40,6 +41,7 @@ from ...domain.thesis import (
     ThesisSource,
     View,
 )
+from ..fx.outlook import Kept
 from .book import Slot, position_size, whole_units
 from .friction import RoundTrip
 
@@ -71,6 +73,8 @@ class Reason(StrEnum):
     NO_QUOTE = "no_quote"
     LIQUIDITY_UNMEASURED = "liquidity_unmeasured"
     GAIN_TO_LOSS = "gain_to_loss"
+    CURRENCY_LOSS = "currency_loss"
+    CURRENCY_UNKNOWN = "currency_unknown"
     ABOVE_ENTRY_MAX = "above_entry_max"
     BOOK_FULL = "book_full"
     SECTOR_CAP = "sector_cap"
@@ -212,11 +216,13 @@ class GateFacts:
     the mandate's and the jurisdiction policy's words (empty and ``None`` when they pass).
     ``held_elsewhere`` says who else holds or works the conid. ``reference`` is a fresh quote's
     reference in the instrument's currency and ``rate`` that currency in the base (``None``: not
-    read). ``daily_value`` is the average daily traded value over ``sessions`` stored bars.
-    ``slots`` are the book's positions and approved ideas, this thesis left out. ``minimum`` is
-    the smallest trade worth making, in the base currency. ``real_money`` says the account is the
-    live one: the cost ceiling is asked there alone, of ``trip``, which prices the round trip of
-    a number of units (``None``: nothing can). ``lot`` is the number of units it trades by.
+    read). ``kept`` is the share of its value in the base that currency is expected to keep until
+    the thesis's horizon (``engines/fx/outlook.py``). ``daily_value`` is the average daily traded
+    value over ``sessions`` stored bars. ``slots`` are the book's positions and approved ideas,
+    this thesis left out. ``minimum`` is the smallest trade worth making, in the base currency.
+    ``real_money`` says the account is the live one: the cost ceiling is asked there alone, of
+    ``trip``, which prices the round trip of a number of units (``None``: nothing can). ``lot`` is
+    the number of units it trades by.
     """
 
     real_money: bool
@@ -227,6 +233,7 @@ class GateFacts:
     held_elsewhere: str | None
     reference: Decimal | None
     rate: Decimal | None
+    kept: Kept
     daily_value: Decimal | None
     sessions: int
     slots: tuple[Slot, ...]
@@ -259,23 +266,32 @@ class Verdict:
         return tuple(finding for finding in self.findings if finding.permanent)
 
 
-def gain_to_loss(thesis: Thesis, price: Decimal) -> Decimal | None:
+def gain_to_loss(thesis: Thesis, price: Decimal, kept: Decimal = ONE) -> Decimal | None:
     """The target's gain over the invalidation's loss at ``price`` of the thesis's instrument
-    (a fall's levels read the other way round); ``None`` outside the levels."""
+    (a fall's levels read the other way round); ``None`` outside the levels.
+
+    ``kept`` counts it in the base: the levels are reached in a currency worth that share of what
+    it is worth today, while ``price`` is paid today. A fall is held as a put, whose premium is
+    paid today too, so only its gain shrinks."""
     low, high = sorted((thesis.invalidation, thesis.target))
     if not low < price < high:
         return None
-    return abs(thesis.target - price) / abs(price - thesis.invalidation)
+    if thesis.falls:
+        return kept * (price - thesis.target) / (thesis.invalidation - price)
+    return (kept * thesis.target - price) / (price - kept * thesis.invalidation)
 
 
-def highest_entry(thesis: Thesis, min_gain_to_loss: Decimal, through: Decimal) -> Decimal:
+def highest_entry(
+    thesis: Thesis, min_gain_to_loss: Decimal, through: Decimal, kept: Decimal
+) -> Decimal:
     """The most the thesis's own instrument may be bought at, however long its order works.
 
     The gate passes a price while the target's gain is ``min_gain_to_loss`` times the
-    invalidation's loss. The order pays the spread on top of the price judged: at most
-    ``through`` (the collar's own reach) of the last price that passes, and never more than the
-    idea's entry limit."""
-    last = (thesis.target + min_gain_to_loss * thesis.invalidation) / (ONE + min_gain_to_loss)
+    invalidation's loss, both after what the currency is expected to keep (``kept``). The order
+    pays the spread on top of the price judged: at most ``through`` (the collar's own reach) of
+    the last price that passes, and never more than the idea's entry limit."""
+    levels = thesis.target + min_gain_to_loss * thesis.invalidation
+    last = kept * levels / (ONE + min_gain_to_loss)
     reach = last * (ONE + through)
     return reach if thesis.entry_max is None else min(reach, thesis.entry_max)
 
@@ -319,6 +335,9 @@ class ThesisGate:
             found.append(Finding(Reason.INELIGIBLE, facts.ineligible, permanent=True))
         if facts.held_elsewhere is not None:
             found.append(Finding(Reason.HELD_ELSEWHERE, facts.held_elsewhere, permanent=True))
+        kept = facts.kept
+        if kept.share is None:
+            found.append(Finding(Reason.CURRENCY_UNKNOWN, kept.words))
         price = facts.reference
         if price is None:
             found.append(Finding(Reason.NO_QUOTE, f"{symbol} has no fresh quote"))
@@ -340,16 +359,7 @@ class ThesisGate:
                 )
             )
         else:
-            ratio = gain_to_loss(thesis, price)
-            assert ratio is not None  # the price is inside the levels
-            if ratio < self._thesis.min_gain_to_loss:
-                found.append(
-                    Finding(
-                        Reason.GAIN_TO_LOSS,
-                        f"at {price} the target's gain is {ratio:.2f} times the invalidation's "
-                        f"loss, below {self._thesis.min_gain_to_loss}",
-                    )
-                )
+            found += self._pays(thesis, price, facts)
             if thesis.entry_max is not None and price > thesis.entry_max:
                 found.append(
                     Finding(
@@ -358,6 +368,39 @@ class ThesisGate:
                     )
                 )
         return found
+
+    def _pays(self, thesis: Thesis, price: Decimal, facts: GateFacts) -> list[Finding]:
+        """The minimum gain-to-loss ratio at ``price``, inside the levels: in the instrument's
+        currency, then in the base."""
+        least = self._thesis.min_gain_to_loss
+        ratio = gain_to_loss(thesis, price)
+        assert ratio is not None  # the price is inside the levels
+        if ratio < least:
+            return [
+                Finding(
+                    Reason.GAIN_TO_LOSS,
+                    f"at {price} the target's gain is {ratio:.2f} times the invalidation's "
+                    f"loss, below {least}",
+                )
+            ]
+        if facts.kept.share is None:
+            return []  # withheld already: nothing says what the currency may lose
+        in_base = gain_to_loss(thesis, price, facts.kept.share)
+        assert in_base is not None
+        if in_base >= least:
+            return []
+        worth = (
+            f"no gain in {facts.base_currency}"
+            if in_base <= ZERO
+            else f"a gain of {in_base:.2f} times the loss in {facts.base_currency}, below {least}"
+        )
+        return [
+            Finding(
+                Reason.CURRENCY_LOSS,
+                f"at {price} its {ratio:.2f} becomes {worth}: by its horizon the currency keeps "
+                f"{facts.kept.share:.1%} of its value ({facts.kept.words})",
+            )
+        ]
 
     def slot(self, thesis: Thesis, size: Decimal, facts: GateFacts) -> list[Finding]:
         """A free slot and the caps for a position of ``size``, whatever it is held as."""

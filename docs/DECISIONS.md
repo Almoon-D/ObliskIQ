@@ -4942,3 +4942,20 @@ Rejected: another model when the first is loaded (it would mix two in one record
 
 Rejected: trying the flag first and the plain order after a refusal (two ways to send money, one that fails without
 saying why); a market order, as in IBKR's tutorial (never sent).
+
+### D239 · What a currency is expected to lose is counted before an idea in it is approved (§5.5; with D66, D122)
+
+- **Owner, 2026-12-28:** before converting and investing in a currency the bot must foresee its inflation (Turkish
+  bills near 30 %) and weigh another currency or a hedge. The FX engine measured past falls, for display only.
+- **Decision:** the forecast is the mean of the inflation gap and the policy-rate gap against the base. From ten
+  points a year (`fx_inflation.outlook.min_gap`) the gate scales an idea's target and invalidation by what the
+  currency keeps until its horizon, and so do its rank and price cap. A currency nothing forecasts withholds the idea.
+- **Why ten:** under it the forecast erred as much as "no change" (35 currencies, 1995-2026; the average loss was
+  1.6 % a year); from it up it erred a sixth less, a third less since 2005 (`research/explore/currency_outlook`).
+  Between ten and twelve alone it erred more: ten is the cautious end, since it only holds ideas back.
+- **Hedge or another base:** a hedge costs the gap between the two rates, so a hedged Turkish bill pays the euro's
+  rate; going through dollars changes nothing but the commission. Hedged classes still wait for their own test.
+- **H14:** its formulas stand; no idea in dollars or francs reaches ten points, so none of its record changes.
+
+Rejected: counting an expected gain (it would lift ideas on a forecast); exits on the outlook (an idea leaves by its own
+levels); holding high-interest currencies for their yield (still FX carry: 3 % a year, with years of -76 % and -64 %).
