@@ -1402,14 +1402,15 @@ universe:
       declared (ASML, SAN, TTE, XIU) and its US chains through a vendor this build does not port,
       so this is an unswept gap, not an empty one
 
-    # currency: UNVERIFIED — see the note above. CNH is the settlement currency; this is the
-    # quote's.
+    # Quoted in CNY and settled in CNH, which is what IBKR names the contract's currency [CP ✓
+    # 2026-12-28].
   - symbol: '510300'
     conid: 571433003
     listing_exchange: SEHKNTL
     history_exchange: SEHKNTL
     option_exchange: null
     currency: CNY
+    contract_currency: CNH
     asset_class: etf
     description: null
     roles: [data]
@@ -5788,10 +5789,12 @@ universe:
     bars_off_reason: null
     options_unavailable_reason: null
 
+    # history_exchange: omitted, as CSMIB: BVME.ETF on the request answers HTTP 500 "Chart data
+    # unavailable" [CP ✓ 2026-12-22].
   - symbol: VHVE
     conid: 399364016
     listing_exchange: BVME.ETF
-    history_exchange: BVME.ETF
+    history_exchange: null
     option_exchange: null
     currency: EUR
     asset_class: etf
@@ -6419,10 +6422,12 @@ universe:
     bars_off_reason: null
     options_unavailable_reason: null
 
+    # history_exchange: omitted, as CSMIB: BVME.ETF on the request answers HTTP 500 "Chart data
+    # unavailable" [CP ✓ 2026-12-22].
   - symbol: TIP1D
     conid: 255179957
     listing_exchange: BVME.ETF
-    history_exchange: BVME.ETF
+    history_exchange: null
     option_exchange: null
     currency: EUR
     asset_class: etf
@@ -6545,10 +6550,12 @@ universe:
     bars_off_reason: null
     options_unavailable_reason: null
 
+    # history_exchange: omitted, as CSMIB: BVME.ETF on the request answers HTTP 500 "Chart data
+    # unavailable" [CP ✓ 2026-12-22].
   - symbol: VDTA
     conid: 399364034
     listing_exchange: BVME.ETF
-    history_exchange: BVME.ETF
+    history_exchange: null
     option_exchange: null
     currency: EUR
     asset_class: etf
@@ -6714,10 +6721,12 @@ universe:
     bars_off_reason: null
     options_unavailable_reason: null
 
+    # history_exchange: omitted, as CSMIB: BVME.ETF on the request answers HTTP 500 "Chart data
+    # unavailable" [CP ✓ 2026-12-22].
   - symbol: SGLD
     conid: 175394979
     listing_exchange: BVME.ETF
-    history_exchange: BVME.ETF
+    history_exchange: null
     option_exchange: null
     currency: EUR
     asset_class: etc

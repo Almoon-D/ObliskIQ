@@ -5,6 +5,21 @@ All notable changes to ObliskIQ are recorded here. The format follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Every version below 1.0.0 is a
 pre-release; the release workflow publishes each version's section as its release notes.
 
+## [1.25.1] - 2026-12-28
+
+Faults the first reading of the live store showed. The store does not change, and no IBKR call was made to fix them.
+
+### Fixed
+
+- A price IBKR serves as 0 is a missing price, not a fall of 100 %. Three Korean funds held four such days each,
+  which an idea on them would have been graded on.
+- Shanghai's CSI 300 fund is collected: IBKR names its contract's currency CNH, its price is in CNY, and the
+  difference refused it on every run.
+- Four funds listed in Milan (VHVE, TIP1D, VDTA, SGLD) ask for their history without naming the exchange, which
+  IBKR refuses there. They had no price at all.
+- The analyst waits minutes, not seconds, for a model that refuses for load. The mid model had lost 13 of its 21
+  dossiers from 30 November to 2 December. Once a model has failed, the run asks it only once for each later call.
+
 ## [1.25.0] - 2026-12-26
 
 The exam that asks whether a free AI picks winners from what companies file (H20, D235). It is built and has asked

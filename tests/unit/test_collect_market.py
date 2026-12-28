@@ -46,6 +46,8 @@ XAMS = {"XAMS"}
 JDEP = 555001
 #: The other Amsterdam listings the universe pins: core candidates (Session 9).
 IEMA, TPSA = 100292766, 100292445
+#: Shanghai's CSI 300 fund: quoted in CNY, and a CNH contract to IBKR.
+CSI300 = 571433003
 
 
 @pytest.fixture
@@ -111,6 +113,20 @@ async def test_pinned_instruments_are_confirmed_and_seeded_and_a_rerun_changes_n
     again = await rig.collector.universe.run(XAMS)
     assert again.notes["superseded"] == []
     assert len(await rig.store(repos.list_instruments, as_of=SESSION, include_superseded=True)) == 5
+
+
+async def test_a_contract_in_another_currency_than_its_quote_is_confirmed_as_declared(
+    rig: MarketRig,
+) -> None:
+    csi300 = target(rig, CSI300)
+    rig.market.contracts[CSI300] = ("510300", "SEHKNTL", "CNH")  # what IBKR reports
+    collection = await rig.collector.universe.run({csi300.venue})
+    assert [(o.target, o.ok) for o in collection.outcomes] == [("510300", True)]
+    (stored,) = await rig.store(repos.list_instruments, as_of=SESSION, include_superseded=False)
+    assert (stored.conid, stored.currency) == (CSI300, "CNY")
+    rig.market.contracts[CSI300] = ("510300", "SEHKNTL", "HKD")
+    (refused,) = (await rig.collector.universe.run({csi300.venue})).outcomes
+    assert "not the declared CNH" in refused.reason
 
 
 async def test_a_pin_that_does_not_confirm_is_not_seeded_and_not_collected(rig: MarketRig) -> None:
@@ -353,6 +369,17 @@ def test_a_bar_is_dated_by_its_venue_session_not_its_utc_date(rig: MarketRig) ->
     no_close = HistoryBar(start=tokyo_midnight, open=1, high=1, low=1, close=None, volume=1)
     assert session_bars(1, [no_close], timezone_of(rig, "XTKS")) == []
     assert years_before(date(2028, 2, 29), 2) == date(2026, 2, 28)
+
+
+def test_a_zero_ibkr_serves_is_a_missing_price(rig: MarketRig) -> None:
+    day = datetime(2026, 1, 19, 15, 0, tzinfo=UTC)  # 00:00 on the 20th in Seoul
+    served = [
+        HistoryBar(start=day, open=12650, high=13180, low=0, close=0, volume=1502462),
+        HistoryBar(start=day + timedelta(days=1), open=0, high=13215, low=0, close=13135, volume=1),
+    ]
+    (bar,) = session_bars(1, served, timezone_of(rig, "XKRX"))
+    assert bar.session_date == date(2026, 1, 21)
+    assert (bar.open, bar.high, bar.low, bar.close) == (None, 13215, None, 13135)
 
 
 # ── snapshots ──

@@ -177,6 +177,9 @@ day-of-month rule (Japan's CPI the Friday before the 26th) is not expressible as
   as strings in dollars (`yes_bid_dollars`, `yes_ask_dollars`, `last_price_dollars`), volume as
   `volume_fp`, a `cursor` to page; a listed market's `status` reads `active`. The recession series
   is `KXRECSSNBER`; `RECSSNBER` has no open market [Kalshi ✓ 2026-10-23].
+- From the owner's connection both sites failed until 2026-12-21 on a certificate issued for another host
+  (`Hostname mismatch`), the mark of an address the internet provider intercepts; both answered on 22 and 24
+  December. The run fails and says so; the certificate check stays on.
 
 ## GDELT DOC 2.0
 
@@ -188,8 +191,8 @@ day-of-month rule (Japan's CPI the Friday before the 26th) is not expressible as
   omitted hour is left out of both totals.
 - **Rate limit**: `HTTP 429 Please limit requests to one every 5 seconds`. From this cloud
   session's shared egress it answered 429 to most requests even 75 to 240 seconds apart, and a
-  run with 12 s spacing and two 60 s backoffs collected nothing. VERIFY-LIVE(GDELT collection from
-  the deployment machine).
+  run with 12 s spacing and two 60 s backoffs collected nothing. The laptop met the same on every
+  run from 2026-12-02, after a few days of partial answers [GDELT ✗ 2026-12-24].
 
 ## News feeds
 
@@ -244,7 +247,8 @@ a three-line sheet through `gemini-3.1-flash-lite` with the scan's schema (a lis
 `minLength`, `maxLength` and `minItems`) read 361 input and 85 output tokens and named two
 candidates, each citing its line [Gemini ✓ 2026-11-27]; the same call to `gemini-3.8-flash`
 timed out twice, then answered HTTP 503 `UNAVAILABLE` ("high demand") [Gemini ✗ 2026-11-27]:
-its first live answer is queued (ROADMAP, live verification).
+on the laptop it answered 8 of 21 dossiers from 2026-11-30 to 2026-12-02, and refused the rest for
+load (503) or for the day's quota (429).
 
 Google's pricing, thinking and deprecations pages [DOC 2026-12-23]: `gemini-3.8-flash` costs
 US$0.75 and US$3.75 through 2026-12-31 and US$1.50 and US$7.50 from 2027-01-01, thinking tokens
