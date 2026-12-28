@@ -14,13 +14,15 @@ of the store.
 
 - Conversions between the euro and pounds, Swiss francs, yen, shekels and the dollars of Canada, Australia, Hong Kong
   and Singapore. Each pair filled both ways on the paper account first.
-- The commissions of Canada, Mexico, Israel, Japan, Hong Kong, Singapore and Australia: real money can weigh a share there.
+- The commissions of Canada, Mexico, Israel, Japan, Hong Kong, Singapore and Australia, so real money can weigh a
+  share there.
 - Shares are counted in the venue's board lot (Tokyo's 100). An idea too small for one lot is refused for that reason.
 
 ### Changed
 
 - Foreign cash the book is not using comes home once its wait has cost as much as converting it, at 6.5 % a year:
-  1,000 euros after about 10 days. `execution.currency.home_return_annual` replaces `repatriate_above_base`.
+  1,000 euros after about 10 days, and at once when a buy lacks euros. `execution.currency.home_return_annual`
+  replaces `repatriate_above_base`.
 - A share IBKR quotes in pence or agorot is not bought until that unit is handled.
 
 ### Fixed

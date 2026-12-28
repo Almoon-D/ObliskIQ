@@ -282,6 +282,68 @@ async def test_a_large_sum_waits_less_and_the_buffer_never_comes_home(rig: Any) 
     assert await manager(rig).repatriate() == []
 
 
+async def test_dollars_come_home_at_once_for_a_buy_the_euros_cannot_pay(rig: Any) -> None:
+    """The dollars are 4,200 euros beyond their buffer and have lain still for no time at all."""
+    rig.broker.cash = {
+        "EUR": (Decimal(500), None),
+        "USD": (Decimal(5000), Decimal("0.86")),
+    }
+    await seen(rig, days=0)
+    await rig.staged(EUR_ETF, quantity="40")  # 4,000 euros at the limit
+    (outcome,) = await manager(rig).repatriate()
+    assert outcome.status == "working"
+
+
+async def test_the_euros_an_open_order_takes_pay_for_no_other_buy(rig: Any) -> None:
+    rig.broker.cash = {
+        "EUR": (Decimal(5000), None),
+        "USD": (Decimal(5000), Decimal("0.86")),
+    }
+    await seen(rig, days=0)
+    await rig.staged(EUR_ETF, quantity="30", state=IntentState.SUBMITTED)  # 3,000 euros
+    assert await manager(rig).repatriate() == []
+    await rig.staged(EUR_ETF, quantity="30")
+    assert len(await manager(rig).repatriate()) == 1
+
+
+@pytest.mark.parametrize(
+    ("euros", "quantity"),
+    [("5000", "40"), ("500", "60")],  # the euros pay for it; the dollars would not complete it
+)
+async def test_dollars_stay_for_a_buy_they_would_not_settle(
+    rig: Any, euros: str, quantity: str
+) -> None:
+    rig.broker.cash = {
+        "EUR": (Decimal(euros), None),
+        "USD": (Decimal(5000), Decimal("0.86")),
+    }
+    await seen(rig, days=0)
+    await rig.staged(EUR_ETF, quantity=quantity)
+    assert await manager(rig).repatriate() == []
+    assert conversions(rig) == []
+
+
+async def test_dollars_come_home_for_a_buy_in_a_third_currency(rig: Any) -> None:
+    """A buy in yen is paid in euros first, so it is the euros that must be enough."""
+    share = rig.directory.describe(STOCK).model_copy(
+        update={"conid": 77, "symbol": "7203", "listing_exchange": "TSEJ", "currency": "JPY"}
+    )
+    rig.directory.add(share)
+    rig.broker.cash = {
+        "EUR": (Decimal(500), None),
+        "USD": (Decimal(5000), Decimal("0.86")),
+    }
+    await seen(rig, days=0)
+    await rig.staged(77, quantity="100", limit="3000")  # 300,000 yen, some 1,730 euros
+    assert await manager(rig).repatriate() == []  # what a yen is worth is not known
+    yen = next(p.conid for p in rig.settings.execution.currency.pairs if p.quote == "JPY")
+    rig.broker.quote(yen, bid="173.42", ask="173.44", last="173.43", sigma="8%")
+    (outcome,) = await manager(rig).repatriate()
+    assert outcome.status == "working"
+    (body,) = conversions(rig)
+    assert (body["conid"], body["side"]) == (EURUSD, "BUY")
+
+
 async def test_a_trade_in_the_currency_starts_the_wait_again(rig: Any) -> None:
     """A sale's dollars are likely to pay for the next buy: the days before it count for nothing."""
     rig.broker.cash["USD"] = (Decimal(5000), Decimal("0.86"))

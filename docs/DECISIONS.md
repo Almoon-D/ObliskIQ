@@ -4953,7 +4953,8 @@ saying why); a market order, as in IBKR's tutorial (never sent).
   cash account. The paper account lends instead: a buy without the currency left debts that stood for days. The
   mandate forbids that debt, so no order relies on it; the live account's type settles whether to look again.
 - **Foreign cash comes home** once its wait at `home_return_annual` (6.5 % a year) has cost as much as converting it:
-  about 105 days for EUR 100, one for EUR 10,000. A sum fixed at EUR 1,000 left small ones abroad for good.
+  about 105 days for EUR 100, one for EUR 10,000; at once when it completes what a buy lacks in euros. A sum fixed at
+  EUR 1,000 left small ones abroad for good.
 - **Pence and agorot:** IBKR quotes and takes limits in a hundredth of the currency and reports trades in the whole
   one. A mistake there is one of a hundredfold, so such a share gets no entry price until that is built.
 - **A debt the bot cannot convert away** (no pair) freezes entries until the owner accepts it, and again if it grows.

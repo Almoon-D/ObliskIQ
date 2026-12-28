@@ -10,7 +10,8 @@ limit-capped spot conversion shortly before it; foreign cash above what is neede
 * **Repatriation.** A foreign currency no pending buy needs is converted home, beyond its buffer
   and its open commitments, once waiting has cost as much as converting: what the excess would have
   earned at home (``home_return_annual``) since the currency last moved, against the conversion's
-  commission. Money a new buy will use soon is not converted twice, and none waits for ever.
+  commission. Money a new buy will use soon is not converted twice, and none waits for ever. It
+  comes at once when a buy waits for cash the base currency lacks and it would complete it.
 * **Whose cash.** Under ``capital.mode: cap`` both go by the book's own cash in the currency
   (``execution/capped_book.py``), never by what else the account holds: money outside the book
   neither pays for its buys nor is brought home, and a shortfall is converted alone, never raised
@@ -34,7 +35,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 """
 
 import asyncio
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from decimal import ROUND_CEILING, ROUND_FLOOR, Decimal
@@ -111,6 +112,16 @@ class _Need:
     amount: Decimal
 
 
+@dataclass(frozen=True, slots=True)
+class _Idle:
+    """Foreign cash no pending buy needs, beyond its buffer, and the leg that brings it home."""
+
+    leg: ConversionLeg
+    reference: Decimal
+    excess: Decimal
+    in_base: Decimal
+
+
 class CurrencyManager:
     """Funds foreign-currency trades by conversion and brings excess foreign cash home."""
 
@@ -161,12 +172,12 @@ class CurrencyManager:
 
     def _need(self, intent: OrderIntent) -> _Need | None:
         """What a buy commits at its limit, in its instrument's currency; ``None`` for anything
-        that spends no foreign cash."""
+        that buys no instrument."""
         terms = intent.terms
         if terms.side is not OrderSide.BUY or terms.conversion:
             return None
         instrument = self._directory.describe(terms.conid)
-        if instrument is None or instrument.currency == self._base:
+        if instrument is None:
             return None
         if terms.cash_quantity is not None:
             amount = terms.cash_quantity
@@ -243,7 +254,7 @@ class CurrencyManager:
         needs: dict[str, list[_Need]] = {}
         for intent in intents:
             need = self._need(intent)
-            if need is None:
+            if need is None or need.currency == self._base:
                 report.ready.add(intent.intent_id)
             else:
                 needs.setdefault(need.currency, []).append(need)
@@ -365,7 +376,7 @@ class CurrencyManager:
             leg = conversion_leg(self._pairs, stored.intent.terms)
             if stored.intent.terms.conversion and leg is not None:
                 busy |= {leg.source, leg.target}
-        outcomes = []
+        idle: list[_Idle] = []
         for line in cash.lines:
             currency = line.currency
             leg = self._leg(currency, self._base)
@@ -377,39 +388,71 @@ class CurrencyManager:
                 continue
             committed, _ = await self._open(currency, set())
             excess = usable.get(currency, ZERO) - committed - self._buffer / rate
-            if excess <= 0 or not await self._pays_to_come_home(
-                currency, excess * rate, mode, cash
-            ):
+            if excess > 0:
+                idle.append(_Idle(leg, reference, excess, excess * rate))
+        if not idle:
+            return []
+        waiting = [s.intent for s in pending if s.intent.state is IntentState.STAGED]
+        short = await self._base_short(waiting, cash, usable)
+        wanted = ZERO < short <= sum((money.in_base for money in idle), ZERO)
+        outcomes = []
+        for money in idle:
+            if not wanted and not await self._pays_to_come_home(money, mode, cash):
                 continue
-            limit = await self._limit(leg, reference)
+            limit = await self._limit(money.leg, money.reference)
             if limit is None:
                 continue
             outcomes.append(
                 await self._convert(
-                    leg,
-                    amount=excess.to_integral_value(rounding=ROUND_FLOOR),
+                    money.leg,
+                    amount=money.excess.to_integral_value(rounding=ROUND_FLOOR),
                     limit=limit,
                     sleeve=Sleeve.CORE,
                     mode=mode,
-                    reason=f"brings {currency} home above its buffer",
+                    reason=f"brings {money.leg.source} home above its buffer",
                     wait=False,
                 )
             )
         return outcomes
 
-    async def _pays_to_come_home(
-        self, currency: str, excess_base: Decimal, mode: ExecutionMode, cash: CashRead
-    ) -> bool:
-        """Whether what ``excess_base`` would have earned at home since ``currency`` last moved
-        reaches what converting it costs. Not knowing when the next buy comes, that never costs
-        more than twice the best choice."""
+    async def _base_short(
+        self, waiting: Sequence[OrderIntent], cash: CashRead, usable: Mapping[str, Decimal]
+    ) -> Decimal:
+        """What the base currency lacks for the buys ``waiting`` to be placed: their own cost, or
+        that of converting into theirs. Zero when their money cannot be valued."""
+        wanted: dict[str, Decimal] = {}
+        for intent in waiting:
+            need = self._need(intent)
+            if need is not None:
+                wanted[need.currency] = wanted.get(need.currency, ZERO) + need.amount
+        line = cash.line(self._base)
+        if not wanted or line is None:
+            return ZERO
+        cost = wanted.pop(self._base, ZERO)
+        for currency, amount in wanted.items():
+            rate = await rate_to_base(
+                currency, cash, base=self._base, pairs=self._pairs, reader=self._reader
+            )
+            if rate is None:
+                return ZERO
+            committed, _ = await self._open(currency, set())
+            missing = amount + self._buffer / rate - usable.get(currency, ZERO) + committed
+            cost += max(ZERO, missing) * rate * (1 + self._limit_fraction)
+        committed, _ = await self._open(self._base, set())
+        return cost + committed + self._floor - line.cash
+
+    async def _pays_to_come_home(self, money: _Idle, mode: ExecutionMode, cash: CashRead) -> bool:
+        """Whether what ``money`` would have earned at home since its currency last moved reaches
+        what converting it costs. Not knowing when the next buy comes, that never costs more than
+        twice the best choice."""
+        currency = money.leg.source
         rates = {line.currency: line.rate_to_base for line in cash.lines}
         for unit in self._costs.conversion_currencies:
             if rates.get(unit) is None:
                 rates[unit] = await rate_to_base(
                     unit, cash, base=self._base, pairs=self._pairs, reader=self._reader
                 )
-        cost = self._costs.conversion_cost(excess_base, base=self._base, rate_to_base=rates.get)
+        cost = self._costs.conversion_cost(money.in_base, base=self._base, rate_to_base=rates.get)
         if cost.amount_base is None:
             log.warning(
                 "no repatriation: the conversion has no price",
@@ -420,7 +463,7 @@ class CurrencyManager:
         since = await self._worker.run(self._managed.idle_since, mode, currency, as_of=now)
         if since is None:
             return False
-        forgone = excess_base * self._home_return * Decimal((now - since) / YEAR)
+        forgone = money.in_base * self._home_return * Decimal((now - since) / YEAR)
         return forgone >= cost.amount_base
 
     async def _mode(self) -> ExecutionMode | None:
