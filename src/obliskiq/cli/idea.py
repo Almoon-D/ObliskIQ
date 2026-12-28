@@ -291,7 +291,10 @@ def add_idea_commands(commands: argparse._SubParsersAction[argparse.ArgumentPars
 
     add = actions.add_parser("add", help="hand the engine an idea")
     add.add_argument("symbol", nargs="?", help="a symbol of config/universe.yaml")
-    add.add_argument("--stock", help="a US common stock's ticker on the SEC's listings")
+    add.add_argument(
+        "--stock",
+        help="a listed stock: a US ticker (AAPL), or Yahoo's symbol of a share abroad (7203.T)",
+    )
     add.add_argument("--candidate", help="a stock candidate's key, for a share outside it")
     add.add_argument(
         "--isin",

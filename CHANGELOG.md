@@ -5,6 +5,26 @@ All notable changes to ObliskIQ are recorded here. The format follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Every version below 1.0.0 is a
 pre-release; the release workflow publishes each version's section as its release notes.
 
+## [1.29.0] - 2026-12-28
+
+The search for shares is no longer of the US alone: the bot ranks, the analyst reads and an idea can name companies
+listed in nine more markets (D241). Migration 034 (a new table; nothing held changes).
+
+### Added
+
+- The stock screen ranks the companies the iShares funds hold in Germany, France, the Netherlands, Italy, Spain,
+  Switzerland, Japan, Canada and Australia, in one list with the US ones and each scored among those of its currency.
+- The source `stocks_abroad`: which shares are listed there, and their annual accounts from Yahoo.
+- The analyst, and `idea add --stock 7203.T`, can name one of them. The bot buys that listing and no other.
+- Italy's transaction tax: 0.2 %, paid by the buyer. Before, no Italian share could be priced.
+
+### Changed
+
+- The analyst's ideas start a new group in the forward record, since what they choose from is wider.
+- A share enters the ranking if a position of 1,500 dollars pays for its commission; it was 700, which left out
+  Switzerland and Australia.
+- The daily prices read 1,500 names a run instead of 1,200.
+
 ## [1.28.0] - 2026-12-28
 
 The bot can convert euros to ten more currencies, and brings idle foreign cash home when that pays (D238). No change

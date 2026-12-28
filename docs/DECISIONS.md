@@ -4995,3 +4995,23 @@ levels); holding high-interest currencies for their yield (still FX carry: 3 % a
 
 Rejected: buying the overnight fund while a brake is on (EUR 10,000 for 30 days earn 22 less 12 of commissions, and a
 brake that buys is no brake); bills and short bonds (0.2 points more, less their commissions); IBKR's interest.
+
+## Shares of every market (2026-12-28)
+
+### D241 · The stock screen ranks shares abroad too, and the analyst may name them (§5.5; amends D180, D195)
+
+- **The owner's ask:** the strategy is global; a search among US shares alone is not acceptable.
+- **One screen, wider.** The shares are those the universe's iShares files hold (IEFA added: 2,593 names) on the nine
+  exchanges with a venue, a Yahoo symbol and a currency the bot converts. Accounts are Yahoo's: no regulator outside
+  the US serves them all free. The SEC's route stays as it was.
+- **Ranked within a currency, then merged by score:** prices and accounts are comparable inside a market, and US names
+  keep their order (H20). A rank is the middle of its share, so a market of few names has no head start.
+- **Earnings per share** are net income over year-end shares, in the quote's currency. After a split the name is not
+  ranked until its next report: Yahoo restates the counts only then.
+- **The screen's floors are taken for USD 1,500, not 700:** at 700 the minimum commissions left no share in Switzerland
+  or Australia and 83 of 927 in Japan; at 1,500 they leave 93, 209 and 370. A smaller account's gate still refuses.
+- **What is bought is what was ranked:** the idea's key is that listing (`abroad:7203.T`), never another share class.
+- **The analyst's prompt version goes to 2:** its choice is wider, so its record starts a new group.
+
+Rejected: a second screen beside the first; ranking all markets in one pool (cheap markets would fill it); IBKR's
+fundamentals (none in the Web API); London, Hong Kong, Israel and the Nordics until their unit, lots or venue are built.

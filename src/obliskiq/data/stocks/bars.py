@@ -1,18 +1,19 @@
 """Yahoo's daily bars of the listed names, collected forward (``stock_bars``).
 
-Each run reads at most ``stocks.bars.max_symbols_per_run`` names of the newest listing snapshot,
-those never read first, then the least recently read, one Yahoo request each, ``request_spacing_
-seconds`` apart. A name's request starts at its newest session held, so the answer chains on to
-it: each new session's ``change`` is its total return from the session before it in the same
-answer (adjusted closes, so a split or a dividend between the two is not a move). A name read
-for the first time starts ``first_read_days`` back and its first session has no change. Sessions
-are dated in ``timezone``; the day the run is in is never stored, since its bar may still move.
+Each run reads at most ``stocks.bars.max_symbols_per_run`` names of the newest listing snapshot and
+of the shares abroad (``abroad.py``), those never read first, then the least recently read, one
+Yahoo request each, ``request_spacing_seconds`` apart. A name's request starts at its newest session
+held, so the answer chains on to it: each new session's ``change`` is its total return from the
+session before it in the same answer (adjusted closes, so a split or a dividend between the two is
+not a move). A name read for the first time starts ``first_read_days`` back and its first session
+has no change. Sessions are dated in ``timezone``; the day the run is in is never stored, since its
+bar may still move.
 
-**An empty answer is never a delisting and never a zero price.** For a name still on the SEC's
-list it is ``unresolved``, recorded for that name. A run whose share of empty answers exceeds
+**An empty answer is never a delisting and never a zero price.** For a name still listed it is
+``unresolved``, recorded for that name. A run whose share of empty answers exceeds
 ``max_empty_share`` is ``throttled`` as a whole (Yahoo throttles silently, with empty frames,
-``docs/knowledge/research-sources.md``): it is a failed run, and nothing is recorded about the
-names that answered nothing. Only the SEC's listings say a name left (``left_listing``).
+``docs/knowledge/research-sources.md``): it is a failed run, and nothing is recorded about the names
+that answered nothing. Only the SEC's listings say a name left (``left_listing``).
 
 SPDX-License-Identifier: AGPL-3.0-or-later
 """
@@ -30,6 +31,7 @@ from ...store import sources as source_repo
 from ...store import stocks as stocks_repo
 from ...store.worker import StoreWorker
 from ..market.plumbing import Collection, Pacer, Sleep, failure_text
+from .abroad import shares_abroad
 from .parse import chain
 
 STEP: Final = "stock_bars"
@@ -61,6 +63,7 @@ class BarsCollector:
         sleep: Sleep,
         now: Callable[[], datetime],
     ) -> None:
+        self._settings = settings
         self._config = settings.sources.stocks.bars
         self._zone = ZoneInfo(self._config.timezone)
         self._history = history
@@ -78,7 +81,8 @@ class BarsCollector:
             collection.empty_reason = "no listing snapshot is held: stock_listings runs first"
             return collection
         listed = await self._worker.run(stocks_repo.listed, snapshot)
-        symbols = sorted({listing.ticker for listing in listed})
+        abroad = await self._worker.run(shares_abroad, self._settings, as_of=now.date())
+        symbols = sorted({listing.ticker for listing in listed} | set(abroad))
         attempted = await self._worker.run(source_repo.target_attempts, SOURCE, TARGET_PREFIX)
         held = await self._worker.run(stocks_repo.last_sessions)
         chosen = read_order(symbols, attempted, self._config.max_symbols_per_run)
@@ -141,7 +145,7 @@ class BarsCollector:
             collection.notes["status"] = THROTTLED
             return
         for symbol in empty:
-            reason = f"{UNRESOLVED}: Yahoo answered nothing for a name the SEC still lists"
+            reason = f"{UNRESOLVED}: Yahoo answered nothing for a name that is still listed"
             collection.succeeded(symbol, 0, degraded=True, reason=reason, status=UNRESOLVED)
             if not dry_run:
                 await self._record(symbol, now, rows=0, detail=reason, ok=False)

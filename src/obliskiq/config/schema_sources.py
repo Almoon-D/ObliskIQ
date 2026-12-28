@@ -355,6 +355,9 @@ type QuotedAmount = Annotated[Decimal, Field(gt=0, allow_inf_nan=False)]
 type FrameKind = Literal["annual", "instant"]
 #: The inputs the stock screen reads (``grid/stock_screen.py``).
 STOCK_INPUTS = ("earnings_per_share", "gross_profit", "assets")
+#: The accounts of a share abroad they are worked out from; ``newest_shares`` is the last count
+#: reported, against which a split shows.
+ACCOUNT_INPUTS = ("net_income", "shares", "newest_shares", "gross_profit", "assets")
 
 
 def _pattern(value: str) -> str:
@@ -422,6 +425,26 @@ class StockFundamentalsConfig(FrozenModel):
         return self
 
 
+class StocksAbroadConfig(FrozenModel):
+    """The shares listed outside the SEC's exchanges that the screen reads."""
+
+    #: The IBKR listing exchanges covered.
+    exchanges: list[NonEmptyText] = Field(min_length=1)
+    accounts_url_template: Annotated[str, Field(pattern=r"^https://\S*\{symbol\}\S*$")]
+    #: Each account -> Yahoo's name of its series.
+    inputs: dict[Identifier, NonEmptyText]
+    #: How far back a series is asked for.
+    accounts_days: PositiveInt
+    accounts_per_run: PositiveInt
+    refresh_days: PositiveInt
+
+    @model_validator(mode="after")
+    def _every_account(self) -> Self:
+        if set(self.inputs) != set(ACCOUNT_INPUTS):
+            raise ValueError(f"inputs must be exactly {', '.join(ACCOUNT_INPUTS)}")
+        return self
+
+
 class StockBarsConfig(FrozenModel):
     max_symbols_per_run: PositiveInt
     request_spacing_seconds: NonNegativeFloat
@@ -474,6 +497,7 @@ class StocksConfig(FrozenModel):
     fundamentals: StockFundamentalsConfig
     bars: StockBarsConfig
     screen: StockScreenConfig
+    abroad: StocksAbroadConfig
 
 
 class PolymarketConfig(FrozenModel):
@@ -650,6 +674,7 @@ class SourcesConfig(FrozenModel):
             ("stocks", "stock_listings"),
             ("stocks", "stock_fundamentals"),
             ("stocks", "stock_bars"),
+            ("stocks", "stocks_abroad"),
             ("events", "polymarket"),
             ("events", "kalshi"),
             ("events", "gdelt"),

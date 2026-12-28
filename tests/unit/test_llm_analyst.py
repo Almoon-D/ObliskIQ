@@ -237,7 +237,7 @@ def test_each_segment_has_its_own_prompt_hash(shipped_settings: ObliskConfig) ->
     hashes = {prompts.analyst_prompt_hash(shipped_settings, s) for s in ("lite", "mid", "strong")}
     assert len(hashes) == 3
     segments = shipped_settings.llm.analyst.segments
-    bumped = {**segments, "lite": segments["lite"].model_copy(update={"prompt_version": 2})}
+    bumped = {**segments, "lite": segments["lite"].model_copy(update={"prompt_version": 99})}
     assert prompts.analyst_prompt_hash(quiet(shipped_settings, segments=bumped), "lite") != base
     # The share is not part of what a segment asks: the same calls.
     shared = {**segments, "lite": segments["lite"].model_copy(update={"budget_share": "0.1"})}

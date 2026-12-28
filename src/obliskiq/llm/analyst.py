@@ -145,8 +145,8 @@ def week_of(day: date) -> tuple[date, date]:
 
 
 def names(symbol: str) -> re.Pattern[str]:
-    """A line names ``symbol`` when it appears as a word of its own."""
-    return re.compile(rf"(?<![A-Za-z0-9.]){re.escape(symbol)}(?![A-Za-z0-9])")
+    """A line names ``symbol`` when it appears as a word of its own (``BMW`` is not ``BMW.DE``)."""
+    return re.compile(rf"(?<![A-Za-z0-9.]){re.escape(symbol)}(?![A-Za-z0-9]|\.[A-Z])")
 
 
 def lines_for(
@@ -270,7 +270,7 @@ def _envelope(content: str, key: str) -> list[object]:
 
 
 def taken_by(open_theses: Sequence[Thesis]) -> dict[str, str]:
-    return {thesis.instrument.symbol: f"open thesis {thesis.ref}" for thesis in open_theses}
+    return {thesis.instrument.sheet_symbol: f"open thesis {thesis.ref}" for thesis in open_theses}
 
 
 def parse_drafts(
@@ -685,7 +685,7 @@ class Analyst:
         owed = [t for t in targets if t.thesis_id not in done][: max(0, cap - len(done))]
         for thesis in owed:
             facts = lines_for(
-                sheet, thesis.instrument.symbol, (), self._config.dossier.context_sections
+                sheet, thesis.instrument.sheet_symbol, (), self._config.dossier.context_sections
             )
             messages = self._messages(
                 REVIEW_SYSTEM,

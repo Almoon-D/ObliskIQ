@@ -15,6 +15,7 @@ from typing import Any
 
 import pytest
 from pydantic import ValidationError
+from tests.support.cost_rig import without_tax_rate
 
 from obliskiq.config import ObliskConfig
 from obliskiq.config.schema_calendars import Provenance
@@ -44,6 +45,12 @@ SOURCE_UNVERIFIED = Provenance(origin="test", verify_live=True)
 @pytest.fixture(scope="module")
 def book(shipped_settings: ObliskConfig) -> CostBook:
     return CostBook.from_config(shipped_settings)
+
+
+@pytest.fixture(scope="module")
+def without_italys_rate(shipped_settings: ObliskConfig) -> CostBook:
+    """The shipped costs with one tax whose rate is not known."""
+    return CostBook.from_config(without_tax_rate(shipped_settings, "IT"))
 
 
 def shares(quantity: str = "100", price: str = "100", venue: str = "XNAS", currency: str = "USD"):
@@ -303,7 +310,15 @@ def test_the_french_tax_starts_when_its_current_rate_did(book):
     assert "tabled" in france.note
 
 
-def test_a_tax_whose_rate_is_not_known_is_unknown_never_zero(book):
+def test_the_italian_buyer_pays_the_rate_of_regulated_markets(book):
+    italy = apply(book, "IT", on=date(2026, 1, 2))
+    assert italy.amount == D("20.000")
+    assert italy.confirmation == "secondary"
+    assert apply(book, "IT", side="sell", on=date(2026, 1, 2)).applies is False
+
+
+def test_a_tax_whose_rate_is_not_known_is_unknown_never_zero(without_italys_rate):
+    book = without_italys_rate
     italy = apply(book, "IT")
     assert italy.gap is CostGap.TAX_UNKNOWN
     assert italy.rule_id == "it_financial_transaction_tax"
@@ -580,7 +595,8 @@ def test_a_leg_with_a_gap_has_no_total(book):
     assert cost.spread_cost == D("10.000")  # the parts that can be priced still are
 
 
-def test_an_italian_share_has_no_total_until_its_tax_rate_is_known(book):
+def test_a_share_has_no_total_while_its_tax_rate_is_not_known(without_italys_rate):
+    book = without_italys_rate
     milan = OrderTerms("XMIL", AssetClass.STOCK, "EUR", D(100), D(100))
     cost = leg(book, milan, issuer_country="IT")
     assert cost.gaps == (CostGap.TAX_UNKNOWN,)

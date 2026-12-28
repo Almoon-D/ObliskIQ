@@ -112,12 +112,22 @@ def sec_key(cik: int) -> str:
     return f"{SEC_KEY_PREFIX}{cik}"
 
 
+#: What starts the key of a share listed outside the SEC's exchanges (Yahoo's symbol follows).
+ABROAD_KEY_PREFIX: Final = "abroad:"
+
+
+def abroad_key(symbol: str) -> str:
+    """The candidate key of the share Yahoo names ``symbol`` (``7203.T``)."""
+    return f"{ABROAD_KEY_PREFIX}{symbol}"
+
+
 class ThesisInstrument(DomainModel):
     """What a thesis trades. A universe instrument is pinned and described when the idea is
     handed in. A share outside the universe file (``candidate_key``) is pinned (``conid``, listing
     venue and currency) when IBKR's contract search resolves it: a stock candidate of a holdings
     file carries its ISIN from the start; a stock the SEC lists (its key ``sec:<CIK>``, its
-    ``symbol`` the SEC's ticker) may lack one, and then reaches no broker until the owner gives it
+    ``symbol`` the SEC's ticker) or one the screen names abroad (``abroad:<Yahoo's symbol>``,
+    DECISIONS D241) may lack one, and then reaches no broker until the owner gives it
     (DECISIONS D195). ``sector`` and ``country`` are ``None`` where nothing states them."""
 
     symbol: NonEmptyText
@@ -141,13 +151,31 @@ class ThesisInstrument(DomainModel):
             raise ValueError("a universe instrument is pinned when the idea is handed in")
         if self.candidate_key is not None and self.asset_class is not AssetClass.STOCK:
             raise ValueError("a share outside the universe file is a share")
-        if self.candidate_key is not None and self.isin is None and self.sec_cik is None:
+        if self.candidate_key is not None and self.isin is None and not self.from_listing:
             raise ValueError("a stock candidate of a holdings file carries its ISIN")
         return self
 
     @property
     def pinned(self) -> bool:
         return self.conid is not None
+
+    @property
+    def abroad_symbol(self) -> str | None:
+        """Yahoo's symbol of a share the screen names abroad; ``None`` for any other."""
+        key = self.candidate_key
+        if key is None or not key.startswith(ABROAD_KEY_PREFIX):
+            return None
+        return key.removeprefix(ABROAD_KEY_PREFIX)
+
+    @property
+    def from_listing(self) -> bool:
+        """Named by a listing that states no ISIN: the owner may give it later."""
+        return self.sec_cik is not None or self.abroad_symbol is not None
+
+    @property
+    def sheet_symbol(self) -> str:
+        """What the fact sheet calls it: IBKR's symbol alone does not name a share abroad."""
+        return self.abroad_symbol or self.symbol
 
     @property
     def sec_cik(self) -> int | None:
@@ -162,8 +190,8 @@ class ThesisInstrument(DomainModel):
 class ThesisDraft(DomainModel):
     """An idea as a source hands it in. Exactly one of ``symbol`` (a universe instrument),
     ``candidate`` (a stock candidate's key, with its ``isin``) and ``listing`` (a ticker on the
-    SEC's latest listings, its ``isin`` optional) names the instrument. A field left out is
-    ``None``: the intake refuses the draft and says which."""
+    SEC's latest listings, or Yahoo's symbol of a share abroad, its ``isin`` optional) names the
+    instrument. A field left out is ``None``: the intake refuses the draft and says which."""
 
     source: ThesisSource
     conviction: Conviction = Conviction.NORMAL

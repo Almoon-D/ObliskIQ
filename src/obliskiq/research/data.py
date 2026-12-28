@@ -526,6 +526,21 @@ def yfinance_history(symbol: str, start: date, end: date) -> YahooFrame:  # prag
     return frame
 
 
+class YahooJson(Protocol):
+    def __call__(self, url: str, params: Mapping[str, str]) -> Any: ...
+
+
+def yfinance_json(url: str, params: Mapping[str, str]) -> Any:  # pragma: no cover
+    """A Yahoo endpoint yfinance has no function for, over yfinance's own session (Yahoo refuses
+    any other client); a refusal raises as its history does."""
+    from yfinance.data import YfData  # imported where the network is touched
+
+    response = YfData().get(url, params=dict(params))
+    if response.status_code != HTTP_OK:
+        raise DataSourceError(f"Yahoo answered HTTP {response.status_code}")
+    return response.json()
+
+
 # ── fetching and loading ──
 
 

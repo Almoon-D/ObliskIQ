@@ -194,7 +194,7 @@ def test_a_listed_stock_is_named_by_its_ticker_and_takes_its_isin_later(
     assert "T1 AAPL candidate" in out
     refused = _run("idea", "add", *IDEA, "--horizon", HORIZON, "--stock", "ZZZZ")
     assert refused[0] == EXIT_INVALID
-    assert "ZZZZ is not on the SEC's listings" in refused[1]
+    assert "ZZZZ is neither on the SEC's listings nor a share abroad" in refused[1]
     assert _run("idea", "isin", "T1", "US0378331006")[0] == EXIT_INVALID  # its check digit
     assert _run("idea", "isin", "T1", "not-an-isin")[0] == EXIT_INVALID
     status, out = _run("idea", "isin", "T1", "US0378331005")

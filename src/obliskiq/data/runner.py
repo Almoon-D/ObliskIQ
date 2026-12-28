@@ -22,10 +22,11 @@ from ..config.schema import ObliskConfig
 from ..domain.sources import RunVerdict
 from ..errors import ConfigError
 from ..orchestration.runlog import RunRecord, StepOutcome
-from ..research.data import YahooHistory, yfinance_history
+from ..research.data import YahooHistory, YahooJson, yfinance_history, yfinance_json
 from ..store import sources as source_repo
 from ..store.worker import StoreWorker
 from ..util.http import RetryPolicy
+from .candidates import CandidateCollector, http_fetch
 from .events.earnings import EarningsCollector, EarningsSource
 from .events.filings import FilingsCollector
 from .events.gdelt import GdeltCollector
@@ -36,6 +37,7 @@ from .macro.fetchers import build_fetchers
 from .macro.pull import MacroPull
 from .market.plumbing import Collection, Pacer, Sleep, failure_text
 from .positioning.cot import CotCollector
+from .stocks.accounts import AbroadCollector
 from .stocks.bars import BarsCollector
 from .stocks.fundamentals import FundamentalsCollector
 from .stocks.listings import ListingsCollector
@@ -70,6 +72,7 @@ class SourceRunner:
         sleep: Sleep,
         earnings: EarningsSource,
         history: YahooHistory = yfinance_history,
+        accounts: YahooJson = yfinance_json,
     ) -> None:
         self._settings = settings
         self._client = client
@@ -79,6 +82,7 @@ class SourceRunner:
         self._sleep = sleep
         self._earnings = earnings
         self._history = history
+        self._accounts = accounts
         self._policy = RetryPolicy.from_settings(settings.http)
         self._pacer = Pacer(settings.collectors, sleep)
 
@@ -186,7 +190,7 @@ class SourceRunner:
                 now=now,
             ).run(dry_run=dry_run)
         if area == "stocks":
-            return await self._stocks(source, dry_run=dry_run)
+            return await self._stocks(source, dry_run=dry_run, force=force)
         if source in ("polymarket", "kalshi"):
             markets = PredictionMarkets(
                 settings, client=client, policy=policy, pacer=self._pacer, worker=worker, now=now
@@ -219,8 +223,24 @@ class SourceRunner:
             ).run(dry_run=dry_run, force=force)
         raise ConfigError(f"{source} is built but no collector runs it")  # pragma: no cover
 
-    async def _stocks(self, source: str, *, dry_run: bool) -> Collection:
+    async def _stocks(self, source: str, *, dry_run: bool, force: bool) -> Collection:
         settings, worker, now = self._settings, self._worker, self._now
+        if source == "stocks_abroad":
+            return await AbroadCollector(
+                settings,
+                holdings=CandidateCollector(
+                    settings,
+                    fetch=http_fetch(self._client, self._policy),
+                    scanner=None,
+                    worker=worker,
+                    pacer=self._pacer,
+                    now=now,
+                ),
+                fetch=self._accounts,
+                worker=worker,
+                sleep=self._sleep,
+                now=now,
+            ).run(dry_run=dry_run, force=force)
         if source == "stock_bars":
             return await BarsCollector(
                 settings,

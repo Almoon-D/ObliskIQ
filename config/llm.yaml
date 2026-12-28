@@ -145,19 +145,19 @@ llm:
       lite:
         scan_model: gemini_flash_lite
         dossier_model: gemini_flash_lite
-        prompt_version: 1
+        prompt_version: 2
         budget_share: "0.2"
       # A mid model writes the dossiers and the reviews.
       mid:
         scan_model: gemini_flash_lite
         dossier_model: gemini_flash
-        prompt_version: 1
+        prompt_version: 2
         budget_share: "0.3"
       # The strongest model writes the dossiers and the reviews.
       strong:
         scan_model: gemini_flash_lite
         dossier_model: claude_fable
-        prompt_version: 1
+        prompt_version: 2
         budget_share: "0.4"
     # The segment whose drafts may take the thesis book's slots and which writes the second
     # opinions; the others are graded and never trade. The owner's setting, changed on the machine
