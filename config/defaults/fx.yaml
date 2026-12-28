@@ -18,3 +18,32 @@ fx_inflation:
   # the base rate is the base rate. The differential is an approximation, so an exact equality
   # test would never fire. lite.
   carry_illusion_tolerance: 0.01
+  # What a currency is expected to lose against the base (engines/fx/outlook.py): the mean of its
+  # inflation gap and its interest-rate gap, in log points a year (DECISIONS D239).
+  outlook:
+    # A smaller yearly gap is shown and never counted against an idea. A year ahead, 35 currencies
+    # from 1995 to 2026: under ten points a year the currency lost 1.6 % on average and the
+    # forecast erred as much as "no change"; from ten up it lost 15 % against a forecast of 20 %
+    # (21 % against 22 % since 2005) and the forecast erred a sixth less (a third since 2005).
+    # research/explore/currency_outlook.
+    min_gap: 0.10
+    # A reading older than this is no reading: Australia and New Zealand publish by quarter.
+    max_reading_age_days: 200
+    # The currencies no macro-board region is in: units per unit of the base, inflation year on
+    # year, policy rate. One of the last two is enough; `null` where no source here serves it (the
+    # ECB publishes no Chilean peso; Singapore's central bank steers its currency, not a rate).
+    currencies:
+      CHF: {fx: EURCHF, inflation: BIS_CPI_CH, policy: BIS_CBPOL_CH}
+      CLP: {fx: null, inflation: BIS_CPI_CL, policy: BIS_CBPOL_CL}
+      CZK: {fx: EURCZK, inflation: BIS_CPI_CZ, policy: BIS_CBPOL_CZ}
+      DKK: {fx: EURDKK, inflation: BIS_CPI_DK, policy: BIS_CBPOL_DK}
+      HUF: {fx: EURHUF, inflation: BIS_CPI_HU, policy: BIS_CBPOL_HU}
+      MXN: {fx: EURMXN, inflation: BIS_CPI_MX, policy: BIS_CBPOL_MX}
+      NOK: {fx: EURNOK, inflation: BIS_CPI_NO, policy: BIS_CBPOL_NO}
+      NZD: {fx: EURNZD, inflation: BIS_CPI_NZ, policy: BIS_CBPOL_NZ}
+      PLN: {fx: EURPLN, inflation: BIS_CPI_PL, policy: BIS_CBPOL_PL}
+      RON: {fx: EURRON, inflation: BIS_CPI_RO, policy: BIS_CBPOL_RO}
+      SEK: {fx: EURSEK, inflation: BIS_CPI_SE, policy: BIS_CBPOL_SE}
+      SGD: {fx: EURSGD, inflation: BIS_CPI_SG, policy: null}
+      TRY: {fx: EURTRY, inflation: BIS_CPI_TR, policy: BIS_CBPOL_TR}
+      ZAR: {fx: EURZAR, inflation: BIS_CPI_ZA, policy: BIS_CBPOL_ZA}

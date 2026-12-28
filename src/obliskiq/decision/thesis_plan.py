@@ -15,6 +15,7 @@ from ..capital.viability import IdeaSize
 from ..domain.options import OptionPosition, ThesisOption
 from ..domain.orders import ExecutionMode, Fill, OrderIntent
 from ..domain.thesis import Thesis
+from ..engines.fx.outlook import CurrencyOutlook, Kept
 from ..engines.options_sleeve.thesis_link import Chosen
 from ..engines.options_sleeve.zombie import OptionRisk
 from ..engines.thesis.gate import Finding
@@ -124,6 +125,16 @@ class ThesisPlan:
     funded: bool = False
     #: What this survey's entries take of each currency, in that currency.
     spent: dict[str, Decimal] = field(default_factory=dict)
+    #: What each currency of the open theses is expected to lose against the base.
+    outlooks: Mapping[str, CurrencyOutlook] = field(default_factory=dict)
+
+    def kept(self, currency: str | None, until: date) -> Kept:
+        """What ``currency`` is expected to keep of its value in the base from the survey's day
+        until ``until``; no share when the survey read no outlook for it."""
+        outlook = None if currency is None else self.outlooks.get(currency)
+        if outlook is None:
+            return Kept(None, f"no outlook was read for its currency ({currency or 'not known'})")
+        return outlook.kept((until - self.at.date()).days)
 
     def blocked_for(self, conid: int) -> str | None:
         """Why no thesis enters ``conid`` (an option's underlying) now; ``None`` when one may."""

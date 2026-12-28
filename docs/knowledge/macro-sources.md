@@ -92,6 +92,15 @@ none, and a `from_api` series is never stored without one.
   [BIS ✓ 2026-10-23]. Credit-to-GDP gaps run about three quarters behind (2026-Q1 the newest on
   2026-10-23, hence a 290-day lag); monthly broad effective rates for September were out by
   2026-10-23 (52 days). Both are revised in place.
+- **The BIS's consumer prices** (`WS_LONG_CPI`, key `M.<area>.771`: year on year, monthly, in per cent)
+  cover every area this build trades or plans to but Taiwan. In the bulk file of 2026-12-22 November
+  2026 was there for most, October for Hong Kong, Singapore, Israel and India; Australia and New Zealand
+  repeat the quarter's rate on each of its months. The policy rates (`WS_CBPOL`) have no Singapore nor
+  Taiwan. The bulk files (`https://data.bis.org/static/bulk/WS_LONG_CPI_csv_col.zip` and its like) need
+  no key [BIS ✓ 2026-12-28].
+- **The BIS's API was down on 2026-12-28**: every key of `stats.bis.org/api/v1` and `v2`, the ones
+  collected since October too, answered HTTP 503 from 12:47 to 13:11 UTC while the bulk files served.
+- **The ECB's reference rates** hold no Chilean peso and no Taiwan dollar [ECB ✓ 2026-12-28].
 
 ## EIA, ONS, Statistics Canada
 

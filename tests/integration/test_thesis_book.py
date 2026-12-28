@@ -14,6 +14,7 @@ from typing import Any
 import ideas_rig
 import pytest
 from alarm_rig import SPY, alarmed, confirmed
+from currency_rig import seed_policy_rates
 from eligibility_double import AllowlistEligibility
 from service_rig import CURRENCY, EMIM, ServiceRig
 from thesis_rig import draft
@@ -151,7 +152,7 @@ def walked(s: ServiceRig, conid: int, last: str) -> None:
 
 
 async def started(make: Any, shipped_settings: ObliskConfig, **kw: Any) -> ServiceRig:
-    paper = kw.pop("paper", False)
+    paper, usd = kw.pop("paper", False), kw.pop("usd", 3.6)
     s: ServiceRig = await make(settings=sized(shipped_settings, **kw), paper=paper)
     s.clock.wall.now = EUROPE
     await s.rig.reconciled()
@@ -161,6 +162,8 @@ async def started(make: Any, shipped_settings: ObliskConfig, **kw: Any) -> Servi
     quote(s, FCX, "45")
     await seed_bars(s, SPPW, 45.0)
     await seed_bars(s, FCX, 45.0)
+    if usd is not None:  # the dollar's policy rate, in per cent: what its outlook reads
+        await s.rig.store(lambda store: seed_policy_rates(store, MONDAY, usd=usd))
     return s
 
 
@@ -528,6 +531,63 @@ async def test_entries_wait_for_a_recent_reconciliation_and_a_dry_run_still_plan
     assert [f.code.value for f in aged.decisions[0].findings] == ["entries_blocked"]
     rehearsal = await thesis_book.survey(ExecutionMode.SHADOW, rehearsal=True)
     assert rehearsal.entries_blocked is None
+
+
+# ── what an instrument's currency is expected to lose (D239) ──
+
+
+async def dollars(s: ServiceRig, **levels: Any) -> ThesisPlan:
+    """A survey of one idea in dollars while New York trades."""
+    s.clock.wall.now = NEW_YORK
+    await idea(s, symbol="FCX", **levels)
+    return await surveyed(s)
+
+
+async def test_an_idea_waits_when_its_currency_eats_its_gain(
+    make: Any, shipped_settings: ObliskConfig
+) -> None:
+    """A dollar with interest at 40 % against the euro's 2.5 % keeps 85 % until the horizon: 15 to
+    gain and 5 to lose at 45 become 6 and 11."""
+    s = await started(make, shipped_settings, usd=40.0)
+    plan = await dollars(s)
+    assert (only(plan).action, codes(plan)) == ("wait", ["currency_loss"])
+    assert "its 3.00 becomes a gain of 0.57 times the loss in EUR" in only(plan).reason
+    assert "USD is expected to lose 26.8% a year against EUR" in only(plan).reason
+    assert not only(plan).ledger  # its own checks did not pass: nothing to grade
+    assert await book(s).apply(plan) == []
+    assert (await log(s))[-1].startswith("withheld: currency_loss: at 45")
+    assert (await state(s)).state is ThesisState.CANDIDATE
+    # The day the rates close, the same idea is entered.
+    await s.rig.store(lambda store: seed_policy_rates(store, MONDAY, usd=3.6))
+    assert only(await surveyed(s)).action == "enter"
+
+
+async def test_a_target_far_enough_pays_the_currency_and_its_order_is_capped_lower(
+    make: Any, shipped_settings: ObliskConfig
+) -> None:
+    s = await started(make, shipped_settings, usd=40.0)
+    plan = await dollars(s, target=D(90))
+    assert only(plan).action == "enter", plan.render()
+    assert only(plan).ledger
+    (entry,) = await book(s).apply(plan)
+    # 0.853 x (90 + 2 x 40) / 3 and 0.5 % for the spread; 56.95 were the dollar to keep its value.
+    assert entry.price_cap is not None
+    assert entry.price_cap.quantize(D("0.01")) == D("48.58")
+
+
+async def test_an_idea_waits_while_nothing_says_what_its_currency_may_lose(
+    make: Any, shipped_settings: ObliskConfig
+) -> None:
+    s = await started(make, shipped_settings, usd=None)
+    plan = await dollars(s)
+    assert (only(plan).action, codes(plan)) == ("wait", ["currency_unknown"])
+    assert "nothing says what USD may lose against EUR" in only(plan).reason
+    assert not only(plan).ledger
+    assert await book(s).apply(plan) == []
+    await idea(s)  # an idea in the base currency asks for nothing
+    s.clock.wall.now = EUROPE
+    in_euros = next(d for d in (await surveyed(s)).decisions if d.thesis.thesis_id == 2)
+    assert in_euros.action == "enter"
 
 
 async def test_entries_wait_for_the_kill_switch_a_freeze_the_venue_and_cash(
