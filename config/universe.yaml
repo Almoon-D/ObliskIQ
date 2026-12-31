@@ -4780,7 +4780,9 @@ universe:
       country: null
       commodity_bucket: null
     holdings:
-      url: https://www.ishares.com/uk/individual/en/products/251882/fund/latest-holdings.csv
+      # URTH, the US-listed iShares fund on the same index (MSCI World):
+      # the UK site refuses its own files (docs/knowledge/research-sources.md).
+      url: https://www.ishares.com/us/products/239696/fund/latest-holdings.csv
       format: ishares_csv
       candidates_for: null
     coverage_note: null
@@ -4827,7 +4829,9 @@ universe:
       country: null
       commodity_bucket: null
     holdings:
-      url: https://www.ishares.com/uk/individual/en/products/264659/fund/latest-holdings.csv
+      # IEMG, the US-listed iShares fund on the same index (MSCI EM IMI):
+      # the UK site refuses its own files (docs/knowledge/research-sources.md).
+      url: https://www.ishares.com/us/products/244050/fund/latest-holdings.csv
       format: ishares_csv
       candidates_for: null
     coverage_note: null
@@ -7318,27 +7322,9 @@ universe:
           no healthcare, real estate stock located in Canada in any iShares holdings file of
           2026-10-20 (the market's MSCI country fund, MSCI World, MSCI EM IMI and the STOXX Europe
           600 sector funds): the large and mid caps those indices hold include none
-      - market: germany
-        sectors: [energy]
+      - market: italy
+        sectors: [real_estate]
         reason: >-
-          no energy stock located in Germany in any iShares holdings file of 2026-10-20 (the
+          no real estate stock located in Italy in any iShares holdings file of 2026-10-20 (the
           market's MSCI country fund, MSCI World, MSCI EM IMI and the STOXX Europe 600 sector
           funds): the large and mid caps those indices hold include none
-      - market: hong_kong
-        sectors: [energy, materials, healthcare]
-        reason: >-
-          no energy, materials, healthcare stock located in Hong Kong in any iShares holdings file
-          of 2026-10-20 (the market's MSCI country fund, MSCI World, MSCI EM IMI and the STOXX
-          Europe 600 sector funds): the large and mid caps those indices hold include none
-      - market: italy
-        sectors: [communication_services, real_estate]
-        reason: >-
-          no communication services, real estate stock located in Italy in any iShares holdings
-          file of 2026-10-20 (the market's MSCI country fund, MSCI World, MSCI EM IMI and the STOXX
-          Europe 600 sector funds): the large and mid caps those indices hold include none
-      - market: spain
-        sectors: [materials, consumer_staples]
-        reason: >-
-          no materials, consumer staples stock located in Spain in any iShares holdings file of
-          2026-10-20 (the market's MSCI country fund, MSCI World, MSCI EM IMI and the STOXX Europe
-          600 sector funds): the large and mid caps those indices hold include none

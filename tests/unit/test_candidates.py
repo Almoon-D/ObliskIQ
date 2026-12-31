@@ -162,13 +162,13 @@ def test_every_cell_has_candidates_or_a_declared_gap_and_a_stale_gap_is_reported
     assert len(cells) == len(grid.markets) * len(grid.sectors)
     problems = coverage_problems(cells)
     assert "japan/energy: no candidate and no declared gap" not in problems
-    assert "germany/energy: no candidate and no declared gap" not in problems  # declared
+    assert "canada/healthcare: no candidate and no declared gap" not in problems  # declared
     assert "us/broad: no candidate and no declared gap" in problems  # no US file was parsed
-    gap = next(c for c in cells if (c.market, c.sector) == ("germany", "energy"))
+    gap = next(c for c in cells if (c.market, c.sector) == ("canada", "healthcare"))
     assert gap.gap is not None
-    assert "Germany" in gap.gap
+    assert "Canada" in gap.gap
     stale = [dataclasses.replace(gap, candidates=(_candidate(),))]
-    assert coverage_problems(stale) == ["germany/energy: declared a gap but has candidates"]
+    assert coverage_problems(stale) == ["canada/healthcare: declared a gap but has candidates"]
 
 
 def _candidate() -> Candidate:
@@ -212,12 +212,15 @@ async def test_the_refresh_downloads_each_source_once_per_cadence_and_isolates_a
     rig: MarketRig,
 ) -> None:
     fetched: list[str] = []
+    sources = {i.symbol: i.holdings for i in rig.settings.universe.instruments}
+    world = sources["IWDA"]
+    assert world is not None
 
     async def fetch(url: str) -> bytes:
         fetched.append(url)
         if url == EWJ_URL:
             return (FIXTURES / "ewj_us.csv").read_bytes()
-        if url == IWDA_URL:
+        if url == world.url:
             return (FIXTURES / "iwda_uk.csv").read_bytes()
         raise DataSourceError(f"{url} answered HTTP 403")
 

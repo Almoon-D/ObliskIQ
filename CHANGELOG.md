@@ -5,6 +5,16 @@ All notable changes to ObliskIQ are recorded here. The format follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Every version below 1.0.0 is a
 pre-release; the release workflow publishes each version's section as its release notes.
 
+## [1.29.1] - 2026-12-31
+
+BlackRock's UK site refuses the holdings files the bot read there, on the owner's machine as in the cloud.
+
+### Fixed
+
+- The companies of the world fund (IWDA) and the emerging markets fund (EMIM) are read from the US-listed funds on the
+  same indices, so Korean real estate and Brazilian technology and real estate have candidates again.
+- Seven combinations of country and sector no longer declare that they have no company: they have.
+
 ## [1.29.0] - 2026-12-28
 
 The search for shares is no longer of the US alone: the bot ranks, the analyst reads and an idea can name companies

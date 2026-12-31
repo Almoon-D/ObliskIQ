@@ -159,6 +159,14 @@ Session 4c (D61). Entries before Session 13 are in `docs/archive/ROADMAP_LOG.md`
 
 ## Session log
 
+### Holdings files the iShares UK site refuses (2026-12-31, v1.29.1)
+
+- **Live finding:** the first start of v1.29.0 on the machine got 400 for the 15 files of the UK site, as the cloud
+  does; the German and Swiss sites and the link on the fund's own page fail too. Not a matter of volume.
+- **Landed:** IWDA and EMIM read the files of URTH and IEMG, the US-listed funds on the same indices. Korea's real estate
+  and Brazil's technology and real estate have candidates again. Seven declared gaps that IEFA's file fills are gone.
+- **Deferred:** the 13 funds with no US-listed twin (Follow-ups).
+
 ### Shares of every market (2026-12-28, v1.29.0)
 
 - **Found:** the screen and the analyst read the SEC's list alone, so every idea of the bot's own was a US share.
@@ -1311,7 +1319,7 @@ settles it.
 | How IBKR reports a purchase's transaction tax (Spain, France, the United Kingdom): inside the trade's `commission` or as a cash line of its own, which above the 5 EUR tolerance would read as unexplained and freeze buys (`VERIFY-LIVE(a fill's transaction tax)`, D230). On 28 December the preview counted it and the paper fills of 100 SAN and 15 TTE did not, held to the 29th | 2026-12-25 | the first real purchase of a Spanish, French or British share |
 | Which plan (fixed or tiered) IBKR has the live account on, and whether it converts by itself what a buy lacks (AutoFX): the account is a cash account (the owner, 2026-12-28), where IBKR's documents say it does (`VERIFY-LIVE(whether IBKR converts by itself in the live account)`, D216, D238) | 36 | the owner's word or IBKR's connector signed in again, before live-small |
 | A purchase abroad on paper by the bot itself, in yen or Swiss francs: one conversion, its commission in the pair's quote currency, the board lot, the venue's commission as `costs.yaml` has it, and what is left coming home (`VERIFY-LIVE(commissions outside Europe and the US)`, D238) | 2026-12-28 | the first idea outside the euro and the dollar |
-| The shares abroad on the machine: `sources run stocks_abroad` three times and then `stock_bars` until the sheet's line names how many it ranked in each currency; whether the iShares UK site, which refused the cloud container, answers there; and that a fund's ticker is IBKR's symbol on each exchange (`VERIFY-LIVE(holdings ticker to IBKR symbol per venue)`, D241) | 2026-12-28 | the first runs with v1.29.0; the first ideas abroad that IBKR resolves |
+| The shares abroad on the machine: `sources run stocks_abroad` three times and then `stock_bars` until the sheet's line names how many it ranked in each currency; and that a fund's ticker is IBKR's symbol on each exchange (`VERIFY-LIVE(holdings ticker to IBKR symbol per venue)`, D241) | 2026-12-28 | the first runs with v1.29.0; the first ideas abroad that IBKR resolves |
 | No protective stop on the machine is one IBKR never got: with v1.20.1 the first cycles send no "Protección repuesta" message, or send it once and the stop shows at IBKR (D223) | 2026-12-24 | the first hour after the update of 28 December |
 | `tax rebuild` on the machine's store gives the figures of the session log (gains of 2026 about -5.98, the FCX lot of 1 December back, no `CCY:USD` lot), and trades placed by hand afterwards send no message (D222) | 2026-12-24 | the owner's word after the paper market test ends on 29 December |
 | VAGT and IUST resolve on IBIS2 in EUR through `/iserver/secdef/search`; IBKR's connector does not list these lines (D215) | 39 | `universe pin VAGT` and `universe pin IUST` on the machine |
@@ -1441,8 +1449,9 @@ settles it.
   have no venue in `venues.yaml`; the krona, Danish krone and Norwegian krone no conversion pair either.
 - **The ISIN of a share abroad:** on paper and with real money the owner gives it by hand. The N-PORT reports the
   iShares US funds file with the SEC state each holding's ISIN, free: to be read when Session 38 reads N-PORT.
-- **The iShares UK site** answers the cloud container 400 ("Unknown site: uk"), so the funds read there kept no file.
-  If the machine is refused too, their files are the US site's or none.
+- **The iShares UK site** refuses every holdings file, on the machine and from the cloud (400, "Unknown site: uk"). ISF,
+  the eleven STOXX Europe 600 sector funds and IBGM still name it, are asked on every run and leave it `partial`; no
+  cell of the grid needs them. If it stays so, find them another source or stop asking.
 - **Shares quoted in pence and agorot** (London, Tel Aviv; D238): the order's limit and its status go in a hundredth
   of the currency, trades and cash in the whole one. To build: one place that turns the quote into the currency
   and the limit back, with both read from IBKR's `priceMagnifier`, and a paper round trip in each.
