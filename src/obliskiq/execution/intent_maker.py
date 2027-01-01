@@ -34,7 +34,7 @@ from .account import AccountReader
 from .executor import ContractReader
 from .instruments import InstrumentDirectory
 from .intents import new_intent
-from .pricing import Pricer
+from .pricing import Pricer, unconfirmed_fraction
 from .state import IntentBook
 
 
@@ -93,6 +93,10 @@ class IntentMaker:
             return f"it cannot be priced: {exc}"
         if quote is None:
             return "it has no quote"
+        if side is OrderSide.BUY:
+            waits = unconfirmed_fraction(self._settings, instrument, quote.magnifier, mode)
+            if waits is not None:
+                return f"it waits: {waits}"
         priced = self._pricer.initial(
             instrument,
             side,

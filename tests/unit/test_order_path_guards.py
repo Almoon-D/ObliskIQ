@@ -223,7 +223,7 @@ def _terms(draw: st.DrawFn) -> OrderTerms:
 @given(_terms())
 def test_every_order_body_is_limit_capped(terms: OrderTerms) -> None:
     try:
-        body = order_body(terms, coid="c", account_id="DU1")
+        body = order_body(terms, coid="c", account_id="DU1", magnifier=1)
     except ValueError:  # a conversion of less than one unit is never sent
         cash = terms.cash_quantity
         assert terms.conversion

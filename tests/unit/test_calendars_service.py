@@ -689,7 +689,7 @@ def test_an_expiry_beyond_the_calendars_raises_rather_than_guessing(calendars: C
     with pytest.raises(CalendarCoverageError, match="calendar_not_covered"):
         calendars.last_tradable_session("XEUR", "XNYS", date(2031, 1, 4))
     with pytest.raises(CalendarCoverageError):
-        calendars.last_tradable_session("XSHG", "XNYS", date(2027, 6, 1))
+        calendars.last_tradable_session("XSHG", "XNYS", date(2028, 6, 1))
     with pytest.raises(CalendarCoverageError, match="unknown_venue"):
         calendars.last_tradable_session("NOPE", "XNYS", DAY)
 
@@ -814,10 +814,8 @@ def test_the_digest_reports_coverage_and_what_awaits_a_live_reading(
     assert set(coverage) == {v.mic for v in calendars.venues()}
     assert [mic for mic, window in coverage.items() if window is None] == sorted(SYNTHETIC)
     pending = calendars.unverified()
-    assert (
-        "XSES",
-        next(n for m, n in pending if m == "XSES" and n.what == "lunch_break"),
-    ) in pending
+    assert any(mic == "BVMF" and note.what == "seasonal_close" for mic, note in pending)
+    assert not any(note.what == "lunch_break" for mic, note in pending if mic == "XSES")
     assert any(key == "EUREX" and note.what == "ibkr_exchange" for key, note in pending)
     provenance = calendars.provenance("XNYS")
     assert {n.what for n in provenance.notes} == {"calendar", "phases", "settlement"}

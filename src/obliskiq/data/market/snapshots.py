@@ -99,7 +99,11 @@ class SnapshotCollector:
             collection.empty_reason = "no instrument of the universe is collected on this venue"
             return collection
         try:
-            quotes = await self._marketdata.snapshot([t.conid for t in targets], underlying=True)
+            quotes = await self._marketdata.snapshot(
+                [t.conid for t in targets],
+                underlying=True,
+                as_quoted=[t.conid for t in targets if t.data_only],
+            )
         except Exception as exc:  # the batch failed: every target failed with it
             for target in targets:
                 collection.failed(target.symbol, failure_text(exc))

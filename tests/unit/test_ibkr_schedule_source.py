@@ -12,6 +12,7 @@ import respx
 from obliskiq.ibkr.client import Contracts
 from obliskiq.ibkr.decode import decode_trading_schedule
 from obliskiq.ibkr.schedule_source import SOURCE_NAME, IbkrTradingSchedule, observations
+from obliskiq.ibkr.units import PriceUnits
 
 BASE = "https://gw.test/v1/api"
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures" / "ibkr"
@@ -126,7 +127,8 @@ async def test_refresh_fills_each_venue_and_keeps_what_a_failed_venue_had(
     ]
     source = IbkrTradingSchedule(shipped_settings.ibkr, is_trading_weekday=mon_to_fri)
     source.update("XNAS", _schedule())
-    contracts = Contracts(make_session())
+    session = make_session()
+    contracts = Contracts(session, PriceUnits(session, shipped_settings.ibkr))
     failed = await source.refresh(
         contracts, {"XNYS": (SPY, None), "XNAS": (SPY, "ISLAND"), "XEUR": (1, None)}
     )

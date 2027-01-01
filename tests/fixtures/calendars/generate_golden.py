@@ -32,9 +32,9 @@ DAYS = (
     date(2026, 12, 24),  # Christmas Eve: early closes in Europe and Hong Kong
 )
 VENUES = (
-    "BVMF", "XAMS", "XASX", "XBOM", "XETR", "XEUR", "XHKG", "XKRX", "XLON", "XMAD", "XMEX",
-    "XMIL", "XNAS", "XNYS", "XNZE", "XPAR", "XSES", "XSGO", "XSHG", "XSWX", "XTAE", "XTAI",
-    "XTKS", "XTSE",
+    "BVMF", "XAMS", "XASX", "XBOM", "XBRU", "XCSE", "XETR", "XEUR", "XHKG", "XKRX", "XLIS",
+    "XLON", "XMAD", "XMEX", "XMIL", "XNAS", "XNYS", "XNZE", "XOSL", "XPAR", "XSES", "XSGO",
+    "XSHG", "XSTO", "XSWX", "XTAE", "XTAI", "XTKS", "XTSE", "XWBO",
 )  # fmt: skip
 
 

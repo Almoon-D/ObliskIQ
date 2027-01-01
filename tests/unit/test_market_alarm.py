@@ -108,6 +108,7 @@ def said(config: MarketAlarmConfig, *, moved: timedelta = timedelta(0), **kw: An
         "last": 96.0,
         "last_kind": "trade",
         "crossed": False,
+        "price_magnifier": 1,
         "market_data_status": "realtime",
         "updated_at": AT,
         **kw,

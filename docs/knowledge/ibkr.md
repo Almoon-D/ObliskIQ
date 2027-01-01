@@ -439,3 +439,29 @@ account's activity was **not observed**. What the code assumes instead, and fail
 VERIFY-LIVE(ledger and account-activity shapes of dividends, interest, fees, withholding and
 conversions) is queued in `docs/ROADMAP.md`: the first session with a working paper login records
 them here and builds the classifier's fixtures from them.
+
+## Codes of the European markets
+
+What IBKR calls each exchange, for shares in the local currency. Read by ISIN in the owner's contract search, in the
+paper market test of December 2026 and in IBKR's own help pages.
+
+| Market | Code | Seen | Example |
+|---|---|---|---|
+| Stockholm | `SFB` | bought and sold on paper, 28 December [CP paper ✓] | ERIC.B 917845 |
+| Copenhagen | `CPH` | bought and sold on paper, 28 December [CP paper ✓] | NOVO.B 652806383 |
+| Brussels | `ENEXT.BE` | bought and sold on paper, 24 December [CP paper ✓] | ABI 251259604 |
+| Lisbon | `BVL` | bought and sold on paper, 24 December [CP paper ✓] | EDP 12600162 |
+| Vienna | `VSE` | bought and sold on paper, 28 December [CP paper ✓] | OMV 3306504 |
+| Oslo | `OSE` (Osaka is `OSE.JPN`) | contract only [MCP ✓ 2027-01-01] | EQNR 12492456 |
+| Helsinki | none | not offered | |
+| Dublin | none | not offered | |
+
+- **Helsinki and Dublin are not for sale.** IBKR's help says it offers no trading on either
+  (<https://www.interactivebrokers.ie/support/faq/content/trade-stocks-helsinki-stock-exchange-28216442>,
+  <https://www.interactivebrokers.ie/support/faq/content/trade-stocks-irish-stock-exchange-43884750>)
+  [DOC 2027-01-01]. The paper account's refusal in Helsinki in December fits that: there is no permission to switch on. Nokia and Nordea trade
+  in Stockholm too, and several Irish companies in London or New York.
+- **Oslo has no direct route.** IBKR's help says shares listed there trade on `OMXNO`
+  (<https://www.interactivebrokers.ie/support/faq/content/ose-omxno-59335307>) [DOC 2027-01-01]. December's refusal was of an
+  order sent to `OSE` by name; the bot sends by `SMART`. VERIFY-LIVE(a purchase in Oslo by SMART).
+- **Share classes** carry a dot here (`ERIC.B`), a space in the iShares files and a hyphen at Yahoo (`ERIC-B.ST`).

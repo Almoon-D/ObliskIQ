@@ -452,13 +452,11 @@ class StocksAbroadConfig(FrozenModel):
         return self
 
 
-class LotListConfig(FrozenModel):
-    """An exchange's own list of its securities, a workbook: each share's board lot and ISIN."""
+class _LotList(FrozenModel):
+    """An exchange's own list of its securities: each share's board lot and ISIN."""
 
     url: Url
-    sheet: NonEmptyText
-    #: The row of the column names, and the names of the columns read.
-    header_row: PositiveInt
+    #: The names of the columns read.
     code: NonEmptyText
     category: NonEmptyText
     lot: NonEmptyText
@@ -485,16 +483,55 @@ class StockIsinsConfig(FrozenModel):
     controls: list[NonEmptyText] = Field(min_length=1)
 
 
+class LotWorkbookConfig(_LotList):
+    """Hong Kong's: one workbook."""
+
+    format: Literal["workbook"]
+    sheet: NonEmptyText
+    #: The row of the column names.
+    header_row: PositiveInt
+
+    @property
+    def urls(self) -> tuple[str, ...]:
+        return (self.url,)
+
+
+class LotPricesConfig(_LotList):
+    """Singapore's: the price list of its own site, in JSON, and the text file of ISINs."""
+
+    format: Literal["prices"]
+    isins_url: Url
+    #: The name of the file's column of tickers, as ``code`` is the price list's.
+    isins_code: NonEmptyText
+
+    @property
+    def urls(self) -> tuple[str, ...]:
+        return (self.url, self.isins_url)
+
+
+LotListConfig = Annotated[LotWorkbookConfig | LotPricesConfig, Field(discriminator="format")]
+
+
+class EuropeanLineConfig(FrozenModel):
+    """Where a line outside New York is listed: IBKR's symbol and exchange, and its currency."""
+
+    name: NonEmptyText
+    symbol: NonEmptyText
+    exchange: NonEmptyText
+    currency: CurrencyCode
+
+
 class ReceiptConfig(FrozenModel):
-    """A company's line in New York: Yahoo's symbol of its home share (``None``: it has no other
-    line) and how many of its ordinary shares one unit stands for."""
+    """A company's line outside its market, under its SEC ticker in New York or Yahoo's symbol in
+    Europe: Yahoo's symbol of its home share (``None``: it has no other line) and how many of its
+    ordinary shares one unit stands for."""
 
     home: NonEmptyText | None
     shares: Annotated[Decimal, Field(gt=0, allow_inf_nan=False)]
 
 
 class ReceiptMarketConfig(FrozenModel):
-    """The companies of one country with a line in New York."""
+    """The companies of one country with a line in New York or in Europe."""
 
     #: The currency their home shares are quoted in.
     currency: CurrencyCode
@@ -504,7 +541,7 @@ class ReceiptMarketConfig(FrozenModel):
 
 
 class PremiumConfig(FrozenModel):
-    """What a line in New York costs above its home share, and when it is held against an idea."""
+    """What such a line costs above its home share, and when it is held against an idea."""
 
     #: The closes of each line averaged.
     sessions: PositiveInt
@@ -530,6 +567,8 @@ class ReceiptsConfig(FrozenModel):
     premium: PremiumConfig
     #: By the company's country, as the funds' holdings files name it.
     countries: dict[CountryCode, ReceiptMarketConfig] = Field(min_length=1)
+    #: Where those of them in Europe are listed, by Yahoo's symbol; the others are in New York.
+    europe: dict[NonEmptyText, EuropeanLineConfig]
 
     @model_validator(mode="after")
     def _named_once(self) -> Self:
@@ -537,6 +576,9 @@ class ReceiptsConfig(FrozenModel):
         twice = sorted({name for name in names if names.count(name) > 1})
         if twice:
             raise ValueError(f"a line in New York is named once: {', '.join(twice)}")
+        unknown = sorted(set(self.europe) - set(names))
+        if unknown:
+            raise ValueError(f"europe names no line of countries: {', '.join(unknown)}")
         return self
 
 

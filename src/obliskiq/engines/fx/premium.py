@@ -1,4 +1,4 @@
-"""What a line in New York costs above the company's home share (DECISIONS D244).
+"""What a line in New York or Europe costs above the company's home share (DECISIONS D244, D250).
 
 A receipt can be turned into home shares and back, so its price follows theirs; where the turning
 is closed or dear it does not, and the buyer pays a premium that has nothing to do with the
@@ -30,7 +30,6 @@ from .outlook import WHOLE, Kept
 from .rates import BaseRates
 
 ONE: Final = Decimal(1)
-USD: Final = "USD"
 
 
 @dataclass(frozen=True, slots=True)
@@ -43,7 +42,7 @@ class Premium:
 
 
 class Premiums:
-    """Reads the premium of the lines in New York on one day, each once."""
+    """Reads the premium of the lines away from home on one day, each once."""
 
     def __init__(
         self, store: Store, settings: ObliskConfig, *, as_of: date, rates: BaseRates | None = None
@@ -89,11 +88,11 @@ class Premiums:
                     f"{symbol} has no {self._config.sessions} recent closes to read the premium "
                     f"of {line.ticker} from",
                 )
-        for currency in (USD, line.currency):
+        for currency in (line.quoted, line.currency):
             reading = self._rates.reading(currency)
             if reading.value is None:
                 return Premium(None, f"the premium of {line.ticker} is not read: {reading.reason}")
-        paid, worth = self._rates.to_base(USD), self._rates.to_base(line.currency)
+        paid, worth = self._rates.to_base(line.quoted), self._rates.to_base(line.currency)
         # Every one of them was read.
         assert here is not None
         assert there is not None

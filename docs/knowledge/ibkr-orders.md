@@ -130,7 +130,8 @@ each way, limits 0.2 % through the quote:
 | EUR.SEK | 9 filled, 100 did not |
 
 - An order far through a live quote may still rest `Submitted`; a wider limit did not help DKK or CNH.
-  Whether that is the paper simulator or how IBKR routes odd lots is not known.
+  Whether that is the paper simulator or how IBKR routes odd lots is not known. EUR.SEK and EUR.DKK are
+  listed all the same (DECISIONS D250): one that does not fill expires, costs nothing, and its buy waits.
 
 - **No pair:** TWD, INR and BRL are in neither the euro's nor the dollar's list
   (`/iserver/currency/pairs`). KRW is listed, and a Korean purchase answered `Not allowed to open
@@ -167,10 +168,11 @@ replacement for the minimum (docs/knowledge/costs.md).
 ## Lots
 
 The rules' `sizeIncrement` is the exchange's lot in Tokyo (7203: 100) and Hong Kong (HSBC 400, the
-fund 2800 500), and is not in Singapore (DBS says 10, with a `defaultSize` of 100, its lot). Elsewhere it does
+fund 2800 500) and in Singapore (DBS says 10: shares above SGD 10 went from lots of 100 to 10 on
+2026-10-05; its `defaultSize` still says 100). Elsewhere it does
 not bind: Petrobras says 100 and one share was accepted, the currency pairs say 1000 and 5 filled
 [OBS 2026-12-28 CP paper]. HKEX publishes the lot of every share, HSBC's 400 among them
-(docs/knowledge/emerging-lines.md).
+(docs/knowledge/emerging-lines.md), and so does SGX, DBS's 10 among them (docs/knowledge/research-sources.md).
 
 ## Prices in a hundredth of the currency
 
@@ -184,8 +186,19 @@ London quotes many shares in pence and Tel Aviv in agorot. IBKR uses both units,
 | The trade's `price` and `net_amount`, the cash that moves | 1.274 (GBP) | 133.50 (ILS) |
 | The rules' `increment` | 0.0001 | 0.1 |
 
-An instrument quoted in its own currency has no magnifier (IGLN, in USD). ObliskIQ gives no entry price
-to an instrument with one (`execution/pricing.py`, DECISIONS D238); a sale is priced as usual.
+An instrument quoted in its own currency has no magnifier (IGLN, in USD; and London lists shares in pounds,
+euros and dollars too), so the exchange does not tell the unit: the contract does.
+
+The daily history is another matter. On the owner's connector VOD's daily bars come in pounds while its
+snapshot is in pence, and TEVA's in shekels [MCP ✓ 2027-01-01]. What the Client Portal route serves is not
+seen: VERIFY-LIVE(the unit of London's and Tel Aviv's bars on this route). Nor is the unit of the whatif's
+`amount`, or of a position's `mktPrice` and `mktValue`, for such a share.
+
+What ObliskIQ does (`ibkr/units.py`, DECISIONS D250): it reads the magnifier in the rules of every contract in
+a currency of `ibkr.price_units.fractions`, divides the quote and the tick, multiplies the limit as the order is
+built, and sends nothing for a contract whose magnifier it could not read or is not the one declared. The unit
+of the daily bars is measured against a quote, never assumed; between the two it refuses. `BrokerOrder.average_price`
+stays as IBKR states it, in its own unit: nothing prices with it, trades do.
 
 ## Attached orders
 

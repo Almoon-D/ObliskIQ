@@ -7,6 +7,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 import math
 from collections.abc import Mapping
 from datetime import UTC, date, datetime, timedelta
+from decimal import Decimal
 from typing import Any
 
 import pytest
@@ -14,19 +15,23 @@ from currency_rig import reading
 from tests.support.stock_rig import AS_OF, seed_screen, weekdays
 from thesis_rig import draft
 
+from obliskiq.calendars.service import Calendars
 from obliskiq.config import ObliskConfig
 from obliskiq.data.candidates import CandidateCollector
 from obliskiq.data.market.plumbing import Pacer
 from obliskiq.data.stocks.abroad import shares_abroad
 from obliskiq.data.stocks.accounts import AbroadCollector, parse_accounts
 from obliskiq.data.stocks.bars import BarsCollector
-from obliskiq.decision.thesis_intake import ThesisIntake, stock_candidate
+from obliskiq.decision.thesis_intake import ThesisIntake, abroad_candidate, stock_candidate
+from obliskiq.domain.enums import AssetClass
 from obliskiq.domain.stocks import StockAccount, StockBar
 from obliskiq.domain.universe import Holding, HoldingsFile
 from obliskiq.errors import DataSourceError
 from obliskiq.grid.facts import build_fact_sheet
 from obliskiq.grid.stock_screen import ScreenLine, floor_passing, screen_summary, stock_screen
 from obliskiq.llm.analyst import lines_for, taken_by
+from obliskiq.quant.costs import CostBook, OrderTerms
+from obliskiq.research.data import YAHOO_CURRENCY
 from obliskiq.store import Store, repos
 from obliskiq.store import sources as source_repo
 from obliskiq.store import stocks as stocks_repo
@@ -126,7 +131,7 @@ def test_the_shares_abroad_are_the_holdings_on_the_covered_exchanges(
 ) -> None:
     hold(store, JAPAN, GERMANY, LONDON, ("AAPL", "NASDAQ", "USD", "US", "technology", "APPLE"))
     found = shares_abroad(store, shipped_settings, as_of=AS_OF)
-    assert set(found) == {"7203.T", "SAP.DE"}  # London is quoted in pence, Apple is the SEC's
+    assert set(found) == {"7203.T", "SAP.DE", "SHEL.L"}  # Apple is the SEC's
     toyota = found["7203.T"]
     assert (toyota.ticker, toyota.exchange, toyota.venue) == ("7203", "TSEJ", "XTKS")
     assert (toyota.currency, toyota.country) == ("JPY", "JP")
@@ -176,6 +181,25 @@ def test_an_exchange_that_cannot_be_read_is_refused(
     )
     assert any(message in problem for problem in settings._abroad_problems())
     assert shipped_settings._abroad_problems() == []
+
+
+def test_a_market_the_screen_reads_can_be_bought_in_whole(
+    shipped_settings: ObliskConfig, calendars: Calendars
+) -> None:
+    """Hours, settlement, currency and commission: an exchange lacking one would be searched and
+    never traded."""
+    settings = shipped_settings
+    book = CostBook.from_config(settings)
+    pairs = settings.execution.currency.pairs
+    payable = {settings.account.base_currency, *(pair.quote for pair in pairs)}
+    for exchange in settings.sources.stocks.abroad.exchanges:
+        mic = calendars.venue_for_ibkr(exchange)
+        venue = settings.venues[mic]
+        assert venue.settlement_sessions is not None, exchange
+        currency = venue.currencies[0]
+        assert currency in payable, exchange
+        order = OrderTerms(mic, AssetClass.STOCK, currency, Decimal(10), Decimal(1000))
+        assert book.commission(order).amount is not None, exchange
 
 
 # ── the accounts ──
@@ -342,6 +366,178 @@ async def test_the_bars_of_the_shares_abroad_are_read_with_the_listed_names(
     ).run()  # fmt: skip
     assert "7203.T" in asked
     assert "AAA" in asked
+
+
+# ── a share Yahoo quotes in pence (DECISIONS D250) ──
+
+
+class Frame:
+    """What ``yfinance_history`` hands over: the rows, and the unit on ``attrs``."""
+
+    def __init__(self, closes: Mapping[date, float], unit: str | None) -> None:
+        self._closes = closes
+        self.attrs = {YAHOO_CURRENCY: unit}
+
+    def iterrows(self) -> list[tuple[datetime, dict[str, float]]]:
+        return [
+            (
+                datetime(day.year, day.month, day.day, tzinfo=UTC),
+                {"Close": close, "Adj Close": close * 0.9, "Dividends": 0.0, "Stock Splits": 0.0,
+                 "Volume": 1000.0},
+            )
+            for day, close in self._closes.items()
+        ]  # fmt: skip
+
+
+SHELL_DAYS = weekdays(date(2026, 11, 2), date(2026, 11, 13))
+
+
+async def read_london(
+    settings: ObliskConfig,
+    worker: StoreWorker,
+    closes: Mapping[date, float],
+    unit: str | None = "GBp",
+    *,
+    now: datetime = NOW,
+) -> Any:
+    """One run of the bars collector in which Yahoo answers ``closes`` for Shell."""
+
+    def history(symbol: str, start: date, end: date) -> Any:
+        assert symbol == "SHEL.L" or symbol.isalpha()
+        return Frame({d: c for d, c in closes.items() if start <= d <= end}, unit)
+
+    ran = await BarsCollector(
+        settings, history=history, worker=worker, pacer=Pacer(settings.collectors, no_sleep),
+        sleep=no_sleep, now=lambda: now,
+    ).run()  # fmt: skip
+    return next(o for o in ran.outcomes if o.target == "SHEL.L")
+
+
+@pytest.mark.parametrize("unit", ["JPY", None])
+async def test_a_share_yahoo_quotes_whole_is_stored_as_served(
+    store: Store, store_worker: StoreWorker, shipped_settings: ObliskConfig, unit: str | None
+) -> None:
+    """A currency with no fraction at Yahoo needs no unit stated; an empty answer stays one."""
+    seed_screen(store)
+    hold(store, JAPAN, LONDON)
+
+    def history(symbol: str, start: date, end: date) -> Any:
+        if symbol == "SHEL.L":
+            return Frame({}, None)
+        return Frame({d: 2500.0 for d in SHELL_DAYS if start <= d <= end}, unit)
+
+    ran = await BarsCollector(
+        shipped_settings, history=history, worker=store_worker,
+        pacer=Pacer(shipped_settings.collectors, no_sleep), sleep=no_sleep, now=lambda: NOW,
+    ).run()  # fmt: skip
+    toyota = [bar.close for bar in stocks_repo.bars_of(store, "7203.T", as_of=AS_OF)]
+    assert set(toyota) == {2500.0}
+    assert ran.notes["empty"] == 1
+
+
+@pytest.fixture
+def london(store: Store) -> Store:
+    seed_screen(store)
+    hold(store, LONDON)
+    return store
+
+
+def shell(store: Store, as_of: date = AS_OF) -> list[float]:
+    return [bar.close for bar in stocks_repo.bars_of(store, "SHEL.L", as_of=as_of)]
+
+
+async def test_a_london_share_is_stored_in_pounds(
+    london: Store, store_worker: StoreWorker, shipped_settings: ObliskConfig
+) -> None:
+    outcome = await read_london(
+        shipped_settings, store_worker, {d: 2500.0 + n for n, d in enumerate(SHELL_DAYS)}
+    )
+    assert outcome.rows == 10
+    assert shell(london) == pytest.approx([25.0 + n / 100 for n in range(10)])
+    held = stocks_repo.bars_of(london, "SHEL.L", as_of=AS_OF)
+    assert held[1].change == pytest.approx(2501 / 2500 - 1)
+    # The next run's answer starts at the session held, and goes on in the same unit.
+    later = NOW + timedelta(days=1)
+    monday, tuesday = date(2026, 11, 16), date(2026, 11, 17)
+    await read_london(
+        shipped_settings,
+        store_worker,
+        {SHELL_DAYS[-1]: 2509.0, monday: 2520.0, tuesday: 2530.0},
+        now=later,
+    )
+    assert shell(london, later.date())[-2:] == pytest.approx([25.2, 25.3])
+
+
+async def test_sessions_yahoo_served_in_pounds_are_left_out_of_a_history_in_pence(
+    london: Store, store_worker: StoreWorker, shipped_settings: ObliskConfig
+) -> None:
+    """ROSE.L from 18 to 24 February 2026: 3.28 between sessions at 328."""
+    closes = dict.fromkeys(SHELL_DAYS, 328.0) | dict.fromkeys(SHELL_DAYS[3:6], 3.28)
+    outcome = await read_london(shipped_settings, store_worker, closes)
+    assert outcome.rows == 7
+    bars = stocks_repo.bars_of(london, "SHEL.L", as_of=AS_OF)
+    assert {bar.close for bar in bars} == {3.28}
+    assert {bar.change for bar in bars[1:]} == {0.0}
+
+
+@pytest.mark.parametrize(
+    ("unit", "closes", "why"),
+    [
+        (None, dict.fromkeys(SHELL_DAYS, 2500.0), "does not say the unit"),
+        ("USD", dict.fromkeys(SHELL_DAYS, 33.0), "in USD, and it is held as GBP"),
+        ("ILA", dict.fromkeys(SHELL_DAYS, 2500.0), "in ILA, and it is held as GBP"),
+        (
+            "GBp",
+            dict.fromkeys(SHELL_DAYS[:5], 25.0) | dict.fromkeys(SHELL_DAYS[5:], 2500.0),
+            "mixes two units",
+        ),
+    ],
+)
+async def test_a_history_whose_unit_cannot_be_told_is_not_stored(
+    london: Store,
+    store_worker: StoreWorker,
+    shipped_settings: ObliskConfig,
+    unit: str | None,
+    closes: dict[date, float],
+    why: str,
+) -> None:
+    outcome = await read_london(shipped_settings, store_worker, closes, unit)
+    assert outcome.detail == {"status": "unresolved"}
+    assert why in outcome.reason
+    assert shell(london) == []
+
+
+async def test_a_unit_that_changes_after_the_last_read_stores_nothing_until_it_is_told(
+    london: Store, store_worker: StoreWorker, shipped_settings: ObliskConfig
+) -> None:
+    friday, monday, tuesday = SHELL_DAYS[-1], date(2026, 11, 16), date(2026, 11, 17)
+    await read_london(shipped_settings, store_worker, dict.fromkeys(SHELL_DAYS, 2500.0))
+    later = NOW + timedelta(days=1)
+    # The new session alone came in pounds: it is left out.
+    slipped = {friday: 2500.0, monday: 25.1, tuesday: 2510.0}
+    await read_london(shipped_settings, store_worker, slipped, now=later)
+    assert shell(london, later.date())[-2:] == pytest.approx([25.0, 25.1])
+    # The whole answer did, the session held too: nothing says how to read it.
+    after = later + timedelta(days=1)
+    wednesday = date(2026, 11, 18)
+    outcome = await read_london(
+        shipped_settings, store_worker, {tuesday: 25.1, wednesday: 25.2}, now=after
+    )
+    assert "where 25.1 is held: its unit has changed" in outcome.reason
+    missing = await read_london(shipped_settings, store_worker, {wednesday: 2520.0}, now=after)
+    assert "serves nothing for SHEL.L on 2026-11-17" in missing.reason
+    assert shell(london, after.date())[-1] == pytest.approx(25.1)
+
+
+def test_a_nordic_share_class_is_asked_of_ibkr_with_its_dot(
+    store: Store, shipped_settings: ObliskConfig
+) -> None:
+    hold(store, ("VOLV B", "SFB", "SEK", "SE", "industrials", "VOLVO CLASS B"), LONDON)
+    found = shares_abroad(store, shipped_settings, as_of=AS_OF)
+    volvo = found["VOLV-B.ST"]
+    assert (volvo.venue, volvo.currency) == ("XSTO", "SEK")
+    (listing,) = abroad_candidate(volvo).listings
+    assert listing == ("VOLV.B", "SFB", "SEK")
 
 
 # ── the screen ──

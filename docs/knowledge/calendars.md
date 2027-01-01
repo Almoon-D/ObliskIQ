@@ -15,8 +15,9 @@ yet seen against the exchange or the broker (queued in `docs/ROADMAP.md`).
 - Precomputed calendars end on 31 December of their last recorded year; a query past it
   raises `DateOutOfBounds`. `Calendars.coverage()` reports each venue's window and the
   schedule layer treats a date outside it as blocked, never open. `[xcal ✓ 2026-10-09]`
-  - XSHG, XBOM and XSES end on 2026-12-31. Every other covered venue extends to the end of
-    the configured horizon (`calendars.horizon_years`, three years).
+  - XSHG, XBOM and XSES end on 2027-12-31 since 4.13.5, which also closes Singapore at 12:00 on its
+    half days and opens Milan on 24 and 31 December 2027 `[xcal ✓ 2027-01-01]`. Every other covered venue
+    extends to the end of the configured horizon (`calendars.horizon_years`, three years).
   - The upgrade is the remedy: Dependabot keeps `exchange-calendars` current because these
     holiday lists lapse every year.
 - Absent from the library: XSHE (Shenzhen), XNSE (NSE India), CHIA (Shanghai–HK Connect
@@ -39,12 +40,16 @@ yet seen against the exchange or the broker (queued in `docs/ROADMAP.md`).
 - XNYS closes at 13:00 New York on 2026-11-27 (the day after Thanksgiving); XNAS likewise.
   `[xcal ✓ 2026-10-09]`
 - XSES: the library does **not** model SGX's midday break. The configuration adds it as a lunch
-  override (12:00–13:00 Asia/Singapore). `VERIFY-LIVE(SGX mid-day break hours)` — a library
+  override, 12:00–13:00 Asia/Singapore `[SGX-ST's rulebook ✓ 2027-01-01]`. A library
   release that adds the break turns the override into a config error at build, by design.
 - BVMF (B3): the library closes at 18:00 Sao Paulo on both sides of the US daylight-saving
   change, but B3's regular close follows New York's clock (pulse's README: earlier while New
   York is on daylight saving time). The configuration overrides the close to 17:00 with
   `reference_timezone: America/New_York`. `VERIFY-LIVE(B3 seasonal close)`
+- The six markets of DECISIONS D250: Stockholm 09:00–17:30, Copenhagen 09:00–17:00, Oslo 09:00–16:20, Brussels 09:00–17:30,
+  Lisbon 08:00–16:30 and Vienna 09:00–17:30, in their own time. Stockholm shuts at 13:00 on 2027-01-05 and is closed on the
+  6th; the other five trade on both days `[xcal ✓ 2027-01-01]`. Vienna closes on 26 October and trades on 6 January and
+  8 December `[Wiener Börse's holiday lists of 2026 and 2027 ✓ 2027-01-01]`.
 - Good Friday (2026-04-03) and Easter Monday (2026-04-06) are closed on XETR, XEUR, XPAR, XMAD
   and XLON; XNYS is open on the Monday. The consequence for options is in "Expiry" below.
   `[xcal ✓ 2026-10-09]`

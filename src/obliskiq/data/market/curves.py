@@ -99,7 +99,9 @@ class CurveCollector:
             raise PermanentCollectionError(
                 f"{root.root} on {root.exchange} lists no future expiring on or after {session}"
             )
-        quotes = await self._marketdata.snapshot([rung.conid for rung in ladder])
+        # As IBKR quotes them: a curve is read in its contracts' own unit, never as money.
+        conids = [rung.conid for rung in ladder]
+        quotes = await self._marketdata.snapshot(conids, as_quoted=conids)
         at = self._now()
         points = self._points(target, ladder, quotes, session, at)
         if not dry_run:

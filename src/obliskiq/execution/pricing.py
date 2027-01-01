@@ -18,6 +18,11 @@
 * **Venues.** Orders route SMART (DECISIONS D97); the cost model is given the instrument's listing
   venue (:func:`cost_venue`), never ``SMART``.
 
+* **A share quoted in a fraction of its currency** (London's pence) is priced like any other: its
+  quote and its tick are in the currency already, and the order client turns the limit back
+  (``ibkr/units.py``). Until a paper round trip confirmed both, IBKR is not asked to buy one
+  (:func:`unconfirmed_fraction`, DECISIONS D250).
+
 The tick comes from the contract's trading rules: the increment of the rule with the highest
 lower edge at or below the price.
 
@@ -35,12 +40,14 @@ from ..domain.instrument import TradedInstrument
 from ..domain.orders import (
     AlgoLimitPrice,
     AlgoParameter,
+    ExecutionMode,
     LimitPrice,
     OrderSide,
     PricePolicy,
     QuoteEvidence,
 )
 from ..ibkr.models import Algo, ContractRules
+from ..ibkr.units import WHOLE
 from .quotes import CollarBand, QuoteCheck, QuotePolicy
 
 
@@ -67,6 +74,21 @@ def _capped(limit: Decimal, cap: Decimal | None, tick: Decimal) -> Decimal:
 def cost_venue(instrument: TradedInstrument, calendars: Calendars) -> str:
     """The venue the cost model prices an order on: the listing venue's MIC, never SMART."""
     return calendars.venue_for_ibkr(instrument.listing_exchange)
+
+
+def unconfirmed_fraction(
+    settings: ObliskConfig, instrument: TradedInstrument, magnifier: int, mode: ExecutionMode
+) -> str | None:
+    """Why IBKR may not be asked to buy ``instrument``, quoted in 1/``magnifier`` of its currency;
+    ``None`` when it may, or when the order is simulated."""
+    confirmed = settings.execution.pricing.confirmed_fractions
+    if magnifier == WHOLE or mode is ExecutionMode.SHADOW or instrument.currency in confirmed:
+        return None
+    return (
+        f"IBKR quotes {instrument.symbol} in 1/{magnifier} of its {instrument.currency}, and no "
+        "paper round trip has confirmed the bot's conversion of such prices yet "
+        "(execution.pricing.confirmed_fractions)"
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -123,15 +145,8 @@ class Pricer:
         cap: Decimal | None = None,
     ) -> Priced:
         """The first price of an order on ``instrument`` listed on ``venue`` (a MIC); ``cap``: the
-        most a buy may pay. A listing IBKR quotes in a fraction of its currency (London's pence,
-        Tel Aviv's agorot) is not bought: its quote and limits are in that fraction and its trades
-        and cash in the currency (docs/knowledge/ibkr-orders.md), which nothing here converts."""
+        most a buy may pay."""
         buying = side is OrderSide.BUY
-        if buying and (rules.price_magnifier or 1) != 1:
-            return Priced(
-                None,
-                f"IBKR quotes it in 1/{rules.price_magnifier} of its currency, which is not built",
-            )
         band = self._band(quote, sigma)
         if isinstance(band, str):
             return Priced(None, band)

@@ -154,11 +154,13 @@ def listing_candidate(settings: ObliskConfig, listing: StockListing) -> Candidat
 
 def abroad_candidate(share: StockAbroad) -> Candidate:
     """A share abroad as IBKR's contract search is asked for it: that listing and no other of its
-    company, so that what is bought is what the screen ranked and priced."""
+    company, so that what is bought is what the screen ranked and priced. The holdings files write
+    a Nordic share class after a space and IBKR after a dot (``ERIC.B`` and ``NOVO.B``, bought on
+    paper on 2026-12-28)."""
     return Candidate(
         key=abroad_key(share.symbol),
         name=share.name,
-        listings=(Quoted(share.ticker, share.exchange, share.currency),),
+        listings=(Quoted(share.ticker.replace(" ", "."), share.exchange, share.currency),),
         country=share.country,
         weight=None,
         sources=("holdings",),

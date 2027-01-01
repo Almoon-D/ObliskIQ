@@ -1350,9 +1350,9 @@ sources:
       max_age_days: 550
     bars:
       # Names read per run, least recently read first; one Yahoo request each. Four runs a day
-      # read every listed name, some 3,800 in the US and 1,800 abroad, in about a day, and one run
-      # a day (a machine that is on for part of it) in about the age past which the screen leaves
-      # a name out. Yahoo refused a reader after about 2,300 names in twelve minutes (2026-12-23);
+      # read every listed name, some 3,800 in the US and 2,900 abroad, in a day or little more, and
+      # one run a day (a machine that is on for part of it) in just under the age past which the
+      # screen leaves a name out. Yahoo refused a reader after about 2,300 names in twelve minutes (2026-12-23);
       # a run asks for two thirds as many in about nineteen.
       max_symbols_per_run: 1500
       # Seconds between two requests (Yahoo throttles silently past about 100 symbols in 20
@@ -1372,11 +1372,14 @@ sources:
       # The shares listed outside the SEC's exchanges that the screen reads (DECISIONS D241): the
       # equity lines of the universe's holdings files on these IBKR exchanges. Each needs a venue
       # with a calendar, a Yahoo suffix and a currency the bot converts. Left out:
-      #   LSE, TASE: quoted in pence and agorot, which the bot does not order in yet;
       #   KSE, NSE, B3, Taiwan and the mainland's exchanges: no pair converts their currency (their
       #   companies are reached through `receipts`);
-      #   Brussels, Lisbon, Vienna, Dublin, the Nordics, Singapore, New Zealand: no venue here.
-      exchanges: [IBIS, SBF, AEB, BVME, BM, EBS, TSEJ, TSE, ASX, SEHK]
+      #   Helsinki, Dublin: IBKR sells no share there (docs/knowledge/ibkr.md, "Codes of the European
+      #   markets");
+      #   New Zealand: IBKR publishes no commission for it.
+      # London and Tel Aviv are quoted in pence and agorot (ibkr.price_units; DECISIONS D250).
+      exchanges: [IBIS, SBF, AEB, BVME, BM, EBS, LSE, SFB, CPH, OSE, ENEXT.BE, BVL, VSE, TSEJ, TSE,
+        ASX, SEHK, SGX, TASE]
       accounts_url_template: https://query2.finance.yahoo.com/ws/fundamentals-timeseries/v1/finance/timeseries/{symbol}
       # Yahoo's series. Its earnings per share are empty for these names (read 2026-12-28).
       inputs:
@@ -1388,7 +1391,7 @@ sources:
       # Two annual reports at least, whatever the month a year ends in.
       accounts_days: 900
       # Names read a run, one Yahoo request each at the bars' spacing (bars.request_spacing_
-      # seconds): the first pass takes about three runs. A name is read again after refresh_days;
+      # seconds): the first pass takes about five runs. A name is read again after refresh_days;
       # a report enters the screen that much late at most. Judgements.
       accounts_per_run: 600
       refresh_days: 30
@@ -1397,6 +1400,7 @@ sources:
       # them (read by stocks_abroad). A share of theirs without a lot held is not screened, and an
       # idea on it waits. VERIFY-LIVE(a purchase by the lot in Hong Kong).
       SEHK:
+        format: workbook
         # Free, 1.3 MB, one row a security; ISINs included, so an idea needs none by hand.
         url: https://www.hkex.com.hk/eng/services/trading/securities/securitieslists/ListOfSecurities.xlsx
         sheet: ListOfSecurities
@@ -1408,6 +1412,22 @@ sources:
         categories: [Equity, Real Estate Investment Trusts]
         # 2,795 stated both on 2027-01-01.
         min_shares: 2000
+        refresh_days: 7
+      SGX:
+        # Free, no login: the price list behind the exchange's own site. 100 units but for the
+        # shares above SGD 10, which went to 10 on 2026-10-05 (and to 1 above SGD 100); the
+        # exchange looks at them again each quarter.
+        format: prices
+        url: https://api.sgx.com/securities/v1.1?excludetypes=bonds&params=nc%2Cbl
+        code: nc
+        category: type
+        lot: bl
+        categories: [stocks, reits, businesstrusts]
+        isins_url: https://links.sgx.com/1.0.0/isin/1/latest
+        isins_code: CODE
+        isin: ISIN CODE
+        # 617 stated both on 2027-01-01.
+        min_shares: 400
         refresh_days: 7
     isins:
       # The ISIN of a share an idea names, which its tax lots are kept by (DECISIONS D248): what
@@ -1442,6 +1462,11 @@ sources:
         # Yahoo restates no ratio. The widest true premium read is 51 %; halving or doubling the
         # shares a unit moves the gap by at least as much.
         implausible_from: "0.60"
+      # The lines below that are in Europe and not in New York, at Seoul's price on 2026-12-30
+      # (docs/knowledge/emerging-lines.md): IBKR's symbol and exchange.
+      europe:
+        HY9H.F: {name: SK HYNIX INC, symbol: HY9H, exchange: FWB, currency: EUR}
+        SMSN.IL: {name: SAMSUNG ELECTRONICS CO LTD, symbol: SMSN, exchange: LSEIOB1, currency: USD}
       countries:
         CN:
           currency: HKD
@@ -1491,6 +1516,8 @@ sources:
             PKX: {home: 005490.KS, shares: "0.25"}
             SHG: {home: 055550.KS, shares: "1"}
             SKHY: {home: 000660.KS, shares: "0.1"}
+            HY9H.F: {home: 000660.KS, shares: "1"}
+            SMSN.IL: {home: 005930.KS, shares: "25"}
             SKM: {home: 017670.KS, shares: "0.5555555556"}
             WF: {home: 316140.KS, shares: "3"}
         TW:

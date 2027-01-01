@@ -71,12 +71,12 @@ async def test_refused_older_history_keeps_the_newest_bars(rig: MarketRig) -> No
     reader = rig.collector.backfill._history
     walk = reader.daily_between
 
-    async def refusing_older(conid: int, *, earliest: date, latest: date, exchange: Any) -> Any:
+    async def refusing_older(conid: int, *, latest: date, **kwargs: Any) -> Any:
         nonlocal calls
         calls += 1
         if latest < SESSION - timedelta(days=12):
             raise NoDataPermanentError("Chart data unavailable")
-        return await walk(conid, earliest=earliest, latest=latest, exchange=exchange)
+        return await walk(conid, latest=latest, **kwargs)
 
     reader.daily_between = refusing_older  # type: ignore[method-assign]
     collection = await rig.collector.backfill.run([target(rig, EMIM)])
@@ -252,7 +252,7 @@ async def test_the_chain_walk_keeps_its_expiry_cap_and_drops_unparseable_or_unwa
 def test_a_reference_price_is_never_a_non_positive_one() -> None:
     def quote(**kw: Any) -> Quote:
         fields: dict[str, Any] = dict.fromkeys(Quote.model_fields)
-        fields.update(conid=1, crossed=False, **kw)
+        fields.update(conid=1, crossed=False, price_magnifier=1, **kw)
         return Quote(**fields)
 
     assert reference_price(None) is None

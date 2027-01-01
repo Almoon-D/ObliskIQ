@@ -73,7 +73,7 @@ def test_the_shipped_table_has_the_pulse_roster_plus_eurex_and_tel_aviv(
     shipped_settings: ObliskConfig,
 ) -> None:
     venues = shipped_settings.venues
-    assert len(venues) == 28
+    assert len(venues) == 34
     assert {"XEUR", "XTAE"} <= set(venues)
     assert set(shipped_settings.synthetic_calendars) == {"CHIA", "XNSE", "XSHE", "XSPX"}
 
@@ -89,7 +89,9 @@ def test_the_roster_keeps_its_order_and_display_names(shipped_settings: ObliskCo
     ]  # fmt: skip
     assert by_region["Europe"] == [
         "London Stock Ex.", "Bolsa de Madrid", "Deutsche Börse Xetra", "Euronext Paris",
-        "Euronext Amsterdam", "Euronext Milán", "SIX Swiss Ex.", "Eurex",
+        "Euronext Amsterdam", "Euronext Milán", "SIX Swiss Ex.", "Nasdaq Estocolmo",
+        "Nasdaq Copenhague", "Euronext Oslo Børs", "Euronext Bruselas", "Euronext Lisboa",
+        "Bolsa de Viena", "Eurex",
     ]  # fmt: skip
     assert by_region["Asia"] == [
         "Tokyo Stock Ex.", "Hong Kong Ex.", "Shanghai Stock Ex.", "Shenzhen Stock Ex.",
@@ -145,7 +147,9 @@ def test_every_unverified_value_says_where_it_came_from(shipped_settings: Oblisk
         for key, entry in section.items():
             source = entry.source
             assert source.origin, key
-    assert all(entry.source.verify_live for entry in shipped_settings.ibkr_exchanges.values())
+    codes = shipped_settings.ibkr_exchanges.items()
+    traded = {"SFB", "CPH", "ENEXT.BE", "BVL", "VSE"}  # bought and sold on paper, December 2026
+    assert {code for code, entry in codes if not entry.source.verify_live} == traded
 
 
 def test_the_shipped_file_is_plain_data_a_person_can_read() -> None:

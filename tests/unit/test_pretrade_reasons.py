@@ -339,7 +339,9 @@ async def test_a_conversion_is_previewed_as_the_order_it_sends(rig: Any) -> None
     clearance = await cleared(rig, await conversion(rig, cash="1000"))
     (body,) = seen
     assert body["quantity"] == 1000
-    assert body == order_body(clearance.terms, coid=body["cOID"], account_id=body["acctId"])
+    assert body == order_body(
+        clearance.terms, coid=body["cOID"], account_id=body["acctId"], magnifier=1
+    )
 
 
 async def test_a_conversion_too_small_to_preview_is_refused(rig: Any) -> None:
@@ -1031,6 +1033,88 @@ async def test_reason_price_cap(rig: Any) -> None:
     assert isinstance(above, PretradeRefusal)
     assert above.codes == ("price_cap",)
     assert isinstance(await repriced("99.98"), PretradeClearance)
+
+
+# ── a share IBKR quotes in a fraction of its currency (DECISIONS D250) ──
+
+
+def in_pence(rig: Any, *, confirmed: bool) -> None:
+    """Quote the test stock in London's pence, in an account that holds pounds."""
+    describe(rig, STOCK, currency="GBP")
+    rig.broker.rules_by_conid[STOCK] = rig.broker.rules_answer | {
+        "incrementRules": [{"lowerEdge": 0.0, "increment": 1}],
+        "priceMagnifier": 100,
+    }
+    rig.broker.quote(STOCK, bid="9990", ask="10010", last="10000")
+    rig.broker.cash["GBP"] = (Decimal(20000), Decimal("1.15"))
+    rig.broker.whatif_answer = whatif_answer("1001.00", "GBP")
+    settings = with_fractions(rig.settings, ["GBP"] if confirmed else [])
+    rig.make_gate(settings=settings)
+
+
+def with_fractions(settings: ObliskConfig, confirmed: list[str]) -> ObliskConfig:
+    pricing = settings.execution.pricing.model_copy(update={"confirmed_fractions": confirmed})
+    execution = settings.execution.model_copy(update={"pricing": pricing})
+    return settings.model_copy(update={"execution": execution})
+
+
+async def test_reason_price_unit(rig: Any) -> None:
+    in_pence(rig, confirmed=False)
+    stored = await rig.staged()
+    answer = await refused(rig, stored, Reason.PRICE_UNIT)
+    assert answer.codes == ("price_unit",)
+    assert "no paper round trip has confirmed" in answer.reason
+    in_pence(rig, confirmed=True)
+    clearance = await cleared(rig, stored)
+    assert (clearance.currency, clearance.notional) == ("GBP", Decimal(1000))
+    assert clearance.notional_base == Decimal(1150)
+    placed = await rig.boundary.place(stored.intent.intent_id, clearance)
+    assert placed.status is PlacementStatus.PLACED
+    assert rig.broker.whatifs[-1]["price"] == 10000  # pence, where the intent says 100 pounds
+    (order,) = rig.broker.orders.values()
+    assert order.price == Decimal(10000)
+
+
+async def test_the_round_trip_that_confirms_a_fraction_does_not_wait_for_itself(rig: Any) -> None:
+    in_pence(rig, confirmed=False)
+    await cleared(rig, await rig.staged(), owner_test=True)
+
+
+async def test_what_is_held_in_an_unconfirmed_fraction_can_always_be_sold(rig: Any) -> None:
+    in_pence(rig, confirmed=False)
+    rig.broker.hold(STOCK, "10", "GBP")
+    await rig.assign(STOCK)
+    await cleared(rig, await rig.staged(side=OrderSide.SELL, role=IntentRole.EXIT))
+
+
+@pytest.mark.parametrize(
+    ("amount", "says"),
+    [
+        ("100001.00", "IBKR values the order at 100000.00 GBP and the bot at 1000"),
+        ("11.00", "IBKR values the order at 10.00 GBP and the bot at 1000"),
+        ("0", "gives no value to check its unit by"),
+    ],
+)
+async def test_a_preview_in_another_unit_refuses_the_buy(rig: Any, amount: str, says: str) -> None:
+    """The broker's own sum catches a conversion that is wrong a hundred times over."""
+    in_pence(rig, confirmed=True)
+    rig.broker.whatif_answer = whatif_answer(amount, "GBP")
+    answer = await refused(rig, await rig.staged(), Reason.PRICE_UNIT)
+    assert says in answer.reason
+
+
+async def test_a_share_wrongly_taken_as_quoted_in_pounds_is_caught_by_the_preview(rig: Any) -> None:
+    """Rules that leave the fraction out: the quote passes as pounds and IBKR's sum does not."""
+    in_pence(rig, confirmed=True)
+    rig.broker.rules_by_conid[STOCK].pop("priceMagnifier")
+    answer = await refused(rig, await rig.staged(limit="10000"), Reason.PRICE_UNIT)
+    assert "IBKR values the order at 1000.00 GBP and the bot at 100000" in answer.reason
+
+
+async def test_a_quote_whose_unit_cannot_be_read_is_no_quote(rig: Any) -> None:
+    in_pence(rig, confirmed=True)
+    rig.broker.rules_by_conid[STOCK] |= {"priceMagnifier": 1000}
+    await refused(rig, await rig.staged(), Reason.QUOTE_POLICY)
 
 
 def test_every_reason_code_has_its_test() -> None:

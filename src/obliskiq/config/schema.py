@@ -505,6 +505,12 @@ class ObliskConfig(FrozenModel):
             for code in sorted(self.sources.stocks.lots)
             if code not in self.ibkr_exchanges
         ]
+        problems += [
+            f"sources.stocks.receipts.europe: {symbol}'s exchange {line.exchange} is not in "
+            "ibkr_exchanges"
+            for symbol, line in self.sources.stocks.receipts.europe.items()
+            if line.exchange not in self.ibkr_exchanges
+        ]
         return problems
 
     def _outlook_problems(self) -> list[str]:

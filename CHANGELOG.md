@@ -5,6 +5,28 @@ All notable changes to ObliskIQ are recorded here. The format follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Every version below 1.0.0 is a
 pre-release; the release workflow publishes each version's section as its release notes.
 
+## [1.36.0] - 2027-01-01
+
+Nine more markets for the stock search and for the bot's orders (D250). No migration.
+
+### Added
+
+- The stock screen also ranks the shares of London, Tel Aviv, Stockholm, Copenhagen, Oslo, Brussels, Lisbon, Vienna and
+  Singapore, each with its hours, commission, taxes and currency. On real data of 1 January it ranks 588 more companies.
+- Prices IBKR quotes in pence or agorot are read and sent in pounds and shekels. IBKR's preview must value each such
+  purchase as the bot does, or it is not sent.
+- Singapore's shares go in the lot their exchange states, 100 units or 10, and carry the ISIN it gives.
+- `preflight --round-trip` may buy and sell back one share on paper in each of the new markets but Singapore.
+- The 1 % stamp duty on shares of Irish companies. The calendars of Singapore, Shanghai and Bombay for 2027.
+- SK hynix can be bought in Frankfurt and Samsung in London. Each is one more line of its company, compared with New York's
+  by what it costs to buy and sell, the premium included.
+
+### Changed
+
+- On paper and with real money a share quoted in pence or agorot is bought only after the owner confirms a paper round
+  trip in its currency (`execution.pricing.confirmed_fractions`).
+- The analyst's ideas start a new group in the forward record, since what they choose from is wider.
+
 ## [1.35.0] - 2027-01-01
 
 The live account's tax record takes what the account held before the bot, and its dividends and interest (D249).

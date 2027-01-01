@@ -51,17 +51,24 @@ THREE_FUND_WEIGHTS = {
 #: The venues the service's calendars cover: the universe directory's and the jobs' anchors.
 SERVICE_VENUES = (
     "XAMS",
+    "XBRU",
+    "XCSE",
     "XETR",
     "XHKG",
+    "XLIS",
     "XLON",
     "XMAD",
     "XMIL",
     "XNAS",
     "XNYS",
+    "XOSL",
     "XPAR",
+    "XSTO",
     "XSWX",
+    "XTAE",
     "XTKS",
     "XTSE",
+    "XWBO",
 )
 
 

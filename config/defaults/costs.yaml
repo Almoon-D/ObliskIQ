@@ -57,7 +57,7 @@ costs:
     # third-party exchange, clearing and regulatory fees included. The same page's direct-routing
     # column is twice the rate with higher minimums (docs/knowledge/costs.md).
     - id: europe_eur
-      venues: [XETR, XLON, XAMS, XPAR, XMIL, XSWX, XMAD]
+      venues: [XETR, XLON, XAMS, XPAR, XMIL, XSWX, XMAD, XBRU, XWBO]
       asset_classes: [stock, etf, etc]
       currency: EUR
       kind: fraction_of_value
@@ -65,9 +65,61 @@ costs:
       minimum: "3.00"
       maximum_fraction_of_value: null
       up_to_face: null
-      scope_note: EUR-denominated shares, ETFs and ETCs on Xetra, the LSE, Euronext Amsterdam and Paris, Borsa Italiana, SIX and Bolsa de Madrid, fixed pricing, SmartRouted (0.05 % of value, minimum EUR 3.00)
+      scope_note: EUR-denominated shares, ETFs and ETCs on Xetra, the LSE, Euronext Amsterdam and Paris, Borsa Italiana, SIX, Bolsa de Madrid, Euronext Brussels and Vienna, fixed pricing, SmartRouted (0.05 % of value, minimum EUR 3.00)
       source:
-        origin: IBKR published commission page "Stocks, ETFs and Warrants - Europe" (interactivebrokers.ie/en/pricing/commissions-stocks-europe.php), Fixed - IB SmartRouting column, read 2026-10-20; its Spain row read 2026-12-24
+        origin: IBKR published commission page "Stocks, ETFs and Warrants - Europe" (interactivebrokers.ie/en/pricing/commissions-stocks-europe.php), Fixed - IB SmartRouting column, read 2026-10-20; its Spain row read 2026-12-24, its Belgium and Austria rows 2027-01-01
+        verify_live: true
+    - id: portugal_eur
+      venues: [XLIS]
+      asset_classes: [stock, etf, etc]
+      currency: EUR
+      kind: fraction_of_value
+      rate: "0.0015"
+      minimum: "6.00"
+      maximum_fraction_of_value: null
+      up_to_face: null
+      scope_note: EUR-denominated shares, ETFs and ETCs in Lisbon, fixed pricing, SmartRouted (0.15 % of value, minimum EUR 6.00)
+      source:
+        origin: IBKR published commission page "Stocks, ETFs and Warrants - Europe" (interactivebrokers.ie/en/pricing/commissions-stocks-europe.php), Fixed - IB SmartRouting column, read 2027-01-01
+        verify_live: true
+    - id: sweden_sek
+      venues: [XSTO]
+      asset_classes: [stock, etf, etc]
+      currency: SEK
+      kind: fraction_of_value
+      rate: "0.0005"
+      minimum: "49.00"
+      maximum_fraction_of_value: null
+      up_to_face: null
+      scope_note: SEK-denominated shares, ETFs and ETCs in Stockholm, fixed pricing, SmartRouted (0.05 % of value, minimum SEK 49.00)
+      source:
+        origin: IBKR published commission page "Stocks, ETFs and Warrants - Europe" (interactivebrokers.ie/en/pricing/commissions-stocks-europe.php), Fixed - IB SmartRouting column, read 2027-01-01
+        verify_live: true
+    - id: denmark_dkk
+      venues: [XCSE]
+      asset_classes: [stock, etf, etc]
+      currency: DKK
+      kind: fraction_of_value
+      rate: "0.0005"
+      minimum: "49.00"
+      maximum_fraction_of_value: null
+      up_to_face: null
+      scope_note: DKK-denominated shares, ETFs and ETCs in Copenhagen, fixed pricing, SmartRouted (0.05 % of value, minimum DKK 49.00)
+      source:
+        origin: IBKR published commission page "Stocks, ETFs and Warrants - Europe" (interactivebrokers.ie/en/pricing/commissions-stocks-europe.php), Fixed - IB SmartRouting column, read 2027-01-01
+        verify_live: true
+    - id: norway_nok
+      venues: [XOSL]
+      asset_classes: [stock, etf, etc]
+      currency: NOK
+      kind: fraction_of_value
+      rate: "0.0005"
+      minimum: "49.00"
+      maximum_fraction_of_value: null
+      up_to_face: null
+      scope_note: NOK-denominated shares, ETFs and ETCs in Oslo, fixed pricing, SmartRouted (0.05 % of value, minimum NOK 49.00)
+      source:
+        origin: IBKR published commission page "Stocks, ETFs and Warrants - Europe" (interactivebrokers.ie/en/pricing/commissions-stocks-europe.php), Fixed - IB SmartRouting column, read 2027-01-01
         verify_live: true
     - id: europe_usd
       venues: [XLON, XAMS, XSWX]
@@ -293,6 +345,20 @@ costs:
       note: Not charged on securities of newly listed companies for three years from listing (HM Treasury policy paper, 2025-11-26); the estimate ignores that relief and so errs high.
       source:
         origin: gov.uk HMRC Stamp Taxes on Shares Manual, read 2026-10-09
+        verify_live: true
+    - id: ie_stamp_duty
+      issuer_country: IE
+      venue: null
+      asset_classes: [stock]
+      sides: [buy]
+      rate: "0.01"
+      effective_from: null
+      needs_issuer_list: false
+      provision: Stamp Duties Consolidation Act 1999, Schedule 1 (conveyance or transfer of stocks or marketable securities, 1 %), owed on shares of companies incorporated in Ireland wherever they trade
+      confirmation: secondary
+      note: Lines traded in New York through its depositary are exempt; the estimate ignores that and so errs high.
+      source:
+        origin: IBKR published "Summary of Third Party Transaction Fees" (Ireland, and Irish shares on the LSE, 1 %), read 2027-01-01
         verify_live: true
     - id: hk_stamp_duty
       # It follows the share register in Hong Kong, whatever country the company is of: most

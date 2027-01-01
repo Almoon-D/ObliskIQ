@@ -303,9 +303,12 @@ class CapitalReader:
         self, found: UnitValue, cash: CashRead, positions: PositionsRead
     ) -> UnitValue | None:
         """``found`` at IBKR's own mark of the position; ``None`` without one (0 is IBKR's way of
-        having none)."""
+        having none), and in a currency IBKR quotes some shares of in a fraction, where the mark's
+        unit is not known (``ibkr.price_units``). VERIFY-LIVE(the unit of a position's mark)."""
         held = next((p for p in positions.positions if p.conid == found.conid and p.quantity), None)
         if held is None or held.currency is None or not held.market_value:
+            return None
+        if held.currency in self._settings.ibkr.price_units.fractions:
             return None
         rate = await self._valuer.rate(held.currency, cash)
         unit = held.market_value / held.quantity

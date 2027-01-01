@@ -450,19 +450,20 @@ wheels = [
 
 [[package]]
 name = "exchange-calendars"
-version = "4.13.3"
+version = "4.13.5"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "korean-lunar-calendar" },
     { name = "numpy" },
     { name = "pandas" },
     { name = "pyluach" },
+    { name = "python-dateutil" },
     { name = "toolz" },
     { name = "tzdata" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/de/8e/a18a7993d9b0c8d63f7d630cae8e18c18c5d87a1cdfac59e3a03bf6c5f7c/exchange_calendars-4.13.3.tar.gz", hash = "sha256:e4280cb77f58b32123ee1049018872533483bcecca70f74a5bc7fde2a6c73183", size = 4168413, upload-time = "2026-11-14T15:25:38.282Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/65/b5/685a60af9f849d3e667254185f680f23aa4286a2146ccbf66ee35cdc4eb7/exchange_calendars-4.13.5.tar.gz", hash = "sha256:d8addc426a2a099c13087ca7436daa6ec77721555d38bd843fc06b4db07c9709", size = 4216393, upload-time = "2026-12-31T12:13:06.572Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/08/aa/aeb1e48faeca17e63487b959de88cb15003dfe5f872fe09f9168cf7fae47/exchange_calendars-4.13.3-py3-none-any.whl", hash = "sha256:02b95a738b3848ab9c52529330f84a15f76c765edeb7790cfbbf0d45d92cc2b5", size = 216086, upload-time = "2026-11-14T15:25:36.523Z" },
+    { url = "https://files.pythonhosted.org/packages/76/f8/9f4fcb7ab243f8b22f55dbc3883d44a792b821daeaae7a42098279ad91ac/exchange_calendars-4.13.5-py3-none-any.whl", hash = "sha256:7b21ab45c4bcca59ba215dda15816afd27a8f55478f9fea5def54109cf045f22", size = 216232, upload-time = "2026-12-31T12:13:05.228Z" },
 ]
 
 [[package]]
@@ -968,7 +969,7 @@ wheels = [
 
 [[package]]
 name = "obliskiq"
-version = "1.35.0"
+version = "1.36.0"
 source = { editable = "." }
 dependencies = [
     { name = "cryptography" },
@@ -1006,7 +1007,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "cryptography", specifier = ">=50,<51" },
-    { name = "exchange-calendars", specifier = ">=4.13.2,<5" },
+    { name = "exchange-calendars", specifier = ">=4.13.5,<5" },
     { name = "httpx", specifier = ">=0.28,<0.29" },
     { name = "mcp", specifier = ">=1.20,<2" },
     { name = "numpy", specifier = ">=2.3,<3" },

@@ -219,6 +219,7 @@ class PricingConfig(FrozenModel):
     start_ticks_inside_mid: NonNegativeInt
     max_reprices: NonNegativeInt
     reprice_interval_minutes: PositiveInt
+    confirmed_fractions: list[CurrencyCode]
 
 
 class LimitOffsetConfig(FrozenModel):

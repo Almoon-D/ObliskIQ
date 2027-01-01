@@ -156,7 +156,11 @@ execution:
     # IBKR's spot pairs a conversion trades (secType CASH), each as an ordinary limit order in
     # units of its base, routed SMART. Buying a pair sells its quote currency for its base;
     # selling it sells the base. Listed once it has filled both ways on paper: an instrument in a
-    # currency with no pair waits. docs/knowledge/ibkr-orders.md, "Currency conversion".
+    # currency with no pair waits. Two pairs are listed before they have: EUR.SEK filled one way,
+    # at 9 euros, and EUR.DKK never, while every major filled at once, and Stockholm and Copenhagen
+    # have no other way in. One that does not fill costs nothing: it expires and its buy waits.
+    # VERIFY-LIVE(EUR.SEK and EUR.DKK at 1,000 euros). docs/knowledge/ibkr-orders.md, "Currency
+    # conversion".
     pairs:
       - {symbol: EUR.USD, conid: 12087792, base: EUR, quote: USD}
       - {symbol: EUR.GBP, conid: 12087807, base: EUR, quote: GBP}
@@ -169,6 +173,9 @@ execution:
       - {symbol: EUR.ILS, conid: 44495104, base: EUR, quote: ILS}
       - {symbol: EUR.MXN, conid: 37890904, base: EUR, quote: MXN}
       - {symbol: EUR.NZD, conid: 47101302, base: EUR, quote: NZD}
+      - {symbol: EUR.NOK, conid: 39453434, base: EUR, quote: NOK}
+      - {symbol: EUR.SEK, conid: 37893488, base: EUR, quote: SEK}
+      - {symbol: EUR.DKK, conid: 39394687, base: EUR, quote: DKK}
     # The working balance kept in each foreign currency the account trades, beyond what its
     # pending orders need: room for fees, withholding and income paid in it. A judgement.
     buffer_base: "100"
@@ -213,6 +220,12 @@ execution:
     # calibrates them.
     max_reprices: 3
     reprice_interval_minutes: 5
+    # The currencies of `ibkr.price_units.fractions` whose shares quoted in a fraction (London's
+    # pence, Tel Aviv's agorot) the broker may be asked to buy. One enters once `obliskiq preflight
+    # --round-trip` bought and sold a share of it on paper at the price and for the cash expected
+    # (DECISIONS D250); until then such a share is bought in shadow only. Sales and stops never
+    # wait for it. VERIFY-LIVE(a round trip in pence and one in agorot).
+    confirmed_fractions: []
 
   # Protective exits (execution/protective.py, DECISIONS D67): stop-limits resting at the broker.
   protective:

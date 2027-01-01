@@ -21,10 +21,12 @@ the estimator returns `no_schedule` instead of a number.
 | `eurex_option` | EUR 1.50 per contract, no minimum | lite `config.yaml` @b1ebd49, documentation-derived | `VERIFY-LIVE(Eurex option commission)` |
 | `us_treasury` | 0.002 % of face, minimum USD 5 | `docs/MASTER_PLAN.md` §5.3 | `VERIFY-LIVE(US Treasury commission)` |
 | `eur_bond` | 0.1 % of face up to EUR 8,500, minimum EUR 1 | `docs/MASTER_PLAN.md` §5.3 | `VERIFY-LIVE(EUR bond tier)` |
-| `europe_eur` | 0.05 % of value, minimum EUR 3.00, on Xetra, the LSE, Euronext Amsterdam and Paris, Borsa Italiana, SIX and Madrid | IBKR's published page "Stocks, ETFs and Warrants – Europe", Fixed – IB SmartRouting `[IBKR ✓ 2026-10-20]`; its Spain row `[IBKR ✓ 2026-12-24]`: no tiered plan and no third-party fees there, EUR 4.00 minimum if routed directly | `VERIFY-LIVE(European commissions)` |
+| `europe_eur` | 0.05 % of value, minimum EUR 3.00, on Xetra, the LSE, Euronext Amsterdam, Paris and Brussels, Borsa Italiana, SIX, Madrid and Vienna | IBKR's published page "Stocks, ETFs and Warrants – Europe", Fixed – IB SmartRouting `[IBKR ✓ 2026-10-20]`; its Spain row `[IBKR ✓ 2026-12-24]`: no tiered plan and no third-party fees there, EUR 4.00 minimum if routed directly; its Belgium and Austria rows `[IBKR ✓ 2027-01-01]` | `VERIFY-LIVE(European commissions)` |
 | `europe_usd` | 0.05 % of value, minimum USD 4.00, on the LSE, Euronext Amsterdam and SIX | the same page | `VERIFY-LIVE(European commissions)` |
 | `lse_gbp` | 0.05 % of value, minimum GBP 3.00, on the LSE | the same page (United Kingdom) | `VERIFY-LIVE(European commissions)` |
 | `six_gbp`, `six_chf` | 0.05 % of value, minimum GBP 3.00 and CHF 5.00, on SIX | the same page (Switzerland) | `VERIFY-LIVE(European commissions)` |
+| `portugal_eur` | 0.15 % of value, minimum EUR 6.00, in Lisbon | the same page (Portugal) `[IBKR ✓ 2027-01-01]` | `VERIFY-LIVE(European commissions)` |
+| `sweden_sek`, `denmark_dkk`, `norway_nok` | 0.05 % of value, minimum SEK, DKK and NOK 49.00, in Stockholm, Copenhagen and Oslo | the same page (Sweden, Denmark, Norway) `[IBKR ✓ 2027-01-01]`; routed directly the minimum is 65, which a preview of 28 December for Novo Nordisk showed | `VERIFY-LIVE(European commissions)` |
 | `canada_cad` | CAD 0.01 a share, minimum CAD 1.00, at most 0.5 % of value | IBKR's published page "Commissions Stocks", Fixed `[IBKR ✓ 2026-12-28]` | `VERIFY-LIVE(commissions outside Europe and the US)` |
 | `mexico_mxn`, `israel_ils` | 0.10 % of value, minimum MXN 60.00 and ILS 15.00 | the same page | the same |
 | `japan_jpy`, `australia_aud`, `singapore_sgd`, `singapore_usd` | 0.08 % of value, minimum JPY 80, AUD 6.00, SGD 2.50 and USD 2.00 | the same page | the same |
@@ -160,7 +162,15 @@ the row's `verify_live` is cleared.
 | ES | Impuesto sobre las Transacciones Financieras, Ley 5/2020 | 0.2 %, purchases of shares of listed Spanish companies above EUR 1,000 million market capitalisation | 2021-01-16 | official: Ley 5/2020 (BOE-A-2020-12356) arts. 2.1 and 7 `[BOE ✓ 2026-10-21]`; the AEAT list of taxable issuers is published yearly, so the caller must say whether the issuer is on it (`needs_issuer_list`) |
 | FR | Taxe sur les transactions financieres, CGI art. 235 ter ZD | 0.4 %, purchases, above EUR 1,000 million | 2025-04-01 | secondary sources `[secondary ✓ 2026-10-09]`; amendments to raise the rate again for 2026 were tabled and whether any passed was not established, so the rate may be higher. BOFiP BOI-ANNX-000467 lists issuers |
 | IT | Financial transaction tax, Legge 228/2012 art. 1 c. 491–500 | **unknown** (`null`) | — | Legge 199/2025 art. 1 c. 29 raises comma 491's first-sentence rate from 0.2 % to 0.4 % for transfers from 2026-01-01 (c. 31) `[Normattiva ✓ 2026-10-22]`; the rate on regulated markets and MTFs (until 2025 half the standard rate, per secondary sources) and the side that owes it are in Legge 228/2012's own text, which Normattiva did not serve that day, so no rate is entered |
+| IE | Stamp duty, Stamp Duties Consolidation Act 1999 | 1 %, purchases of shares of companies incorporated in Ireland, wherever they trade | — | IBKR's "Summary of Third Party Transaction Fees" `[IBKR ✓ 2027-01-01]`. Lines in New York held through its depositary are exempt; the estimate ignores it and errs high |
 
+- **No tax on a purchase** in Austria, Portugal, Sweden, Denmark, Norway and Israel, and none for the owner in Belgium,
+  whose tax on stock-exchange transactions IBKR charges Belgian residents alone (the same summary `[IBKR ✓ 2027-01-01]`).
+- **Singapore:** none on a share bought on the exchange: the depository's electronic entry is exempt from stamp duty
+  `[IRAS ✓ 2027-01-01]`. IBKR's fixed commission there includes the exchange's fees `[IBKR ✓ 2027-01-01]`.
+- **Not modelled:** the UK's Panel levy, GBP 1.00 to 1.50 on an order above GBP 10,000. And an Irish company in London
+  (DCC, Grafton, Greencore) is filed under the United Kingdom in the iShares files, so 0.5 % is counted where
+  1 % is owed, until a share carries its ISIN.
 - A country with no row is **not modelled**: the estimate says `applies: false` and the leg
   carries the label `tax_not_modelled`. That is not the same as untaxed, and it is not a gap
   that blocks a total; the label is what tells a reader the figure leaves a tax out. Countries

@@ -133,7 +133,12 @@ def assemble(
     ``directory``: the one the caller already built, else the universe's)."""
     guard = client.guard
     orders = OrderClient(
-        client.session, settings, guard, StoreClearanceLedger(worker, now=now), now=now
+        client.session,
+        settings,
+        guard,
+        StoreClearanceLedger(worker, now=now),
+        units=client.price_units,
+        now=now,
     )
     book = IntentBook(worker, coid_max_length=settings.execution.orders.coid_max_length, now=now)
     modes = Modes(worker, settings, profile=guard.profile, data_dir=data_dir, now=now)
@@ -154,6 +159,8 @@ def assemble(
     )
     if directory is None:
         directory = UniverseDirectory.from_settings(settings)
+    for instrument in directory.instruments():
+        client.price_units.know(instrument.conid, instrument.currency)
     reader = IbkrAccountReader(client, orders, settings, now=now)
     gate = PretradeGate(
         settings,

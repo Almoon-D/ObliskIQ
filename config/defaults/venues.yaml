@@ -452,6 +452,194 @@ venues:
       lots:
         origin: "not sourced; an order's size follows IBKR's contract rules (size increment) at order time"
         verify_live: false
+  XSTO:
+    name: "Nasdaq Estocolmo"
+    region: Europe
+    timezone: Europe/Stockholm
+    settlement_sessions: 2
+    currencies: [SEK]
+    trading_permission: "Stocks: Sweden"
+    board_lot: null
+    phase_windows:
+      - {phase: opening_auction, anchor: session_open, start_offset_minutes: -15, end_offset_minutes: 0}
+      - {phase: closing_auction, anchor: session_close, start_offset_minutes: -5, end_offset_minutes: 0}
+    incident_source: {type: manual, scope: market_wide}
+    sources:
+      calendar:
+        origin: "exchange_calendars 4.13.3 calendar XSTO"
+        verify_live: false
+      phases:
+        origin: "Nasdaq's INET Nordic auctions fact sheet and European trading hours (nasdaq.com), read 2027-01-01: opening auction 08:45 to 09:00, closing auction the session's last five minutes"
+        verify_live: true
+      settlement:
+        origin: "CSDR art. 5(2), Regulation (EU) 909/2014: T+2; Regulation (EU) 2025/2075 moves it to T+1 from 2027-10-11"
+        verify_live: false
+      currencies:
+        origin: "the venue's local currency"
+        verify_live: false
+      permission:
+        origin: "IBKR's trading-permission settings, which group permissions by product and country; the name is this file's, and the account's grants are read in Session 9 (broker capabilities)"
+        verify_live: true
+      lots:
+        origin: "not sourced; an order's size follows IBKR's contract rules (size increment) at order time"
+        verify_live: false
+  XCSE:
+    name: "Nasdaq Copenhague"
+    region: Europe
+    timezone: Europe/Copenhagen
+    settlement_sessions: 2
+    currencies: [DKK]
+    trading_permission: "Stocks: Denmark"
+    board_lot: null
+    phase_windows:
+      - {phase: opening_auction, anchor: session_open, start_offset_minutes: -15, end_offset_minutes: 0}
+      - {phase: closing_auction, anchor: session_close, start_offset_minutes: -5, end_offset_minutes: 0}
+    incident_source: {type: manual, scope: market_wide}
+    sources:
+      calendar:
+        origin: "exchange_calendars 4.13.3 calendar XCSE"
+        verify_live: false
+      phases:
+        origin: "Nasdaq's INET Nordic auctions fact sheet and European trading hours (nasdaq.com), read 2027-01-01: opening auction 08:45 to 09:00, closing auction the session's last five minutes"
+        verify_live: true
+      settlement:
+        origin: "CSDR art. 5(2), Regulation (EU) 909/2014: T+2; Regulation (EU) 2025/2075 moves it to T+1 from 2027-10-11"
+        verify_live: false
+      currencies:
+        origin: "the venue's local currency"
+        verify_live: false
+      permission:
+        origin: "IBKR's trading-permission settings, which group permissions by product and country; the name is this file's, and the account's grants are read in Session 9 (broker capabilities)"
+        verify_live: true
+      lots:
+        origin: "not sourced; an order's size follows IBKR's contract rules (size increment) at order time"
+        verify_live: false
+  XOSL:
+    name: "Euronext Oslo Børs"
+    region: Europe
+    timezone: Europe/Oslo
+    settlement_sessions: 2
+    currencies: [NOK]
+    trading_permission: "Stocks: Norway"
+    board_lot: null
+    phase_windows:
+      - {phase: closing_auction, anchor: session_close, start_offset_minutes: 0, end_offset_minutes: 5}
+    incident_source: {type: manual, scope: market_wide}
+    sources:
+      calendar:
+        origin: "exchange_calendars 4.13.3 calendar XOSL"
+        verify_live: false
+      phases:
+        origin: "Oslo Børs notice of 2019-11 (mondovisione.com): continuous trading to 16:20, then a closing auction; its length as in Paris, not read"
+        verify_live: true
+      settlement:
+        origin: "CSDR in the EEA: T+2; Euronext Securities Oslo moves to T+1 with the EU on 2027-10-11 (its adaptation plan of 2026-06, read 2027-01-01)"
+        verify_live: false
+      currencies:
+        origin: "the venue's local currency"
+        verify_live: false
+      permission:
+        origin: "IBKR's trading-permission settings, which group permissions by product and country; the name is this file's, and the account's grants are read in Session 9 (broker capabilities). IBKR offers no direct route to Oslo and trades its shares on Nasdaq's OMXNO (FAQ 59335307, read 2027-01-01)"
+        verify_live: true
+      lots:
+        origin: "not sourced; an order's size follows IBKR's contract rules (size increment) at order time"
+        verify_live: false
+  XBRU:
+    name: "Euronext Bruselas"
+    region: Europe
+    timezone: Europe/Brussels
+    settlement_sessions: 2
+    currencies: [EUR]
+    trading_permission: "Stocks: Belgium"
+    board_lot: null
+    phase_windows:
+      - {phase: opening_auction, anchor: session_open, start_offset_minutes: -105, end_offset_minutes: 0}
+      - {phase: closing_auction, anchor: session_close, start_offset_minutes: 0, end_offset_minutes: 5}
+      - {phase: post_market, anchor: session_close, start_offset_minutes: 5, end_offset_minutes: 10}
+    incident_source: {type: manual, scope: market_wide}
+    sources:
+      calendar:
+        origin: "exchange_calendars 4.13.3 calendar XBRU"
+        verify_live: false
+      phases:
+        origin: "the phases of Euronext Paris, on the same trading platform and timetable (Euronext Instruction 4-01); not read for this venue"
+        verify_live: true
+      settlement:
+        origin: "CSDR art. 5(2), Regulation (EU) 909/2014: T+2; Regulation (EU) 2025/2075 moves it to T+1 from 2027-10-11"
+        verify_live: false
+      currencies:
+        origin: "the venue's local currency"
+        verify_live: false
+      permission:
+        origin: "IBKR's trading-permission settings, which group permissions by product and country; the name is this file's, and the account's grants are read in Session 9 (broker capabilities)"
+        verify_live: true
+      lots:
+        origin: "not sourced; an order's size follows IBKR's contract rules (size increment) at order time"
+        verify_live: false
+  XLIS:
+    name: "Euronext Lisboa"
+    region: Europe
+    timezone: Europe/Lisbon
+    settlement_sessions: 2
+    currencies: [EUR]
+    trading_permission: "Stocks: Portugal"
+    board_lot: null
+    phase_windows:
+      - {phase: opening_auction, anchor: session_open, start_offset_minutes: -105, end_offset_minutes: 0}
+      - {phase: closing_auction, anchor: session_close, start_offset_minutes: 0, end_offset_minutes: 5}
+      - {phase: post_market, anchor: session_close, start_offset_minutes: 5, end_offset_minutes: 10}
+    incident_source: {type: manual, scope: market_wide}
+    sources:
+      calendar:
+        origin: "exchange_calendars 4.13.3 calendar XLIS"
+        verify_live: false
+      phases:
+        origin: "the phases of Euronext Paris, on the same trading platform and timetable (Euronext Instruction 4-01); not read for this venue"
+        verify_live: true
+      settlement:
+        origin: "CSDR art. 5(2), Regulation (EU) 909/2014: T+2; Regulation (EU) 2025/2075 moves it to T+1 from 2027-10-11"
+        verify_live: false
+      currencies:
+        origin: "the venue's local currency"
+        verify_live: false
+      permission:
+        origin: "IBKR's trading-permission settings, which group permissions by product and country; the name is this file's, and the account's grants are read in Session 9 (broker capabilities)"
+        verify_live: true
+      lots:
+        origin: "not sourced; an order's size follows IBKR's contract rules (size increment) at order time"
+        verify_live: false
+  XWBO:
+    name: "Bolsa de Viena"
+    region: Europe
+    timezone: Europe/Vienna
+    settlement_sessions: 2
+    currencies: [EUR]
+    trading_permission: "Stocks: Austria"
+    board_lot: null
+    phase_windows:
+      - {phase: opening_auction, anchor: session_open, start_offset_minutes: -5, end_offset_minutes: 0}
+      - {phase: closing_auction, anchor: session_close, start_offset_minutes: 0, end_offset_minutes: 5}
+      - {phase: post_market, anchor: session_close, start_offset_minutes: 5, end_offset_minutes: 15}
+    incident_source: {type: manual, scope: market_wide}
+    sources:
+      calendar:
+        origin: "exchange_calendars 4.13.3 calendar XWBO"
+        verify_live: false
+      phases:
+        origin: "Wiener Börse trading hours (wienerborse.at), read 2027-01-01: ATX opening auction 08:55 to 09:00, closing auction 17:30 to 17:35, trade at close to 17:45"
+        verify_live: true
+      settlement:
+        origin: "CSDR art. 5(2), Regulation (EU) 909/2014: T+2; Regulation (EU) 2025/2075 moves it to T+1 from 2027-10-11"
+        verify_live: false
+      currencies:
+        origin: "the venue's local currency"
+        verify_live: false
+      permission:
+        origin: "IBKR's trading-permission settings, which group permissions by product and country; the name is this file's, and the account's grants are read in Session 9 (broker capabilities)"
+        verify_live: true
+      lots:
+        origin: "not sourced; an order's size follows IBKR's contract rules (size increment) at order time"
+        verify_live: false
   XTKS:
     name: "Tokyo Stock Ex."
     region: Asia
@@ -673,7 +861,7 @@ venues:
     name: "Tel Aviv Stock Ex."
     region: Asia
     timezone: Asia/Tel_Aviv
-    settlement_sessions: null
+    settlement_sessions: 1
     currencies: [ILS]
     trading_permission: "Stocks: Israel"
     board_lot: null
@@ -687,8 +875,8 @@ venues:
         origin: "none modelled: no source for TASE auction windows"
         verify_live: true
       settlement:
-        origin: "not sourced: nothing is bought on TASE, so no sale is planned there and the planner refuses one (settlement_sessions null)"
-        verify_live: true
+        origin: "Clearstream's market guide, Israel, settlement process (clearstream.com), read 2027-01-01: exchange trades settle T+1, shares and cash"
+        verify_live: false
       currencies:
         origin: "the venue's local currency"
         verify_live: false
@@ -743,7 +931,7 @@ venues:
     incident_source: {type: manual, scope: market_wide}
     sources:
       calendar:
-        origin: "exchange_calendars 4.13.2 calendar XSES"
+        origin: "exchange_calendars 4.13.5 calendar XSES, whose holidays and half days of 2027 come from the ministry of manpower and the exchange"
         verify_live: false
       phases:
         origin: "market-pulse-bot config/exchanges.yaml @900dbf4: offsets as source-checked there; not re-verified here"
@@ -758,7 +946,7 @@ venues:
         origin: "IBKR's trading-permission settings, which group permissions by product and country; the name is this file's, and the account's grants are read in Session 9 (broker capabilities)"
         verify_live: true
       lots:
-        origin: "not sourced; an order's size follows IBKR's contract rules (size increment) at order time"
+        origin: "share by share, from the exchange's price list (sources.stocks.lots)"
         verify_live: false
   XASX:
     name: "Australian Securities Ex."
@@ -953,8 +1141,8 @@ lunch_breaks:
     start: "12:00"
     end: "13:00"
     source:
-      origin: "market-pulse-bot README @900dbf4, citing the SGX Rulebook mid-day break; exchange_calendars 4.13.2 documents that it skips this break"
-      verify_live: true
+      origin: "SGX-ST's rulebook, trading hours: a mid-day break from 12:00 to 13:00 (rulebook.sgx.com/node/5671), read 2027-01-01; exchange_calendars 4.13.5 documents that it skips this break"
+      verify_live: false
 
 # A regular close that moves while another market observes daylight saving. `close` replaces
 # the library's close on those days.
@@ -1040,6 +1228,48 @@ ibkr_exchanges:
     source:
       origin: "lite's universe.yaml option_exchange FTA, [MCP ✓ 2026-08-24] (lite @b1ebd49)"
       verify_live: true
+  # Two books that trade within the hours of the venue they are mapped to, in its commission row:
+  # Frankfurt's specialists (8:00 to 22:00) and London's international order book, in dollars.
+  FWB:
+    venue: XETR
+    source:
+      origin: "HY9H 517397504 in IBKR's contract search [MCP ✓ 2027-01-01]; hours on live.deutsche-boerse.com/handelszeiten, read 2027-01-01"
+      verify_live: true
+  LSEIOB1:
+    venue: XLON
+    source:
+      origin: "SMSN 16520545 in IBKR's contract search [MCP ✓ 2027-01-01]; hours aligned with the main market's, the exchange's introduction to the book (lseg.com), read 2027-01-01"
+      verify_live: true
+  SFB:
+    venue: XSTO
+    source:
+      origin: "paper trades of 2026-12-28 (ERIC.B); VOLV.B 917920 in IBKR's contract search [MCP ✓ 2027-01-01]"
+      verify_live: false
+  CPH:
+    venue: XCSE
+    source:
+      origin: "paper trades of 2026-12-28 (NOVO.B 652806383); MAERSK.B 12605265 in IBKR's contract search [MCP ✓ 2027-01-01]"
+      verify_live: false
+  OSE:
+    venue: XOSL
+    source:
+      origin: "EQNR 12492456 in IBKR's contract search [MCP ✓ 2027-01-01]; Oslo, where OSE.JPN is Osaka"
+      verify_live: true
+  ENEXT.BE:
+    venue: XBRU
+    source:
+      origin: "paper trades of 2026-12-24 (ABI 251259604); KBC 917964 in IBKR's contract search [MCP ✓ 2027-01-01]"
+      verify_live: false
+  BVL:
+    venue: XLIS
+    source:
+      origin: "paper trades of 2026-12-24 (EDP 12600162); GALP 41512469 in IBKR's contract search [MCP ✓ 2027-01-01]"
+      verify_live: false
+  VSE:
+    venue: XWBO
+    source:
+      origin: "paper trades of 2026-12-28 (OMV 3306504), the same conid in IBKR's contract search [MCP ✓ 2027-01-01]"
+      verify_live: false
   LSE:
     venue: XLON
     source:
@@ -1079,6 +1309,11 @@ ibkr_exchanges:
     venue: XHKG
     source:
       origin: "docs/SESSION_PROMPTS.md Session 2: listing venue to venue profile"
+      verify_live: true
+  SGX:
+    venue: XSES
+    source:
+      origin: "D05 15785538 in IBKR's contract search [MCP ✓ 2027-01-01], bought and sold on paper as 100 units on SGX [LIVE ✓ 2026-12-24 paper]"
       verify_live: true
   ASX:
     venue: XASX

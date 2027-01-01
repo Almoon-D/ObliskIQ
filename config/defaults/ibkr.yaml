@@ -150,6 +150,16 @@ ibkr:
     # matched against each row's sections instead.
     send_sec_type: false
 
+  price_units:
+    # The currencies IBKR quotes some listings of in a fraction, and how many of it make one:
+    # London's pence and Tel Aviv's agorot, read in the contracts' rules (`priceMagnifier`) on
+    # 2026-12-24 (docs/knowledge/ibkr-orders.md). A contract in any other currency is taken as
+    # quoted in it; one in these is asked, and another fraction than the one here is refused.
+    fractions: {GBP: 100, ILS: 100}
+    # Calendar days of daily bars read, beside a quote, to tell which unit such a contract's bars
+    # come in: enough to hold a close across the longest holidays.
+    bars_probe_days: 14
+
   history:
     # IBKR documents at most 1000 points per call; the chunk size is probed instead of trusted.
     # The probe asks for this span of calendar days; the bars that come back size the chunk.
@@ -270,7 +280,11 @@ ibkr:
       # EXV1 and XDWD (Xetra ETFs), 4GLD (Xetra ETC), FCX (NYSE share), SAN (Madrid share), ASML
       # (Amsterdam share), TTE (Paris share), XUTD (Xetra US Treasury bond ETF) and TIUP (Xetra
       # inflation-linked bond ETF): one product of each kind the bot buys, on each venue it uses.
-      conids: [89005163, 163606916, 50784405, 7089, 30314144, 117589399, 29612193, 220580484, 255605037]
+      # Then a share of each market the stock screen adds (DECISIONS D250): VOD (London, in pence),
+      # TEVA (Tel Aviv, in agorot), ERIC.B (Stockholm), NOVO.B (Copenhagen), EQNR (Oslo), ABI
+      # (Brussels), EDP (Lisbon) and OMV (Vienna). VERIFY-LIVE(a round trip of each).
+      conids: [89005163, 163606916, 50784405, 7089, 30314144, 117589399, 29612193, 220580484, 255605037,
+        140148322, 160213127, 917845, 652806383, 12492456, 251259604, 12600162, 3306504]
       # SPY (US ETF options), FCX (US share options).
       option_underlyings: [756733, 7089]
       # Units bought and sold: shares, or option contracts. QUOTED.

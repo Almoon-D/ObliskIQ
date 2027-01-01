@@ -17,6 +17,9 @@ What it guarantees on its own, whoever calls it:
   session reads the list once before the read that counts; a failed pre-read places nothing.
   A write is sent once (``retry=False``): one that may have reached the broker is reported as
   ``unknown``, and the next attempt looks the cOID up first.
+* **Prices in IBKR's unit.** Terms are in the currency; the limit and the stop are turned into the
+  unit IBKR quotes the contract in (:mod:`~obliskiq.ibkr.units`) as the body is built. An order
+  whose unit cannot be read is not sent.
 * **Warnings are answered by policy.** Each warning (``/iserver/reply``) is put to the caller's
   decider; anything it does not confirm is declined, the cOID is looked up and any listed order
   cancelled. IBKR requires the answer before any other request, so one placement runs at a time.
@@ -82,6 +85,7 @@ from .order_decode import (
     snapshot_flag,
 )
 from .session import BrokerSession
+from .units import WHOLE, PriceUnits, as_quoted
 
 log = get_logger("ibkr.orders")
 
@@ -152,8 +156,9 @@ def _conversion_units(terms: OrderTerms) -> Decimal:
     return units
 
 
-def order_body(terms: OrderTerms, *, coid: str, account_id: str) -> dict[str, Any]:
-    """The order as IBKR's ``orders`` endpoint takes it. Every order type it emits is capped.
+def order_body(terms: OrderTerms, *, coid: str, account_id: str, magnifier: int) -> dict[str, Any]:
+    """The order as IBKR's ``orders`` endpoint takes it. Every order type it emits is capped. Its
+    prices go in the unit IBKR quotes the contract in, ``magnifier`` to one of the currency.
 
     A currency conversion is an ordinary limit order on the pair, in units of its base currency:
     IBKR refuses its own conversion flag (``isCcyConv``) without a reason (DECISIONS D237).
@@ -168,11 +173,11 @@ def order_body(terms: OrderTerms, *, coid: str, account_id: str) -> dict[str, An
     body["outsideRTH"] = False
     if price.kind == "stop_limit":
         body["orderType"] = "STOP_LIMIT"
-        body["price"] = _number(price.limit)
-        body["auxPrice"] = _number(price.stop)
+        body["price"] = _number(as_quoted(price.limit, magnifier))
+        body["auxPrice"] = _number(as_quoted(price.stop, magnifier))
     else:
         body["orderType"] = "LMT"
-        body["price"] = _number(price.limit)
+        body["price"] = _number(as_quoted(price.limit, magnifier))
         if price.kind == "algo":
             body["strategy"] = price.strategy
             body["strategyParameters"] = {p.name: p.value for p in price.parameters}
@@ -282,9 +287,11 @@ class OrderClient:
         guard: AccountGuard,
         ledger: ClearanceLedger,
         *,
+        units: PriceUnits,
         now: Callable[[], datetime] = utc_now,
     ) -> None:
         self._session = session
+        self._units = units
         self._orders = settings.execution.orders
         self._guard = guard
         self._ledger = ledger
@@ -312,6 +319,19 @@ class OrderClient:
         self._guard.check_prefix()
         return self._guard.account_id
 
+    async def _magnifier(self, terms: OrderTerms) -> int:
+        """The unit the order's prices are sent in; refuses an order whose unit cannot be read."""
+        if terms.conversion:
+            return WHOLE
+        try:
+            return await self._units.magnifier(terms.conid)
+        except IbkrError as exc:
+            raise WriteRefusedError(
+                "price_unit_unread",
+                f"the unit IBKR takes its limit in cannot be read: "
+                f"{self._session.redact(str(exc))}",
+            ) from exc
+
     async def _write(self, method: str, path: str, label: str, body: Any = None) -> Any:
         self._account()
         return await self._session.request(method, path, json_body=body, label=label, retry=False)
@@ -321,7 +341,9 @@ class OrderClient:
     async def whatif(self, terms: OrderTerms, *, coid: str) -> WhatIf:
         """Preview an order: cost, equity and margin effect, and IBKR's warning, if any."""
         account = self._account()
-        body = {"orders": [order_body(terms, coid=coid, account_id=account)]}
+        magnifier = await self._magnifier(terms)
+        order = order_body(terms, coid=coid, account_id=account, magnifier=magnifier)
+        body = {"orders": [order]}
         answer = await self._session.request(
             "POST",
             WHATIF_PATH.format(account=account),
@@ -485,11 +507,13 @@ class OrderClient:
                     detail="the broker already lists this cOID; nothing was sent",
                     lookup=lookup,
                 )
+            magnifier = await self._magnifier(terms)
             await last_check()
             await self._ledger.spend(
                 clearance, action=ClearanceAction.PLACE, order_id=None, terms=terms
             )
-            body = {"orders": [order_body(terms, coid=coid, account_id=account)]}
+            order = order_body(terms, coid=coid, account_id=account, magnifier=magnifier)
+            body = {"orders": [order]}
             answer = await self._submit(
                 "POST", PLACE_PATH.format(account=account), PLACE_PATH, body
             )
@@ -512,11 +536,12 @@ class OrderClient:
         account = self._account()
         self._check_binding(clearance, coid=coid, action=ClearanceAction.MODIFY)
         async with self._submitting:
+            magnifier = await self._magnifier(terms)
             await last_check()
             await self._ledger.spend(
                 clearance, action=ClearanceAction.MODIFY, order_id=order_id, terms=terms
             )
-            body = order_body(terms, coid=coid, account_id=account)
+            body = order_body(terms, coid=coid, account_id=account, magnifier=magnifier)
             answer = await self._submit(
                 "POST", ORDER_PATH.format(account=account, order_id=order_id), ORDER_PATH, body
             )

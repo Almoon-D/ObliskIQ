@@ -143,7 +143,7 @@ def _order_terms(draw: st.DrawFn) -> OrderTerms:
 
 
 def _body(order_terms: OrderTerms) -> dict[str, Any]:
-    return order_body(order_terms, coid="c", account_id="DU1")
+    return order_body(order_terms, coid="c", account_id="DU1", magnifier=1)
 
 
 @given(_order_terms(), _order_terms())

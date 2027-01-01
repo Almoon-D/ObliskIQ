@@ -454,6 +454,9 @@ YAHOO_ADJ_CLOSE: Final = "Adj Close"
 YAHOO_DIVIDENDS: Final = "Dividends"
 YAHOO_VOLUME: Final = "Volume"
 YAHOO_SPLITS: Final = "Stock Splits"
+#: Where :func:`yfinance_history` leaves the unit Yahoo quotes the listing in, on the frame's
+#: ``attrs``: a currency's code, or a fraction's (``GBp``).
+YAHOO_CURRENCY: Final = "currency"
 
 
 def _volume(row: _Row) -> float | None:
@@ -463,6 +466,12 @@ def _volume(row: _Row) -> float | None:
     except KeyError, TypeError, ValueError:
         return None
     return None if math.isnan(volume) or volume < 0 else volume
+
+
+def yahoo_unit(frame: YahooFrame) -> str | None:
+    """The unit Yahoo says it quotes the history in; ``None`` where the answer does not say."""
+    stated = getattr(frame, "attrs", {}).get(YAHOO_CURRENCY)
+    return stated if isinstance(stated, str) and stated else None
 
 
 def yahoo_sessions(frame: YahooFrame, symbol: str) -> tuple[YahooBar, ...]:
@@ -516,14 +525,18 @@ def yfinance_history(symbol: str, start: date, end: date) -> YahooFrame:  # prag
     """The daily history yfinance serves (network; the loader runs it in a worker thread)."""
     import yfinance  # imported where the network is touched
 
-    frame: YahooFrame = yfinance.Ticker(symbol).history(
+    ticker = yfinance.Ticker(symbol)
+    frame = ticker.history(
         start=start.isoformat(),
         end=(end + timedelta(days=1)).isoformat(),
         interval="1d",
         auto_adjust=False,
         actions=True,
     )
-    return frame
+    if not frame.empty:  # the same answer's; asked of an empty one, yfinance would ask again
+        frame.attrs[YAHOO_CURRENCY] = ticker.history_metadata.get("currency")
+    answered: YahooFrame = frame
+    return answered
 
 
 class YahooJson(Protocol):

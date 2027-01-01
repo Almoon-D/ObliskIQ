@@ -81,7 +81,7 @@ from ..capital.planner import ReservationPlanner
 from ..capital.viability import IdeaSize, Viability
 from ..config.schema import ObliskConfig
 from ..data.candidates import resolve_candidate
-from ..data.stocks.receipts import receipt
+from ..data.stocks.receipts import Receipt, receipt
 from ..domain.filings import event_tags
 from ..domain.instrument import TradedInstrument
 from ..domain.orders import (
@@ -101,6 +101,7 @@ from ..domain.thesis import (
     LogKind,
     Thesis,
     ThesisGrade,
+    ThesisInstrument,
     ThesisSource,
     ThesisState,
 )
@@ -387,23 +388,26 @@ class ThesisRebalancer:
         return {currency: found.outlook(currency) for currency in sorted(traded)}
 
     def _premiums(self, store: Store, theses: Sequence[Thesis], today: date) -> dict[int, Kept]:
-        """What each thesis on a line in New York keeps of its price. Another exchange may use the
-        same ticker: ``LI`` is Li Auto there and Klépierre in Paris."""
+        """What each thesis on a line away from its home market keeps of its price."""
         found = Premiums(store, self._settings, as_of=today)
-        return {
-            t.thesis_id: found.kept(t.instrument.symbol)
-            for t in theses
-            if t.instrument.listing_exchange in self._in_new_york
-        }
+        lines = ((t.thesis_id, self._line(t.instrument)) for t in theses)
+        return {thesis_id: found.kept(line.ticker) for thesis_id, line in lines if line is not None}
+
+    def _line(self, instrument: ThesisInstrument) -> Receipt | None:
+        """The line of ``stocks.receipts`` the instrument is. Another exchange may use the same
+        ticker: ``LI`` is Li Auto in New York and Klépierre in Paris."""
+        if instrument.abroad_symbol is not None:
+            return receipt(self._settings, instrument.abroad_symbol)
+        if instrument.listing_exchange in self._in_new_york:
+            return receipt(self._settings, instrument.symbol)
+        return None
 
     def _home_shares(self, theses: Sequence[Thesis]) -> dict[int, str]:
-        """The home share each pinned conid is, or is a line in New York of, by Yahoo's symbol."""
+        """The home share each pinned conid is, or is a line elsewhere of, by Yahoo's symbol."""
         found = {}
         for instrument in (t.instrument for t in theses):
-            home = instrument.abroad_symbol
-            if instrument.listing_exchange in self._in_new_york:
-                line = receipt(self._settings, instrument.symbol)
-                home = None if line is None else line.home
+            line = self._line(instrument)
+            home = instrument.abroad_symbol if line is None else line.home
             if instrument.conid is not None and home is not None:
                 found[instrument.conid] = home
         return found

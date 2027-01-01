@@ -20,9 +20,10 @@ one no fund holds is read as any other name of the SEC's list. Their earnings ar
 company's, times the shares a unit stands for, over what the unit costs in New York: the premium
 over the home share is paid in the rank, and the line says it. Where the home share can be bought
 too, the company's line is the one whose round trip of the floors' position costs least, with the
-part of its premium expected to go (``grid/stock_lines.py``). A line whose
-premium cannot be read, or whose shares changed since the ratios were (``receipts.read_on``), is
-not ranked.
+part of its premium expected to go (``grid/stock_lines.py``). The few lines in Europe of such
+companies (D250) are ranked with them, by the same rule of the cheapest. A line whose premium
+cannot be read, or whose shares changed since the ratios were (``receipts.read_on``), is not
+ranked.
 
 **The ranking.** The mean of three percentile ranks: cheapness (earnings per share over the last
 close), quality (gross profit over assets) and the trend of the name's industry (the 12-1 return,
@@ -121,7 +122,7 @@ class ScreenLine:
 
 @dataclass(frozen=True, slots=True)
 class CurrencyCount:
-    """How many of the shares abroad quoted in ``currency``, or of the lines in New York of a
+    """How many of the shares abroad quoted in ``currency``, or of the lines away from home of a
     ``currency``'s companies, are listed, pass and are ranked."""
 
     currency: str
@@ -150,7 +151,7 @@ class StockScreen:
     survivors_only_until: date | None = None
     #: The shares abroad, in the counts above too, by currency.
     abroad: tuple[CurrencyCount, ...] = field(default_factory=tuple)
-    #: The lines in New York, in the counts above too, by their home share's currency.
+    #: The lines away from home, by their home share's currency.
     receipts: tuple[CurrencyCount, ...] = field(default_factory=tuple)
 
 
@@ -211,7 +212,8 @@ def _of_receipt(listing: StockListing, line: Receipt) -> _Name:
     )
 
 
-def _of_abroad(share: StockAbroad, company: int | str) -> _Name:
+def _of_abroad(share: StockAbroad, company: int | str, line: Receipt | None) -> _Name:
+    """A share abroad; ``line``: what it stands for, when it is a company's line away from home."""
     return _Name(
         share.symbol,
         share.name,
@@ -219,10 +221,11 @@ def _of_abroad(share: StockAbroad, company: int | str) -> _Name:
         share.venue,
         share.currency,
         sector=share.sector,
-        pool=share.currency,
-        accounts=share.symbol,
+        pool=share.currency if line is None else RECEIPTS,
+        accounts=share.symbol if line is None else line.accounts,
         lot=share.lot,
         country=share.country,
+        receipt=line,
     )
 
 
@@ -344,10 +347,20 @@ class _Screen:
             if listing.ticker in known and known[listing.ticker].sector is not None
         }
         names = [lines.get(listing.ticker) or _of_sec(listing) for listing in listed]
-        # A home share is its line's company, so that one of them is ranked.
-        same = {n.receipt.home: n.company for n in lines.values() if n.receipt is not None}
+        # A home share and every line of it are one company, so that one of them is ranked.
+        same: dict[str | None, int | str] = {
+            n.receipt.home: n.company for n in lines.values() if n.receipt is not None
+        }
+        elsewhere = {
+            share.symbol: _of_abroad(share, same.setdefault(line.home, share.company), line)
+            for share in abroad.values()
+            if (line := known.get(share.symbol)) is not None
+        }
+        names += elsewhere.values()
         names += [
-            _of_abroad(share, same.get(share.symbol, share.company)) for share in abroad.values()
+            _of_abroad(share, same.get(share.symbol, share.company), None)
+            for share in abroad.values()
+            if share.symbol not in elsewhere
         ]
         start = months_before(as_of, self._config.trend_months)
         end = months_before(as_of, self._config.skip_months)
@@ -364,9 +377,13 @@ class _Screen:
             )
         passing = self.passing(names)
         self._traded = {found.name.ticker: found.traded for found in passing}
-        trends = self._industry_trends(start, end, abroad, lines)
+        trends = self._industry_trends(start, end, abroad, lines | elsewhere)
         inputs = self._inputs(passing, trends)
         ranked = self._rank(inputs)
+        at_home: dict[str, set[str]] = defaultdict(set)
+        for symbol, share in abroad.items():
+            if symbol not in elsewhere:
+                at_home[share.currency].add(symbol)
         began = stocks_repo.snapshot_as_of(store, as_of=as_of, first=True) or snapshot
         collected_from = began.known_at.date()
         loaded = start < collected_from
@@ -387,14 +404,14 @@ class _Screen:
             abroad=tuple(
                 CurrencyCount(
                     currency,
-                    listed=sum(share.currency == currency for share in abroad.values()),
-                    passing=sum(p.name.currency == currency for p in passing),
-                    ranked=sum(line.currency == currency for line in ranked),
+                    listed=len(shares),
+                    passing=sum(p.name.ticker in shares for p in passing),
+                    ranked=sum(line.ticker in shares for line in ranked),
                 )
-                for currency in sorted({share.currency for share in abroad.values()})
+                for currency, shares in sorted(at_home.items())
             ),
             receipts=_receipt_counts(
-                lines,
+                lines | elsewhere,
                 {p.name.ticker for p in passing},
                 {line.ticker for line in ranked},
             ),
@@ -534,11 +551,11 @@ class _Screen:
             growth = window_return(bars)
             if growth is None:
                 continue
-            if share is not None:
-                company: tuple[str, int | str] = (share.currency, share.company)
-                industry: str | None = share.sector
-            elif line is not None:
-                company, industry = (line.pool, line.company), line.sector
+            if line is not None:
+                company: tuple[str, int | str] = (line.pool, line.company)
+                industry: str | None = line.sector
+            elif share is not None:
+                company, industry = (share.currency, share.company), share.sector
             elif cik is not None:
                 company = (USD, cik)
                 division = self._config.division(sics.get(cik))
@@ -710,7 +727,7 @@ class _Screen:
 def _receipt_counts(
     lines: Mapping[str, _Name], passing: set[str], ranked: set[str]
 ) -> tuple[CurrencyCount, ...]:
-    """The lines in New York, by their home share's currency."""
+    """The lines away from home, by their home share's currency."""
     by_currency: dict[str, list[str]] = defaultdict(list)
     for ticker, name in lines.items():
         if name.receipt is not None:
@@ -778,7 +795,7 @@ def screen_summary(store: Store, settings: ObliskConfig, *, as_of: date) -> str:
     counts = ", ".join(f"{c.currency} {c.ranked} of {c.listed}" for c in screen.abroad)
     abroad = f" (ranked abroad: {counts})" if counts else ""
     lines = ", ".join(f"{c.currency} {c.ranked} of {c.listed}" for c in screen.receipts)
-    abroad += f" (ranked in New York for their home market: {lines})" if lines else ""
+    abroad += f" (ranked by a line away from home: {lines})" if lines else ""
     unread = f", {screen.unread} without a recent close" if screen.unread else ""
     return (
         f"stock screen (untested, D180): {screen.listed} names listed{abroad}, {left} left since "

@@ -611,7 +611,8 @@ def decode_rules(conid: int, is_buy: bool, body: Any) -> ContractRules:
         if edge is not None and step is not None and step > 0:
             increments.append(IncrementRule(lower_edge=edge, increment=step))
     algo_eligible = data.get("algoEligible")
-    magnifier = safe_int(data.get("priceMagnifier"), None)
+    stated = _text(data.get("priceMagnifier"))
+    magnifier = None if stated is None else safe_int(stated, 0)
     return ContractRules(
         conid=conid,
         is_buy=is_buy,

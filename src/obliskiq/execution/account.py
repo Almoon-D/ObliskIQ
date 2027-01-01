@@ -70,12 +70,14 @@ class CashRead:
 
 @dataclass(frozen=True, slots=True)
 class QuoteRead:
-    """A quote as evidence, the volatility the collar may widen with, and whether IBKR reports
-    the instrument halted."""
+    """A quote as evidence, in the instrument's currency, the volatility the collar may widen with,
+    whether IBKR reports the instrument halted, and how many of the units IBKR quotes it in make
+    one of its currency (100 for a share in pence)."""
 
     evidence: QuoteEvidence
     sigma: float | None
     halted: bool
+    magnifier: int = 1
 
 
 class AccountReader(Protocol):
@@ -149,7 +151,12 @@ def quote_read(quote: Quote, *, option: bool, read_at: datetime) -> QuoteRead:
     sigma = (
         _sigma(quote.implied_vol) if option else _sigma(quote.historical_vol_30d, quote.implied_vol)
     )
-    return QuoteRead(evidence=evidence, sigma=sigma, halted=quote.last_kind is LastKind.HALTED)
+    return QuoteRead(
+        evidence=evidence,
+        sigma=sigma,
+        halted=quote.last_kind is LastKind.HALTED,
+        magnifier=quote.price_magnifier,
+    )
 
 
 class IbkrAccountReader:

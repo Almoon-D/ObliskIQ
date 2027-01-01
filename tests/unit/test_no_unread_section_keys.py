@@ -45,6 +45,7 @@ SECTION_FILES = {
             "countries",
             "lines",
             "lots",
+            "europe",
         }
     ),
     "llm.yaml": frozenset({"providers", "models", "segments"}),

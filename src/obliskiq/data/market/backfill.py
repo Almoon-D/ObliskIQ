@@ -136,7 +136,11 @@ class Backfill:
         for index, (earliest, last) in enumerate(spans):
             try:
                 served = await self._history.daily_between(
-                    target.conid, earliest=earliest, latest=last, exchange=target.history_exchange
+                    target.conid,
+                    earliest=earliest,
+                    latest=last,
+                    exchange=target.history_exchange,
+                    as_quoted=target.data_only,
                 )
             except NoDataPermanentError:
                 if index == 0:
@@ -205,7 +209,11 @@ class Backfill:
     ) -> None:
         """Put the history as IBKR serves it now in place of the held one, and record the split."""
         served = await self._history.daily_between(
-            target.conid, earliest=floor, latest=latest, exchange=target.history_exchange
+            target.conid,
+            earliest=floor,
+            latest=latest,
+            exchange=target.history_exchange,
+            as_quoted=target.data_only,
         )
         bars = [
             bar

@@ -127,7 +127,14 @@ def test_a_us_share_pays_the_per_share_rate_above_the_minimum(book):
         ("XTAE", "ILS", "200", "75", "15"),
         ("XTKS", "JPY", "100", "10000", "800"),
         ("XASX", "AUD", "400", "50", "16"),
+        ("XCSE", "DKK", "100", "50", "49"),
+        ("XOSL", "NOK", "1000", "150", "75"),
+        ("XSTO", "SEK", "100", "50", "49"),
+        ("XLIS", "EUR", "100", "50", "7.50"),
         # Its minimums, and Canada's cap of 0.5 % of the value.
+        ("XLIS", "EUR", "10", "50", "6"),
+        ("XBRU", "EUR", "10", "50", "3"),
+        ("XWBO", "EUR", "10", "50", "3"),
         ("XTSE", "CAD", "1000", "1", "5"),
         ("XTKS", "JPY", "100", "500", "80"),
         ("XHKG", "HKD", "100", "100", "18"),
@@ -136,7 +143,7 @@ def test_a_us_share_pays_the_per_share_rate_above_the_minimum(book):
         ("CHIA", "AUD", "10", "50", "6"),
     ],
 )
-def test_a_share_outside_europe_and_the_us_pays_its_market_s_fixed_schedule(
+def test_a_share_outside_the_us_pays_its_market_s_fixed_schedule(
     book, venue, currency, quantity, price, commission
 ):
     order = OrderTerms(venue, AssetClass.STOCK, currency, D(quantity), D(price))
@@ -216,7 +223,7 @@ def test_a_euro_bond_pays_up_to_its_tier_and_is_unpriced_beyond_it(book):
 @pytest.mark.parametrize(
     "terms",
     [
-        OrderTerms("XWBO", AssetClass.STOCK, "EUR", D(10), D(100)),  # no Vienna share schedule
+        OrderTerms("XHEL", AssetClass.STOCK, "EUR", D(10), D(100)),  # IBKR sells none there
         OrderTerms("XNAS", AssetClass.STOCK, "EUR", D(10), D(100)),  # right venue, wrong currency
         # The page gives no row for New Zealand and only a tiered one for Brazil and Korea.
         OrderTerms("XNZE", AssetClass.STOCK, "NZD", D(100), D(30)),
@@ -326,6 +333,12 @@ def test_the_french_tax_starts_when_its_current_rate_did(book):
     assert france.amount == D("40.000")
     assert france.confirmation == "secondary"
     assert "tabled" in france.note
+
+
+def test_an_irish_share_pays_irelands_duty_and_not_the_uks_in_london(book):
+    assert apply(book, "IE").amount == D("100.00")
+    assert apply(book, "GB").amount == D("50.000")
+    assert apply(book, "IE", side="sell").applies is False
 
 
 def test_the_italian_buyer_pays_the_rate_of_regulated_markets(book):
@@ -605,7 +618,7 @@ def test_an_option_on_a_deep_underlying_takes_the_tight_tier(book):
 
 
 def test_a_leg_with_a_gap_has_no_total(book):
-    european = OrderTerms("XWBO", AssetClass.STOCK, "EUR", D(100), D(100))
+    european = OrderTerms("XHEL", AssetClass.STOCK, "EUR", D(100), D(100))
     cost = leg(book, european, market_cap_usd=D("3000000000000"), issuer_country="DE")
     assert cost.gaps == (CostGap.NO_SCHEDULE,)
     assert cost.total is None
@@ -774,7 +787,9 @@ def test_every_shipped_row_carries_a_source_and_awaits_a_live_reading(shipped_se
         assert row.source.origin
         assert row.source.verify_live
     assert costs.friction.source.verify_live
-    assert {t.issuer_country or t.venue for t in costs.taxes} == {"GB", "XHKG", "ES", "FR", "IT"}
+    assert {t.issuer_country or t.venue for t in costs.taxes} == {
+        "GB", "IE", "XHKG", "ES", "FR", "IT",
+    }  # fmt: skip
 
 
 def test_the_shipped_commission_keys_do_not_collide(shipped_settings):

@@ -413,9 +413,10 @@ honest test is forward: the book exists to produce that record and to trade on i
 - **The stock screen** (DECISIONS D180, D241). Today's listed common stocks that pass the
   account's floors: the US ones on the SEC's lists with its fundamentals, and those abroad that
   the iShares funds of the universe hold, on the exchanges whose currency the bot converts
-  (`stocks.abroad.exchanges`), with Yahoo's annual accounts; and the companies of Korea, Taiwan,
-  India, Brazil and China by their line in New York (`stocks.receipts`, DECISIONS D244), on the
-  home company's accounts and ranked among themselves. All with free prices, collected
+  (`stocks.abroad.exchanges`; pence and agorot become pounds and shekels as they are read), with
+  Yahoo's annual accounts; and the companies of Korea, Taiwan, India, Brazil and China by their
+  line in New York or, for a few, in Europe (`stocks.receipts`, DECISIONS D244, D250), on the home
+  company's accounts and ranked among themselves. All with free prices, collected
   forward and kept, so a name that later disappears stays in the store. The fact sheet shows the
   top of one ranking by cheapness, quality and industry trend, each name scored among those quoted
   in its own currency and each line labelled untested. The
@@ -488,8 +489,8 @@ honest test is forward: the book exists to produce that record and to trade on i
   `fx_inflation.outlook.min_gap` a year the gain-to-loss ratio must also hold after that loss until the
   horizon; a smaller loss, or a gain, is shown and not counted, and a currency nothing forecasts
   withholds the idea. `obliskiq currencies` shows every one, and what a yield leaves open and hedged.
-- **The line of a company** (DECISIONS D244). A company with a line in New York and a home share the bot can
-  pay for is ranked once, by the line whose round trip costs least in its lots, commission, tax, conversion
+- **The line of a company** (DECISIONS D244, D250). A company with a line in New York, another in Europe or a home
+  share the bot can pay for is ranked once, by the line whose round trip costs least in its lots, commission, tax, conversion
   and premium. From `stocks.receipts.premium.counted_from` the gain-to-loss ratio must also hold after the
   part of the premium over the home share expected to go, and a premium nothing can read withholds the idea.
   `obliskiq universe lines` prices every line and says why a home share is not bought.
@@ -844,6 +845,11 @@ decision only when its activation condition holds (§2).
   A thesis's shares are never bought above its entry limit, nor beyond the collar's base above
   the last price whose gain-to-loss the gate passes (DECISIONS D228).
   The collar widens with `σ × √(quote delay)`.
+  Every price inside the bot is in the instrument's currency. IBKR quotes London in pence and Tel
+  Aviv in agorot: a quote is divided as it is read and a limit multiplied as it is sent, in one
+  place, by the contract's own `priceMagnifier`. IBKR's preview must value a purchase as the bot
+  does, and outside shadow a share quoted so is bought only once a paper round trip in its
+  currency squared (DECISIONS D250).
 - **Reply policy.** Only whitelisted message ids are confirmed. `o354` (no market data) is
   confirmed only when the asset class's quote policy accepts delayed quotes, a fresh
   delayed quote exists and the order is limit-capped inside the collar; otherwise cancel
