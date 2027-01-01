@@ -823,7 +823,7 @@ async def test_an_option_chosen_in_the_same_cycle_takes_its_part_of_the_pool(
     # Nor in the next cycle, its order working and its position not open yet.
     await book(s).apply(plan)
     later = await surveyed(s)
-    assert sum(later.premiums.waiting.values()) == first.size_base + second.size_base
+    assert sum(later.option_premiums.waiting.values()) == first.size_base + second.size_base
 
 
 async def test_an_option_chosen_in_the_same_cycle_takes_one_of_the_positions(

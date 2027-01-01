@@ -413,7 +413,9 @@ honest test is forward: the book exists to produce that record and to trade on i
 - **The stock screen** (DECISIONS D180, D241). Today's listed common stocks that pass the
   account's floors: the US ones on the SEC's lists with its fundamentals, and those abroad that
   the iShares funds of the universe hold, on the exchanges whose currency the bot converts
-  (`stocks.abroad.exchanges`), with Yahoo's annual accounts. All with free prices, collected
+  (`stocks.abroad.exchanges`), with Yahoo's annual accounts; and the companies of Korea, Taiwan,
+  India, Brazil and China by their line in New York (`stocks.receipts`, DECISIONS D244), on the
+  home company's accounts and ranked among themselves. All with free prices, collected
   forward and kept, so a name that later disappears stays in the store. The fact sheet shows the
   top of one ranking by cheapness, quality and industry trend, each name scored among those quoted
   in its own currency and each line labelled untested. The
@@ -485,6 +487,11 @@ honest test is forward: the book exists to produce that record and to trade on i
   `fx_inflation.outlook.min_gap` a year the gain-to-loss ratio must also hold after that loss until the
   horizon; a smaller loss, or a gain, is shown and not counted, and a currency nothing forecasts
   withholds the idea. `obliskiq currencies` shows every one, and what a yield leaves open and hedged.
+- **The line of a company** (DECISIONS D244). A company with a line in New York and a home share the bot can
+  pay for is ranked once, by the line whose round trip costs least in its lots, commission, tax, conversion
+  and premium. From `stocks.receipts.premium.counted_from` the gain-to-loss ratio must also hold after the
+  part of the premium over the home share expected to go, and a premium nothing can read withholds the idea.
+  `obliskiq universe lines` prices every line and says why a home share is not bought.
 - **Conviction.** The owner marks his idea `normal`, `high` or `max`. `normal` is sized as
   any other idea; `high` and `max` multiply the base size by configured factors within the
   position cap. Each level is graded apart, so the record says whether his stronger

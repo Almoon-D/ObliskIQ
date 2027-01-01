@@ -42,6 +42,7 @@ from ...ibkr.client import Secdef
 from ...ibkr.identity import resolve_identity
 from ...ibkr.models import ContractIdentity
 from ...store import repos
+from ...store import stocks as stocks_repo
 from ...store import universe as universe_repo
 from ...store.db import Store
 from ...store.worker import StoreWorker
@@ -218,7 +219,8 @@ class UniverseSync:
 
 def _seed_candidates(store: Store, *, at: datetime, lots: Mapping[str, int | None]) -> int:
     """Seed every pinned stock candidate the store has not yet seeded, as a tradable share in
-    its venue's board lot."""
+    the board lot its exchange states for it, else its venue's."""
+    stated = stocks_repo.board_lots(store, as_of=at.date())
     standing = {
         held.conid
         for held in repos.list_instruments(store, as_of=at.date(), include_superseded=True)
@@ -231,6 +233,7 @@ def _seed_candidates(store: Store, *, at: datetime, lots: Mapping[str, int | Non
             continue
         if resolution.currency is None:
             continue
+        own = stated.get((resolution.listing_exchange, resolution.symbol))
         repos.upsert_instrument(
             store,
             Instrument(
@@ -243,7 +246,7 @@ def _seed_candidates(store: Store, *, at: datetime, lots: Mapping[str, int | Non
                 ucits=None,
                 kid_status=None,
                 share_class=None,
-                lot_size=lots.get(resolution.listing_exchange),
+                lot_size=lots.get(resolution.listing_exchange) if own is None else own.lot,
                 option_exchange=None,
                 history_exchange=None,
                 roles=frozenset({InstrumentRole.TRADABLE_CANDIDATE}),

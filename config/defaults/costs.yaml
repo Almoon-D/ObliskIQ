@@ -282,6 +282,7 @@ costs:
   taxes:
     - id: gb_stamp_duty_reserve_tax
       issuer_country: GB
+      venue: null
       asset_classes: [stock]
       sides: [buy]
       rate: "0.005"
@@ -294,7 +295,10 @@ costs:
         origin: gov.uk HMRC Stamp Taxes on Shares Manual, read 2026-10-09
         verify_live: true
     - id: hk_stamp_duty
-      issuer_country: HK
+      # It follows the share register in Hong Kong, whatever country the company is of: most
+      # companies listed there are Chinese.
+      issuer_country: null
+      venue: XHKG
       asset_classes: [stock]
       sides: [buy, sell]
       rate: "0.001"
@@ -308,6 +312,7 @@ costs:
         verify_live: true
     - id: es_financial_transaction_tax
       issuer_country: ES
+      venue: null
       asset_classes: [stock]
       sides: [buy]
       rate: "0.002"
@@ -321,6 +326,7 @@ costs:
         verify_live: true
     - id: fr_financial_transaction_tax
       issuer_country: FR
+      venue: null
       asset_classes: [stock]
       sides: [buy]
       rate: "0.004"
@@ -334,6 +340,7 @@ costs:
         verify_live: true
     - id: it_financial_transaction_tax
       issuer_country: IT
+      venue: null
       asset_classes: [stock]
       sides: [buy]
       rate: "0.002"

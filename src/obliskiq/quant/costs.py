@@ -209,6 +209,13 @@ def _any_venue(schedule: CommissionSchedule, venue: str) -> bool:
     return schedule.venues is None or venue in schedule.venues
 
 
+def _charged_on(rule: TaxRule, issuer_country: str, venue: str | None) -> bool:
+    """Whether ``rule`` is on this issuer's securities, or on what trades on this venue."""
+    if rule.issuer_country is None:
+        return rule.venue == venue
+    return rule.issuer_country == issuer_country
+
+
 class CostBook:
     """The configured schedules, taxes and friction tiers, and the mechanics that apply them."""
 
@@ -339,12 +346,13 @@ class CostBook:
         notional: Decimal,
         on: date,
         taxable_issuer: bool | None = None,
+        venue: str | None = None,
     ) -> TaxEstimate:
         """The transaction tax on one leg, as a conservative upper bound.
 
-        Rules are chosen by the issuer's country, the asset class, the side and the date. When
-        several apply the highest rate stands. A rule that exists but has no rate makes the
-        estimate ``TAX_UNKNOWN``; an issuer on no rule's country is not modelled (``applies``
+        Rules are chosen by the issuer's country or the venue, the asset class, the side and the
+        date. When several apply the highest rate stands. A rule that exists but has no rate makes
+        the estimate ``TAX_UNKNOWN``; an issuer on no rule's country is not modelled (``applies``
         false), which is not the same as untaxed.
 
         A tax that applies only to issuers on a published list (``needs_issuer_list``) is skipped
@@ -373,7 +381,7 @@ class CostBook:
         rules = [
             rule
             for rule in self._taxes
-            if rule.issuer_country == issuer_country
+            if _charged_on(rule, issuer_country, venue)
             and asset_class in rule.asset_classes
             and side in rule.sides
             and (rule.effective_from is None or rule.effective_from <= on)
@@ -565,6 +573,7 @@ class CostBook:
             notional=value,
             on=on,
             taxable_issuer=taxable_issuer,
+            venue=terms.venue,
         )
         gaps = [gap for gap in (commission.gap, tax.gap) if gap is not None]
         unverified: list[str] = []

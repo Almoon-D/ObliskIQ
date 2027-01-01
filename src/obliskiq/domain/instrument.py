@@ -83,6 +83,8 @@ class TradedInstrument(DomainModel):
     #: A share's issuer country, where it is stated: its transaction tax follows it
     #: (``quant/costs.py``). ``None`` leaves a share's tax unpriced.
     issuer_country: CountryCode | None = None
+    #: The lot its units trade in where it has one of its own; ``None``: its venue's.
+    lot: PositiveInt | None = None
 
     @model_validator(mode="after")
     def _option_fields(self) -> Self:

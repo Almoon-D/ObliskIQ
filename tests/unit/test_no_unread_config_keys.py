@@ -51,6 +51,7 @@ RUNTIME_KEYED = {
     "core.risk": "role -> volatility and every pair's correlation, read whole into the matrix",
     "core.variants": "variant name -> its strategy and constants, by the name core.variant gives",
     "fx_inflation.outlook.currencies": "currency -> its series, by the instrument's currency",
+    "fx_inflation.valued": "currency -> its rate's series, by the currency valued",
     "numerics.implied_vol.solve.risk_free_series": (
         "currency -> discount-rate series, by the underlying's currency"
     ),

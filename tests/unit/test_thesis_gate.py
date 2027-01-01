@@ -407,6 +407,47 @@ def test_the_most_an_entry_pays_falls_with_what_the_currency_keeps(gate: ThesisG
     assert codes(above.findings) == ["currency_loss"]
 
 
+# ── the premium of a line in New York (D244) ──
+
+
+def dear(share: str) -> dict[str, Kept]:
+    return {"premium": Kept(D(share), "SKHY costs 38.4% more than 000660.KS at home")}
+
+
+def test_an_idea_is_judged_again_without_the_premium_expected_to_go(gate: ThesisGate) -> None:
+    judged = gate.evaluate(thesis(), facts(**dear("0.86")))
+    assert codes(judged.findings) == ["premium_loss"]
+    assert judged.permanent == ()  # a smaller premium or another price may pass it
+    assert "the gain left is 0.62 times the loss, below 2: SKHY costs 38.4% more" in (
+        judged.findings[0].reason
+    )
+    gone = gate.evaluate(thesis(), facts(**dear("0.7")))
+    assert "at 45 no gain is left: SKHY costs" in gone.findings[0].reason
+    assert gate.evaluate(thesis(), facts(**dear("0.98"))).passed
+
+
+def test_the_currency_and_the_premium_are_counted_together(gate: ThesisGate) -> None:
+    """Either alone leaves two times the loss; both do not."""
+    assert gate.evaluate(thesis(), facts(**losing("0.97"))).passed
+    assert gate.evaluate(thesis(), facts(**dear("0.97"))).passed
+    both = gate.evaluate(thesis(), facts(**losing("0.97"), **dear("0.97")))
+    assert codes(both.findings) == ["premium_loss"]
+
+
+def test_a_premium_nothing_measures_withholds_the_idea(gate: ThesisGate) -> None:
+    unread = Kept(None, "000660.KS has no 5 recent closes")
+    judged = gate.evaluate(thesis(), facts(premium=unread))
+    assert codes(judged.findings) == ["premium_unknown"]
+    assert (judged.permanent, judged.findings[0].reason) == ((), unread.words)
+
+
+def test_a_share_whose_lot_is_not_held_waits(gate: ThesisGate) -> None:
+    judged = gate.evaluate(thesis(), facts(lot=None))
+    assert codes(judged.findings) == ["lot_unknown"]
+    assert judged.permanent == ()
+    assert "EMIM's is not held" in judged.findings[0].reason
+
+
 # ── the thesis's own exits ──
 
 

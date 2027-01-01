@@ -17,6 +17,7 @@ from alarm_rig import SPY, alarmed, confirmed
 from currency_rig import reading, seed_policy_rates
 from eligibility_double import AllowlistEligibility
 from service_rig import CURRENCY, EMIM, ServiceRig
+from tests.unit.test_stocks_abroad import hold
 from thesis_rig import draft
 
 from obliskiq.capital.allocation import THESIS_BOOK
@@ -25,6 +26,7 @@ from obliskiq.capital.planner import FundingPlan
 from obliskiq.cli import idea as idea_cli
 from obliskiq.cli.app import EXIT_INVALID, EXIT_OK, run
 from obliskiq.config import ObliskConfig
+from obliskiq.config.schema_sources import ReceiptConfig
 from obliskiq.data.candidates import parse_ishares
 from obliskiq.decision import rebalance_thesis, thesis_intake
 from obliskiq.decision.rebalance_thesis import ThesisPlan, ThesisRebalancer
@@ -45,7 +47,7 @@ from obliskiq.domain.orders import (
     Sleeve,
 )
 from obliskiq.domain.research import ExamReading
-from obliskiq.domain.stocks import StockListing
+from obliskiq.domain.stocks import BoardLot, StockBar, StockListing
 from obliskiq.domain.thesis import Conviction, Thesis, ThesisDraft, ThesisSource, ThesisState
 from obliskiq.errors import CalendarError, ObliskError
 from obliskiq.execution.instruments import UniverseDirectory, describe_pinned
@@ -785,6 +787,111 @@ async def test_an_idea_waits_while_nothing_says_what_its_currency_may_lose(
     assert in_euros.action == "enter"
 
 
+# ── the premium of a line in New York over its share at home (D244) ──
+
+
+def in_seoul(settings: ObliskConfig, *symbols: str) -> ObliskConfig:
+    """``symbols`` (FCX alone) as lines in New York of a share in Seoul, ten units to the share."""
+    sources = settings.sources
+    held = sources.stocks.receipts
+    line = ReceiptConfig(home="000660.KS", shares=D("0.1"))
+    korea = held.countries["KR"].model_copy(
+        update={"lines": dict.fromkeys(symbols or ("FCX",), line)}
+    )
+    stocks = sources.stocks.model_copy(
+        update={"receipts": held.model_copy(update={"countries": {"KR": korea}})}
+    )
+    return settings.model_copy(update={"sources": sources.model_copy(update={"stocks": stocks})})
+
+
+async def at_home(s: ServiceRig, won: float) -> None:
+    """FCX at 45 dollars and its share in Seoul at ``won``, a thousand won to the dollar."""
+    days = [MONDAY - timedelta(days=n) for n in range(1, 15)]
+    known = s.clock.now()
+    bars = [
+        StockBar(
+            symbol=symbol, session=day, close=close, volume=LIQUID, change=None, known_at=known
+        )
+        for symbol, close in (("FCX", 45.0), ("000660.KS", won))
+        for day in days
+        if day.weekday() < 5
+    ]  # fmt: skip
+    friday = MONDAY - timedelta(days=3)
+    rates = [reading("EURUSD", 1.25, on=friday), reading("EURKRW", 1250.0, on=friday)]
+    await s.rig.store(stocks_repo.save_bars, bars)
+    await s.rig.store(repos.upsert_macro, rates)
+
+
+async def test_an_idea_waits_when_the_premium_expected_to_go_eats_its_gain(
+    make: Any, shipped_settings: ObliskConfig
+) -> None:
+    """45 dollars for what costs 32.14 in Seoul is 40 % more; half of it gone keeps 0.857."""
+    s = await started(make, in_seoul(shipped_settings))
+    await at_home(s, 321430.0)
+    plan = await dollars(s)
+    assert (only(plan).action, codes(plan)) == ("wait", ["premium_loss"])
+    assert "FCX costs 40.0% more than 000660.KS at home" in only(plan).reason
+    assert not only(plan).ledger  # its own checks did not pass: nothing to grade
+    assert await book(s).apply(plan) == []
+    assert (await state(s)).state is ThesisState.CANDIDATE
+
+
+async def test_a_target_far_enough_pays_the_premium_and_its_order_is_capped_lower(
+    make: Any, shipped_settings: ObliskConfig
+) -> None:
+    s = await started(make, in_seoul(shipped_settings))
+    await at_home(s, 321430.0)
+    plan = await dollars(s, target=D(90))
+    assert only(plan).action == "enter", plan.render()
+    (entry,) = await book(s).apply(plan)
+    assert entry.price_cap is not None
+    # 0.857 x (90 + 2 x 40) / 3 and 0.5 % for the spread; 56.95 were the premium to last.
+    assert entry.price_cap.quantize(D("0.01")) == D("48.81")
+
+
+async def test_another_exchange_s_share_of_the_same_ticker_has_no_premium(
+    make: Any, shipped_settings: ObliskConfig
+) -> None:
+    """SPPW trades on Xetra: a line of that name in New York is another company."""
+    settings = in_seoul(shipped_settings, "SPPW")
+    s = await started(make, settings)
+    await idea(s)
+    assert only(await surveyed(s)).action == "enter"
+
+
+async def test_one_company_takes_one_slot_whichever_of_its_lines_an_idea_names(
+    make: Any, shipped_settings: ObliskConfig
+) -> None:
+    s = await started(make, in_seoul(shipped_settings, "FCX", "ALB"))
+    await at_home(s, 450000.0)
+    await idea(s, symbol="ALB")
+    s.clock.wall.now = NEW_YORK
+    await idea(s, symbol="FCX")
+    other, first = (await surveyed(s)).decisions
+    assert other.action == "wait"  # nothing is measured of ALB here
+    assert first.action == "enter"
+    quote(s, ALB, "45")
+    await seed_bars(s, ALB, 45.0)
+    await book(s).apply(await surveyed(s))
+    other = next(d for d in (await surveyed(s)).decisions if d.thesis.thesis_id == 1)
+    assert (other.action, other.reason) == (
+        "refuse",
+        "held_elsewhere: another thesis already holds a slot on ALB's other line "
+        "(000660.KS at home)",
+    )
+
+
+async def test_an_idea_waits_while_its_premium_cannot_be_read(
+    make: Any, shipped_settings: ObliskConfig
+) -> None:
+    s = await started(make, in_seoul(shipped_settings))
+    plan = await dollars(s)
+    assert (only(plan).action, codes(plan)) == ("wait", ["premium_unknown"])
+    assert "has no 5 recent closes" in only(plan).reason
+    await at_home(s, 450000.0)  # the same price in both
+    assert only(await surveyed(s)).action == "enter"
+
+
 async def test_entries_wait_for_the_kill_switch_a_freeze_the_venue_and_cash(
     make: Any, shipped_settings: ObliskConfig
 ) -> None:
@@ -979,6 +1086,13 @@ async def test_a_universe_instrument_nobody_describes_waits(
 TOYOTA, TOYOTA_CONID, TOYOTA_ISIN = "jp:toyota_motor", 13976, "JP3633400001"
 EURJPY = 14321016
 CURRENCY.update({TOYOTA_CONID: "JPY", EURJPY: "JPY"})
+TENCENT, TENCENT_CONID = (
+    ("700", "SEHK", "HKD", "CN", "communication", "TENCENT HOLDINGS"),
+    152791428,
+)
+EURHKD, EURUSD = 12345770, 12087792
+CURRENCY.update({TENCENT_CONID: "HKD", EURHKD: "HKD"})
+HONG_KONG = datetime(2026, 10, 26, 2, 0, tzinfo=UTC)
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures" / "ishares"
 
 
@@ -1130,6 +1244,39 @@ async def test_a_share_in_tokyo_is_bought_by_the_lot_with_yen_converted_for_it(
     assert (stop.side, stop.quantity, stop.aux_price) == ("SELL", D(200), D(800))
     found = await s.path.reconciler.run()
     assert found.findings == ()
+
+
+async def test_a_share_in_hong_kong_waits_for_its_lot_then_is_bought_by_it(
+    make: Any, shipped_settings: ObliskConfig
+) -> None:
+    s = await started(make, shipped_settings, paper=True)
+    s.broker.settle_cash = True
+    s.broker.pairs[EURHKD] = ("EUR", "HKD")
+    s.broker.rules_by_conid[EURHKD] = s.broker.rules_by_conid[EURUSD]
+    s.broker.quote(EURHKD, bid="8.499", ask="8.501", last="8.5", sigma="8%")
+    s.broker.contracts[TENCENT_CONID] = ("700", "SEHK", "HKD")
+    s.clock.wall.now = HONG_KONG
+    policy = reading("BIS_CBPOL_HK", 2.5, on=MONDAY)  # the euro's: the currency keeps its value
+    await s.rig.store(repos.upsert_macro, [policy])
+    await s.rig.reconciled()
+    earlier = s.clock.now() - timedelta(hours=1)
+    await s.rig.store(lambda store: hold(store, TENCENT, at=earlier))
+    await idea(s, symbol=None, candidate="CN:TENCENT HOLDINGS", isin="KYG875721634")
+    await cycle(s)  # pinned
+    quote(s, TENCENT_CONID, "45")
+    await seed_bars(s, TENCENT_CONID, 45.0, volume=LIQUID, listed=("700", "SEHK", "HKD"))
+    plan = await cycle(s)
+    assert (only(plan).action, codes(plan)) == ("wait", ["lot_unknown"]), plan.render()
+    assert stock_orders(s, TENCENT_CONID) == []
+    stated = BoardLot(
+        exchange="SEHK", ticker="700", lot=100, isin="KYG875721634", known_at=s.clock.now()
+    )
+    await s.rig.store(stocks_repo.save_board_lots, [stated])
+    plan = await cycle(s)
+    assert only(plan).action == "enter", plan.render()
+    # 1,250 euros at 8.5 dollars are 236 shares of 45: two lots of a hundred.
+    (buy,) = stock_orders(s, TENCENT_CONID)
+    assert (buy["side"], buy["quantity"]) == ("BUY", 200)
 
 
 async def test_an_entry_on_paper_is_funded_placed_and_protected_and_leaves_without_its_stop(

@@ -1,7 +1,7 @@
 """The stock screen's records: the SEC's listing snapshots and the names that left them, each
-company's SIC and incorporation, the XBRL frame values as read, Yahoo's daily bars and the annual
-accounts of shares listed elsewhere (``019_stocks``, ``020_stock_incorporations``,
-``034_stock_accounts``).
+company's SIC and incorporation, the XBRL frame values as read, Yahoo's daily bars, and the annual
+accounts and board lots of shares listed elsewhere (``019_stocks``, ``020_stock_incorporations``,
+``034_stock_accounts``, ``035_board_lots``).
 
 Every read of what was collected takes a keyword-only ``as_of`` and sees the rows whose
 ``known_at`` falls before its end. The collector's own bookkeeping (what is held already, which
@@ -17,6 +17,7 @@ from datetime import date, datetime
 from typing import NamedTuple
 
 from ..domain.stocks import (
+    BoardLot,
     LeftListing,
     ListingSnapshot,
     StockAccount,
@@ -30,6 +31,7 @@ from .mappers import cutoff_text, date_text, read_date, read_stamp, stamp_text
 
 _FACT_COLUMNS = "cik, input, period, period_end, value, accession, known_at"
 _ACCOUNT_COLUMNS = "symbol, input, period_end, currency, value, known_at"
+_LOT_COLUMNS = "exchange, ticker, lot, isin, known_at"
 _BAR_COLUMNS = "symbol, session, close, volume, change, known_at"
 
 
@@ -405,6 +407,55 @@ def save_accounts(store: Store, found: Iterable[StockAccount]) -> int:
                     account.value,
                     stamp_text(account.known_at),
                 ),
+            )
+            saved += 1
+    return saved
+
+
+# ── board lots ──
+
+
+def board_lots(store: Store, *, as_of: date) -> dict[tuple[str, str], BoardLot]:
+    """The newest lot stated by the end of ``as_of`` for each share, by exchange and ticker."""
+    rows = store.execute(
+        f"SELECT {_LOT_COLUMNS} FROM board_lots a WHERE known_at = ("
+        "SELECT MAX(known_at) FROM board_lots b WHERE b.exchange = a.exchange "
+        "AND b.ticker = a.ticker AND b.known_at < ?)",
+        (cutoff_text(as_of),),
+    ).fetchall()
+    return {(lot.exchange, lot.ticker): lot for lot in map(_lot, rows)}
+
+
+def _lot(row: sqlite3.Row) -> BoardLot:
+    return _read(
+        "board_lots",
+        row,
+        lambda: BoardLot(
+            exchange=row["exchange"],
+            ticker=row["ticker"],
+            lot=row["lot"],
+            isin=row["isin"],
+            known_at=read_stamp(row["known_at"], "board_lots", "known_at"),
+        ),
+    )
+
+
+def save_board_lots(store: Store, lots: Sequence[BoardLot]) -> int:
+    """Store each lot that differs from the newest held for its share (or is the first); return
+    how many were new. Nothing held is changed."""
+    saved = 0
+    with store.transaction():
+        rows = store.execute(
+            f"SELECT {_LOT_COLUMNS}, MAX(known_at) FROM board_lots GROUP BY exchange, ticker"
+        ).fetchall()
+        held = {(row["exchange"], row["ticker"]): (row["lot"], row["isin"]) for row in rows}
+        for lot in lots:
+            if held.get((lot.exchange, lot.ticker)) == (lot.lot, lot.isin):
+                continue
+            store.execute(
+                f"INSERT INTO board_lots ({_LOT_COLUMNS}) VALUES (?, ?, ?, ?, ?) "
+                "ON CONFLICT DO NOTHING",
+                (lot.exchange, lot.ticker, lot.lot, lot.isin, stamp_text(lot.known_at)),
             )
             saved += 1
     return saved

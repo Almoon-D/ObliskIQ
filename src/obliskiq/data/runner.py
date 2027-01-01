@@ -226,17 +226,19 @@ class SourceRunner:
     async def _stocks(self, source: str, *, dry_run: bool, force: bool) -> Collection:
         settings, worker, now = self._settings, self._worker, self._now
         if source == "stocks_abroad":
+            download = http_fetch(self._client, self._policy)
             return await AbroadCollector(
                 settings,
                 holdings=CandidateCollector(
                     settings,
-                    fetch=http_fetch(self._client, self._policy),
+                    fetch=download,
                     scanner=None,
                     worker=worker,
                     pacer=self._pacer,
                     now=now,
                 ),
                 fetch=self._accounts,
+                download=download,
                 worker=worker,
                 sleep=self._sleep,
                 now=now,

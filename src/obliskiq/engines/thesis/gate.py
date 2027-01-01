@@ -42,7 +42,7 @@ from ...domain.thesis import (
     ThesisSource,
     View,
 )
-from ..fx.outlook import Kept
+from ..fx.outlook import WHOLE, Kept
 from .book import Slot, position_size, whole_units
 from .friction import RoundTrip
 
@@ -76,6 +76,9 @@ class Reason(StrEnum):
     GAIN_TO_LOSS = "gain_to_loss"
     CURRENCY_LOSS = "currency_loss"
     CURRENCY_UNKNOWN = "currency_unknown"
+    PREMIUM_LOSS = "premium_loss"
+    PREMIUM_UNKNOWN = "premium_unknown"
+    LOT_UNKNOWN = "lot_unknown"
     ABOVE_ENTRY_MAX = "above_entry_max"
     BOOK_FULL = "book_full"
     BOOK_CAPITAL = "book_capital"
@@ -250,7 +253,10 @@ class GateFacts:
     #: (``decision/breakers.py``; DECISIONS D193).
     entry_size: Decimal = ONE
     trip: Trip | None = None
-    lot: Decimal = ONE
+    lot: Decimal | None = ONE
+    #: What a line in New York keeps of its price once its premium over the home share goes as
+    #: expected (``engines/fx/premium.py``).
+    premium: Kept = WHOLE
 
 
 @dataclass(frozen=True, slots=True)
@@ -343,6 +349,8 @@ class ThesisGate:
         kept = facts.kept
         if kept.share is None:
             found.append(Finding(Reason.CURRENCY_UNKNOWN, kept.words))
+        if facts.premium.share is None:
+            found.append(Finding(Reason.PREMIUM_UNKNOWN, facts.premium.words))
         price = facts.reference
         if price is None:
             found.append(Finding(Reason.NO_QUOTE, f"{symbol} has no fresh quote"))
@@ -376,7 +384,7 @@ class ThesisGate:
 
     def _pays(self, thesis: Thesis, price: Decimal, facts: GateFacts) -> list[Finding]:
         """The minimum gain-to-loss ratio at ``price``, inside the levels: in the instrument's
-        currency, then in the base."""
+        currency, then in the base, then with the premium of a line in New York counted too."""
         least = self._thesis.min_gain_to_loss
         ratio = gain_to_loss(thesis, price)
         assert ratio is not None  # the price is inside the levels
@@ -393,7 +401,7 @@ class ThesisGate:
         in_base = gain_to_loss(thesis, price, facts.kept.share)
         assert in_base is not None
         if in_base >= least:
-            return []
+            return self._pays_its_premium(thesis, price, facts, facts.kept.share)
         worth = (
             f"no gain in {facts.base_currency}"
             if in_base <= ZERO
@@ -404,6 +412,27 @@ class ThesisGate:
                 Reason.CURRENCY_LOSS,
                 f"at {price} its {ratio:.2f} becomes {worth}: by its horizon the currency keeps "
                 f"{facts.kept.share:.1%} of its value ({facts.kept.words})",
+            )
+        ]
+
+    def _pays_its_premium(
+        self, thesis: Thesis, price: Decimal, facts: GateFacts, kept: Decimal
+    ) -> list[Finding]:
+        """The same ratio when the levels are reached without the part of the premium over the
+        home share that is expected to go."""
+        least, left = self._thesis.min_gain_to_loss, facts.premium.share
+        if left is None:
+            return []  # withheld already: nothing says what the premium is
+        ratio = gain_to_loss(thesis, price, kept * left)
+        assert ratio is not None  # the price is inside the levels
+        if ratio >= least:
+            return []
+        worth = "no gain is left" if ratio <= ZERO else f"the gain left is {ratio:.2f} times"
+        return [
+            Finding(
+                Reason.PREMIUM_LOSS,
+                f"at {price} {worth}{'' if ratio <= ZERO else f' the loss, below {least}'}: "
+                f"{facts.premium.words}",
             )
         ]
 
@@ -457,7 +486,14 @@ class ThesisGate:
             found.append(Finding(Reason.NO_QUOTE, f"{instrument.currency} has no rate to the base"))
             return Verdict(tuple(found))
         self._liquidity(found, thesis, size / facts.rate, facts)
-        if found or price is None:
+        if facts.lot is None:
+            found.append(
+                Finding(
+                    Reason.LOT_UNKNOWN,
+                    f"each share of its exchange has its own board lot, and {symbol}'s is not held",
+                )
+            )
+        if found or price is None or facts.lot is None:
             return Verdict(tuple(found))
         return self.worth(
             symbol,

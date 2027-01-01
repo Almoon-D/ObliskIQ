@@ -71,10 +71,12 @@ class CommissionSchedule(FrozenModel):
 
 
 class TaxRule(FrozenModel):
-    """A transaction tax on an issuer's securities. ``rate`` ``None`` means it is not known."""
+    """A transaction tax on the securities of one country's issuers, or on those traded on one
+    venue. ``rate`` ``None`` means it is not known."""
 
     id: NonEmptyText
-    issuer_country: CountryCode
+    issuer_country: CountryCode | None
+    venue: Mic | None
     asset_classes: list[AssetClass] = Field(min_length=1)
     sides: list[Literal["buy", "sell"]] = Field(min_length=1)
     rate: Rate | None
@@ -84,6 +86,12 @@ class TaxRule(FrozenModel):
     confirmation: Literal["official", "secondary", "none"]
     note: NonEmptyText
     source: Provenance
+
+    @model_validator(mode="after")
+    def _on_one_thing(self) -> Self:
+        if (self.issuer_country is None) == (self.venue is None):
+            raise ValueError("a tax follows the issuer's country or the venue, one of them")
+        return self
 
     @model_validator(mode="after")
     def _a_confirmed_rate_exists(self) -> Self:

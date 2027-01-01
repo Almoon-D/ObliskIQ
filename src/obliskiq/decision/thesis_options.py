@@ -208,6 +208,7 @@ class ThesisOptions:
             reference=reference,
             rate=rate,
             kept=plan.kept(thesis.instrument.currency, thesis.horizon),
+            premium=plan.premium(thesis),
             daily_value=None,
             sessions=0,
             slots=slots,
@@ -280,7 +281,7 @@ class ThesisOptions:
             investable=read.view.investable,
             book_capital=read.capital,
             spendable=spendable,
-            pending=plan.premiums.ahead(thesis.thesis_id),
+            pending=plan.option_premiums.ahead(thesis.thesis_id),
         )
         if isinstance(chosen, list):
             return [*found, *chosen]
@@ -438,7 +439,7 @@ class ThesisOptions:
             as_of=read.today,
             investable=read.view.investable,
             book_capital=read.capital,
-            pending=plan.premiums.ahead(thesis.thesis_id),
+            pending=plan.option_premiums.ahead(thesis.thesis_id),
         )
         live = await self._capital.valuer.unit(chosen.option_conid, read.cash)
         if live.unit is None:
