@@ -281,7 +281,7 @@ SHAPE = {
         "event_id:INTEGER*, event_on:TEXT!, event_type:TEXT!, position_id:INTEGER, "
         "conid:INTEGER, amount:TEXT!, penalty_added:TEXT!, penalty_balance_after:TEXT!, "
         "exit_reason:TEXT, quote_currency:TEXT, quote_amount:TEXT, fx_to_base:TEXT, note:TEXT!, "
-        "recorded_at:TEXT!"
+        "recorded_at:TEXT!, thesis_id:INTEGER"
     ),
     "zombie_observations": (
         "position_id:INTEGER!*, observed_on:TEXT!*, all_conditions_met:INTEGER!, delta:REAL, "

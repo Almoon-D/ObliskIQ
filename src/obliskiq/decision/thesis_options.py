@@ -43,7 +43,7 @@ from ..capital.marks import store_marks
 from ..config.schema import ObliskConfig
 from ..domain.instrument import TradedInstrument
 from ..domain.options import Conversion, OptionPosition, ThesisOption
-from ..domain.orders import Fill, OrderSide
+from ..domain.orders import ExecutionMode, Fill, OrderSide
 from ..domain.thesis import Expression, Thesis, ThesisGrade, ThesisState
 from ..engines.options_sleeve.penalty import PenaltyLedger
 from ..engines.options_sleeve.thesis_link import Chosen, ThesisLink
@@ -287,6 +287,7 @@ class ThesisOptions:
         chosen = await self._worker.run(
             self._link.choose,
             thesis,
+            mode=plan.mode,
             as_of=read.today,
             investable=read.view.investable,
             book_capital=read.capital,
@@ -446,6 +447,7 @@ class ThesisOptions:
         found += self._gate.room(thesis.size_base or ZERO, facts)
         status = await self._worker.run(
             self._link.status,
+            mode=plan.mode,
             as_of=read.today,
             investable=read.view.investable,
             book_capital=read.capital,
@@ -501,7 +503,9 @@ class ThesisOptions:
             reading = await self._worker.run(self._link.review, position, as_of=read.today)
             if isinstance(reading, OptionRisk):
                 review = reading
-                assessed = await self._worker.run(self._assess, position, reading, False)
+                assessed = await self._worker.run(
+                    self._assess, position, reading, thesis.mode, False
+                )
                 if assessed.fires:
                     return replace(base, action=EXIT, reason=ZOMBIE, quantity=held, review=review)
         if not scaled and live.unit is not None and unit_paid is not None:
@@ -513,11 +517,21 @@ class ThesisOptions:
         )
 
     def _assess(
-        self, store: Store, position: OptionPosition, risk: OptionRisk, record: bool
+        self,
+        store: Store,
+        position: OptionPosition,
+        risk: OptionRisk,
+        mode: ExecutionMode | None,
+        record: bool,
     ) -> ZombieAssessment:
-        return ZombieTest(store, self._settings, now=self._now).review(
+        ledger = self._ledger(store, mode)
+        return ZombieTest(store, self._settings, penalty=ledger, now=self._now).review(
             position, risk, record=record
         )
+
+    def _ledger(self, store: Store, mode: ExecutionMode | None) -> PenaltyLedger:
+        """The penalty ledger of the book a thesis is held in."""
+        return PenaltyLedger(store, self._settings, mode=mode, now=self._now)
 
     # ── the twins ──
 
@@ -595,9 +609,10 @@ class ThesisOptions:
                     position = self._open(store, decision.thesis, chosen, buys, rate, today)
                 if position.position_id is None or not position.is_open:
                     return
-                ledger = PenaltyLedger(store, self._settings, now=self._now)
+                mode = decision.thesis.mode
+                ledger = self._ledger(store, mode)
                 if decision.review is not None:
-                    self._assess(store, position, decision.review, True)
+                    self._assess(store, position, decision.review, mode, True)
                 booked = ledger.booked_loss_penalty(position.position_id)
                 if decision.detected_loss is not None and booked <= ZERO:
                     ledger.book_loss_detected(
@@ -649,7 +664,7 @@ class ThesisOptions:
         )
         assert position.position_id is not None  # the store numbered it
         link_repo.set_position(store, thesis.thesis_id, position.position_id)
-        PenaltyLedger(store, self._settings, now=self._now).book_premium_committed(
+        self._ledger(store, thesis.mode).book_premium_committed(
             position_id=position.position_id,
             premium=position.premium_base,
             on=today,
@@ -693,7 +708,7 @@ class ThesisOptions:
                     else options_repo.get_position(store, current.position_id)
                 )
                 if position is not None and position.position_id is not None and rate is not None:
-                    ledger = PenaltyLedger(store, self._settings, now=self._now)
+                    ledger = self._ledger(store, thesis.mode)
                     result = sold * rate - position.premium_base
                     booked = ledger.booked_loss_penalty(position.position_id)
                     if result < ZERO or booked > ZERO:
@@ -762,10 +777,14 @@ class ThesisOptions:
         today = self._now().date()
 
         def write(store: Store) -> None:
-            ledger = PenaltyLedger(store, self._settings, now=self._now)
+            ledger = self._ledger(store, decision.thesis.mode)
             if ledger.balance(as_of=today) > ZERO:
                 ledger.book_qualifying_gain(
-                    conid=conid, realised_gain=gain, exit_reason=decision.reason, on=today
+                    conid=conid,
+                    realised_gain=gain,
+                    exit_reason=decision.reason,
+                    on=today,
+                    thesis_id=decision.thesis.thesis_id,
                 )
 
         await self._worker.run(write)

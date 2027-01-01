@@ -201,7 +201,9 @@ def codes(plan: ThesisPlan) -> list[str]:
 async def pool(s: ServiceRig, day: date = MONDAY) -> Any:
     settings = s.path.settings
     return await s.rig.store(
-        lambda store: PenaltyLedger(store, settings).status(budget=D(5000), as_of=day)
+        lambda store: PenaltyLedger(store, settings, mode=ExecutionMode.SHADOW).status(
+            budget=D(5000), as_of=day
+        )
     )
 
 

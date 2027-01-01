@@ -1,5 +1,5 @@
 -- 036_ended_and_grades — a grade in the base currency, and a position that ended worth nothing
--- (MASTER_PLAN §5.5, §5.15, DECISIONS DXXX); when each fill was recorded (§5.12).
+-- (MASTER_PLAN §5.5, §5.15, DECISIONS DXXX); whose gain repaid the options' penalty (§5.6).
 --
 -- Forward-only. SQLite cannot change a CHECK in place, so thesis_grades is rebuilt with every row
 -- copied (as 028 rebuilt tax_fills). Conventions as in 001_core (stamps 'YYYY-MM-DDTHH:MM:SSZ') and
@@ -48,3 +48,8 @@ CREATE TRIGGER thesis_grades_no_delete BEFORE DELETE ON thesis_grades
 BEGIN
     SELECT RAISE(ABORT, 'a grade is never deleted');
 END;
+
+-- The thesis whose gain repaid the penalty: each book (shadow, paper, live) answers for its own
+-- losses with its own gains. The other events name their position, which its thesis holds. NULL in
+-- an event written before this, which counts in every book as it did.
+ALTER TABLE option_ledger ADD COLUMN thesis_id INTEGER REFERENCES theses (thesis_id);
