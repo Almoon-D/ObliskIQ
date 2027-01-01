@@ -1,0 +1,5 @@
+STRUCTURE,STRUCTURE_ID,ACTION,FREQ:Frequency,REF_AREA:Reference area,UNIT_MEASURE:Unit of measure,TIME_PERIOD:Time period or range,OBS_VALUE:Observation Value,UNIT_MULT:Unit Multiplier,TIME_FORMAT:Time Format,BREAKS:Breaks,COVERAGE:Coverage,DECIMALS:Decimals,TITLE_TS:Title (tseries level),OBS_CONF:Observation confidentiality,OBS_PRE_BREAK:Pre-Break Observation,OBS_STATUS:Observation Status
+dataflow,BIS:WS_LONG_CPI(1.0): Consumer prices statistics,I,M: Monthly,CH: Switzerland,"771: Year-on-year changes, in per cent",2026-10,1.456053,0: Units,,,,,,F: Free,,A: Normal value
+dataflow,BIS:WS_LONG_CPI(1.0): Consumer prices statistics,I,M: Monthly,CH: Switzerland,"771: Year-on-year changes, in per cent",2026-11,1.397518,0: Units,,,,,,F: Free,,A: Normal value
+dataflow,BIS:WS_LONG_CPI(1.0): Consumer prices statistics,I,M: Monthly,CH: Switzerland,"628: Index, 2010 = 100",2026-10,107.006319,0: Units,,,,,,F: Free,,A: Normal value
+dataflow,BIS:WS_LONG_CPI(1.0): Consumer prices statistics,I,M: Monthly,CH: Switzerland,"628: Index, 2010 = 100",2026-11,106.720498,0: Units,,,,,,F: Free,,A: Normal value

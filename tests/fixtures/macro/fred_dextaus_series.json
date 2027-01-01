@@ -1,0 +1,23 @@
+{
+ "realtime_start": "2026-12-28",
+ "realtime_end": "2026-12-28",
+ "seriess": [
+  {
+   "id": "DEXTAUS",
+   "realtime_start": "2026-12-28",
+   "realtime_end": "2026-12-28",
+   "title": "Taiwan Dollars to U.S. Dollar Spot Exchange Rate",
+   "observation_start": "1983-10-03",
+   "observation_end": "2026-12-24",
+   "frequency": "Daily",
+   "frequency_short": "D",
+   "units": "Taiwan Dollars to One U.S. Dollar",
+   "units_short": "Taiwan $ to  1 U.S. $",
+   "seasonal_adjustment": "Not Seasonally Adjusted",
+   "seasonal_adjustment_short": "NSA",
+   "last_updated": "2026-12-28 15:16:51-06",
+   "popularity": 51,
+   "notes": ""
+  }
+ ]
+}
