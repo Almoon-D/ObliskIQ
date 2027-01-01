@@ -160,6 +160,20 @@ Session 4c (D61). Entries before Session 13 are in `docs/archive/ROADMAP_LOG.md`
 
 ## Session log
 
+### The versions of 1 January rehearsed together (2027-01-01, v1.37.1)
+
+- **Asked by the owner:** use the days until Monday to finish what is missing. The eight versions v1.31.0 to v1.37.0 go onto
+  the laptop together, so they were read together and run on a store made with the laptop's version (v1.29.0), with its
+  holdings, latched brakes, open ideas, drift and days without running.
+- **Fixed (D253):** the currencies left in the account kept back money of the simulated book, which sold more of its reserve
+  than an idea needed.
+- **Held:** migrations 035 to 039 lose no row; the acceptance, the brakes' reset, two test conversions, three round trips
+  (two in pence and agorot) and a week of paper, green every day, each new stop placed at the next heartbeat.
+- **Going back** needs the store's backup: an older version refuses a store with newer migrations.
+- **For the order of the tests:** `preflight --round-trip` needs mode paper and a green reconciliation, so it comes after
+  the acceptance, and its commissions are charged to the managed book.
+- **Not shown:** anything IBKR refuses, and the free sources on the laptop.
+
 ### The matrix reaches the analyst (2027-01-01, v1.37.0)
 
 - **Landed (D251):** seven sections on the analyst's sheet, in words: credit, raw materials, currencies, countries,

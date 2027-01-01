@@ -2343,6 +2343,27 @@ async def test_an_approved_thesis_without_free_cash_is_funded_by_the_reserve_the
     assert await core_buys() == before
 
 
+async def test_the_currencies_left_in_the_account_hold_back_none_of_the_simulated_book(
+    make: Any, shipped_settings: ObliskConfig
+) -> None:
+    s = await started(make, shipped_settings, capital_share=D(1), cap_base=80000)
+    await cycle(s)
+    await work(s, 60)
+    await idea(s, conviction=Conviction.HIGH)
+    thesis_book = book(s)
+    alone = only(await thesis_book.survey(ExecutionMode.SHADOW)).funding
+    assert alone is not None
+    # Six currencies a test of the order path left: the account's, which the book never bought.
+    left = ("AUD", "CAD", "CHF", "GBP", "ILS", "SEK")
+    s.broker.cash |= {currency: (D(5000), D("0.5")) for currency in left}
+    cash = await thesis_book._capital.cash()
+    free = await thesis_book._cash.free_currency(ExecutionMode.SHADOW, [], cash)
+    assert {free[currency] for currency in left} == {D(0)}
+    beside = only(await thesis_book.survey(ExecutionMode.SHADOW)).funding
+    assert beside is not None
+    assert (beside.need, beside.raised) == (alone.need, alone.raised)
+
+
 async def test_the_reserve_funds_one_thesis_a_cycle_and_counts_its_working_sales(
     make: Any, shipped_settings: ObliskConfig
 ) -> None:
