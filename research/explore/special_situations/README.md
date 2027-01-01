@@ -14,6 +14,8 @@ results outside the repository:
 4. `python -I panel.py <data dir> <store.sqlite3> results/counts.json`: each event's price, facts and returns, gone
    companies included, and the counts. Half a minute.
 5. `python power.py <data dir> results/power.json`: simulated models on those returns. A minute.
+6. `python forward.py <data dir> results/forward.json`: the same models' favourites against the world fund, chosen each
+   day with what was known by then (`analyst-reads-events-forward.md`, DECISIONS D242). Six minutes.
 
 `counts.json` gives the SHA-256 of the list of events it counted. The SEC corrects its files and its search
 index, so a later fetch can differ by a few events.
