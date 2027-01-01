@@ -5,8 +5,10 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 import asyncio
 import dataclasses
+from collections.abc import AsyncIterator
 from datetime import UTC, datetime, timedelta
 from email.utils import format_datetime
+from pathlib import Path
 
 import httpx
 import pytest
@@ -14,6 +16,7 @@ import pytest
 from obliskiq.errors import UpstreamError
 from obliskiq.util.http import (
     RetryPolicy,
+    download_with_retry,
     get_with_retry,
     request_with_retry,
     retry_after_seconds,
@@ -196,3 +199,48 @@ async def test_get_with_retry_passes_params_and_headers(fast_policy, respx_mock)
         )
     assert response.status_code == 200
     assert route.calls.last.request.headers["X-Test"] == "yes"
+
+
+# ── a file ──
+
+
+class CutOff(httpx.AsyncByteStream):
+    """A body whose connection drops half-way."""
+
+    async def __aiter__(self) -> AsyncIterator[bytes]:
+        yield b"half of"
+        raise httpx.ReadError("connection reset")
+
+
+async def test_a_download_cut_off_starts_again_and_ends_whole(
+    fast_policy, respx_mock, tmp_path: Path
+):
+    path = tmp_path / "file"
+    route = respx_mock.get(URL).mock(
+        side_effect=[
+            httpx.Response(503),
+            httpx.Response(200, stream=CutOff()),
+            httpx.Response(200, content=b"whole"),
+        ]
+    )
+    async with httpx.AsyncClient() as client:
+        response = await download_with_retry(
+            client, URL, path, policy=fast_policy, headers={"User-Agent": "me"}
+        )
+    assert (response.status_code, path.read_bytes()) == (200, b"whole")
+    assert route.call_count == 3
+    assert route.calls.last.request.headers["User-Agent"] == "me"
+
+
+async def test_a_download_that_never_ends_raises_and_a_refused_one_writes_nothing(
+    fast_policy, respx_mock, tmp_path: Path
+):
+    path = tmp_path / "file"
+    route = respx_mock.get(URL).mock(return_value=httpx.Response(404, content=b"no such file"))
+    async with httpx.AsyncClient() as client:
+        response = await download_with_retry(client, URL, path, policy=fast_policy)
+        assert (response.status_code, path.exists()) == (404, False)
+        assert route.call_count == 1
+        route.mock(side_effect=lambda _request: httpx.Response(200, stream=CutOff()))
+        with pytest.raises(UpstreamError):
+            await download_with_retry(client, URL, path, policy=fast_policy)

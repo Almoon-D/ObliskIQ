@@ -6,7 +6,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 import asyncio
 import io
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -30,6 +30,7 @@ from obliskiq.config.schema_sources import ReceiptConfig
 from obliskiq.data.candidates import parse_ishares
 from obliskiq.decision import rebalance_thesis, thesis_intake
 from obliskiq.decision.rebalance_thesis import ThesisPlan, ThesisRebalancer
+from obliskiq.decision.share_isin import FoundIsin
 from obliskiq.decision.thesis_intake import ThesisIntake
 from obliskiq.domain.enums import AssetClass, InstrumentRole
 from obliskiq.domain.instrument import Instrument
@@ -40,6 +41,7 @@ from obliskiq.domain.orders import (
     IntentRole,
     IntentState,
     ModeChange,
+    OrderIntent,
     OrderSide,
     ReconcileFinding,
     ReconcileRun,
@@ -47,7 +49,7 @@ from obliskiq.domain.orders import (
     Sleeve,
 )
 from obliskiq.domain.research import ExamReading
-from obliskiq.domain.stocks import BoardLot, StockBar, StockListing
+from obliskiq.domain.stocks import BoardLot, FiledIsin, IsinDataSet, StockBar, StockListing
 from obliskiq.domain.thesis import Conviction, Thesis, ThesisDraft, ThesisSource, ThesisState
 from obliskiq.errors import CalendarError, ObliskError
 from obliskiq.execution.instruments import UniverseDirectory, describe_pinned
@@ -1206,17 +1208,22 @@ async def test_a_failed_conversion_places_no_entry(
     assert (await state(s)).state is ThesisState.APPROVED
 
 
-async def test_a_share_in_tokyo_is_bought_by_the_lot_with_yen_converted_for_it(
-    make: Any, shipped_settings: ObliskConfig
-) -> None:
-    s = await started(make, shipped_settings, paper=True)
-    s.broker.settle_cash = True
+def in_yen(s: ServiceRig) -> None:
+    """The broker trades euros for yen, near 170."""
     s.broker.pairs[EURJPY] = ("EUR", "JPY")
     s.broker.rules_by_conid[EURJPY] = {
         "orderTypes": ["limit"],
         "incrementRules": [{"lowerEdge": 0.0, "increment": 0.005}],
     }
     s.broker.quote(EURJPY, bid="169.99", ask="170.01", last="170", sigma="8%")
+
+
+async def test_a_share_in_tokyo_is_bought_by_the_lot_with_yen_converted_for_it(
+    make: Any, shipped_settings: ObliskConfig
+) -> None:
+    s = await started(make, shipped_settings, paper=True)
+    s.broker.settle_cash = True
+    in_yen(s)
     s.broker.contracts[TOYOTA_CONID] = ("7203", "TSEJ", "JPY")
     yen_rate = reading("IRSTCI01JPM156N", 2.5, on=MONDAY)  # the euro's: the yen keeps its value
     await s.rig.store(repos.upsert_macro, [yen_rate])
@@ -1906,6 +1913,29 @@ async def test_the_reserve_sells_nothing_for_an_idea_real_money_may_not_buy(
     assert len(reserve.asked) == 1
 
 
+async def test_a_funding_sale_that_must_wait_is_told_and_without_a_reserve_the_idea_waits(
+    make: Any, shipped_settings: ObliskConfig
+) -> None:
+    s = await small_account(make, shipped_settings, cap_base=100000)
+    s.broker.cash = {"EUR": (D(2000), None)}
+    s.broker.nav = D(100000)
+    await idea(s)
+    alone = only(await book(s, funding=None).survey(ExecutionMode.PAPER))
+    assert (alone.action, [f.code.value for f in alone.findings]) == ("wait", ["no_cash"])
+
+    class Shut(_Reserve):
+        async def sell(self, *_: Any) -> tuple[list[OrderIntent], list[str]]:
+            return [], ["IWDA: XETR is not tradable now (closed)"]
+
+    thesis_book = book(s, funding=Shut())
+    plan = await thesis_book.survey(ExecutionMode.PAPER)
+    assert only(plan).action == "fund", plan.render()
+    assert await thesis_book.apply(plan) == []
+    assert (await state(s)).state is ThesisState.APPROVED
+    told = "withheld: funding sales wait: IWDA: XETR is not tradable now (closed)"
+    assert (await log(s))[-1] == told
+
+
 async def test_the_reserve_raises_what_the_conversion_needs_beside_the_idea(
     make: Any, shipped_settings: ObliskConfig
 ) -> None:
@@ -2051,6 +2081,162 @@ async def test_a_screen_stock_on_paper_waits_for_its_isin_then_enters(
     # Once the idea is no longer a candidate its ISIN is fixed.
     again = await intake.give_isin(1, ACME_ISIN, actor="owner")
     assert isinstance(again, str)
+
+
+async def filed(s: ServiceRig, ticker: str, currency: str, **isins: int) -> None:
+    """What the funds' reports of the quarter before state for ``ticker``."""
+    await s.rig.store(
+        stocks_repo.save_filed_isins,
+        IsinDataSet(
+            data_set="2026q3", ended_on=date(2026, 9, 30), known_at=EUROPE - timedelta(days=5)
+        ),
+        [
+            FiledIsin(ticker=ticker, currency=currency, isin=isin, filers=filers)
+            for isin, filers in isins.items()
+        ],
+    )
+
+
+async def test_a_screen_stock_on_paper_finds_its_isin_and_enters_in_the_same_cycle(
+    make: Any, shipped_settings: ObliskConfig
+) -> None:
+    s = await started(make, shipped_settings, paper=True)
+    s.clock.wall.now = NEW_YORK
+    await listed_acme(s)
+    await filed(s, "ACME", "USD", **{ACME_ISIN: 12})
+    await acme_idea(s)
+    await cycle(s)  # pinned
+    # The broker answers another contract for it: the idea waits, and says what was asked.
+    s.broker.isins[ACME_ISIN] = (FCX,)
+    s.broker.contracts[FCX] = ("FCX", "NYSE", "USD")
+    plan = await cycle(s)
+    assert (only(plan).action, codes(plan)) == ("wait", ["no_isin"]), plan.render()
+    assert f"does not answer conid {ACME_CONID} ({ACME_ISIN}: {FCX})" in only(plan).reason
+    assert "obliskiq idea isin T1" in only(plan).reason
+    assert (await state(s)).instrument.isin is None
+    assert stock_orders(s, ACME_CONID) == []
+    # It answers the share's own: found, kept with who states it, and bought at once.
+    s.broker.isins[ACME_ISIN] = (ACME_CONID,)
+    plan = await cycle(s)
+    assert only(plan).action == "enter", plan.render()
+    (buy,) = stock_orders(s, ACME_CONID)
+    assert buy["side"] == "BUY"
+    bought = (await state(s)).instrument
+    assert bought.isin == ACME_ISIN
+    assert bought.isin_source == "12 filers in the funds' reports to the SEC (2026q3)"
+
+
+async def test_the_isin_given_while_the_plan_was_made_is_the_one_kept(
+    make: Any, shipped_settings: ObliskConfig
+) -> None:
+    s = await started(make, shipped_settings, paper=True)
+    s.clock.wall.now = NEW_YORK
+    await listed_acme(s)
+    await filed(s, "ACME", "USD", **{"US5949181045": 12})
+    s.broker.isins["US5949181045"] = (ACME_CONID,)
+    await acme_idea(s)
+    await cycle(s)  # pinned
+    rebalancer = book(s)
+    plan = await rebalancer.survey(ExecutionMode.PAPER)
+    assert only(plan).action == "enter", plan.render()
+    intake = ThesisIntake(s.path.settings, worker=s.rig.worker, now=s.clock.now)
+    assert not isinstance(await intake.give_isin(1, ACME_ISIN, actor="owner"), str)
+    await rebalancer.apply(plan)
+    kept = (await state(s)).instrument
+    assert (kept.isin, kept.isin_source) == (ACME_ISIN, "given by hand")
+
+
+async def test_real_money_checks_again_an_isin_paper_took_from_the_reports_alone(
+    make: Any, shipped_settings: ObliskConfig
+) -> None:
+    """IBKR's search may read no ISIN: paper goes on with the only one stated, real money does not,
+    not even for an idea that already carries it."""
+    s = await started(make, shipped_settings, paper=True)
+    s.clock.wall.now = NEW_YORK
+    await listed_acme(s)
+    await filed(s, "ACME", "USD", **{ACME_ISIN: 12})
+    s.broker.isins.clear()
+    await acme_idea(s)
+    await cycle(s)  # pinned
+    thesis_book = book(s)
+    before = await state(s)
+    found = (await thesis_book.survey(ExecutionMode.PAPER)).isins[1]
+    assert isinstance(found, FoundIsin)
+    await s.rig.worker.run(
+        thesis_repo.give_isin,
+        1,
+        found.isin,
+        source=found.source,
+        at=NEW_YORK,
+        actor="thesis book",
+        seen=before.instrument,
+    )
+    assert not (await state(s)).instrument.isin_checked
+    plan = await thesis_book.survey(ExecutionMode.PAPER)
+    assert (plan.isins, "no_isin" in codes(plan)) == ({}, False), plan.render()
+    live = await thesis_book.survey(ExecutionMode.LIVE)
+    assert "no_isin" in codes(live), live.render()
+    assert f"reads no ISIN, so none checks {ACME_ISIN}" in only(live).reason
+    # Once the search answers the share by it, real money takes it as checked.
+    s.broker.isins[ACME_ISIN] = (ACME_CONID,)
+    live = await thesis_book.survey(ExecutionMode.LIVE)
+    assert "no_isin" not in codes(live), live.render()
+    assert live.isins[1] == FoundIsin(
+        ACME_ISIN, "12 filers in the funds' reports to the SEC (2026q3)"
+    )
+
+
+async def test_an_entry_planned_without_an_isin_is_not_made(
+    make: Any, shipped_settings: ObliskConfig
+) -> None:
+    """Whatever the plan says, no share reaches the broker without the number its lots need."""
+    s = await started(make, shipped_settings, paper=True)
+    s.clock.wall.now = NEW_YORK
+    await listed_acme(s)
+    await filed(s, "ACME", "USD", **{ACME_ISIN: 12})
+    s.broker.isins[ACME_ISIN] = (ACME_CONID,)
+    await acme_idea(s)
+    await cycle(s)  # pinned
+    rebalancer = book(s)
+    plan = await rebalancer.survey(ExecutionMode.PAPER)
+    plan.isins = {}
+    assert await rebalancer.apply(plan) == []
+    assert (await state(s)).state is ThesisState.CANDIDATE
+    assert (await log(s))[-1].startswith("withheld: no_isin: ACME reaches no broker")
+
+
+async def test_a_share_of_the_screen_in_tokyo_finds_its_isin_and_is_bought(
+    make: Any, shipped_settings: ObliskConfig
+) -> None:
+    s = await started(make, shipped_settings, paper=True)
+    s.broker.settle_cash = True
+    in_yen(s)
+    s.broker.contracts[TOYOTA_CONID] = ("7203", "TSEJ", "JPY")
+    s.broker.isins[TOYOTA_ISIN] = (TOYOTA_CONID,)
+    yen_rate = reading("IRSTCI01JPM156N", 2.5, on=MONDAY)  # the euro's: the yen keeps its value
+    await s.rig.store(repos.upsert_macro, [yen_rate])
+    s.clock.wall.now = TOKYO
+    await s.rig.reconciled()
+    earlier = s.clock.now() - timedelta(hours=1)
+    share = ("7203", "TSEJ", "JPY", "JP", "consumer_cyclical", "TOYOTA MOTOR CORP")
+    await s.rig.store(lambda store: hold(store, share, at=earlier))
+    await filed(s, "7203", "JPY", **{TOYOTA_ISIN: 300})
+    intake = ThesisIntake(s.path.settings, worker=s.rig.worker, now=s.clock.now)
+    stored = await intake.submit(
+        acme_draft(symbol="7203.T", target=1200.0, invalidation=800.0), actor="analyst"
+    )
+    assert not isinstance(stored, list), stored
+    assert (stored.instrument.candidate_key, stored.instrument.isin) == ("abroad:7203.T", None)
+    await cycle(s)  # pinned
+    quote(s, TOYOTA_CONID, "900")
+    await seed_bars(s, TOYOTA_CONID, 900.0, volume=LIQUID)
+    plan = await cycle(s)
+    assert only(plan).action == "enter", plan.render()
+    (buy,) = stock_orders(s, TOYOTA_CONID)
+    assert (buy["side"], buy["quantity"]) == ("BUY", 200)
+    bought = (await state(s)).instrument
+    assert bought.isin == TOYOTA_ISIN
+    assert bought.isin_source == "300 filers in the funds' reports to the SEC (2026q3)"
 
 
 # ── the funding sale (D195) ──

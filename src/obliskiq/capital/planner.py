@@ -38,6 +38,9 @@ the last safe session. An expected return counts only from a layer whose outcome
 cash for it: :meth:`ReservationPlanner.plan_funding` sells the reserve (the core) pro rata, as many
 of its holdings as the minimum trade lets the amount be spread over, the largest first; a holding
 an order already works on, or whose sale the two-month rule would defer a loss on, is left out.
+Where the others cannot raise it, paper sells that one too and the plan says so: a reserve bought
+in the last two months is often a little below its cost, and a paper account's loss is no tax
+(DECISIONS D248). Real money never does.
 What cannot be raised in full is not sold at all, and the thesis waits. Its intents are exits with
 the reason ``funding``, made by :meth:`ReservationPlanner.sell` as a withdrawal's are.
 
@@ -255,6 +258,8 @@ class FundingPlan:
     need: Decimal
     sales: tuple[FundingSale, ...] = ()
     refused: str | None = None
+    #: The holdings sold at a loss the two-month rule defers (on paper alone).
+    deferred: tuple[str, ...] = ()
 
     @property
     def raised(self) -> Decimal:
@@ -1190,6 +1195,32 @@ class ReservationPlanner:
             left_out.append(f"the tax lots cannot be read ({exc}): the two-month rule is unchecked")
         allowed = [h for h in held if self._lots_read(h, mode, hooks, left_out)]
         allowed.sort(key=lambda h: h.value, reverse=True)
+
+        def raised(*, deferring: bool) -> FundingPlan:
+            return self._raised(
+                need, allowed, mode, hooks, today, minimum, list(left_out), deferring=deferring
+            )
+
+        plan = raised(deferring=False)
+        if plan.refused is not None and mode is ExecutionMode.PAPER:
+            other = raised(deferring=True)
+            plan = plan if other.refused is not None else other
+        return plan
+
+    def _raised(
+        self,
+        need: Decimal,
+        allowed: list[_Held],
+        mode: ExecutionMode,
+        hooks: TaxHooks | None,
+        today: date,
+        minimum: Decimal,
+        left_out: list[str],
+        *,
+        deferring: bool,
+    ) -> FundingPlan:
+        """The sales of ``allowed`` that raise ``need``, or why they cannot. ``deferring``: one
+        whose loss the two-month rule defers is made too, and named."""
         why = "; ".join(left_out)
         count = len(allowed)
         while count > 0:
@@ -1208,15 +1239,17 @@ class ReservationPlanner:
                 why = "; ".join([*left_out, sales])
                 count -= 1
                 continue
-            barred = self._deferring(sales, chosen, mode, hooks, today, left_out)
+            deferred, unpriced = self._deferring(sales, chosen, mode, hooks, today, left_out)
+            barred = unpriced if deferring else deferred | unpriced
             if barred:
-                # The two-month rule bars these sales at these sizes: try without them.
+                # These sales are barred at these sizes: try without them.
                 allowed = [h for h in allowed if h.conid not in barred]
                 count = min(count, len(allowed))
                 why = "; ".join(left_out)
                 continue
             if all(sale.proceeds >= minimum for sale in sales):
-                return FundingPlan(need, tuple(sales))
+                names = tuple(sale.symbol for sale in sales if sale.conid in deferred)
+                return FundingPlan(need, tuple(sales), deferred=names)
             count -= 1
         value = sum((h.value for h in allowed), ZERO)
         found = f"the reserve can sell {value:.2f} toward {need:.2f}"
@@ -1272,14 +1305,15 @@ class ReservationPlanner:
         hooks: TaxHooks | None,
         on: date,
         left_out: list[str],
-    ) -> set[int]:
-        """The holdings whose sale, at its size, the two-month rule bars: a sale that would
-        defer a loss is not made, and lots that cannot price it bar it (fail closed). None in
-        shadow (:meth:`_lots_read`)."""
+    ) -> tuple[set[int], set[int]]:
+        """The holdings whose sale, at its size, the two-month rule would defer a loss on, and
+        those whose lots cannot price it (never sold: fail closed). None in shadow
+        (:meth:`_lots_read`)."""
+        deferred: set[int] = set()
+        unpriced: set[int] = set()
         if mode is ExecutionMode.SHADOW or hooks is None:
-            return set()
+            return deferred, unpriced
         unit = {held.conid: held.unit for held in chosen}
-        barred: set[int] = set()
         for sale in sales:
             try:
                 conflict = hooks.wash_sale_conflict(
@@ -1288,9 +1322,9 @@ class ReservationPlanner:
                 )  # fmt: skip
             except TaxError:
                 left_out.append(f"{sale.symbol}: its tax lots cannot price the sale")
-                barred.add(sale.conid)
+                unpriced.add(sale.conid)
                 continue
             if conflict is not None:
                 left_out.append(f"{sale.symbol}: the two-month rule would defer its loss")
-                barred.add(sale.conid)
-        return barred
+                deferred.add(sale.conid)
+        return deferred, unpriced

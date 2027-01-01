@@ -166,6 +166,8 @@ class FakeBroker:
         self.contracts: dict[int, tuple[str, str, str]] = {}
         #: Contracts IBKR has retired: it answers as it did for Sysco's old one (2026-12-21).
         self.retired: set[int] = set()
+        #: The conids the contract search answers for an ISIN.
+        self.isins: dict[str, tuple[int, ...]] = {}
         self.rules_answer: dict[str, Any] = {
             "orderTypes": ["limit", "stop_limit"],
             "sizeIncrement": 1,
@@ -628,7 +630,7 @@ class FakeBroker:
                 "sections": [{"secType": "STK"}],
             }
             for conid, (sym, exchange, _) in self.contracts.items()
-            if sym == symbol
+            if sym == symbol or conid in self.isins.get(symbol, ())
         ]
         return httpx.Response(200, json=rows)
 

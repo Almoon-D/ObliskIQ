@@ -201,6 +201,9 @@ def test_a_listed_stock_is_named_by_its_ticker_and_takes_its_isin_later(
     assert status == EXIT_OK, out
     assert "ISIN US0378331005 kept for T1 AAPL" in out
     assert _run("idea", "isin", "T9", "US0378331005")[0] == EXIT_INVALID
+    status, out = _run("idea", "show", "T1")
+    assert status == EXIT_OK, out
+    assert "  ISIN: US0378331005 (given by hand)" in out
 
 
 def test_show_and_withdraw_refuse_what_names_no_idea(data_dir: Path) -> None:

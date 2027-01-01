@@ -460,7 +460,8 @@ honest test is forward: the book exists to produce that record and to trade on i
   the order path's directory before it trades; one that cannot be resolved, or whose venue
   has no calendar, is refused. A US stock on the SEC's listings enters under the SEC's
   identity, a share the screen reads abroad under Yahoo's symbol of that one listing; either
-  reaches a broker only with its ISIN, which the tax lots are kept by (D195, D241).
+  reaches a broker only with its ISIN, which the tax lots are kept by (D195, D241): the one the
+  funds state to the SEC and the broker's search answers the contract for, or the owner's (D248).
 - **Direction.** Long only (§2). A bearish view is a thesis on what holds or gains in a fall
   (a cash fund, government bonds, gold) or a long put; the book never shorts and holds no
   inverse product. A slot without a thesis holds nothing of its own: its capital stays in
@@ -1048,6 +1049,7 @@ engine and tax ledger that call them.
 |---|---|---|---|
 | IBKR Client Portal Web API | bars, snapshots, chains, curves, contract rules, trading schedules, market scanner, account, positions, NAV, orders | the paper username and password for the Gateway's automated login (paper); OAuth keys for the live account where granted (DECISIONS D42) | read path verified live over OAuth (lite); Gateway route and order path new |
 | Stock history that keeps delisted companies (Sharadar, Norgate, CRSP through WRDS) | the Hunter's test, when one is registered on it (§5.5, DECISIONS D180) | the vendor's key or login, on the machine its licence allows; never in the repository | none held; no free source keeps delisted names (docs/knowledge/research-sources.md) |
+| SEC Form N-PORT data sets | the ISIN of a share an idea names (§5.5) | none (a declared User-Agent) | read once a quarter by `stock_isins` (DECISIONS D248) |
 | SEC company tickers and XBRL frames; iShares holdings files; Yahoo daily bars and annual accounts | the stock screen, collected forward from a first read that loads the trend window (§5.5, D190) | none (a declared User-Agent for the SEC) | collected forward by `stock_listings`, `stock_fundamentals`, `stocks_abroad` and `stock_bars` (DECISIONS D183, D241) |
 | FRED / ALFRED (+ API v2 bulk) | US and global rates, curves, breakevens, credit, CPI, Eurostat HICP redistribution | `FRED_API_KEY` | verified |
 | ECB Data Portal | €STR, deposit rate, FX reference rates, yield curves | none | verified |

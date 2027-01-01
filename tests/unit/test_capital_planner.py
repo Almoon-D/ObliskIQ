@@ -8,7 +8,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 """
 
 from collections.abc import AsyncIterator, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
@@ -22,6 +22,7 @@ from order_rig import build_rig, terms
 from service_rig import EMIM, IBGM, IWDA, SERVICE_VENUES, skeleton_market, three_fund_core
 
 from obliskiq.calendars.service import Calendars
+from obliskiq.capital.allocation import LIVE_MODES
 from obliskiq.capital.planner import Category, Pace, ReservationPlan
 from obliskiq.capital.strategy import ExpectedReturn, PositionFacts, Protected, Protection
 from obliskiq.config import ObliskConfig
@@ -871,16 +872,41 @@ async def test_the_two_month_rule_keeps_a_holding_out_of_the_funding_sale(rig: A
     parts = capital_parts(rig)
     await parts.tax.catch_up()
     view = await funding_view(parts)
+    for mode in LIVE_MODES:  # real money waits
+        funding = await parts.planner.plan_funding(mode, view, D(1000), minimum=D(100))
+        assert funding.sales == ()
+        assert funding.refused is not None
+        assert "IBGM: the two-month rule would defer its loss" in funding.refused
+    # Paper, whose losses are no tax, sells it all the same and says so (D248).
     funding = await parts.planner.plan_funding(PAPER, view, D(1000), minimum=D(100))
-    assert funding.sales == ()
-    assert funding.refused is not None
-    assert "IBGM: the two-month rule would defer its loss" in funding.refused
+    assert funding.refused is None
+    assert [sale.symbol for sale in funding.sales] == ["IBGM"]
+    assert funding.deferred == ("IBGM",)
+    assert funding.raised >= D(1000)
     # With a second holding the rule allows, the sale is made from it alone.
     await bought(rig, EMIM, "100", "40", sleeve=Sleeve.CORE, at=NOW - timedelta(days=200))
     await parts.tax.catch_up()
     view = await funding_view(parts)
     funding = await parts.planner.plan_funding(PAPER, view, D(1000), minimum=D(100))
     assert [sale.symbol for sale in funding.sales] == ["EMIM"]
+    assert funding.deferred == ()
+
+
+async def test_paper_sells_no_holding_its_tax_lots_cannot_price(
+    rig: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await bought(rig, IBGM, "30", "200", sleeve=Sleeve.CORE, at=NOW - timedelta(days=10))
+    parts = capital_parts(rig)
+    await parts.tax.catch_up()
+    view = await funding_view(parts)
+
+    def unpriced(*_args: Any, **_kw: Any) -> None:
+        raise TaxError("no cost")
+
+    monkeypatch.setattr(TaxHooks, "wash_sale_conflict", unpriced)
+    funding = await parts.planner.plan_funding(PAPER, view, D(1000), minimum=D(100))
+    assert funding.sales == ()
+    assert "IBGM: its tax lots cannot price the sale" in str(funding.refused)
 
 
 async def test_a_funding_sale_is_all_or_nothing_and_respects_the_minimum(rig: Any) -> None:
@@ -948,6 +974,11 @@ async def test_a_funding_sale_fails_closed_on_what_it_cannot_price_or_place(
         patch.setattr(planner._calendars, "venue_for_ibkr", no_calendar)
         uncalendared = await planner.plan_funding(PAPER, view, D(1000), minimum=D(100))
     assert "EMIM: its venue has no calendar" in str(uncalendared.refused)
+    blind = replace(
+        view, holdings=tuple(replace(h, unit=replace(h.unit, unit=None)) for h in view.holdings)
+    )
+    unvalued = await planner.plan_funding(PAPER, blind, D(1000), minimum=D(100))
+    assert "EMIM: it is not valued now" in str(unvalued.refused)
     funding = await planner.plan_funding(PAPER, view, D(1000), minimum=D(100))
     assert funding.refused is None
 

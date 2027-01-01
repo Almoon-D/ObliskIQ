@@ -1,7 +1,8 @@
 """The stock screen's records: the SEC's listing snapshots and the names that left them, each
 company's SIC and incorporation, the XBRL frame values as read, Yahoo's daily bars, and the annual
-accounts and board lots of shares listed elsewhere (``019_stocks``, ``020_stock_incorporations``,
-``034_stock_accounts``, ``035_board_lots``).
+accounts and board lots of shares listed elsewhere, and the ISINs the funds state
+(``019_stocks``, ``020_stock_incorporations``, ``034_stock_accounts``, ``035_board_lots``,
+``038_filed_isins``).
 
 Every read of what was collected takes a keyword-only ``as_of`` and sees the rows whose
 ``known_at`` falls before its end. The collector's own bookkeeping (what is held already, which
@@ -18,6 +19,8 @@ from typing import NamedTuple
 
 from ..domain.stocks import (
     BoardLot,
+    FiledIsin,
+    IsinDataSet,
     LeftListing,
     ListingSnapshot,
     StockAccount,
@@ -459,6 +462,71 @@ def save_board_lots(store: Store, lots: Sequence[BoardLot]) -> int:
             )
             saved += 1
     return saved
+
+
+# ── ISINs ──
+
+
+def isin_data_sets(store: Store) -> frozenset[str]:
+    """The quarters held (what the collector need not ask for again)."""
+    return frozenset(
+        row["data_set"] for row in store.execute("SELECT data_set FROM isin_data_sets")
+    )
+
+
+def save_filed_isins(store: Store, data_set: IsinDataSet, filed: Sequence[FiledIsin]) -> None:
+    """Keep one quarter's ISINs whole."""
+    with store.transaction():
+        store.execute(
+            "INSERT INTO isin_data_sets (data_set, ended_on, known_at) VALUES (?, ?, ?)",
+            (data_set.data_set, date_text(data_set.ended_on), stamp_text(data_set.known_at)),
+        )
+        store.executemany(
+            "INSERT INTO filed_isins (data_set, ticker, currency, isin, filers) "
+            "VALUES (?, ?, ?, ?, ?)",
+            [(data_set.data_set, f.ticker, f.currency, f.isin, f.filers) for f in filed],
+        )
+
+
+def filed_isins(
+    store: Store, *, ticker: str, currency: str, as_of: date
+) -> tuple[IsinDataSet, tuple[FiledIsin, ...]] | None:
+    """The newest quarter held by the end of ``as_of`` and the ISINs its funds state for
+    ``ticker`` in ``currency``, most stated first; ``None`` while no quarter is held."""
+    row = store.execute(
+        "SELECT data_set, ended_on, known_at FROM isin_data_sets WHERE known_at < ? "
+        "ORDER BY ended_on DESC LIMIT 1",
+        (cutoff_text(as_of),),
+    ).fetchone()
+    if row is None:
+        return None
+    data_set = _read(
+        "isin_data_sets",
+        row,
+        lambda: IsinDataSet(
+            data_set=row["data_set"],
+            ended_on=read_date(row["ended_on"], "isin_data_sets", "ended_on"),
+            known_at=read_stamp(row["known_at"], "isin_data_sets", "known_at"),
+        ),
+    )
+    rows = store.execute(
+        "SELECT ticker, currency, isin, filers FROM filed_isins "
+        "WHERE data_set = ? AND ticker = ? AND currency = ? ORDER BY filers DESC, isin",
+        (data_set.data_set, ticker, currency),
+    ).fetchall()
+    return data_set, _read(
+        "filed_isins",
+        row,
+        lambda: tuple(
+            FiledIsin(
+                ticker=found["ticker"],
+                currency=found["currency"],
+                isin=found["isin"],
+                filers=found["filers"],
+            )
+            for found in rows
+        ),
+    )
 
 
 # ── bars ──

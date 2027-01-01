@@ -29,6 +29,7 @@ from ..calendars.profiles import venue_profiles
 from ..config.schema import ObliskConfig
 from ..config.schema_collectors import COLLECT_STEPS, CollectStep
 from ..data.candidates import (
+    Candidate,
     CandidateCollector,
     Cell,
     candidate_cells,
@@ -40,6 +41,7 @@ from ..data.market.daily import COLLECT_COMMAND, MarketCollector
 from ..data.market.plumbing import Collection, Pacer
 from ..data.market.targets import collection_venues, declared_targets
 from ..data.market.universe import SEARCH_SEC_TYPE, pin_in_file
+from ..domain.orders import ExecutionMode
 from ..errors import ObliskError
 from ..execution.instruments import traded_instrument
 from ..execution.runtime import OrderPath, open_order_path
@@ -49,7 +51,7 @@ from ..jurisdiction import ELIGIBILITY_POLICIES
 from ..jurisdiction.profile import JurisdictionProfile
 from ..orchestration.lock import ServiceLock
 from ..orchestration.runlog import exit_code
-from ..store import open_store
+from ..store import Store, open_store
 from ..store import universe as universe_repo
 from ..store.worker import StoreWorker
 from ..util.http import RetryPolicy
@@ -375,10 +377,13 @@ def _universe_pin(loaded: Loaded, out: TextIO) -> int:
 
 
 def _universe_contract(loaded: Loaded, out: TextIO) -> int:
-    """Each listed stock's contract as IBKR answers it, read-only: what the contract search
-    resolves the SEC's ticker to, and every field its contract info carries, so the machine shows
-    whether the broker states an ISIN (DECISIONS D195; VERIFY-LIVE(contract info ISIN))."""
-    from ..decision.thesis_intake import find_listing, listing_candidate
+    """Each share's contract as IBKR answers it, read-only: what the contract search resolves the
+    SEC's ticker or the share abroad to, every field its contract info carries, and the ISIN an
+    idea on it would find (``decision/share_isin.py``), so the machine shows whether the search
+    answers an ISIN (DECISIONS D195, D248; VERIFY-LIVE(the contract search by ISIN))."""
+    from ..data.stocks.abroad import shares_abroad
+    from ..decision.share_isin import FoundIsin, IsinFinder
+    from ..decision.thesis_intake import abroad_candidate, find_listing, listing_candidate
     from .app import _broker_refusal
 
     refused = _broker_refusal(loaded.env, out)
@@ -388,30 +393,55 @@ def _universe_contract(loaded: Loaded, out: TextIO) -> int:
 
     async def read(path: OrderPath) -> list[str]:
         today = utc_now().date()
-        lines: list[str] = []
+        finder = IsinFinder(settings, worker=path.worker, secdef=path.client.secdef)
+
+        def named(store: Store, ticker: str) -> Candidate | None:
+            listing = find_listing(store, as_of=today, ticker=ticker)
+            if listing is not None:
+                return listing_candidate(settings, listing)
+            share = shares_abroad(store, settings, as_of=today).get(ticker)
+            return None if share is None else abroad_candidate(share)
+
+        known = "answers" if await finder.reads_isins() else "answers none of"
+        controls = ", ".join(settings.sources.stocks.isins.controls)
+        lines = [f"The contract search {known} the shares it is checked with by ISIN ({controls})"]
         for ticker in loaded.args.tickers:
-            listing = await path.worker.run(find_listing, as_of=today, ticker=ticker)
-            candidate = None if listing is None else listing_candidate(settings, listing)
-            if listing is None or candidate is None:
-                lines.append(f"{ticker}: not on the SEC's listings with a mapped exchange")
+            candidate = await path.worker.run(named, ticker)
+            if candidate is None:
+                lines.append(
+                    f"{ticker}: neither on the SEC's listings with a mapped exchange nor a share "
+                    "abroad the screen knows"
+                )
                 continue
             resolution = await resolve_candidate(
                 path.client.secdef, candidate, at=utc_now(), pinned_for=None
             )
-            if resolution.conid is None:
+            conid, symbol, currency = resolution.conid, resolution.symbol, resolution.currency
+            if conid is None or symbol is None or currency is None:
                 lines.append(f"{ticker}: does not resolve: {resolution.failure}")
                 continue
-            fields = await path.client.secdef.info_fields(resolution.conid)
+            fields = await path.client.secdef.info_fields(conid)
             lines.append(
-                f"{ticker}: conid {resolution.conid} ({resolution.symbol} on "
-                f"{resolution.listing_exchange}, {resolution.currency}); contract info fields: "
-                f"{', '.join(sorted(fields)) or 'none'}"
+                f"{ticker}: conid {conid} ({symbol} on {resolution.listing_exchange}, "
+                f"{currency}); contract info fields: {', '.join(sorted(fields)) or 'none'}"
             )
             lines += [
                 f"  {key}: {value}"
                 for key, value in sorted(fields.items())
                 if "isin" in key.lower()
             ]
+            isin = await finder.find(
+                conid=conid,
+                symbol=symbol,
+                currency=currency,
+                mode=ExecutionMode.LIVE,  # the check real money asks for
+                today=today,
+            )
+            lines.append(
+                f"  ISIN {isin.isin} ({isin.source}): the contract search answers this contract"
+                if isinstance(isin, FoundIsin)
+                else f"  no ISIN: {isin}"
+            )
         return lines
 
     try:
@@ -444,9 +474,11 @@ def add_collect_commands(commands: argparse._SubParsersAction[argparse.ArgumentP
     pin.add_argument("--thesis", help="the thesis that needs the candidate")
     pin.set_defaults(handler=_universe_pin)
     contract = actions.add_parser(
-        "contract", help="read a listed stock's IBKR contract and its fields (read-only)"
+        "contract", help="read a share's IBKR contract, its fields and its ISIN (read-only)"
     )
-    contract.add_argument("tickers", nargs="+", help="tickers on the SEC's listings")
+    contract.add_argument(
+        "tickers", nargs="+", help="tickers on the SEC's listings, or Yahoo's abroad (7203.T)"
+    )
     contract.set_defaults(handler=_universe_contract)
     add_vehicle_commands(actions)
     add_lines_command(actions)

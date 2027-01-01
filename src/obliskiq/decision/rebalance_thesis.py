@@ -34,8 +34,12 @@ and its instrument when they do not.
 gate passes with too little free cash is approved and the reserve sells for it (``fund``,
 ``capital/planner.py``), and for what its conversion needs besides: pro rata, one thesis a cycle,
 nothing when the sales cannot raise it all (the two-month rule, the minimum trade), and it is
-entered once the proceeds are in. On paper and live a share outside the universe file reaches no
-broker without its ISIN (``no_isin``; ``obliskiq idea isin``, D195).
+entered once the proceeds are in.
+
+**The ISIN.** On paper and live a share outside the universe file reaches no broker without its
+ISIN (``no_isin``). The survey looks for the ISIN of a candidate that has none
+(``share_isin.py``, D248); one found is stored when the plan is applied, and the idea enters in the
+same cycle. ``obliskiq idea isin`` gives it by hand (D195).
 
 **Real money for the analyst's ideas.** On the live account an idea of the analyst enters, or
 enters again, only while its model has a recorded pass, its weeks of paper and a round trip its
@@ -147,6 +151,7 @@ from ..util.timeutil import utc_now
 from .book_cash import BookCash, EntryRoom
 from .breakers import Breakers
 from .rebalance_core import minimum_trade
+from .share_isin import FoundIsin, IsinFinder
 from .spreads import SpreadReader
 from .thesis_intake import stock_candidate
 from .thesis_options import ThesisOptions
@@ -208,6 +213,7 @@ class ThesisRebalancer:
         self._kill = kill
         self._eligibility = eligibility
         self._secdef = secdef
+        self._isins = IsinFinder(settings, worker=worker, secdef=secdef)
         self._breakers = breakers
         self._exams = exams
         self._now = now
@@ -331,6 +337,7 @@ class ThesisRebalancer:
         plan.outlooks = await self._worker.run(self._outlooks, theses, today)
         plan.premiums = await self._worker.run(self._premiums, theses, today)
         plan.home_shares = self._home_shares(theses)
+        plan.isins = await self._find_isins(theses, read, mode)
         slots = {
             t.thesis_id: _slot(t)
             for t in theses
@@ -399,6 +406,31 @@ class ThesisRebalancer:
                 home = None if line is None else line.home
             if instrument.conid is not None and home is not None:
                 found[instrument.conid] = home
+        return found
+
+    async def _find_isins(
+        self, theses: Sequence[Thesis], read: BookRead, mode: ExecutionMode
+    ) -> dict[int, FoundIsin | str]:
+        """The ISIN of each candidate that cannot reach the broker without one, or why it is not
+        known. A segment that runs in shadow reaches none."""
+        found: dict[int, FoundIsin | str] = {}
+        for thesis in theses:
+            instrument = thesis.instrument
+            if (
+                not _lacks_isin(thesis, mode)
+                or thesis.state is not ThesisState.CANDIDATE
+                or instrument.conid is None
+                or instrument.currency is None
+                or self._shadow_segment(thesis, read) is not None
+            ):
+                continue
+            found[thesis.thesis_id] = await self._isins.find(
+                conid=instrument.conid,
+                symbol=instrument.symbol,
+                currency=instrument.currency,
+                mode=mode,
+                today=read.today,
+            )
         return found
 
     async def _rates(self, theses: Sequence[Thesis], cash: CashRead) -> dict[str, Decimal]:
@@ -725,9 +757,9 @@ class ThesisRebalancer:
         blocked = plan.blocked_for(conid)
         if blocked is not None:
             waits.append(Finding(Reason.ENTRIES_BLOCKED, blocked))
-        missing = _missing_isin(thesis, plan.mode)
-        if missing is not None:
-            waits.append(Finding(Reason.NO_ISIN, missing))
+        found = plan.isins.get(thesis.thesis_id)
+        if _lacks_isin(thesis, plan.mode) and not isinstance(found, FoundIsin):
+            waits.append(Finding(Reason.NO_ISIN, _no_isin(thesis, found)))
         try:
             venue = self._calendars.venue_for_ibkr(described.listing_exchange)
             status = self._calendars.tradability(venue, read.at, conid=conid)
@@ -933,7 +965,13 @@ class ThesisRebalancer:
         return ThesisDecision(
             decision.thesis,
             FUND,
-            f"the gate passed; the reserve sells {sales} to raise {funding.raised:.2f} for it",
+            f"the gate passed; the reserve sells {sales} to raise {funding.raised:.2f} for it"
+            + (
+                f" (the two-month rule would defer the loss on {', '.join(funding.deferred)}: "
+                "real money would wait)"
+                if funding.deferred
+                else ""
+            ),
             quantity=decision.quantity,
             size_base=size,
             funding=funding,
@@ -986,6 +1024,17 @@ class ThesisRebalancer:
         await self._options.close_twins(plan)
         for decision in plan.decisions:
             thesis = decision.thesis
+            found = plan.isins.get(thesis.thesis_id)
+            if isinstance(found, FoundIsin):
+                thesis = await self._worker.run(
+                    thesis_repo.give_isin,
+                    thesis.thesis_id,
+                    found.isin,
+                    source=found.source,
+                    at=self._now(),
+                    actor=ACTOR,
+                    seen=thesis.instrument,
+                )
             if decision.ledger:
                 await self._worker.run(write_call, thesis, at=plan.at, kinds=self._event_kinds)
             await self._options.apply(decision)
@@ -1138,8 +1187,8 @@ class ThesisRebalancer:
         assert conid is not None  # only a pinned thesis trades
         entering = decision.action == ENTER
         as_option = decision.option is not None
-        missing = _missing_isin(thesis, plan.mode) if entering else None
-        if missing is not None:  # the plan waits for it; an entry made anyway fails closed
+        if entering and _lacks_isin(thesis, plan.mode):  # the plan waits for it: fails closed
+            missing = _no_isin(thesis, None)
             await self._note(thesis, LogKind.WITHHELD, f"{Reason.NO_ISIN.value}: {missing}")
             return None
         if entering and thesis.state is ThesisState.CANDIDATE and as_option:
@@ -1226,15 +1275,22 @@ def _live_check(thesis: Thesis, live: IdeaSize, mode: ExecutionMode, at: datetim
     )
 
 
-def _missing_isin(thesis: Thesis, mode: ExecutionMode) -> str | None:
-    """Why a share outside the universe file may not reach the broker yet: the tax lots are kept
-    by ISIN (D161), so on paper and live it waits for one (D195); in shadow it trades simulated."""
+def _lacks_isin(thesis: Thesis, mode: ExecutionMode) -> bool:
+    """Whether a share outside the universe file may not reach the broker yet: the tax lots are
+    kept by ISIN (D161), so on paper and live it waits for one (D195), with real money for one the
+    broker or the owner vouches for (D248); in shadow it trades simulated."""
     instrument = thesis.instrument
-    if mode is ExecutionMode.SHADOW or instrument.candidate_key is None or instrument.isin:
-        return None
+    if mode is ExecutionMode.SHADOW or instrument.candidate_key is None:
+        return False
+    return instrument.isin is None or (mode.real_money and not instrument.isin_checked)
+
+
+def _no_isin(thesis: Thesis, why: FoundIsin | str | None) -> str:
+    """Why an idea waits for its ISIN, and how the owner gives it."""
+    reason = f" ({why})" if isinstance(why, str) else ""
     return (
-        f"{instrument.symbol} reaches no broker without its ISIN, which keeps its tax lots: "
-        f"obliskiq idea isin {thesis.ref} <ISIN>"
+        f"{thesis.instrument.symbol} reaches no broker without its ISIN, which keeps its tax "
+        f"lots{reason}: obliskiq idea isin {thesis.ref} <ISIN>"
     )
 
 

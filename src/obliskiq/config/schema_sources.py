@@ -470,6 +470,21 @@ class LotListConfig(FrozenModel):
     refresh_days: PositiveInt
 
 
+class StockIsinsConfig(FrozenModel):
+    """The ISINs the funds state to the SEC in Form N-PORT (``data/stocks/isins.py``)."""
+
+    #: The data set of one calendar quarter.
+    url_template: Annotated[str, Field(pattern=r"^https://\S*\{year\}\S*\{quarter\}\S*$")]
+    #: The form's codes of the holdings that are shares.
+    asset_categories: frozenset[NonEmptyText] = Field(min_length=1)
+    #: The registrants that must state an ISIN for a ticker before the broker is asked for it.
+    min_filers: Annotated[int, Field(ge=2)]
+    #: A data set whose quarter ended longer ago than this is not read.
+    max_age_days: PositiveInt
+    #: Universe shares that tell whether the broker's contract search reads ISINs at all.
+    controls: list[NonEmptyText] = Field(min_length=1)
+
+
 class ReceiptConfig(FrozenModel):
     """A company's line in New York: Yahoo's symbol of its home share (``None``: it has no other
     line) and how many of its ordinary shares one unit stands for."""
@@ -580,6 +595,7 @@ class StocksConfig(FrozenModel):
     abroad: StocksAbroadConfig
     #: The exchanges where each share has its own board lot, and where they state it.
     lots: dict[NonEmptyText, LotListConfig]
+    isins: StockIsinsConfig
     receipts: ReceiptsConfig
 
 
@@ -758,6 +774,7 @@ class SourcesConfig(FrozenModel):
             ("stocks", "stock_fundamentals"),
             ("stocks", "stock_bars"),
             ("stocks", "stocks_abroad"),
+            ("stocks", "stock_isins"),
             ("events", "polymarket"),
             ("events", "kalshi"),
             ("events", "gdelt"),

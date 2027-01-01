@@ -84,7 +84,7 @@ class FakeMarket(FakeBroker):
 
     # ── arranging ──
 
-    def bars(self, conid: int, closes: list[float], *, last: date) -> None:
+    def bars(self, conid: int, closes: list[float], *, last: date, volume: float = 1000.0) -> None:
         """Weekday bars ending on ``last``, one per close, each spanning 1 % around its close."""
         days: list[date] = []
         day = last
@@ -93,7 +93,7 @@ class FakeMarket(FakeBroker):
                 days.append(day)
             day -= timedelta(days=1)
         self.history[conid] = [
-            (d, c, c * 1.01, c * 0.99, c, 1000.0)
+            (d, c, c * 1.01, c * 0.99, c, volume)
             for d, c in zip(reversed(days), closes, strict=True)
         ]
 

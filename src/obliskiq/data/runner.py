@@ -40,6 +40,7 @@ from .positioning.cot import CotCollector
 from .stocks.accounts import AbroadCollector
 from .stocks.bars import BarsCollector
 from .stocks.fundamentals import FundamentalsCollector
+from .stocks.isins import IsinsCollector
 from .stocks.listings import ListingsCollector
 
 #: The source read by the service's heartbeat, not by a job.
@@ -252,8 +253,12 @@ class SourceRunner:
                 sleep=self._sleep,
                 now=now,
             ).run(dry_run=dry_run)
-        kind = ListingsCollector if source == "stock_listings" else FundamentalsCollector
-        return await kind(
+        kinds: dict[str, type[ListingsCollector | FundamentalsCollector | IsinsCollector]] = {
+            "stock_listings": ListingsCollector,
+            "stock_fundamentals": FundamentalsCollector,
+            "stock_isins": IsinsCollector,
+        }
+        return await kinds[source](
             settings,
             client=self._client,
             policy=self._policy,

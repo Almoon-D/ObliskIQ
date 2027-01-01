@@ -5114,3 +5114,21 @@ copying everything and deleting (a missed table would be found in the tax record
 
 Rejected: a sale at the broker of what IBKR retired (it cannot be traded); saving the simulated lots (a second tax
 record to keep in step); taking a late fill as in or out of an accepted read (nothing compared it).
+
+## An analyst's share reaches paper unaided (Session 38, 2027-01-01)
+
+### D248 · A share's ISIN is the one the funds state to the SEC and the broker answers the contract for (§5.5, §5.18; amends D195, D196, D212, D241)
+
+- **Why:** an idea of the analyst on a share waited for an ISIN typed by the owner, so none went the whole way. The owner
+  wants a global book (D241) and, on 1 January 2027, what is missing built now: shares abroad are in, H19 is not waited for.
+- **The source** is the SEC's quarterly Form N-PORT set: free, and it names 92 % of the ranked US shares and 97 % of
+  those abroad by ticker and currency. At least two registrants must state an ISIN (`stocks.isins.min_filers`).
+- **The broker decides.** Every such ISIN is asked of IBKR's search and exactly one must answer the pinned contract. This
+  replaces D212's "none disagrees": a ticker is shared (SAN is Sanofi and Santander) and one fund's misprint is no doubt.
+- **If the search reads no ISIN** (three known shares tell), paper takes the only one stated and says so; real money
+  waits, also for an idea that already carries such a one.
+- **Kept:** the owner's ISIN wins; who stated it is stored beside it; an entry without one fails closed.
+- **Paper sells a reserve whose loss the two-month rule defers** when nothing else pays for an idea: its loss is no tax, and
+  a reserve just bought blocked every idea. Real money leaves it out, as D196 says.
+
+Rejected: tickers to CUSIPs through the SEC's fails-to-deliver files (US only); matching company names (noise words).

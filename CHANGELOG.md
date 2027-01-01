@@ -5,6 +5,26 @@ All notable changes to ObliskIQ are recorded here. The format follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Every version below 1.0.0 is a
 pre-release; the release workflow publishes each version's section as its release notes.
 
+## [1.34.0] - 2027-01-01
+
+An idea of the analyst on a share goes from its draft to its grade on paper with nothing typed on the way (D248).
+Migration 038 (two new tables and a column; nothing held changes).
+
+### Added
+
+- `stock_isins` reads, once a quarter, the ISIN of each share as the funds state it to the SEC, in the US and abroad.
+- An idea that lacks its ISIN takes the one at least two funds state and IBKR's contract search confirms. `idea show`
+  says who states it, and an idea that still waits says which check failed. One given by hand always wins.
+- `universe contract` takes shares abroad too, and shows whether IBKR's search reads ISINs.
+- The whole way, from the analyst's night run to the tax lots, is tested against a simulated broker, and the runbook has
+  the line that proves each step on the machine.
+
+### Fixed
+
+- On paper, a reserve bought in the last two months and a cent below its cost could not be sold to pay for an idea. It can
+  now, last of all; real money still leaves it alone.
+- An old idea without an ISIN no longer hides the ISIN of a later idea on the same share from the tax lots.
+
 ## [1.33.0] - 2027-01-01
 
 Faults of the book that were written down and still open (D247). Nothing was removed. Migration 037 adds two columns and
