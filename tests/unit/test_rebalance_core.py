@@ -388,9 +388,24 @@ async def test_an_aged_reconciliation_stops_the_plan_and_a_dry_run_still_shows_i
 async def test_a_held_role_without_a_price_stops_the_plan(rig: Any) -> None:
     await hold(rig, IBGM, "3", "EUR")
     del rig.broker.quotes[IBGM]
+    del rig.broker.marks[IBGM]
     plan = await rebalancer(rig).survey(ExecutionMode.PAPER)
-    assert plan.blocked == f"a held position has no price: conid {IBGM}"
+    assert plan.blocked == "a held position has no price: IBGM"
     assert "nothing trades" in plan.render()
+
+
+async def test_a_held_role_without_a_quote_weighs_in_the_book_and_is_not_traded(rig: Any) -> None:
+    await hold(rig, IBGM, "3", "EUR")
+    del rig.broker.quotes[IBGM]
+    plan = await rebalancer(rig).survey(ExecutionMode.PAPER)
+    assert plan.blocked is None
+    (held,) = [d for d in plan.decisions if d.conid == IBGM]
+    assert held.value is not None
+    assert held.value > 0
+    assert held.action not in ("buy", "sell")
+    aged = "IBGM has no quote now: valued at IBKR's mark of the position"
+    assert aged in plan.render()
+    assert any(d.action == "buy" for d in plan.decisions if d.conid != IBGM)
 
 
 async def test_an_open_buy_that_cannot_be_valued_stops_the_plan(rig: Any) -> None:

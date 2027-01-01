@@ -40,6 +40,7 @@ class ShareChangesConfig(FrozenModel):
     most_for_one: Annotated[int, Field(ge=2)]
     others: tuple[SplitText, ...]
     tell_days: PositiveInt
+    ended_sessions: PositiveInt
 
     @model_validator(mode="after")
     def _consistent(self) -> Self:

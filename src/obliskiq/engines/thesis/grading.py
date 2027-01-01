@@ -4,16 +4,19 @@ each option a thesis was held as beside its twin in the underlying, per directio
 record, DECISIONS D157).
 
 A grade says whether the target was reached, the payoff realised against the one stated, and the
-days held against the horizon. It describes the calls and moves no capital: the book's capital
-follows the pre-registered forward record (``research/preregistrations/thesis-book.md``), which
-Session 18's scoreboard computes from the same fills.
+days held against the horizon. The target and the payoff stated are of the currency the position
+trades in; what it made is told in the base currency too, for in one that falls an idea that
+reached its target may have lost (:func:`base_payoff`). A grade describes the calls and moves no
+capital: the book's capital follows the pre-registered forward record
+(``research/preregistrations/thesis-book.md``), which Session 18's scoreboard computes from the same
+fills.
 
 SPDX-License-Identifier: AGPL-3.0-or-later
 """
 
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 
 from ...domain.analyst import AnalystCall, OpinionScore, SecondOpinion, brier
@@ -24,6 +27,8 @@ from ...domain.thesis import Expression, Thesis, ThesisGrade, ThesisSource
 from .exits import TARGET
 
 ZERO = Decimal(0)
+#: What one unit of a currency was worth in the base currency on a day (``None``: not known).
+type DayRate = Callable[[date], Decimal | None]
 
 
 def _average(fills: Sequence[Fill]) -> tuple[Decimal, Decimal]:
@@ -31,8 +36,27 @@ def _average(fills: Sequence[Fill]) -> tuple[Decimal, Decimal]:
     return quantity, sum((fill.quantity * fill.price for fill in fills), ZERO) / quantity
 
 
-def grade(thesis: Thesis, fills: Sequence[Fill], *, exit_reason: str, at: datetime) -> ThesisGrade:
-    """The grade of ``thesis`` from the fills of its position, closed for ``exit_reason``."""
+def base_payoff(fills: Sequence[Fill], rate: DayRate) -> Decimal | None:
+    """The return of a closed position in the base currency, each fill at the ``rate`` of its day;
+    ``None`` when a day has none."""
+    moved: dict[OrderSide, list[tuple[Decimal, Decimal]]] = {OrderSide.BUY: [], OrderSide.SELL: []}
+    for fill in fills:
+        worth = rate(fill.executed_at.date())
+        if worth is None:
+            return None
+        moved[fill.side].append((fill.quantity, fill.quantity * fill.price * worth))
+    bought, sold = (
+        sum((value for _, value in found), ZERO) / sum((units for units, _ in found), ZERO)
+        for found in (moved[OrderSide.BUY], moved[OrderSide.SELL])
+    )
+    return sold / bought - 1
+
+
+def grade(
+    thesis: Thesis, fills: Sequence[Fill], *, exit_reason: str, at: datetime, rate: DayRate
+) -> ThesisGrade:
+    """The grade of ``thesis`` from the fills of its position, closed for ``exit_reason``; ``rate``
+    is what one unit of its currency was worth in the base currency on a day."""
     buys = [fill for fill in fills if fill.side is OrderSide.BUY]
     sells = [fill for fill in fills if fill.side is OrderSide.SELL]
     if not buys or not sells or thesis.mode is None or thesis.opened_at is None:
@@ -52,22 +76,45 @@ def grade(thesis: Thesis, fills: Sequence[Fill], *, exit_reason: str, at: dateti
         exit_price=exit_price,
         reached=exit_reason == TARGET or exit_price >= thesis.target,
         payoff=exit_price / entry - 1,
+        payoff_base=base_payoff(fills, rate),
         stated_payoff=thesis.target / entry - 1,
         days_held=max(0, (last_sale.date() - thesis.opened_at.date()).days),
         horizon_days=max(0, (thesis.horizon - thesis.opened_at.date()).days),
     )
 
 
+def payoff_words(grade: ThesisGrade, base: str) -> str:
+    """What a grade made, in its own currency and, where that differs, in the ``base`` one."""
+    own = f"{grade.payoff:.2%}"
+    if grade.payoff_base is None:
+        return f"{own} in its own currency (no rate to convert it)"
+    made = f"{grade.payoff_base:.2%}"
+    return own if made == own else f"{own}, {made} in {base},"
+
+
 @dataclass(frozen=True, slots=True)
 class GroupRecord:
     """The closed theses of one source or conviction level: how many, how many reached their
-    target, and their mean payoff beside the mean payoff they stated."""
+    target, and their mean payoff in the base currency beside the mean payoff they stated.
+    ``unconverted``: how many count at their payoff in their own currency, for want of a rate."""
 
     group: str
     closed: int
     reached: int
     mean_payoff: Decimal
     mean_stated_payoff: Decimal
+    unconverted: int = 0
+
+    @property
+    def basis(self) -> str:
+        """What the mean is of, in words; empty when every payoff is in the base currency."""
+        if not self.unconverted:
+            return ""
+        return f" ({self.unconverted} of them in their own currency: no rate to convert them)"
+
+
+def _made(grade: ThesisGrade) -> Decimal:
+    return grade.payoff if grade.payoff_base is None else grade.payoff_base
 
 
 def _group(name: str, grades: Sequence[ThesisGrade]) -> GroupRecord:
@@ -76,8 +123,9 @@ def _group(name: str, grades: Sequence[ThesisGrade]) -> GroupRecord:
         group=name,
         closed=count,
         reached=sum(1 for grade in grades if grade.reached),
-        mean_payoff=sum((grade.payoff for grade in grades), ZERO) / count,
+        mean_payoff=sum((_made(grade) for grade in grades), ZERO) / count,
         mean_stated_payoff=sum((grade.stated_payoff for grade in grades), ZERO) / count,
+        unconverted=sum(1 for grade in grades if grade.payoff_base is None),
     )
 
 

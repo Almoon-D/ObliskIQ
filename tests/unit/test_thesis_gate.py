@@ -26,7 +26,7 @@ from obliskiq.engines.thesis.gate import (
     screen,
     view_findings,
 )
-from obliskiq.engines.thesis.grading import grade, record
+from obliskiq.engines.thesis.grading import grade, payoff_words, record
 
 D = Decimal
 
@@ -466,31 +466,44 @@ def test_a_thesis_leaves_by_its_target_its_invalidation_or_its_horizon() -> None
 # ── grading ──
 
 
+def par(_: date) -> Decimal | None:
+    """The base currency: one unit of it is worth one."""
+    return D(1)
+
+
 def test_a_closed_thesis_is_graded_against_what_it_wrote() -> None:
     idea = approved(state=ThesisState.ACTIVE, opened_at=NOW)
     later = NOW + timedelta(days=30)
     fills = [fill("BUY", "2", "44"), fill("BUY", "2", "46", n=2), fill("SELL", "4", "39.6", later)]
     # Graded three days after its last sale: the days held end at the sale.
     seen = later + timedelta(days=3)
-    graded = grade(idea, fills, exit_reason="invalidation", at=seen)
+    graded = grade(idea, fills, exit_reason="invalidation", at=seen, rate=par)
     assert (graded.quantity, graded.entry_price, graded.exit_price) == (D(4), D(45), D("39.6"))
     assert not graded.reached
     assert graded.payoff == D("39.6") / D(45) - 1
     assert graded.stated_payoff == D(60) / D(45) - 1
     assert (graded.days_held, graded.horizon_days) == (30, (HORIZON - NOW.date()).days)
-    won = grade(idea, [fills[0], fill("SELL", "2", "59", later)], exit_reason="target", at=later)
+    won = grade(
+        idea, [fills[0], fill("SELL", "2", "59", later)], exit_reason="target", at=later, rate=par
+    )
     assert won.reached  # its target exit, filled a touch below the level
-    high = grade(idea, [fills[0], fill("SELL", "2", "61", later)], exit_reason="stop", at=later)
+    high = grade(
+        idea, [fills[0], fill("SELL", "2", "61", later)], exit_reason="stop", at=later, rate=par
+    )
     assert high.reached
 
 
 def test_a_thesis_without_a_closed_position_is_not_graded() -> None:
     idea = approved(state=ThesisState.ACTIVE, opened_at=NOW)
     with pytest.raises(ValueError, match="no closed position"):
-        grade(idea, [fill("BUY", "2", "44")], exit_reason="target", at=NOW)
+        grade(idea, [fill("BUY", "2", "44")], exit_reason="target", at=NOW, rate=par)
     with pytest.raises(ValueError, match="no closed position"):
         grade(
-            approved(), [fill("BUY", "2", "44"), fill("SELL", "2", "50")], exit_reason="x", at=NOW
+            approved(),
+            [fill("BUY", "2", "44"), fill("SELL", "2", "50")],
+            exit_reason="x",
+            at=NOW,
+            rate=par,
         )
 
 
@@ -499,10 +512,18 @@ def test_the_record_is_kept_per_source_and_conviction() -> None:
     idea = approved(state=ThesisState.ACTIVE, opened_at=NOW, conviction=Conviction.HIGH)
     other = approved(thesis_id=2, state=ThesisState.ACTIVE, opened_at=NOW)
     won = grade(
-        idea, [fill("BUY", "2", "50"), fill("SELL", "2", "60")], exit_reason="target", at=NOW
+        idea,
+        [fill("BUY", "2", "50"), fill("SELL", "2", "60")],
+        exit_reason="target",
+        at=NOW,
+        rate=par,
     )
     lost = grade(
-        other, [fill("BUY", "2", "50"), fill("SELL", "2", "40")], exit_reason="invalidation", at=NOW
+        other,
+        [fill("BUY", "2", "50"), fill("SELL", "2", "40")],
+        exit_reason="invalidation",
+        at=NOW,
+        rate=par,
     )
     groups = {group.group: group for group in record([won, lost])}
     assert list(groups) == ["book", "source owner", "conviction high", "conviction normal"]
@@ -513,6 +534,38 @@ def test_the_record_is_kept_per_source_and_conviction() -> None:
     assert groups["conviction normal"].reached == 0
 
 
+def test_what_a_closed_thesis_made_is_told_in_the_base_currency() -> None:
+    """Up 20 % in a currency that lost a quarter meanwhile is a loss of 10 %."""
+    idea = approved(state=ThesisState.ACTIVE, opened_at=NOW)
+    later = NOW + timedelta(days=30)
+    rates = {NOW.date(): D("0.04"), later.date(): D("0.03")}
+    fills = [fill("BUY", "2", "50"), fill("SELL", "2", "60", later)]
+    graded = grade(idea, fills, exit_reason="target", at=later, rate=rates.get)
+    assert (graded.reached, graded.payoff, graded.payoff_base) == (True, D("0.2"), D("-0.1"))
+    assert payoff_words(graded, "EUR") == "20.00%, -10.00% in EUR,"
+    (book, *_) = record([graded])
+    assert (book.mean_payoff, book.mean_stated_payoff, book.basis) == (D("-0.1"), D("0.2"), "")
+    # Two purchases on days of different rates weigh by what each cost in the base.
+    second = NOW + timedelta(days=10)
+    rates[second.date()] = D("0.02")
+    bought = [*fills[:1], fill("BUY", "2", "50", second, n=2), fill("SELL", "4", "60", later, n=3)]
+    both = grade(idea, bought, exit_reason="target", at=later, rate=rates.get)
+    assert both.payoff_base == D("0.2")  # 1.80 a share for 1.50 on average
+
+
+def test_a_grade_without_a_rate_stays_in_its_own_currency_and_says_so() -> None:
+    idea = approved(state=ThesisState.ACTIVE, opened_at=NOW)
+    fills = [fill("BUY", "2", "50"), fill("SELL", "2", "60", NOW + timedelta(days=30))]
+    graded = grade(idea, fills, exit_reason="target", at=NOW, rate={NOW.date(): D("0.04")}.get)
+    assert graded.payoff_base is None
+    assert payoff_words(graded, "EUR") == "20.00% in its own currency (no rate to convert it)"
+    known = grade(idea, fills, exit_reason="target", at=NOW, rate=par)
+    (book, *_) = record([graded, known])
+    assert book.mean_payoff == D("0.2")
+    assert book.basis == " (1 of them in their own currency: no rate to convert them)"
+    assert payoff_words(known, "EUR") == "20.00%"
+
+
 def test_a_date_in_the_horizon_past_gives_no_negative_days() -> None:
     idea = approved(state=ThesisState.ACTIVE, opened_at=NOW)
     late = NOW.replace(year=2027, month=6)
@@ -521,6 +574,7 @@ def test_a_date_in_the_horizon_past_gives_no_negative_days() -> None:
         [fill("BUY", "1", "50"), fill("SELL", "1", "55", late)],
         exit_reason="time_window",
         at=late,
+        rate=par,
     )
     assert graded.days_held > graded.horizon_days
     assert date(2027, 6, 26) == late.date()

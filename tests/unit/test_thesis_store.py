@@ -341,7 +341,11 @@ def test_a_grade_is_written_once_and_read_as_of_a_date(store: Store) -> None:
     approve(store, 1)
     active = move(store, 1, ThesisState.ACTIVE)
     graded = grade(
-        active, [fill("BUY", "2", "45"), fill("SELL", "2", "60")], exit_reason="target", at=NOW
+        active,
+        [fill("BUY", "2", "45"), fill("SELL", "2", "60")],
+        exit_reason="target",
+        at=NOW,
+        rate=lambda _: D("0.9"),
     )
     repo.record_grade(store, graded)
     assert repo.grades(store, as_of=TODAY) == [graded]

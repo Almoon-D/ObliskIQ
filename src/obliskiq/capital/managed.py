@@ -16,8 +16,14 @@ off at once, so no idea is sized on money the owner will take out. A reservation
 not opened yet (``capital.reservations.raise_days`` before it is due) is **waiting**: its money
 stays in the reserve, where it earns (``allocation.reserve_budget``, DECISIONS D240).
 
-Anything that cannot be read or valued — the NAV, a holding, a currency, an open reservation —
-manages nothing (honest degradation): the reader returns why instead of a number.
+Anything that cannot be read or valued — the NAV, a currency, an open reservation — manages
+nothing (honest degradation): the reader returns why instead of a number.
+
+A holding without a quote now (its contract was replaced, its share is suspended, nobody quotes the
+option) does not stop the book. It is valued at the last price known of it, and named
+(``CapitalView.aged``): IBKR's own mark of the position, else the last one stored, at most
+``scoreboard.max_mark_age_days`` old (``capital/marks.py``). One with no such price leaves the book
+without a value, as below.
 
 A holding whose units and recorded fills are of different moments (``execution/book_holdings.py``)
 leaves the book's cash with one side of an order and its holdings without the other. The view then
@@ -47,6 +53,7 @@ from ..store import orders as repo
 from ..store.share_changes import open_doubts
 from ..store.worker import StoreWorker
 from ..util.timeutil import utc_now
+from .marks import last_price
 from .valuation import UnitValue, Valuer
 
 ZERO = Decimal(0)
@@ -65,6 +72,11 @@ class BookHolding:
     def value(self) -> Decimal | None:
         return None if self.unit.unit is None else self.units * self.unit.unit
 
+    @property
+    def name(self) -> str:
+        described = self.unit.instrument
+        return f"conid {self.conid}" if described is None else described.symbol
+
 
 @dataclass(frozen=True, slots=True)
 class CapitalView:
@@ -75,8 +87,9 @@ class CapitalView:
     ``account_bound``: the capped book's own value is above what the account holds outside
     unmanaged holdings, so ``managed`` is the account's and not the book's.
     ``waiting``: the part of ``reserved`` whose window has not opened, which stays invested.
-    ``apart``: why the book's cash and holdings are not of the same moment, or a holding's units
-    and price not of the same shares (``None``: they are); its value is then not the book's.
+    ``apart``: why the book's cash and holdings are not of the same moment, a holding's units and
+    price not of the same shares, or a holding has no price (``None``: none of it); its value is
+    then not the book's.
     """
 
     mode: str
@@ -102,6 +115,15 @@ class CapitalView:
     def unfunded(self) -> Decimal:
         """How much of the reservations being raised the book's cash does not cover yet."""
         return max(ZERO, self.due - max(self.book_cash, ZERO))
+
+    @property
+    def aged(self) -> tuple[str, ...]:
+        """The holdings without a quote now, each with the price it is valued at instead."""
+        return tuple(
+            f"{h.name} has no quote now: valued at {h.unit.basis}"
+            for h in self.holdings
+            if h.unit.basis is not None
+        )
 
     def holding(self, conid: int) -> BookHolding | None:
         return next((h for h in self.holdings if h.conid == conid), None)
@@ -255,6 +277,42 @@ class CapitalReader:
         cash the book's fills moved."""
         return await self._worker.run(self._book.cash, mode, as_of=self._now().date())
 
+    async def _unit(
+        self, conid: int, cash: CashRead, positions: PositionsRead, mode: ExecutionMode
+    ) -> UnitValue:
+        """One unit of a holding, from its quote; without one, from the last price known of it."""
+        found = await self._valuer.unit(conid, cash)
+        if found.unit is not None:
+            return found
+        if not is_shadow_family(mode):
+            marked = await self._marked(found, cash, positions)
+            if marked is not None:
+                return marked
+        if found.instrument is None or found.rate is None:
+            return found
+        last = await self._worker.run(last_price, self._settings, conid, as_of=self._now().date())
+        if last is None:
+            return found
+        return replace(
+            found,
+            unit=last.price * found.instrument.multiplier * found.rate,
+            basis=f"its last stored price, of {last.on}",
+        )
+
+    async def _marked(
+        self, found: UnitValue, cash: CashRead, positions: PositionsRead
+    ) -> UnitValue | None:
+        """``found`` at IBKR's own mark of the position; ``None`` without one (0 is IBKR's way of
+        having none)."""
+        held = next((p for p in positions.positions if p.conid == found.conid and p.quantity), None)
+        if held is None or held.currency is None or not held.market_value:
+            return None
+        rate = await self._valuer.rate(held.currency, cash)
+        unit = held.market_value / held.quantity
+        if rate is None or unit <= ZERO:
+            return None
+        return replace(found, unit=unit * rate, rate=rate, basis="IBKR's mark of the position")
+
     async def read(self, mode: ExecutionMode, *, cash: CashRead | None = None) -> CapitalView | str:
         """Managed and investable capital now; why, when it cannot be read."""
         try:
@@ -267,12 +325,9 @@ class CapitalReader:
         if nav is None or not nav.is_finite() or nav <= ZERO:
             return "the account's net liquidation value cannot be read, so nothing is managed"
         holdings = [
-            BookHolding(conid, sleeve, units, await self._valuer.unit(conid, cash))
+            BookHolding(conid, sleeve, units, await self._unit(conid, cash, positions, mode))
             for conid, (sleeve, units) in sorted(held.items())
         ]
-        unvalued = [h.conid for h in holdings if h.value is None]
-        if unvalued:
-            return f"a held position has no price: conid {', '.join(map(str, unvalued))}"
         book_value = sum((h.value for h in holdings if h.value is not None), ZERO)
         unmanaged = await self.unmanaged(positions, cash)
         if isinstance(unmanaged, str):
@@ -299,6 +354,9 @@ class CapitalReader:
             waiting=waiting,
             holdings=holdings,
         )
+        unvalued = [h.name for h in holdings if h.value is None]
+        if unvalued:
+            return replace(view, apart=f"a held position has no price: {', '.join(unvalued)}")
         doubts = await self._worker.run(open_doubts)
         doubted = [doubts[h.conid].detail for h in holdings if h.conid in doubts]
         if doubted:

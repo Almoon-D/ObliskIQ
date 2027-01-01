@@ -153,6 +153,13 @@ SPANISH: Final[Mapping[str, Words]] = {
         _NO,
         f"Sí, hoy si puedes: {_ASK}. Él mira qué ha pasado y se lo dice al bot.",
     ),
+    "shares.ended": Words(
+        "Un valor del libro simulado ya no existe",
+        "IBKR ha retirado ese contrato, por una fusión o un cambio de empresa, o la opción ha "
+        "caducado. El bot lo ha dado por vendido al último precio que tuvo.",
+        "No. Es el libro simulado: no hay dinero real.",
+        _NO,
+    ),
     # ── orders ──
     "order.warning_declined": Words(
         "Orden parada por un aviso de IBKR",

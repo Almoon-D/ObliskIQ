@@ -38,6 +38,7 @@ from ..domain.thesis import (
     parse_ref,
 )
 from ..engines.thesis.gate import describe
+from ..engines.thesis.grading import payoff_words
 from ..errors import ObliskError
 from ..store import analyst as analyst_repo
 from ..store import open_store
@@ -184,12 +185,13 @@ def _show(loaded: Loaded, out: TextIO) -> int:
                 file=out,
             )
         await _analyst_lines(worker, thesis_id, out)
+        base = loaded.config.settings.account.base_currency
         grades = await worker.run(thesis_repo.grades, as_of=utc_now().date())
         for grade in (g for g in grades if g.thesis_id == thesis_id):
             reached = "reached" if grade.reached else "did not reach"
             what = "payoff on the premium" if grade.held_as is Expression.OPTION else "payoff"
             print(
-                f"  grade: {reached} its target; {what} {grade.payoff:.2%} against "
+                f"  grade: {reached} its target; {what} {payoff_words(grade, base)} against "
                 f"{grade.stated_payoff:.2%} stated; {grade.days_held} of {grade.horizon_days} "
                 f"days; closed by {grade.exit_reason}",
                 file=out,

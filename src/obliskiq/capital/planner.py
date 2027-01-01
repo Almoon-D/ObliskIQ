@@ -203,6 +203,7 @@ class ReservationPlan:
                 f"  managed {c.managed:.2f}, reserved {c.reserved:.2f}, investable "
                 f"{c.investable:.2f}, the book's cash {c.book_cash:.2f}"
             )
+            lines += [f"  {line}: it is not sold now" for line in c.aged]
         for line in self.lines:
             r = line.reservation
             lines.append(
@@ -533,6 +534,8 @@ class ReservationPlanner:
         for holding in view.holdings:
             unit, instrument = holding.unit.unit, holding.unit.instrument
             if holding.conid in busy or unit is None or instrument is None or holding.units <= 0:
+                continue
+            if holding.unit.basis is not None:  # no quote now, so no price to sell it at
                 continue
             try:
                 venue = self._calendars.venue_for_ibkr(instrument.listing_exchange)
@@ -1235,6 +1238,9 @@ class ReservationPlanner:
                 continue
             if unit is None or instrument is None or holding.unit.rate is None:
                 left_out.append(f"{name}: it is not valued now")
+                continue
+            if holding.unit.basis is not None:
+                left_out.append(f"{name}: it has no quote now")
                 continue
             try:
                 venue = self._calendars.venue_for_ibkr(instrument.listing_exchange)

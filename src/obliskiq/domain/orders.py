@@ -39,6 +39,12 @@ def _finite_positive(value: Decimal) -> Decimal:
     return value
 
 
+def _finite_not_negative(value: Decimal) -> Decimal:
+    if not value.is_finite() or value < 0:
+        raise ValueError("must be a finite amount, zero or more")
+    return value
+
+
 def _uuid7(value: UUID) -> UUID:
     if value.version != INTENT_UUID_VERSION:
         raise ValueError("must be a version 7 uuid (uuid.uuid7())")
@@ -46,6 +52,7 @@ def _uuid7(value: UUID) -> UUID:
 
 
 type PositiveAmount = Annotated[Decimal, AfterValidator(_finite_positive)]
+type NonNegativeAmount = Annotated[Decimal, AfterValidator(_finite_not_negative)]
 type Amount = Annotated[Decimal, Field(allow_inf_nan=False)]
 type IntentId = Annotated[UUID, AfterValidator(_uuid7)]
 
@@ -393,17 +400,24 @@ class BrokerOrder(DomainModel):
 
 
 class Fill(DomainModel):
-    """One execution."""
+    """One execution. Its price is above zero but for one: a simulated sale at nothing, which is
+    how the simulated book lets go of an option that expired worthless."""
 
     execution_id: NonEmptyText
     coid: str | None
     conid: Conid
     side: OrderSide
     quantity: PositiveAmount
-    price: PositiveAmount
+    price: NonNegativeAmount
     commission: Amount | None
     executed_at: UtcDatetime
     simulated: bool = False
+
+    @model_validator(mode="after")
+    def _priced(self) -> Self:
+        if self.price == 0 and not (self.simulated and self.side is OrderSide.SELL):
+            raise ValueError("only a simulated sale can be at nothing")
+        return self
 
 
 class Position(DomainModel):

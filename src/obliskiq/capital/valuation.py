@@ -4,7 +4,9 @@ A currency is valued at the ledger's rate to the base currency, else at a config
 quote. A unit of an instrument is its quote's reference (the mid, else the last) times its
 multiplier, at that rate. Anything that cannot be valued is ``None``, never a guess: a caller that
 needs the value stops instead (honest degradation). The rebalancer, the capital reader and the
-reservation planner value the book this way.
+reservation planner value the book this way. Only a unit the book already holds may be valued
+without a quote, at an earlier price that is named as such (``UnitValue.basis``,
+``capital/managed.py``).
 
 SPDX-License-Identifier: AGPL-3.0-or-later
 """
@@ -23,13 +25,14 @@ from ..execution.instruments import InstrumentDirectory
 @dataclass(frozen=True, slots=True)
 class UnitValue:
     """One unit of a conid in the base currency, with the rate and the quote behind it (``None``
-    parts when it cannot be valued)."""
+    parts when it cannot be valued). ``basis``: what it is valued at when it has no quote now."""
 
     conid: int
     instrument: TradedInstrument | None
     unit: Decimal | None
     rate: Decimal | None
     quote: QuoteRead | None = None
+    basis: str | None = None
 
 
 class Valuer:

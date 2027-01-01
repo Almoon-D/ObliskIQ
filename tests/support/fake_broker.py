@@ -164,6 +164,8 @@ class FakeBroker:
         self.unavailable: set[str] = set()
         #: Contract search: (symbol, listing exchange, currency) by conid.
         self.contracts: dict[int, tuple[str, str, str]] = {}
+        #: Contracts IBKR has retired: it answers as it did for Sysco's old one (2026-12-21).
+        self.retired: set[int] = set()
         self.rules_answer: dict[str, Any] = {
             "orderTypes": ["limit", "stop_limit"],
             "sizeIncrement": 1,
@@ -631,6 +633,10 @@ class FakeBroker:
         return httpx.Response(200, json=rows)
 
     def _info(self, request: httpx.Request, id: str) -> httpx.Response:
+        if int(id) in self.retired:
+            return httpx.Response(500, json={"error": "Contract details are not available"})
+        if "info" in self.unavailable:
+            return httpx.Response(503, json={"error": "info unavailable"})
         found = self.contracts.get(int(id))
         if found is None:
             return httpx.Response(200, json={"error": "no such contract"})

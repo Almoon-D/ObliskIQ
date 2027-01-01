@@ -294,7 +294,7 @@ SHAPE = {
         "delta:REAL, multiplier:REAL, currency:TEXT!, premium_base:TEXT, iv_percentile:REAL, "
         "market_data_status:TEXT, untested:TEXT!, activation:TEXT!, computed_at:TEXT!"
     ),
-    # 013_theses, rebuilt by 016_thesis_options
+    # 013_theses, rebuilt by 016_thesis_options; its grades by 036_ended_and_grades
     "theses": (
         "thesis_id:INTEGER*, source:TEXT!, conviction:TEXT!, view:TEXT!, expression:TEXT!, "
         "symbol:TEXT!, "
@@ -311,7 +311,7 @@ SHAPE = {
         "thesis_id:INTEGER*, graded_at:TEXT!, mode:TEXT!, source:TEXT!, conviction:TEXT!, "
         "exit_reason:TEXT!, quantity:TEXT!, entry_price:TEXT!, exit_price:TEXT!, "
         "reached:INTEGER!, payoff:TEXT!, stated_payoff:TEXT!, days_held:INTEGER!, "
-        "horizon_days:INTEGER!, held_as:TEXT!='shares'"
+        "horizon_days:INTEGER!, held_as:TEXT!='shares', payoff_base:TEXT"
     ),
     # 016_thesis_options
     "thesis_options": (

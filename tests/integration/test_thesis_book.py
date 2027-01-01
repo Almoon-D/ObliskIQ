@@ -1443,7 +1443,10 @@ async def test_a_position_is_held_while_an_order_works_or_no_quote_judges_it(
     # No quote: its levels are not judged, and it is held.
     del s.broker.quotes[SPPW]
     plan = await thesis_book.survey(ExecutionMode.SHADOW)
-    assert plan.blocked == f"a held position has no price: conid {SPPW}"
+    assert (only(plan).action, plan.blocked) == ("hold", None)
+    assert only(plan).reason == "it has no quote now, so its levels cannot be judged"
+    assert plan.aged[0].startswith("SPPW has no quote now: valued at its last stored price, of ")
+    assert plan.aged[0] in plan.render()
     quote(s, SPPW, "39")
     plan = await thesis_book.survey(ExecutionMode.SHADOW)
     assert only(plan).action == "exit"

@@ -34,10 +34,12 @@ from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import replace
 from datetime import date, datetime
 from decimal import ROUND_FLOOR, Decimal
+from functools import partial
 
 from ..calendars.service import Calendars
 from ..capital.allocation import Claims, unfilled
 from ..capital.managed import CapitalReader
+from ..capital.marks import store_marks
 from ..config.schema import ObliskConfig
 from ..domain.instrument import TradedInstrument
 from ..domain.options import Conversion, OptionPosition, ThesisOption
@@ -58,6 +60,7 @@ from ..engines.thesis.exits import (
     exit_due,
 )
 from ..engines.thesis.gate import Finding, GateFacts, Reason, ThesisGate, describe
+from ..engines.thesis.grading import DayRate, base_payoff, payoff_words
 from ..errors import CalendarError
 from ..execution.instruments import UniverseDirectory, prohibited_reasons
 from ..jurisdiction.eligibility import EligibilityPolicy
@@ -89,10 +92,16 @@ def average(fills: list[Fill]) -> tuple[Decimal, Decimal]:
 
 
 def grade_option(
-    thesis: Thesis, chosen: ThesisOption, fills: list[Fill], *, exit_reason: str, at: datetime
+    thesis: Thesis,
+    chosen: ThesisOption,
+    fills: list[Fill],
+    *,
+    exit_reason: str,
+    at: datetime,
+    rate: DayRate,
 ) -> ThesisGrade:
     """The grade of a thesis held as an option: the return on the premium paid, beside the one
-    its target stated (the intrinsic value there over the premium)."""
+    its target stated (the intrinsic value there over the premium); ``rate`` as in ``grade``."""
     buys = [fill for fill in fills if fill.side is OrderSide.BUY]
     sells = [fill for fill in fills if fill.side is OrderSide.SELL]
     if not buys or not sells or thesis.mode is None or thesis.opened_at is None:
@@ -116,6 +125,7 @@ def grade_option(
         exit_price=received,
         reached=exit_reason == TARGET,
         payoff=received / premium - 1,
+        payoff_base=base_payoff(fills, rate),
         stated_payoff=intrinsic / premium - 1,
         days_held=max(0, (last_sale.date() - thesis.opened_at.date()).days),
         horizon_days=max(0, (thesis.horizon - thesis.opened_at.date()).days),
@@ -661,12 +671,20 @@ class ThesisOptions:
         at = self._now()
         today = at.date()
         rate = decision.rate
-        graded = grade_option(thesis, chosen, fills, exit_reason=decision.reason, at=at)
         sold = sum(
             (f.quantity * f.price for f in fills if f.side is OrderSide.SELL), ZERO
         ) * Decimal(repr(chosen.multiplier))
 
         def write(store: Store) -> None:
+            marks = store_marks(store, self._settings, as_of=today)
+            graded = grade_option(
+                thesis,
+                chosen,
+                fills,
+                exit_reason=decision.reason,
+                at=at,
+                rate=partial(marks.rate, chosen.currency),
+            )
             with store.transaction():
                 current = link_repo.get(store, thesis.thesis_id)
                 position = (
@@ -698,7 +716,8 @@ class ThesisOptions:
                     at=at,
                     actor=ACTOR,
                     detail=(
-                        f"closed by {decision.reason}: the option returned {graded.payoff:.2%} "
+                        f"closed by {decision.reason}: the option returned "
+                        f"{payoff_words(graded, self._settings.account.base_currency)} "
                         f"on its premium against the {graded.stated_payoff:.2%} its target "
                         f"stated, {graded.days_held} of {graded.horizon_days} days"
                     ),

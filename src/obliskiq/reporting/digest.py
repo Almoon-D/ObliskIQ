@@ -513,6 +513,7 @@ def thesis_lines(digest: Digest, rows: int) -> list[str]:
     lines += [
         f"  record, {group.group}: {group.closed} closed, {group.reached} reached their target, "
         f"mean payoff {group.mean_payoff:.2%} against {group.mean_stated_payoff:.2%} stated"
+        f"{group.basis}"
         for group in digest.record
     ]
     lines += _option_lines(digest.options)

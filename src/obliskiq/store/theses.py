@@ -381,8 +381,8 @@ def record_grade(store: Store, grade: ThesisGrade) -> None:
         store.execute(
             "INSERT INTO thesis_grades (thesis_id, graded_at, mode, source, conviction, "
             "exit_reason, quantity, entry_price, exit_price, reached, payoff, stated_payoff, "
-            "days_held, horizon_days, held_as) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "days_held, horizon_days, held_as, payoff_base) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 grade.thesis_id,
                 stamp_text(grade.graded_at),
@@ -399,6 +399,7 @@ def record_grade(store: Store, grade: ThesisGrade) -> None:
                 grade.days_held,
                 grade.horizon_days,
                 grade.held_as.value,
+                None if grade.payoff_base is None else _text(grade.payoff_base),
             ),
         )
 
@@ -420,6 +421,9 @@ def _grade(row: sqlite3.Row) -> ThesisGrade:
             exit_price=_decimal(row["exit_price"], "exit_price"),
             reached=bool(row["reached"]),
             payoff=_decimal(row["payoff"], "payoff"),
+            payoff_base=(
+                None if row["payoff_base"] is None else _decimal(row["payoff_base"], "payoff_base")
+            ),
             stated_payoff=_decimal(row["stated_payoff"], "stated_payoff"),
             days_held=row["days_held"],
             horizon_days=row["horizon_days"],

@@ -38,6 +38,8 @@ def _positive(value: Decimal) -> Decimal:
 
 
 type Price = Annotated[Decimal, AfterValidator(_positive)]
+#: What a position was let go at: nothing, for an option that expired worthless.
+type ExitPrice = Annotated[Decimal, Field(ge=0, allow_inf_nan=False)]
 
 
 class ThesisSource(StrEnum):
@@ -339,10 +341,14 @@ class ThesisGrade(DomainModel):
     exit_reason: NonEmptyText
     quantity: Price
     entry_price: Price
-    exit_price: Price
+    exit_price: ExitPrice
     reached: bool
-    #: The return realised from the average entry to the average exit, before costs and tax.
+    #: The return realised from the average entry to the average exit, before costs and tax, in the
+    #: currency the position trades in.
     payoff: Annotated[Decimal, Field(allow_inf_nan=False)]
+    #: The same in the base currency, each fill at the rate of its day: what the book made of it.
+    #: ``None`` when a day had no rate.
+    payoff_base: Annotated[Decimal, Field(allow_inf_nan=False)] | None = None
     #: The return the thesis stated: its target over the average entry, less one.
     stated_payoff: Annotated[Decimal, Field(allow_inf_nan=False)]
     days_held: Annotated[int, Field(ge=0)]
