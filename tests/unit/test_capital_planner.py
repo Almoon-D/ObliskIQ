@@ -366,13 +366,14 @@ async def test_keeping_the_date_of_one_sale_is_no_leave_to_cut_a_protected_one(r
 
     parts = capital_parts(rig, strategy=Both(guarded=frozenset({EXV1})))
     await reserve(rig, "900", NOW.date() + timedelta(days=10))  # 245 of cash and 355 of IBGM
-    asked = {q.kind: q for q in (await parts.planner.apply(await survey(parts))).asked}
-    assert set(asked) == {QuestionKind.LATER_DATE, QuestionKind.PROTECTED_CUT}
-    later = asked[QuestionKind.LATER_DATE]
+    asks = {q.kind: q for q in (await survey(parts)).to_ask}
+    assert set(asks) == {QuestionKind.LATER_DATE, QuestionKind.PROTECTED_CUT}
+    later = await parts.questions.ask(asks[QuestionKind.LATER_DATE], actor="test")
+    assert later is not None
     await parts.questions.answer(later.question_id, "proceed", actor="owner")
-    (line,) = (await survey(parts)).lines
-    assert [sale.symbol for sale in line.sales] == ["IBGM"]
-    assert line.status.startswith("waiting for the owner's answer")
+    plan = await survey(parts)
+    assert [sale.symbol for sale in plan.lines[0].sales] == ["IBGM"]
+    assert [q.kind for q in plan.to_ask] == [QuestionKind.PROTECTED_CUT]
 
 
 async def test_a_protection_that_ends_by_the_last_safe_day_needs_no_answer(rig: Any) -> None:
@@ -1176,6 +1177,21 @@ async def test_a_position_an_order_works_on_is_not_sold_twice_however_short_the_
     plan = await survey(capital_parts(rig))
     assert plan.lines[0].sales == []
     assert plan.problems[0].startswith("R1: short by")
+
+
+async def test_a_sale_of_the_simulation_pays_for_no_withdrawal_on_paper(rig: Any) -> None:
+    await bought(rig, IBGM, "3", "177.50", sleeve=Sleeve.CORE, at=NOW - timedelta(days=90))
+    await rig.intent(
+        terms(conid=IBGM, side=OrderSide.SELL, quantity="3", limit="177.50"),
+        role=IntentRole.EXIT,
+        reason="withdrawal",
+        mode=ExecutionMode.SHADOW,
+        state=IntentState.SUBMITTED,
+    )
+    await reserve(rig, "900", NOW.date() + timedelta(days=14))
+    (line,) = (await survey(capital_parts(rig))).lines
+    assert line.from_cash == D("467.50")
+    assert [(sale.symbol, sale.units) for sale in line.sales] == [("IBGM", D(3))]
 
 
 async def test_unexplained_cash_alone_never_stops_a_withdrawal(rig: Any) -> None:
