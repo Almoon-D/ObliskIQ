@@ -129,6 +129,26 @@ async def test_two_buys_in_dollars_are_funded_by_one_conversion(rig: Any) -> Non
     assert isinstance(await rig.gate.clear(first.intent), PretradeClearance)
 
 
+async def test_a_conversion_the_bot_makes_is_checked_as_its_own_and_not_as_an_owners_test(
+    rig: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A test of the owner's by hand skips the book's own limits; the bot's money never does."""
+    asked: list[bool] = []
+    clear = type(rig.gate).clear
+
+    async def noted(gate: Any, intent: Any, **kw: Any) -> Any:
+        asked.append(kw.get("owner_test", False))
+        return await clear(gate, intent, **kw)
+
+    monkeypatch.setattr(type(rig.gate), "clear", noted)
+    managed = manager(rig)
+    await managed.fund([(await rig.staged(quantity="10")).intent])
+    assert asked == [False]
+    by_hand = {"mode": ExecutionMode.PAPER, "reason": "test", "owner_test": True}
+    await managed.convert("EUR", "USD", Decimal(100), **by_hand)
+    assert asked == [False, True]
+
+
 async def test_a_small_shortfall_is_raised_to_the_minimum_conversion(rig: Any) -> None:
     buy = await rig.staged(quantity="2")  # 200 dollars
     report = await manager(rig).fund([buy.intent])

@@ -518,6 +518,21 @@ async def test_an_unknown_outcome_stays_submitted_and_alerts(order_rig: Any) -> 
     assert len(order_rig.broker.placements) == 1
 
 
+async def test_a_retry_records_what_the_order_it_finds_has_already_bought(order_rig: Any) -> None:
+    """The answer was lost and the order went on: its trades are the book's from the retry on."""
+    order_rig.broker.lose_next_answer = True
+    stored = await order_rig.intent(terms(quantity="10"))
+    await order_rig.boundary.place(stored.intent.intent_id, await order_rig.clear(stored.intent))
+    (order,) = order_rig.broker.orders.values()
+    order_rig.broker.fill(order.order_id, quantity="4")
+    again = await order_rig.boundary.place(
+        stored.intent.intent_id, await order_rig.clear(stored.intent)
+    )
+    assert (again.status, again.order_id) == (PlacementStatus.ALREADY_PLACED, order.order_id)
+    fills = await order_rig.store(repo.fills_for_intent, stored.intent.intent_id)
+    assert [fill.quantity for fill in fills] == [Decimal(4)]
+
+
 async def test_a_retry_refused_before_sending_keeps_the_intent_submitted(order_rig: Any) -> None:
     order_rig.broker.lose_next_answer = True
     stored = await order_rig.intent()
