@@ -89,12 +89,17 @@ def test_a_thesis_s_listing_says_why_it_cannot_be_asked_any_more(
 def test_the_issuer_country_is_the_home_one_for_a_home_incorporation_only(
     store: Store, shipped_settings: ObliskConfig
 ) -> None:
-    listed(store, ACME, ACME.model_copy(update={"cik": 8, "ticker": "FORN"}))
+    foreign = ACME.model_copy(update={"cik": 8, "ticker": "FORN"})
+    receipt = ACME.model_copy(update={"cik": 9, "ticker": "TSM"})
+    unheard = ACME.model_copy(update={"cik": 10, "ticker": "NEW"})
+    listed(store, ACME, foreign)
     stocks_repo.save_company(store, 7, 3571, known_at=KNOWN, incorporated="DE")
     stocks_repo.save_company(store, 8, 3571, known_at=KNOWN, incorporated="L2")
-    assert listing_country(shipped_settings, store, 7, as_of=TODAY) == "US"
-    assert listing_country(shipped_settings, store, 8, as_of=TODAY) is None
-    assert listing_country(shipped_settings, store, 9, as_of=TODAY) is None
+    assert listing_country(shipped_settings, store, ACME, as_of=TODAY) == "US"
+    assert listing_country(shipped_settings, store, foreign, as_of=TODAY) is None
+    assert listing_country(shipped_settings, store, unheard, as_of=TODAY) is None
+    # A line in New York of a company the configuration places.
+    assert listing_country(shipped_settings, store, receipt, as_of=TODAY) == "TW"
 
 
 def test_an_isin_s_check_digit() -> None:

@@ -96,7 +96,8 @@ from ..domain.thesis import (
     ThesisSource,
     ThesisState,
 )
-from ..engines.fx.outlook import CurrencyOutlook, CurrencyOutlooks
+from ..engines.fx.outlook import CurrencyOutlook, CurrencyOutlooks, Kept
+from ..engines.fx.premium import Premiums
 from ..engines.thesis.book import Slot, rank_score
 from ..engines.thesis.exits import OVERRIDE, exit_due
 from ..engines.thesis.friction import Listing, RoundTrip, RoundTripPricer
@@ -321,6 +322,7 @@ class ThesisRebalancer:
             unproven=await self._unproven(theses, view.investable, at) if live else {},
         )
         plan.outlooks = await self._worker.run(self._outlooks, theses, today)
+        plan.premiums = await self._worker.run(self._premiums, theses, today)
         slots = {t.thesis_id: _slot(t) for t in theses if t.state in SLOT_STATES}
         spent = ZERO
         for thesis in await self._offer_order(theses, read, plan):
@@ -356,6 +358,12 @@ class ThesisRebalancer:
         found = CurrencyOutlooks(store, self._settings, as_of=today)
         traded = {t.instrument.currency for t in theses if t.instrument.currency is not None}
         return {currency: found.outlook(currency) for currency in sorted(traded)}
+
+    def _premiums(self, store: Store, theses: Sequence[Thesis], today: date) -> dict[str, Kept]:
+        """What each line in New York among the theses' instruments keeps of its price."""
+        found = Premiums(store, self._settings, as_of=today)
+        named = {t.instrument.symbol for t in theses if t.instrument.abroad_symbol is None}
+        return {symbol: found.kept(symbol) for symbol in sorted(named)}
 
     async def _rates(self, theses: Sequence[Thesis], cash: CashRead) -> dict[str, Decimal]:
         """What one unit of each currency a round trip is priced with is worth in the base; one
@@ -433,7 +441,7 @@ class ThesisRebalancer:
             p_eff = None if stated is None else state.p_eff(stated)
             described = self._directory.describe(conid)
             value = await self._capital.valuer.unit(conid, read.cash)
-            kept = plan.kept(thesis.instrument.currency, thesis.horizon).share
+            kept = plan.kept_share(thesis)
             if p_eff is None or described is None or value.unit is None or value.rate is None:
                 continue
             if kept is None:  # the gate withholds it, whatever its rank
@@ -744,7 +752,6 @@ class ThesisRebalancer:
             return None
         found = read.market.get(described.conid)
         declared = self._settings.universe.pinned(described.conid)
-        own_lot = None if declared is None else declared.attributes.lot_size
         return Listing(
             venue=venue,
             asset_class=described.asset_class,
@@ -755,8 +762,16 @@ class ThesisRebalancer:
             market_cap_usd=None if declared is None else declared.attributes.fund_size_usd,
             daily_value=None if found is None else found.average_daily_value,
             spread=self._spreads.read(described, quote, now=self._now()),
-            lot=Decimal(own_lot or self._settings.venues[venue].board_lot or 1),
+            lot=self._lot(described, venue) or Decimal(1),
         )
+
+    def _lot(self, described: TradedInstrument, venue: str) -> Decimal | None:
+        """The lot its units trade in: its own, else its venue's; ``None`` where each share of its
+        exchange has one of its own and this one's is not held."""
+        lot = described.lot or self._settings.venues[venue].board_lot
+        if lot is None and described.listing_exchange in self._settings.sources.stocks.lots:
+            return None
+        return Decimal(lot or 1)
 
     def _trip(self, listing: Listing | None, read: BookRead, plan: ThesisPlan) -> Trip | None:
         """Prices a round trip in the thesis's instrument. It pays no conversion only when the
@@ -822,6 +837,7 @@ class ThesisRebalancer:
             reference=reference,
             rate=rate,
             kept=plan.kept(thesis.instrument.currency, thesis.horizon),
+            premium=plan.premium(thesis),
             daily_value=None if found is None else found.average_daily_value,
             sessions=0 if found is None else found.sessions,
             slots=slots,
@@ -829,7 +845,7 @@ class ThesisRebalancer:
             sized_as=_sized_as(thesis, read),
             entry_size=read.entry_size,
             trip=self._trip(listing, read, plan),
-            lot=Decimal(1) if listing is None else listing.lot,
+            lot=Decimal(1) if listing is None else self._lot(described, listing.venue),
         )
 
     async def _funded(
@@ -1069,8 +1085,8 @@ class ThesisRebalancer:
         """The most an entry may pay: where the gate would stop passing the idea, plus what the
         collar lets an order pay through its reference."""
         through = Decimal(repr(self._settings.execution.collar.base_fraction))
-        kept = plan.kept(thesis.instrument.currency, thesis.horizon).share
-        assert kept is not None  # the gate withholds an idea whose currency nothing forecasts
+        kept = plan.kept_share(thesis)
+        assert kept is not None  # the gate withholds an idea whose loss nothing forecasts
         return highest_entry(thesis, self._settings.thesis.min_gain_to_loss, through, kept)
 
     async def _trade(

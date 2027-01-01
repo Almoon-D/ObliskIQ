@@ -54,6 +54,7 @@ from ..store import universe as universe_repo
 from ..store.worker import StoreWorker
 from ..util.http import RetryPolicy
 from ..util.timeutil import utc_now
+from .lines import add_lines_command
 from .vehicles import add_vehicle_commands
 
 if TYPE_CHECKING:
@@ -448,3 +449,4 @@ def add_collect_commands(commands: argparse._SubParsersAction[argparse.ArgumentP
     contract.add_argument("tickers", nargs="+", help="tickers on the SEC's listings")
     contract.set_defaults(handler=_universe_contract)
     add_vehicle_commands(actions)
+    add_lines_command(actions)

@@ -8,6 +8,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 """
 
 import ast
+import functools
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
@@ -79,6 +80,7 @@ def tax(**overrides: Any) -> TaxRule:
     fields: dict[str, Any] = {
         "id": "test_tax",
         "issuer_country": "GB",
+        "venue": None,
         "asset_classes": [AssetClass.STOCK],
         "sides": ["buy"],
         "rate": D("0.005"),
@@ -283,13 +285,29 @@ def test_the_uk_charges_stamp_duty_reserve_tax_on_purchases_only(book):
     assert apply(book, "GB", side="sell").applies is False
 
 
-def test_hong_kong_charges_both_sides_from_its_effective_date(book):
-    assert apply(book, "HK", side="buy").amount == D("10.000")
-    assert apply(book, "HK", side="sell").amount == D("10.000")
-    before = apply(book, "HK", on=date(2023, 11, 16))
-    assert before.applies is False  # the configured rate was not in force yet
-    on_the_day = apply(book, "HK", on=date(2023, 11, 17))
-    assert on_the_day.applies
+@pytest.mark.parametrize("country", ["HK", "CN"])
+def test_hong_kong_charges_both_sides_of_what_trades_there_from_its_effective_date(book, country):
+    """The duty follows the listing: most companies listed there are Chinese."""
+    there = functools.partial(apply, book, country, venue="XHKG")
+    assert there(side="buy").amount == D("10.000")
+    assert there(side="sell").amount == D("10.000")
+    assert there(on=date(2023, 11, 16)).applies is False  # the rate was not in force yet
+    assert there(on=date(2023, 11, 17)).applies
+    # The same company's receipt in New York pays none.
+    assert apply(book, country, venue="XNYS").applies is False
+
+
+def test_a_leg_in_hong_kong_pays_its_duty_whatever_the_issuer(book):
+    terms = shares(venue="XHKG", currency="HKD")
+    leg = book.leg_cost(terms, side="sell", on=TODAY, issuer_country="CN")
+    assert leg.tax.amount == D(10)
+
+
+def test_a_tax_follows_the_issuer_or_the_venue():
+    assert tax(issuer_country=None, venue="XHKG")
+    for both in ({"venue": "XHKG"}, {"issuer_country": None}):
+        with pytest.raises(ValidationError, match="one of them"):
+            tax(**both)
 
 
 def test_a_transaction_tax_on_listed_issuers_is_assumed_when_the_list_is_not_given(book):
@@ -756,7 +774,7 @@ def test_every_shipped_row_carries_a_source_and_awaits_a_live_reading(shipped_se
         assert row.source.origin
         assert row.source.verify_live
     assert costs.friction.source.verify_live
-    assert {t.issuer_country for t in costs.taxes} == {"GB", "HK", "ES", "FR", "IT"}
+    assert {t.issuer_country or t.venue for t in costs.taxes} == {"GB", "XHKG", "ES", "FR", "IT"}
 
 
 def test_the_shipped_commission_keys_do_not_collide(shipped_settings):

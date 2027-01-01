@@ -15,7 +15,7 @@ from ..capital.viability import IdeaSize
 from ..domain.options import OptionPosition, ThesisOption
 from ..domain.orders import ExecutionMode, Fill, OrderIntent
 from ..domain.thesis import Thesis
-from ..engines.fx.outlook import CurrencyOutlook, Kept
+from ..engines.fx.outlook import WHOLE, CurrencyOutlook, Kept
 from ..engines.options_sleeve.thesis_link import Chosen
 from ..engines.options_sleeve.zombie import OptionRisk
 from ..engines.thesis.gate import Finding
@@ -128,6 +128,9 @@ class ThesisPlan:
     spent: dict[str, Decimal] = field(default_factory=dict)
     #: What each currency of the open theses is expected to lose against the base.
     outlooks: Mapping[str, CurrencyOutlook] = field(default_factory=dict)
+    #: What each open thesis on a line in New York keeps of its price once the premium over the
+    #: home share goes as expected, by the line's ticker.
+    premiums: Mapping[str, Kept] = field(default_factory=dict)
 
     def kept(self, currency: str | None, until: date) -> Kept:
         """What ``currency`` is expected to keep of its value in the base from the survey's day
@@ -136,6 +139,17 @@ class ThesisPlan:
         if outlook is None:
             return Kept(None, f"no outlook was read for its currency ({currency or 'not known'})")
         return outlook.kept((until - self.at.date()).days)
+
+    def premium(self, thesis: Thesis) -> Kept:
+        """What the thesis's instrument keeps of its price once its premium goes as expected. A
+        fall gains by that, which is not counted."""
+        return WHOLE if thesis.falls else self.premiums.get(thesis.instrument.symbol, WHOLE)
+
+    def kept_share(self, thesis: Thesis) -> Decimal | None:
+        """Both, as one share of the price paid; ``None`` when nothing says one of them."""
+        currency = self.kept(thesis.instrument.currency, thesis.horizon).share
+        premium = self.premium(thesis).share
+        return None if currency is None or premium is None else currency * premium
 
     def blocked_for(self, conid: int) -> str | None:
         """Why no thesis enters ``conid`` (an option's underlying) now; ``None`` when one may."""

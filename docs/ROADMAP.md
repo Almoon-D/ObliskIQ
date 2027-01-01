@@ -159,6 +159,20 @@ Session 4c (D61). Entries before Session 13 are in `docs/archive/ROADMAP_LOG.md`
 
 ## Session log
 
+### The line that costs least in Korea, Taiwan, India, Brazil and China (2027-01-01, v1.30.0)
+
+- **Landed (D242):** 73 companies by their line in New York, on their home accounts and with their premium over the home
+  share; Hong Kong by the lot, from HKEX's list (migration 035); a company with both enters once, by the cheaper.
+  `universe lines` prices every line. The gate counts half of a premium from 20 %, and waits for one it cannot read.
+- **Checked at IBKR:** India's exchange is for residents only, Korea's funds are not sold, neither won, Taiwan dollars
+  nor reais have a pair (`docs/knowledge/emerging-lines.md`). SK hynix costs 38 % more in New York than in Seoul.
+- **Run on real data from the cloud:** of 378 shares in Hong Kong 251 pass the floors and 216 are ranked; of 69 lines in
+  New York with a sector, 66 and 54 (28 Chinese, 15 Brazilian, 5 Korean, 4 Taiwanese, 2 Indian).
+- **Fault found on the way:** Hong Kong's stamp duty was not charged on a Chinese company's share.
+- **Limits:** ratios kept by hand; no bank ranked; dividend withholding and the depositary's fee are not in the cost.
+- **Deferred:** Seoul, Taipei and São Paulo at home, Stock Connect, SK hynix and Samsung in Europe (Follow-ups).
+- **VERIFY-LIVE:** a purchase by the lot in Hong Kong and one of a line in New York on paper (the queue).
+
 ### Holdings files the iShares UK site refuses (2026-12-31, v1.29.1)
 
 - **Live finding:** the first start of v1.29.0 on the machine got 400 for the 15 files of the UK site, as the cloud
@@ -1319,6 +1333,7 @@ settles it.
 | How IBKR reports a purchase's transaction tax (Spain, France, the United Kingdom): inside the trade's `commission` or as a cash line of its own, which above the 5 EUR tolerance would read as unexplained and freeze buys (`VERIFY-LIVE(a fill's transaction tax)`, D230). On 28 December the preview counted it and the paper fills of 100 SAN and 15 TTE did not, held to the 29th | 2026-12-25 | the first real purchase of a Spanish, French or British share |
 | Which plan (fixed or tiered) IBKR has the live account on, and whether it converts by itself what a buy lacks (AutoFX): the account is a cash account (the owner, 2026-12-28), where IBKR's documents say it does (`VERIFY-LIVE(whether IBKR converts by itself in the live account)`, D216, D238) | 36 | the owner's word or IBKR's connector signed in again, before live-small |
 | A purchase abroad on paper by the bot itself, in yen or Swiss francs: one conversion, its commission in the pair's quote currency, the board lot, the venue's commission as `costs.yaml` has it, and what is left coming home (`VERIFY-LIVE(commissions outside Europe and the US)`, D238) | 2026-12-28 | the first idea outside the euro and the dollar |
+| Hong Kong and the lines in New York on paper (D242): `sources run fred`, `stocks_abroad` and `stock_bars`, then `universe lines` with a cost in every row; a purchase in Hong Kong in whole lots that fills, its lot equal to the rules' `sizeIncrement`, its stamp duty in the commission or apart; `PBR-A` resolved as `PBR A` (`VERIFY-LIVE(a purchase by the lot in Hong Kong)`, `VERIFY-LIVE(IBKR's name for a share class)`) | 2027-01-01 | the laptop test of 4 January; the first ideas of each kind |
 | The shares abroad on the machine: `sources run stocks_abroad` three times and then `stock_bars` until the sheet's line names how many it ranked in each currency; and that a fund's ticker is IBKR's symbol on each exchange (`VERIFY-LIVE(holdings ticker to IBKR symbol per venue)`, D241) | 2026-12-28 | the first runs with v1.29.0; the first ideas abroad that IBKR resolves |
 | No protective stop on the machine is one IBKR never got: with v1.20.1 the first cycles send no "Protección repuesta" message, or send it once and the stop shows at IBKR (D223) | 2026-12-24 | the first hour after the update of 28 December |
 | `tax rebuild` on the machine's store gives the figures of the session log (gains of 2026 about -5.98, the FCX lot of 1 December back, no `CCY:USD` lot), and trades placed by hand afterwards send no message (D222) | 2026-12-24 | the owner's word after the paper market test ends on 29 December |
@@ -1444,8 +1459,7 @@ settles it.
 
 ## Follow-ups
 
-- **Markets the stock screen leaves out** (D241): London and Tel Aviv wait for the entry on pence below, Hong Kong for
-  the one on lots. Brussels, Lisbon, Vienna, Dublin, Stockholm, Copenhagen, Oslo, Helsinki, Singapore and New Zealand
+- **Markets the stock screen leaves out** (D241): London and Tel Aviv wait for the entry on pence below. Brussels, Lisbon, Vienna, Dublin, Stockholm, Copenhagen, Oslo, Helsinki, Singapore and New Zealand
   have no venue in `venues.yaml`; the krona, Danish krone and Norwegian krone no conversion pair either.
 - **The ISIN of a share abroad:** on paper and with real money the owner gives it by hand. The N-PORT reports the
   iShares US funds file with the SEC state each holding's ISIN, free: to be read when Session 38 reads N-PORT.
@@ -1455,12 +1469,17 @@ settles it.
 - **Shares quoted in pence and agorot** (London, Tel Aviv; D238): the order's limit and its status go in a hundredth
   of the currency, trades and cash in the whole one. To build: one place that turns the quote into the currency
   and the limit back, with both read from IBKR's `priceMagnifier`, and a paper round trip in each.
-- **Hong Kong's lots** differ by share and the bot does not know them, so an order there may be refused as an odd lot
-  after its conversion. The rules' `sizeIncrement` is the lot there and in Tokyo, not in Singapore or São Paulo
-  (`docs/knowledge/ibkr-orders.md`, "Lots"): read it where the venue says so. Until then, state `lot_size` in the
-  universe's entry.
+- **Seoul, Taipei and São Paulo at home** (D242): only by IBKR's own conversion, which a live cash account does and
+  paper does not. To look at just before real money, for what New York lacks (Samsung, Hyundai, MediaTek, WEG) or sells
+  dear; they need their commission, tax and custody rows, and won left by a sale need an order on USD.KRW.
+- **Companies cheaper in Europe than in New York** (D242): SK hynix in Frankfurt (`HY9H`, FWB, in euros) and Samsung in
+  London (`SMSN`, LSEIOB1, in dollars) trade at the Seoul price. To build: both venues, and a quote for them.
 - **The yuan:** EUR.CNH never filled on paper. Shanghai's shares are declared in CNY and settle in CNH, which is to be
-  settled first.
+  settled first. Stock Connect also bars a sale on the day of the purchase, so an entry's stop rests a day later.
+- **Ratios of the lines in New York** (`stocks.receipts`) are kept by hand. The N-PORT reports of the follow-up on ISINs
+  name both lines of a company and would show a changed one.
+- **Banks are never ranked** by the screen, in any market: neither the SEC's frames nor Yahoo state their gross profit.
+  A quality measure for them (return on equity) is a change to the screen's formula, so after H20.
 - **The trend brake in shadow (seen 2026-12-28):** the simulated book keeps no tax lots, so the core holds every trend
   reduction ("the tax exceeds the benefit") and the simulated reserve would stay in shares through a fall. Paper and
   live read their lots and sell. Simulated lots, or a reduction made without them in shadow alone, would close it.
@@ -1767,8 +1786,6 @@ settles it.
 - Session 11: positions held outside the universe (lite's portfolio union) are not collected. The
   vehicle selector ranks universe instruments only (D120), so a held instrument joins the universe
   by a reviewed entry; Session 11's views decide which ones to propose.
-- Session 15: the old repository's ADR map (`modules/config/global_vehicles.py`, `ADR_MAP`, in the snapshot at v0.28.0): a company's US depositary
-  line as another listing of a stock candidate, chosen when a thesis first orders it (D121).
 - **Fund costs (Session 39, D215):** the friction tiers are assumptions until TCA has fills. The TCA
   legs and the shadow fills still cost a fund with no size, so at the illiquid tier. The sizes age:
   re-read them with the universe's facts.

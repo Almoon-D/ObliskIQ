@@ -59,10 +59,15 @@ class CurrencyRates:
 @dataclass(frozen=True, slots=True)
 class Kept:
     """The share of its value in the base a currency is expected to keep until a day, at most
-    one (``None``: nothing says), and why."""
+    one (``None``: nothing says), and why; or of its price a line in New York is
+    (``premium.py``)."""
 
     share: Decimal | None
     words: str
+
+
+#: What nothing is expected to lose.
+WHOLE: Final = Kept(ONE, "")
 
 
 class Stance(StrEnum):

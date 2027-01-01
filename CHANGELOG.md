@@ -5,6 +5,25 @@ All notable changes to ObliskIQ are recorded here. The format follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Every version below 1.0.0 is a
 pre-release; the release workflow publishes each version's section as its release notes.
 
+## [1.30.0] - 2027-01-01
+
+Korea, Taiwan, India, Brazil and China are no longer closed to the bot: it buys each company by the line that costs
+least (D242). Migration 035 (a new table; nothing held changes).
+
+### Added
+
+- The stock screen ranks companies of the five markets by their line in New York, on their accounts at home, and the
+  shares of Hong Kong, each in its own board lot. A company with both lines enters once, by the cheaper.
+- An idea on a line that costs at least 20 % more than the home share must still pay once half of that premium goes.
+- `obliskiq universe lines [<symbol>] [--usd <n>]`: every line of a company, its cost both ways, its premium, and why a
+  home share cannot be bought.
+- Hong Kong's list of lots and ISINs, read once a week: an idea there needs no ISIN by hand.
+
+### Fixed
+
+- Hong Kong's stamp duty is charged on every share of its exchange, also on a Chinese company's.
+- An idea on a share class (`PBR-A`) is looked up at IBKR under IBKR's own name for it.
+
 ## [1.29.1] - 2026-12-31
 
 BlackRock's UK site refuses the holdings files the bot read there, on the owner's machine as in the cloud.

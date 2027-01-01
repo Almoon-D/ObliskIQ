@@ -1,7 +1,8 @@
 """Yahoo's daily bars of the listed names, collected forward (``stock_bars``).
 
-Each run reads at most ``stocks.bars.max_symbols_per_run`` names of the newest listing snapshot and
-of the shares abroad (``abroad.py``), those never read first, then the least recently read, one
+Each run reads at most ``stocks.bars.max_symbols_per_run`` names of the newest listing snapshot, of
+the shares abroad (``abroad.py``) and of the home shares of the lines in New York (``receipts.py``),
+those never read first, then the least recently read, one
 Yahoo request each, ``request_spacing_seconds`` apart. A name's request starts at its newest session
 held, so the answer chains on to it: each new session's ``change`` is its total return from the
 session before it in the same answer (adjusted closes, so a split or a dividend between the two is
@@ -33,6 +34,7 @@ from ...store.worker import StoreWorker
 from ..market.plumbing import Collection, Pacer, Sleep, failure_text
 from .abroad import shares_abroad
 from .parse import chain
+from .receipts import home_shares
 
 STEP: Final = "stock_bars"
 SOURCE: Final = "stock_bars"
@@ -82,7 +84,8 @@ class BarsCollector:
             return collection
         listed = await self._worker.run(stocks_repo.listed, snapshot)
         abroad = await self._worker.run(shares_abroad, self._settings, as_of=now.date())
-        symbols = sorted({listing.ticker for listing in listed} | set(abroad))
+        tickers = {listing.ticker for listing in listed}
+        symbols = sorted(tickers | set(abroad) | home_shares(self._settings, tickers))
         attempted = await self._worker.run(source_repo.target_attempts, SOURCE, TARGET_PREFIX)
         held = await self._worker.run(stocks_repo.last_sessions)
         chosen = read_order(symbols, attempted, self._config.max_symbols_per_run)

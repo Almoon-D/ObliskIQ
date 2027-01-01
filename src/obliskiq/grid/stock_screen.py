@@ -1,6 +1,6 @@
 """The stock screen: an untested ranking of today's listed common stocks, in the US and abroad, for
-the thesis book's fact sheet (MASTER_PLAN §5.5; DECISIONS D180, D241). It sizes nothing, has no
-weight in any gate and no performance record of its own: it is a view of the stocks collectors'
+the thesis book's fact sheet (MASTER_PLAN §5.5; DECISIONS D180, D241, D242). It sizes nothing, has
+no weight in any gate and no performance record of its own: it is a view of the stocks collectors'
 store, read as of a date.
 
 **The universe.** The names of the newest listing snapshot collected by ``as_of`` (the US) and the
@@ -14,11 +14,22 @@ whose last close is older than the sheet's ``price_stale_after_days`` passes not
 with several listed tickers is one line, its most traded one; one ranked in the US is not ranked
 abroad again.
 
+**Companies with a line in New York** (``data/stocks/receipts.py``: depositary receipts of five
+markets, and shares listed there alone) are a list of their own, by the sector the funds give them;
+one no fund holds is read as any other name of the SEC's list. Their earnings are the home
+company's, times the shares a unit stands for, over what the unit costs in New York: the premium
+over the home share is paid in the rank, and the line says it. Where the home share can be bought
+too, the company's line is the one whose round trip of the floors' position costs least, with the
+part of its premium expected to go (``grid/stock_lines.py``). A line whose
+premium cannot be read, or whose shares changed since the ratios were (``receipts.read_on``), is
+not ranked.
+
 **The ranking.** The mean of three percentile ranks: cheapness (earnings per share over the last
 close), quality (gross profit over assets) and the trend of the name's industry (the 12-1 return,
 ``trend_months`` back skipping the last ``skip_months``, of the names of its industry, equally
-weighted: its SIC division in the US, its sector among the names of its currency abroad). A name is
-ranked against the names quoted in its own currency, whose accounts and prices are comparable, and
+weighted: its SIC division in the US, its sector among the names of its currency abroad, or of the
+lines in New York). A name is ranked against the names quoted in its own currency, whose accounts
+and prices are comparable, and
 the markets' lists are then merged by score. A rank is the middle of the share of names it covers,
 so a small market's best name does not beat a large one's by being one of few. A fundamental is the
 newest value read whose period ended within ``stocks.fundamentals.max_age_days``. A name's return is
@@ -52,7 +63,7 @@ from collections import defaultdict
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
-from decimal import ROUND_FLOOR, Decimal
+from decimal import Decimal
 from enum import StrEnum
 from itertools import pairwise
 from typing import Final
@@ -60,18 +71,23 @@ from zoneinfo import ZoneInfo
 
 from ..config.schema import ObliskConfig
 from ..data.stocks.abroad import normalised_name, shares_abroad
+from ..data.stocks.receipts import Receipt, receipts
 from ..domain.enums import AssetClass
 from ..domain.stocks import StockAbroad, StockAccount, StockFact, StockListing
-from ..engines.fx.rates import BaseRates
 from ..quant.costs import CostBook, OrderTerms
 from ..store import stocks as stocks_repo
 from ..store.db import Store
 from ..store.stocks import HeldBar
+from .stock_lines import LinePricer, StockLine, whole_lots
 
 #: The currency the screen's position and the SEC's listings trade in.
 USD: Final = "USD"
+#: The list the lines in New York are ranked in; the others are named by their currency.
+RECEIPTS: Final = "receipts"
 MONTHS_PER_YEAR: Final = 12
 ONE: Final = Decimal(1)
+#: What a line costs when nothing prices it: more than any that is priced.
+UNPRICED: Final = Decimal("Infinity")
 
 
 class ScreenStatus(StrEnum):
@@ -97,11 +113,16 @@ class ScreenLine:
     close: float
     session: date
     currency: str = USD
+    #: The company's country, where something but the SEC's filings states it, and a line in New
+    #: York's premium over the home share (``None``: it has none to compare).
+    country: str | None = None
+    premium: float | None = None
 
 
 @dataclass(frozen=True, slots=True)
 class CurrencyCount:
-    """How many of the shares abroad quoted in ``currency`` are listed, pass and are ranked."""
+    """How many of the shares abroad quoted in ``currency``, or of the lines in New York of a
+    ``currency``'s companies, are listed, pass and are ranked."""
 
     currency: str
     listed: int
@@ -129,6 +150,8 @@ class StockScreen:
     survivors_only_until: date | None = None
     #: The shares abroad, in the counts above too, by currency.
     abroad: tuple[CurrencyCount, ...] = field(default_factory=tuple)
+    #: The lines in New York, in the counts above too, by their home share's currency.
+    receipts: tuple[CurrencyCount, ...] = field(default_factory=tuple)
 
 
 #: The inputs a name is ranked on, each a percentile rank; the score is their mean.
@@ -155,16 +178,52 @@ class _Name:
     company: int | str
     venue: str
     currency: str
-    #: The sector of a share abroad; the US industry is its company's SIC division.
+    #: The sector of a share abroad or of a line in New York; the US industry is its company's
+    #: SIC division.
     sector: str | None = None
+    #: The list it is ranked in.
+    pool: str = USD
+    #: Yahoo's symbol its accounts are read under; ``None``: the SEC's filings.
+    accounts: str | None = None
+    #: Its own board lot; ``None``: its venue's.
+    lot: int | None = None
+    #: The issuer's country, where something but the SEC's filings states it.
+    country: str | None = None
+    receipt: Receipt | None = None
 
 
 def _of_sec(listing: StockListing) -> _Name:
     return _Name(listing.ticker, listing.name, listing.cik, listing.venue, USD)
 
 
-def _of_abroad(share: StockAbroad) -> _Name:
-    return _Name(share.symbol, share.name, share.company, share.venue, share.currency, share.sector)
+def _of_receipt(listing: StockListing, line: Receipt) -> _Name:
+    return _Name(
+        listing.ticker,
+        listing.name,
+        listing.cik,
+        listing.venue,
+        USD,
+        sector=line.sector,
+        pool=RECEIPTS,
+        accounts=line.accounts,
+        country=line.country,
+        receipt=line,
+    )
+
+
+def _of_abroad(share: StockAbroad, company: int | str) -> _Name:
+    return _Name(
+        share.symbol,
+        share.name,
+        company,
+        share.venue,
+        share.currency,
+        sector=share.sector,
+        pool=share.currency,
+        accounts=share.symbol,
+        lot=share.lot,
+        country=share.country,
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -184,6 +243,7 @@ class _Ranked:
     earnings_yield: float
     gross_profitability: float
     industry_trend: float
+    premium: float | None = None
 
 
 def months_before(day: date, months: int) -> date:
@@ -257,7 +317,7 @@ class _Screen:
         self._as_of = as_of
         self._config = settings.sources.stocks.screen
         self._costs = CostBook.from_config(settings)
-        self._rates = BaseRates(store, settings, as_of=as_of)
+        self._pricer = LinePricer(store, settings, as_of=as_of, costs=self._costs)
         self._bars: Mapping[str, Sequence[HeldBar]] = {}
         self._traded: Mapping[str, float] = {}
         self._unread = 0
@@ -275,8 +335,20 @@ class _Screen:
         if snapshot is None:
             return StockScreen(as_of, ScreenStatus.NO_DATA, "no listing snapshot is held")
         abroad = shares_abroad(store, self._settings, as_of=as_of)
-        names = [_of_sec(listing) for listing in stocks_repo.listed(store, snapshot)]
-        names += [_of_abroad(share) for share in abroad.values()]
+        listed = stocks_repo.listed(store, snapshot)
+        # A line no fund holds has no sector, and is read as any other name of the SEC's list.
+        known = receipts(store, self._settings, as_of=as_of)
+        lines = {
+            listing.ticker: _of_receipt(listing, known[listing.ticker])
+            for listing in listed
+            if listing.ticker in known and known[listing.ticker].sector is not None
+        }
+        names = [lines.get(listing.ticker) or _of_sec(listing) for listing in listed]
+        # A home share is its line's company, so that one of them is ranked.
+        same = {n.receipt.home: n.company for n in lines.values() if n.receipt is not None}
+        names += [
+            _of_abroad(share, same.get(share.symbol, share.company)) for share in abroad.values()
+        ]
         start = months_before(as_of, self._config.trend_months)
         end = months_before(as_of, self._config.skip_months)
         first = stocks_repo.first_session(store, as_of=as_of)
@@ -292,7 +364,7 @@ class _Screen:
             )
         passing = self.passing(names)
         self._traded = {found.name.ticker: found.traded for found in passing}
-        trends = self._industry_trends(start, end, abroad)
+        trends = self._industry_trends(start, end, abroad, lines)
         inputs = self._inputs(passing, trends)
         ranked = self._rank(inputs)
         began = stocks_repo.snapshot_as_of(store, as_of=as_of, first=True) or snapshot
@@ -321,12 +393,18 @@ class _Screen:
                 )
                 for currency in sorted({share.currency for share in abroad.values()})
             ),
+            receipts=_receipt_counts(
+                lines,
+                {p.name.ticker for p in passing},
+                {line.ticker for line in ranked},
+            ),
         )
 
     # ── the floors ──
 
     def passing(self, names: Sequence[_Name]) -> list[_Passing]:
-        """The names that pass the floors, one per company (its most traded listing)."""
+        """The names that pass the floors, one per company: its most traded listing, or the
+        cheapest to buy and sell where it can be bought in two currencies."""
         liquidity = self._settings.thesis.liquidity
         oldest = self._as_of - timedelta(
             days=self._settings.llm.analyst.fact_sheet.price_stale_after_days
@@ -343,7 +421,7 @@ class _Screen:
         }
         self._unread = sum(name.ticker not in recent for name in names)
         positions: dict[str, Decimal | None] = {}
-        best: dict[int | str, _Passing] = {}
+        best: dict[int | str, dict[str, _Passing]] = defaultdict(dict)
         for name in names:
             bars = recent.get(name.ticker, [])
             traded = [b.close * b.volume for b in bars if b.volume is not None]
@@ -361,29 +439,52 @@ class _Screen:
             if not self._commission_passes(name, Decimal(repr(last.close)), position):
                 continue
             in_usd = value * float(self._config.position_usd / position)
-            held = best.get(name.company)
+            held = best[name.company].get(name.currency)
             if held is None or in_usd > held.traded:
-                best[name.company] = _Passing(name, last, in_usd)
-        return sorted(best.values(), key=lambda found: found.name.ticker)
+                best[name.company][name.currency] = _Passing(name, last, in_usd)
+        chosen = [self._cheapest(list(lines.values())) for lines in best.values() if lines]
+        return sorted(chosen, key=lambda found: found.name.ticker)
 
-    def _exchange(self, source: str, target: str) -> Decimal | None:
-        """What one unit of ``source`` is worth in ``target`` on the day; ``None`` when a rate is
-        not held."""
-        if source == target:
-            return ONE
-        paid, got = self._rates.to_base(source), self._rates.to_base(target)
-        return None if paid is None or got is None else paid / got
+    def _cheapest(self, lines: Sequence[_Passing]) -> _Passing:
+        """The line of a company whose round trip costs least, with the part of its premium over
+        the home share that is expected to go; a line without a price comes last."""
+        if len(lines) == 1:
+            return lines[0]
+        traded = sum(line.traded for line in lines)
+        return min(lines, key=lambda line: (self._line_cost(line, traded), -line.traded))
+
+    def _line_cost(self, found: _Passing, company_traded: float) -> Decimal:
+        name = found.name
+        position = self._position(name.currency)
+        if position is None:
+            return UNPRICED
+        per_usd = position / self._config.position_usd  # the traded values are held in USD
+        line = StockLine(
+            symbol=name.ticker,
+            venue=name.venue,
+            currency=name.currency,
+            country=name.country,
+            lot=self._lot(name),
+            close=Decimal(repr(found.last.close)),
+            daily_value=Decimal(repr(found.traded)) * per_usd,
+            company_daily_value=Decimal(repr(company_traded)) * per_usd,
+            receipt=name.receipt is not None,
+        )
+        share = self._pricer.cost(line, position).share
+        return UNPRICED if share is None else share
 
     def _position(self, currency: str) -> Decimal | None:
         """The floors' position in ``currency``."""
-        rate = self._exchange(USD, currency)
+        rate = self._pricer.exchange(USD, currency)
         return None if rate is None else self._config.position_usd * rate
+
+    def _lot(self, name: _Name) -> int:
+        return name.lot or self._settings.venues[name.venue].board_lot or 1
 
     def _commission_passes(self, name: _Name, price: Decimal, position: Decimal) -> bool:
         """One leg's commission, in whole board lots, is at most the spread the cost model charges
         that leg."""
-        lot = self._settings.venues[name.venue].board_lot or 1
-        quantity = (position / price / lot).to_integral_value(ROUND_FLOOR) * lot
+        quantity = whole_lots(position, price, self._lot(name))
         if quantity < 1:
             return False
         estimate = self._costs.commission(
@@ -408,9 +509,13 @@ class _Screen:
     # ── the inputs ──
 
     def _industry_trends(
-        self, start: date, end: date, abroad: Mapping[str, StockAbroad]
+        self,
+        start: date,
+        end: date,
+        abroad: Mapping[str, StockAbroad],
+        lines: Mapping[str, _Name],
     ) -> dict[tuple[str, str], float]:
-        """Each industry's (by currency and SIC division or sector) equally weighted 12-1 return
+        """Each industry's (by list and SIC division or sector) equally weighted 12-1 return
         over the names with a whole chain in the window, one listing per company (its most traded
         in the window)."""
         self._bars = _by_symbol(
@@ -425,13 +530,15 @@ class _Screen:
             if self._handed.get(symbol, start) > start:  # its company has no whole window of bars
                 continue
             bars = [bar for bar in held if bar.session <= end]
-            share, cik = abroad.get(symbol), ciks.get(symbol)
+            share, cik, line = abroad.get(symbol), ciks.get(symbol), lines.get(symbol)
             growth = window_return(bars)
             if growth is None:
                 continue
             if share is not None:
                 company: tuple[str, int | str] = (share.currency, share.company)
                 industry: str | None = share.sector
+            elif line is not None:
+                company, industry = (line.pool, line.company), line.sector
             elif cik is not None:
                 company = (USD, cik)
                 division = self._config.division(sics.get(cik))
@@ -479,7 +586,9 @@ class _Screen:
         complete = []
         for found in passing:
             name, close = found.name, found.last.close
-            if isinstance(name.company, int):
+            premium = None
+            if name.accounts is None:
+                assert isinstance(name.company, int)  # the SEC's list names companies by CIK
                 division = self._config.division(sics.get(name.company))
                 industry = None if division is None else division.code
                 eps = latest.get((name.company, "earnings_per_share"))
@@ -490,12 +599,17 @@ class _Screen:
                 )
             else:
                 industry = name.sector
-                per_share = self._per_share_abroad(name, accounts)
+                per_share = self._per_share_abroad(name, name.accounts, accounts)
                 profitability = _ratio(
-                    accounts.get((name.ticker, "gross_profit")),
-                    accounts.get((name.ticker, "assets")),
+                    accounts.get((name.accounts, "gross_profit")),
+                    accounts.get((name.accounts, "assets")),
                 )
-            trend = None if industry is None else trends.get((name.currency, industry))
+                if name.receipt is not None:
+                    read = self._pricer.premiums.of(name.ticker)
+                    if read is not None and read.value is None:
+                        continue
+                    premium = None if read is None or read.value is None else float(read.value)
+            trend = None if industry is None else trends.get((name.pool, industry))
             if per_share is None or profitability is None or industry is None or trend is None:
                 continue
             complete.append(
@@ -506,16 +620,15 @@ class _Screen:
                     earnings_yield=per_share / close,
                     gross_profitability=profitability,
                     industry_trend=trend,
+                    premium=premium,
                 )
             )
         noise = self._settings.collectors.candidates.name_noise
-        at_home = {
-            normalised_name(r.name.name, noise) for r in complete if isinstance(r.name.company, int)
-        }
+        at_home = {normalised_name(r.name.name, noise) for r in complete if r.name.currency == USD}
         return [
             r
             for r in complete
-            if isinstance(r.name.company, int) or normalised_name(r.name.name, noise) not in at_home
+            if r.name.currency == USD or normalised_name(r.name.name, noise) not in at_home
         ]
 
     def _per_share(self, fact: StockFact, ticker: str) -> float:
@@ -532,13 +645,14 @@ class _Screen:
         return split_ratios(self._bars.get(ticker, ()), min_move=float(self._config.split_min_move))
 
     def _per_share_abroad(
-        self, name: _Name, accounts: Mapping[tuple[str, str], StockAccount]
+        self, name: _Name, source: str, accounts: Mapping[tuple[str, str], StockAccount]
     ) -> float | None:
-        """The year's net income over its year-end shares, in the quote's currency; ``None`` where
-        an input or a rate is missing or the count may not be of today's shares."""
-        income = accounts.get((name.ticker, "net_income"))
-        shares = accounts.get((name.ticker, "shares"))
-        newest = accounts.get((name.ticker, "newest_shares"), shares)
+        """The year's net income over its year-end shares (times the shares a line in New York
+        stands for), in the quote's currency; ``None`` where an input or a rate is missing or the
+        count may not be of today's shares."""
+        income = accounts.get((source, "net_income"))
+        shares = accounts.get((source, "shares"))
+        newest = accounts.get((source, "newest_shares"), shares)
         if income is None or shares is None or newest is None or shares.value <= 0:
             return None
         if income.period_end != shares.period_end or newest.value <= 0:
@@ -547,17 +661,23 @@ class _Screen:
         if change >= 1 + float(self._config.split_min_move):
             return None
         reported = max(newest.period_end, shares.period_end)
-        if any(session > reported for session, _ in self._splits(name.ticker)):
+        if any(session > reported for session, _ in self._splits(source)):
             return None
-        rate = self._exchange(income.currency, name.currency)
-        return None if rate is None else income.value / shares.value * float(rate)
+        units = 1.0
+        if name.receipt is not None:
+            read_on = self._settings.sources.stocks.receipts.read_on
+            if any(session > read_on for session, _ in self._splits(name.ticker)):
+                return None
+            units = float(name.receipt.shares)
+        rate = self._pricer.exchange(income.currency, name.currency)
+        return None if rate is None else income.value / shares.value * units * float(rate)
 
     @staticmethod
     def _rank(inputs: Sequence[_Ranked]) -> list[ScreenLine]:
-        """The names by the mean of their ranks, each among the names of its own currency."""
+        """The names by the mean of their ranks, each among the names of its own list."""
         pools: dict[str, list[_Ranked]] = defaultdict(list)
         for found in inputs:
-            pools[found.name.currency].append(found)
+            pools[found.name.pool].append(found)
         scored: list[tuple[float, _Ranked]] = []
         for pool in pools.values():
             ranks = [percentile_ranks([getattr(r, name) for r in pool]) for name in RANKED_ON]
@@ -580,9 +700,30 @@ class _Screen:
                 close=found.last.close,
                 session=found.last.session,
                 currency=found.name.currency,
+                country=found.name.country,
+                premium=found.premium,
             )
             for n, (score, found) in enumerate(scored, start=1)
         ]
+
+
+def _receipt_counts(
+    lines: Mapping[str, _Name], passing: set[str], ranked: set[str]
+) -> tuple[CurrencyCount, ...]:
+    """The lines in New York, by their home share's currency."""
+    by_currency: dict[str, list[str]] = defaultdict(list)
+    for ticker, name in lines.items():
+        if name.receipt is not None:
+            by_currency[name.receipt.currency].append(ticker)
+    return tuple(
+        CurrencyCount(
+            currency,
+            listed=len(tickers),
+            passing=len(passing.intersection(tickers)),
+            ranked=len(ranked.intersection(tickers)),
+        )
+        for currency, tickers in sorted(by_currency.items())
+    )
 
 
 def _ratio(
@@ -636,6 +777,8 @@ def screen_summary(store: Store, settings: ObliskConfig, *, as_of: date) -> str:
     status = screen.status.value + (f" ({screen.reason})" if screen.reason else "")
     counts = ", ".join(f"{c.currency} {c.ranked} of {c.listed}" for c in screen.abroad)
     abroad = f" (ranked abroad: {counts})" if counts else ""
+    lines = ", ".join(f"{c.currency} {c.ranked} of {c.listed}" for c in screen.receipts)
+    abroad += f" (ranked in New York for their home market: {lines})" if lines else ""
     unread = f", {screen.unread} without a recent close" if screen.unread else ""
     return (
         f"stock screen (untested, D180): {screen.listed} names listed{abroad}, {left} left since "

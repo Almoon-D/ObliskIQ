@@ -63,6 +63,8 @@ the observation that settled it.
   included), FRED and ALFRED, the ECB and its Data Portal, MSCI and the Bundesbank, and how each
   is placed in time; the daily continuity of the core's proxies; what the selection data audit
   read from the SEC and Tiingo; the vendors that refused the container.
+- `emerging-lines.md` — Korea, Taiwan, India, Brazil and China: what IBKR sells there, what each way in
+  costs, the lines in New York and Hong Kong's list of lots.
 - `runtimes.md` — Python, Java, Ubuntu, Playwright and uv: releases, support windows and
   platform support, with the publisher's page and the date each was read.
 - `universe-sources.md` — the core's candidate vehicles per role: their identifiers and the two

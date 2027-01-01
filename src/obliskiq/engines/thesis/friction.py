@@ -64,7 +64,9 @@ class Listing:
     """What is traded, as the cost model asks for it: the listing venue's MIC, the price of one
     share and the average daily traded value in its currency, the issuer's country (its
     transaction tax), its market capitalisation, a fund's size (``None``: nothing states it),
-    its spread and the lot its units trade in."""
+    its spread and the lot its units trade in. ``company_daily_value`` is what every line of a
+    company listed twice trades a day, in this line's currency: a company's size shows in all of
+    them together."""
 
     venue: str
     asset_class: AssetClass
@@ -75,6 +77,7 @@ class Listing:
     daily_value: Decimal | None = None
     spread: Spread = UNQUOTED
     lot: Decimal = ONE
+    company_daily_value: Decimal | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -152,6 +155,7 @@ class RoundTripPricer:
                 None, None, None, None, None, converts, (why,), None, (), listing.spread
             )
         value = quantity * listing.price
+        traded = listing.company_daily_value or listing.daily_value
         legs = [
             self._costs.leg_cost(
                 OrderTerms(
@@ -165,7 +169,7 @@ class RoundTripPricer:
                 on=on,
                 issuer_country=listing.country if listing.asset_class is AssetClass.STOCK else None,
                 market_cap_usd=listing.market_cap_usd,
-                daily_value_usd=self._in_usd(listing.daily_value, rate, rate_to_base),
+                daily_value_usd=self._in_usd(traded, rate, rate_to_base),
                 average_daily_value=listing.daily_value,
                 half_spread=listing.spread.half,
             )

@@ -652,6 +652,10 @@ sources:
       - {id: VXVCLS, source: fred, frequency: daily, units: "Index", group: volatility, key: null,
          release: null, value_vintage: initial,
          consumers: [view:macro_board, component:regime_fragility]}
+      # The Federal Reserve's H.10 rate, published weekly for the days of the week before; the ECB
+      # publishes no Taiwan dollar.
+      - {id: DEXTAUS, source: fred, frequency: daily, units: TWD per USD, group: fx, key: null,
+         release: null, value_vintage: initial, consumers: [view:stock_screen]}
       # FRED: OECD long-term government yields (monthly)
       - {id: IRLTLT01DEM156N, source: fred, frequency: monthly, units: "%", group: international,
          key: null, release: null, value_vintage: initial, consumers: [view:macro_board]}
@@ -1347,10 +1351,10 @@ sources:
       # equity lines of the universe's holdings files on these IBKR exchanges. Each needs a venue
       # with a calendar, a Yahoo suffix and a currency the bot converts. Left out:
       #   LSE, TASE: quoted in pence and agorot, which the bot does not order in yet;
-      #   SEHK: each share has its own board lot, which no source here states;
-      #   KSE, NSE, B3, Taiwan and the mainland's exchanges: no pair converts their currency;
+      #   KSE, NSE, B3, Taiwan and the mainland's exchanges: no pair converts their currency (their
+      #   companies are reached through `receipts`);
       #   Brussels, Lisbon, Vienna, Dublin, the Nordics, Singapore, New Zealand: no venue here.
-      exchanges: [IBIS, SBF, AEB, BVME, BM, EBS, TSEJ, TSE, ASX]
+      exchanges: [IBIS, SBF, AEB, BVME, BM, EBS, TSEJ, TSE, ASX, SEHK]
       accounts_url_template: https://query2.finance.yahoo.com/ws/fundamentals-timeseries/v1/finance/timeseries/{symbol}
       # Yahoo's series. Its earnings per share are empty for these names (read 2026-12-28).
       inputs:
@@ -1366,6 +1370,140 @@ sources:
       # a report enters the screen that much late at most. Judgements.
       accounts_per_run: 600
       refresh_days: 30
+    lots:
+      # The exchanges where each share trades in a board lot of its own, and the exchange's list of
+      # them (read by stocks_abroad). A share of theirs without a lot held is not screened, and an
+      # idea on it waits. VERIFY-LIVE(a purchase by the lot in Hong Kong).
+      SEHK:
+        # Free, 1.3 MB, one row a security; ISINs included, so an idea needs none by hand.
+        url: https://www.hkex.com.hk/eng/services/trading/securities/securitieslists/ListOfSecurities.xlsx
+        sheet: ListOfSecurities
+        header_row: 3
+        code: Stock Code
+        category: Category
+        lot: Board Lot
+        isin: ISIN
+        categories: [Equity, Real Estate Investment Trusts]
+        # 2,795 stated both on 2027-01-01.
+        min_shares: 2000
+        refresh_days: 7
+    receipts:
+      # Companies of five markets where the bot buys few or no home shares, by their line in New
+      # York (DECISIONS D242): Yahoo's symbol of the home share and how many of them one unit
+      # stands for. Read from the depositaries' ratios and checked the same day against two
+      # prices: the home share's (within 7 %, SK hynix apart) and the company's market value.
+      read_on: 2027-01-01
+      premium:
+        # The home and New York sessions close hours apart, so a few closes of each are averaged.
+        sessions: 5
+        # 52 pairs, 2018 to 2026: a premium under 5 % did not move, one of 5 to 20 % lost about
+        # a point in twelve months, one above 20 % about half of itself (25 months of three
+        # names, exploratory: research/explore/receipt_premium).
+        counted_from: "0.20"
+        fades: "0.5"
+        # Yahoo restates no ratio. The widest true premium read is 51 %; halving or doubling the
+        # shares a unit moves the gap by at least as much.
+        implausible_from: "0.60"
+      countries:
+        CN:
+          currency: HKD
+          home_closed: null
+          lines:
+            BABA: {home: 9988.HK, shares: "8"}
+            BEKE: {home: 2423.HK, shares: "3"}
+            BIDU: {home: 9888.HK, shares: "8"}
+            BILI: {home: 9626.HK, shares: "1"}
+            EDU: {home: 9901.HK, shares: "10"}
+            GDS: {home: 9698.HK, shares: "8"}
+            HCM: {home: 0013.HK, shares: "5"}
+            HTHT: {home: 1179.HK, shares: "10"}
+            JD: {home: 9618.HK, shares: "2"}
+            KC: {home: 3896.HK, shares: "15"}
+            LI: {home: 2015.HK, shares: "2"}
+            MNSO: {home: 9896.HK, shares: "4"}
+            NIO: {home: 9866.HK, shares: "1"}
+            NTES: {home: 9999.HK, shares: "5"}
+            TCOM: {home: 9961.HK, shares: "1"}
+            TME: {home: 1698.HK, shares: "2"}
+            WB: {home: 9898.HK, shares: "1"}
+            XPEV: {home: 9868.HK, shares: "2"}
+            ZLAB: {home: 9688.HK, shares: "10"}
+            ZTO: {home: 2057.HK, shares: "1"}
+            ATAT: {home: null, shares: "3"}
+            ATHM: {home: null, shares: "4"}
+            BZ: {home: null, shares: "2"}
+            DQ: {home: null, shares: "5"}
+            IQ: {home: null, shares: "7"}
+            LEGN: {home: null, shares: "2"}
+            PDD: {home: null, shares: "4"}
+            RLX: {home: null, shares: "1"}
+            TAL: {home: null, shares: "0.3333333333"}
+            VIPS: {home: null, shares: "0.2"}
+            YMM: {home: null, shares: "20"}
+        KR:
+          currency: KRW
+          home_closed: >-
+            the bot cannot pay in won: IBKR has no currency pair for it and converts by itself only
+            in a live cash account
+          lines:
+            KB: {home: 105560.KS, shares: "1"}
+            KEP: {home: 015760.KS, shares: "0.5"}
+            KT: {home: 030200.KS, shares: "0.5"}
+            LPL: {home: 034220.KS, shares: "0.5"}
+            PKX: {home: 005490.KS, shares: "0.25"}
+            SHG: {home: 055550.KS, shares: "1"}
+            SKHY: {home: 000660.KS, shares: "0.1"}
+            SKM: {home: 017670.KS, shares: "0.5555555556"}
+            WF: {home: 316140.KS, shares: "3"}
+        TW:
+          currency: TWD
+          home_closed: >-
+            the bot cannot pay in Taiwan dollars: IBKR has no currency pair for it and converts by
+            itself only in a live cash account
+          lines:
+            ASX: {home: 3711.TW, shares: "2"}
+            CHT: {home: 2412.TW, shares: "10"}
+            TSM: {home: 2330.TW, shares: "5"}
+            UMC: {home: 2303.TW, shares: "5"}
+        IN:
+          currency: INR
+          home_closed: IBKR sells shares of India's exchanges to residents of India only
+          lines:
+            HDB: {home: HDFCBANK.NS, shares: "3"}
+            IBN: {home: ICICIBANK.NS, shares: "2"}
+            INFY: {home: INFY.NS, shares: "1"}
+            RDY: {home: DRREDDY.NS, shares: "1"}
+            WIT: {home: WIPRO.NS, shares: "1"}
+        BR:
+          currency: BRL
+          home_closed: >-
+            the bot cannot pay in reais: IBKR has no currency pair for it and converts by itself
+            only in a live cash account
+          lines:
+            ABEV: {home: ABEV3.SA, shares: "1"}
+            BAK: {home: BRKM5.SA, shares: "2"}
+            BBD: {home: BBDC4.SA, shares: "1"}
+            BBDO: {home: BBDC3.SA, shares: "1"}
+            BSBR: {home: SANB11.SA, shares: "1"}
+            CIG: {home: CMIG4.SA, shares: "1"}
+            EMBJ: {home: EMBJ3.SA, shares: "1"}
+            GGB: {home: GGBR4.SA, shares: "1"}
+            ITUB: {home: ITUB4.SA, shares: "1"}
+            PBR: {home: PETR3.SA, shares: "2"}
+            PBR-A: {home: PETR4.SA, shares: "2"}
+            SBS: {home: SBSP3.SA, shares: "1"}
+            SID: {home: CSNA3.SA, shares: "1"}
+            SUZ: {home: SUZB3.SA, shares: "1"}
+            TIMB: {home: TIMS3.SA, shares: "5"}
+            UGP: {home: UGPA3.SA, shares: "1"}
+            VALE: {home: VALE3.SA, shares: "1"}
+            VIV: {home: VIVT3.SA, shares: "2"}
+            INTR: {home: null, shares: "1"}
+            NU: {home: null, shares: "1"}
+            PAGS: {home: null, shares: "1"}
+            PAX: {home: null, shares: "1"}
+            STNE: {home: null, shares: "1"}
+            XP: {home: null, shares: "1"}
     screen:
       # The floors are taken for a position of this size, in USD. The sheet reads no account
       # (D166). The smallest round size at which the commission minimum of every market covered

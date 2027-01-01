@@ -5015,3 +5015,21 @@ brake that buys is no brake); bills and short bonds (0.2 points more, less their
 
 Rejected: a second screen beside the first; ranking all markets in one pool (cheap markets would fill it); IBKR's
 fundamentals (none in the Web API); London, Hong Kong, Israel and the Nordics until their unit, lots or venue are built.
+
+## The line that costs least (2027-01-01)
+
+### D242 · Korea, Taiwan, India, Brazil and China are bought by the line that costs least (§5.3, §5.5; amends D121, D241)
+
+- **The owner's ask:** choose the vehicle in each of them by its costs: conversion, lots, taxes, currency.
+- **New York for all five, Hong Kong for China too.** IBKR keeps India's exchanges for residents, lists no Korean
+  fund, and has no pair in won, Taiwan dollars or reais. New York is also the cheapest line at every size up to
+  USD 15,000, in the cost model and against the home exchanges' fees. Futures stay barred (§2).
+- **Hong Kong joins the screen:** HKEX's list gives each share's lot and ISIN. A share without a lot is not
+  screened, and an idea on it waits. Its stamp duty is charged by the exchange, not by the issuer's country.
+- **Lines in New York are ranked apart,** on the home company's accounts times the shares a unit stands for. A
+  company with two lines we can buy enters once, by the cheaper in lots, commission, tax, conversion and premium.
+- **The premium over the home share is a cost.** From 20 % the gate counts half of it as lost
+  (`research/explore/receipt_premium`); one nothing can read withholds the idea; a discount is never counted.
+
+Rejected: reading ratios from the SEC's F-6 (free text; a changed ratio shows as a split or a gap of 60 %, and the
+name waits); paper tests of the local exchanges as proof (paper sold us an Indian share the live account cannot buy).

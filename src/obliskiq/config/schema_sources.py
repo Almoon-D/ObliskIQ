@@ -445,6 +445,79 @@ class StocksAbroadConfig(FrozenModel):
         return self
 
 
+class LotListConfig(FrozenModel):
+    """An exchange's own list of its securities, a workbook: each share's board lot and ISIN."""
+
+    url: Url
+    sheet: NonEmptyText
+    #: The row of the column names, and the names of the columns read.
+    header_row: PositiveInt
+    code: NonEmptyText
+    category: NonEmptyText
+    lot: NonEmptyText
+    isin: NonEmptyText
+    #: The categories that are shares.
+    categories: list[NonEmptyText] = Field(min_length=1)
+    #: A list naming fewer shares than this is refused: a truncated file is not the exchange's.
+    min_shares: PositiveInt
+    refresh_days: PositiveInt
+
+
+class ReceiptConfig(FrozenModel):
+    """A company's line in New York: Yahoo's symbol of its home share (``None``: it has no other
+    line) and how many of its ordinary shares one unit stands for."""
+
+    home: NonEmptyText | None
+    shares: Annotated[Decimal, Field(gt=0, allow_inf_nan=False)]
+
+
+class ReceiptMarketConfig(FrozenModel):
+    """The companies of one country with a line in New York."""
+
+    #: The currency their home shares are quoted in.
+    currency: CurrencyCode
+    #: Why the bot buys no home share there; ``None`` where it does.
+    home_closed: NonEmptyText | None
+    lines: dict[NonEmptyText, ReceiptConfig] = Field(min_length=1)
+
+
+class PremiumConfig(FrozenModel):
+    """What a line in New York costs above its home share, and when it is held against an idea."""
+
+    #: The closes of each line averaged.
+    sessions: PositiveInt
+    #: The premium from which it is counted, and the share of it expected to go.
+    counted_from: QuotedFraction
+    fades: QuotedFraction
+    #: A gap wider than this is read as another number of shares a unit, and the line is not used.
+    implausible_from: QuotedFraction
+
+    @model_validator(mode="after")
+    def _ordered(self) -> Self:
+        if self.counted_from >= self.implausible_from:
+            raise ValueError("a premium is counted below the gap that is not believed")
+        return self
+
+
+class ReceiptsConfig(FrozenModel):
+    """The lines in New York of companies whose home share the bot may not be able to buy."""
+
+    #: The day the shares a unit stands for were read: a change of a line's shares since then
+    #: leaves it out until they are read again.
+    read_on: date
+    premium: PremiumConfig
+    #: By the company's country, as the funds' holdings files name it.
+    countries: dict[CountryCode, ReceiptMarketConfig] = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def _named_once(self) -> Self:
+        names = [name for market in self.countries.values() for name in market.lines]
+        twice = sorted({name for name in names if names.count(name) > 1})
+        if twice:
+            raise ValueError(f"a line in New York is named once: {', '.join(twice)}")
+        return self
+
+
 class StockBarsConfig(FrozenModel):
     max_symbols_per_run: PositiveInt
     request_spacing_seconds: NonNegativeFloat
@@ -498,6 +571,9 @@ class StocksConfig(FrozenModel):
     bars: StockBarsConfig
     screen: StockScreenConfig
     abroad: StocksAbroadConfig
+    #: The exchanges where each share has its own board lot, and where they state it.
+    lots: dict[NonEmptyText, LotListConfig]
+    receipts: ReceiptsConfig
 
 
 class PolymarketConfig(FrozenModel):

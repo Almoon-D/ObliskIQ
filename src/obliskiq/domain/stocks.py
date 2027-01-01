@@ -1,7 +1,8 @@
 """What the stock collector keeps for the thesis book's stock screen (MASTER_PLAN §5.5; DECISIONS
 D180): the SEC's listings, snapshot by snapshot, the names that left them, each company's SIC,
 the XBRL frame values the screen reads, and Yahoo's daily bars; and, for the shares listed
-elsewhere, their listing and their annual accounts (DECISIONS D241).
+elsewhere, their listing, their annual accounts (DECISIONS D241) and, where each has its own, their
+board lot (D242).
 
 Every record carries ``known_at``, the instant it was collected: a read as of a date sees only
 what had been collected by its end. Nothing here is a price history before the first run.
@@ -15,6 +16,7 @@ from pydantic import Field, NonNegativeFloat, PositiveInt
 
 from .base import CountryCode, CurrencyCode, DomainModel, NonEmptyText, UtcDatetime
 from .calendar import Mic
+from .tax import Isin
 
 
 class StockListing(DomainModel):
@@ -82,6 +84,22 @@ class StockAbroad(DomainModel):
     #: The grid's sector and the issuer's country, as the fund states them.
     sector: NonEmptyText
     country: CountryCode
+    #: The board lot its exchange states for it, and its ISIN there; ``None`` on an exchange with
+    #: no list of them (``sources.stocks.lots``): its venue's lot counts.
+    lot: PositiveInt | None = None
+    isin: Isin | None = None
+
+
+class BoardLot(DomainModel):
+    """The lot one share trades in and its ISIN, as its exchange's own list stated them on
+    ``known_at``. A later list that differs is a new record."""
+
+    #: The exchange as IBKR names it, and the share's ticker there.
+    exchange: NonEmptyText
+    ticker: NonEmptyText
+    lot: PositiveInt
+    isin: Isin
+    known_at: UtcDatetime
 
 
 class StockAccount(DomainModel):
