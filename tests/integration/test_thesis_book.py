@@ -32,6 +32,7 @@ from obliskiq.decision import rebalance_thesis, thesis_intake
 from obliskiq.decision.rebalance_thesis import ThesisPlan, ThesisRebalancer
 from obliskiq.decision.share_isin import FoundIsin
 from obliskiq.decision.thesis_intake import ThesisIntake
+from obliskiq.decision.thesis_options import ThesisOptions
 from obliskiq.domain.enums import AssetClass, InstrumentRole
 from obliskiq.domain.instrument import Instrument
 from obliskiq.domain.market import Bar
@@ -70,6 +71,7 @@ from obliskiq.orchestration.assemble import build_thesis_book
 from obliskiq.orchestration.parts import build_capital
 from obliskiq.store import Store, open_database, repos
 from obliskiq.store import breakers as breaker_repo
+from obliskiq.store import fx as fx_repo
 from obliskiq.store import ledger as ledger_repo
 from obliskiq.store import orders as repo
 from obliskiq.store import stocks as stocks_repo
@@ -1472,6 +1474,46 @@ async def test_a_position_bought_and_stopped_between_two_cycles_is_closed_and_gr
     assert (await cycle(s)).decisions == []
 
 
+async def test_a_position_in_dollars_is_graded_and_repays_in_euros(
+    make: Any, shipped_settings: ObliskConfig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Ten of FCX from 45 to 61 dollars, a dollar being 0.80 euros the day it was bought and 0.86
+    now: 160 dollars are 137.60 euros."""
+    repaid: list[Decimal] = []
+
+    async def noted(_options: Any, _decision: Any, gain: Decimal) -> None:
+        repaid.append(gain)
+
+    monkeypatch.setattr(ThesisOptions, "repay", noted)
+    s = await small_account(make, shipped_settings, cap_base=100000)
+    start, end = s.clock.now() - timedelta(days=5), s.clock.now() - timedelta(minutes=10)
+
+    def traded(store: Store) -> None:
+        held = ideas_rig.bought(
+            store, mode=ExecutionMode.PAPER, at=start, price="45", quantity="10",
+            conid=FCX, symbol="FCX", currency="USD",
+        )  # fmt: skip
+        ideas_rig.filled(
+            store, thesis_id=held, mode=ExecutionMode.PAPER, side=OrderSide.SELL, at=end,
+            price="61", conid=FCX,
+        )  # fmt: skip
+        rates = ((start, "0.80"), (end, "0.86"))
+        fx_repo.record_rates(
+            store, [fx_repo.FxRate("USD", at.date(), D(rate), "test", at) for at, rate in rates]
+        )
+
+    await s.rig.store(traded)
+    await s.rig.heartbeat_reconciled()
+    thesis_book = book(s)
+    plan = await thesis_book.survey(ExecutionMode.PAPER)
+    assert only(plan).action == "close", plan.render()
+    await thesis_book.apply(plan)
+    (graded,) = await s.rig.store(thesis_repo.grades, as_of=MONDAY)
+    assert graded.payoff == pytest.approx(D(16) / D(45))
+    assert graded.payoff_base == pytest.approx(D(61) * D("0.86") / (D(45) * D("0.80")) - 1)
+    assert repaid == [D(16) * D(10) * D("0.86")]
+
+
 def jumped(s: ServiceRig, conid: int) -> ShareDoubt:
     """Nobody knows yet whether the shares of ``conid`` changed."""
     return ShareDoubt(
@@ -2517,6 +2559,9 @@ async def test_an_approved_thesis_without_free_cash_is_funded_by_the_reserve_the
     ]
     assert sales
     assert {(i.intent.side, i.intent.sleeve) for i in sales} == {(OrderSide.SELL, Sleeve.CORE)}
+    told = (await log(s))[-1]
+    assert told.startswith("order: the reserve's funding sale: intent ")
+    assert all(str(sale.intent.intent_id) in told for sale in sales)
     await work(s, 60)
 
     async def core_buys() -> int:
