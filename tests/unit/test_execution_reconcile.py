@@ -8,6 +8,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 from decimal import Decimal
 from typing import Any
 
+import httpx
 import pytest
 from fake_broker import EURUSD
 from order_rig import EUR_ETF, OPEN, STOCK
@@ -594,3 +595,100 @@ async def test_the_owners_shares_beside_an_entry_that_ended_unfilled_are_unmanag
     assert "holding_registered" in kinds(await rig.reconciler.run())
     owner = await rig.store(repo.holding_assignment, STOCK)
     assert owner.owner == UNMANAGED
+
+
+# ── edges a small change could move unseen (docs/AUDIT.md, Session 20a) ──
+
+
+async def test_cash_beside_another_difference_is_not_told_as_cash_alone(rig: Any) -> None:
+    rig.broker.cash["USD"] = (Decimal(0), Decimal("0.9"))
+    assert (await rig.reconciler.run()).status is ReconcileStatus.GREEN
+    rig.broker.cash["USD"] = (Decimal(500), Decimal("0.9"))
+    run = await rig.reconciler.run()
+    assert kinds(run) == ["cash_unexplained"]
+    assert rig.alerts[-1].case == "cash"
+    rig.broker.add_order(side="BUY", conid=EUR_ETF)
+    run = await rig.reconciler.run()
+    assert {"cash_unexplained", "foreign_order"} <= set(kinds(run))
+    assert rig.alerts[-1].case == ""
+
+
+async def test_an_order_whose_answer_was_lost_is_missing_once_the_grace_is_over(rig: Any) -> None:
+    stored = await rig.staged()
+    clearance = await rig.gate.clear(stored.intent)
+    assert isinstance(clearance, PretradeClearance), clearance
+    rig.broker.respond_next = httpx.Response(500, json={"error": "internal server error"})
+    answer = await rig.boundary.place(stored.intent.intent_id, clearance)
+    assert answer.status is PlacementStatus.UNKNOWN
+    rig.clock.advance(rig.settings.execution.reconcile.grace_seconds + 1)
+    assert "order_missing" in kinds(await rig.reconciler.run())
+
+
+async def test_another_hands_part_filled_order_and_a_conversion_owe_no_fills(rig: Any) -> None:
+    """Only the bot's own orders in shares are held against the fills on record: a conversion is
+    checked by the cash it moved, and IBKR may state its size in either currency."""
+    rig.broker.add_order(side="BUY", conid=EUR_ETF).filled = Decimal(3)
+    rig.broker.add_order(
+        side="SELL", conid=EURUSD, coid="a-conversion", sec_type="CASH", quantity="1000"
+    ).filled = Decimal(400)
+    assert "fills_unreconciled" not in kinds(await rig.reconciler.run())
+
+
+async def test_a_trade_by_hand_in_the_very_second_of_a_run_is_heard_of(rig: Any) -> None:
+    assert (await rig.reconciler.run()).status is ReconcileStatus.GREEN
+    rig.broker.trade_clock = rig.clock
+    rig.broker.fill(rig.broker.add_order(side="BUY", quantity="2").order_id)
+    await rig.store(repo.upsert_fills, await rig.client.trades(), at=rig.clock())
+    rig.clock.advance(rig.settings.execution.reconcile.grace_seconds + 1)
+    assert "foreign_fill" in kinds(await rig.reconciler.run())
+
+
+async def test_a_trade_made_long_ago_and_listed_now_is_not_still_settling(rig: Any) -> None:
+    """The bot was off when it traded: the grace runs from the trade, not from when it was read."""
+    _, order_id = await placed(rig, quantity="5")
+    assert (await rig.reconciler.run()).status is ReconcileStatus.GREEN
+    rig.clock.advance(60)
+    rig.broker.trade_clock = rig.clock
+    rig.broker.stale_positions = True
+    rig.broker.fill(order_id)
+    rig.clock.advance(rig.settings.execution.reconcile.grace_seconds + 1)
+    run = await rig.reconciler.run()
+    assert "cash_unexplained" in kinds(run)  # its cash should have moved by now
+    assert "cash_settling" not in kinds(run)
+
+
+async def test_a_loan_from_nothing_is_not_one_the_owner_accepted(rig: Any) -> None:
+    rig.broker.cash["ZAR"] = (Decimal(0), Decimal("0.05"))
+    assert (await rig.reconciler.run()).status is ReconcileStatus.GREEN
+    rig.broker.cash["ZAR"] = (Decimal("-0.5"), Decimal("0.05"))  # within the tolerance
+    assert "negative_cash" in kinds(await rig.reconciler.run())
+
+
+@pytest.mark.parametrize("rate", [None, "0", "-1"])
+async def test_a_rate_that_says_nothing_gives_no_tolerance(rig: Any, rate: str | None) -> None:
+    assert rig.reconciler._margin(None if rate is None else Decimal(rate)) == 0
+
+
+@pytest.mark.parametrize(
+    ("moved", "gap"),
+    [("0", None), ("-501", None), ("300", "300"), ("-700", "-199")],
+    ids=["already in it", "after it", "above both", "below both"],
+)
+async def test_cash_around_a_trade_in_the_very_second_of_a_run(
+    rig: Any, moved: str, gap: str | None
+) -> None:
+    """Five shares at 100 and a dollar of cost in the second of the anchor: its cash may hold them
+    or not. A difference beyond both is counted from the nearest, and the owner classifies that
+    figure."""
+    rig.broker.cash["USD"] = (Decimal(5000), Decimal("0.9"))
+    _, order_id = await placed(rig, quantity="5")
+    assert (await rig.reconciler.run()).status is ReconcileStatus.GREEN
+    rig.broker.trade_clock = rig.clock
+    rig.broker.fill(order_id)
+    await rig.store(repo.upsert_fills, await rig.client.trades(), at=rig.clock())
+    rig.broker.cash["USD"] = (Decimal(5000) + Decimal(moved), Decimal("0.9"))
+    rig.clock.advance(rig.settings.execution.reconcile.grace_seconds + 1)
+    run = await rig.reconciler.run()
+    events = await rig.store(capital_repo.cash_events)
+    assert [event.amount for event in events] == ([] if gap is None else [Decimal(gap)])
+    assert ("cash_unexplained" in kinds(run)) is (gap is not None)
