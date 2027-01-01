@@ -24,8 +24,8 @@ from ...decision.gates import Affordability, OptionCandidate
 from ...domain.market import ChainRow
 from ...domain.measurement import Measurement, MeasurementStatus
 from ...grid.frames import ChainSmile
-from ...grid.option_surface import surface_session, surface_view
 from ...grid.option_surface import underlying_spot as spot_at
+from ...grid.views import surface_session, surface_view
 from ...quant.smile import SmileFilters
 from ...store import repos
 from ...store.db import Store

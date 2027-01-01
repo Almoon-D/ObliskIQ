@@ -294,6 +294,7 @@ class ObliskConfig(FrozenModel):
         problems += self._source_problems()
         problems += self._grid_problems()
         problems += self._thesis_problems()
+        problems += self._fact_sheet_problems()
         problems += self._breaker_problems()
         problems += [
             f"scoreboard.references: {reference.name} names {member.conid}, which no instrument "
@@ -394,6 +395,40 @@ class ObliskConfig(FrozenModel):
                     f"numerics.implied_vol.solve.risk_free_series.{currency}: {series_id} is not "
                     "a declared series in per cent"
                 )
+        return problems
+
+    def _fact_sheet_problems(self) -> list[str]:
+        """Every series the analyst's sheet names is declared, a central bank's rate in per cent,
+        and every leg its markets are held against is one the correlation matrix holds."""
+        sheet = self.llm.analyst.fact_sheet
+        where = "llm.analyst.fact_sheet"
+        series = {entry.id: entry for entry in self.sources.macro.series}
+        named = [
+            (f"{where}.{field}.{key}", series_id)
+            for field in ("credit_spreads", "credit_gaps", "central_bank_rates", "trade_weighted")
+            for key, series_id in getattr(sheet, field).items()
+        ]
+        problems = [
+            f"{place}: {series_id} is not a declared series"
+            for place, series_id in named
+            if series_id not in series
+        ]
+        problems += [
+            f"{where}.central_bank_rates.{currency}: {series_id} is not in per cent"
+            for currency, series_id in sheet.central_bank_rates.items()
+            if series_id in series and series[series_id].units not in PERCENT_UNITS
+        ]
+        board = self.universe.macro_board
+        legs = set()
+        for market in set(self.universe.grid.markets) & set(board.regions):
+            long_rate = board.regions[market].cells.get("rate_10y")
+            rates = [board.policy_series(market), *(long_rate.series if long_rate else ())]
+            legs |= {f"equity:{market}"} | {f"rate:{rate}" for rate in rates if rate is not None}
+        problems += [
+            f"{where}.correlation_anchors.{label}: {leg} is no leg of the correlation matrix"
+            for label, leg in sheet.correlation_anchors.items()
+            if leg not in legs
+        ]
         return problems
 
     def _universe_problems(self) -> list[str]:

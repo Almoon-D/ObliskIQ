@@ -15,14 +15,8 @@ from obliskiq.config import ObliskConfig
 from obliskiq.domain.macro import MacroObservation
 from obliskiq.domain.market import Snapshot
 from obliskiq.domain.measurement import EntityKind, Measurement, MeasurementStatus
-from obliskiq.grid.option_surface import (
-    SURFACE,
-    OptionSurfaceBuilder,
-    surface_leaves,
-    surface_view,
-    tenor_leaf,
-    wing_leaf,
-)
+from obliskiq.grid.option_surface import OptionSurfaceBuilder, surface_leaves, wing_leaf
+from obliskiq.grid.views import SURFACE, surface_view, tenor_leaf
 from obliskiq.store import Store, repos
 
 OK = MeasurementStatus.OK

@@ -5170,3 +5170,20 @@ refusing what falls in a settled year (December's dividends are classified in Ja
 
 Rejected: telling the unit by the exchange or by the size of the price; rescaling Yahoo's odd stretches; a lot of 100 for
 all of Singapore; waiting for the paper test to build the rest (what it must answer is one setting, not a design).
+
+## The matrix reaches the analyst (2027-01-01)
+
+### D251 · The analyst reads the whole matrix, in words (§5.5, §5.7, §5.10; amends D166, D198)
+
+- **The owner's ruling** (28 December, 1 January): commodities, currencies, correlations and options are one matrix to
+  understand the world, and what is missing is built now. It replaces D166's wait for a graded record to ask for it.
+- **Seven sections** (`grid/world.py`): credit, raw materials, currencies, countries, correlations, options and the
+  dates ahead. One line of words each, with what it means said once: a model learns little from `roll_yield_ZC -0.14`.
+- **Nothing is measured for it,** and what has no reading is named. An extreme alone is told of speculators, and a
+  correlation's change from 2 standard deviations: below that it is mostly chance.
+- **A raw material goes by its name,** never its code: CL is also Colgate's ticker, whose dossier would collect oil's.
+- **The prompts ask for it:** what in the world carries a name, what speaks against it, its currency, its usual move.
+  All of it in one prompt version (5), since each one starts the analyst's graded record again.
+- **No claim that ideas improve:** only the ledger can say so (H14). The calls are the same number, each somewhat longer.
+
+Rejected: the matrix's numbers as they are stored (a dump); one section a version (each restarts the record).
