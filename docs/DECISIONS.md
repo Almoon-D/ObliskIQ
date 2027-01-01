@@ -5067,6 +5067,19 @@ one store with the paper rows filtered out (one read that forgets puts paper tra
 Rejected: reading ratios from the SEC's F-6 (free text; a changed ratio shows as a split or a gap of 60 %, and the
 name waits); paper tests of the local exchanges as proof (paper sold us an Indian share the live account cannot buy).
 
+### D245 · While the BIS's API does not answer, its bulk files are read (§5.18; with D239, D244)
+
+- **Why:** the API was down on 28 December and still on 1 January; without it 22 currencies have no inflation, and an
+  idea in Swiss francs waits as `currency_unknown`. The files hold the same series and kept serving.
+- **The API stays first,** since a file is refreshed every week or two. One refusal for load or for silence sends the
+  rest of the run to the files; a key the API refuses by itself is that series' own failure.
+- **The flat layout, for its units.** It unpacks to hundreds of megabytes and is read as a stream; the small layout
+  states no unit, and the units guard would pass on trust.
+- **A unit in the source's own words** (`reported_units`) is declared beside the readers': DEXTAUS was refused on every
+  run, and with it the premium of every company of Taiwan. The guard still fails on any other words.
+
+Rejected: dropping the guard for FRED's rates; a second publisher for 22 inflations (22 rules to keep).
+
 ## Faults of the book left open (2027-01-01)
 
 ### D247 · A holding without a price, and one without a contract, no longer stop the book (§5.5, §5.6, §5.12, §5.15, §5.16; amends D110, D157, D167, D219)

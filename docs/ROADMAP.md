@@ -172,6 +172,17 @@ Session 4c (D61). Entries before Session 13 are in `docs/archive/ROADMAP_LOG.md`
 - **Deferred:** following an idea to the contract that replaces its own; what the broker's book does with one (Follow-ups).
 - **VERIFY-LIVE:** what IBKR answers for a held contract on the day it is replaced (the queue).
 
+### Two readings that never arrived (2027-01-01, v1.31.2)
+
+- **Found** by the thread that joins the matrix and the analyst, on public data. The Taiwan dollar added with D244 was
+  refused on every run: FRED words its unit another way, and its tests seeded the rate instead of collecting it.
+- **Landed (D245):** the series declares FRED's words beside the readers'; while the BIS's API is down its bulk files are
+  read, with the same units guard.
+- **Run from an empty store in the cloud, with the API down:** `sources run bis` ok, 55 series in 78 s; `sources run fred`
+  reads 33.04 Taiwan dollars per US dollar for 24 December; `obliskiq currencies` forecasts all 25, the franc at +2.5 %.
+- **Checked:** the other 34 series of FRED report the units they declare; the 26 of the ECB and the 55 of the BIS are collected.
+- **VERIFY-LIVE:** none new. The queue's row on the BIS waits for the API itself and the machine.
+
 ### Faults found by an outside audit (2027-01-01, v1.31.1)
 
 - **Found:** an audit by another AI, checked line by line in its own thread; ten faults confirmed. None showed on paper,
@@ -1369,7 +1380,7 @@ settles it.
 | A share the simulated book holds loses its quote and its contract details on the day its contract is replaced, as Sysco's old one had by 21 December, and the book lets go of it two sessions later (`VERIFY-LIVE(the quote and the contract details of a share the simulated book holds, on the day its contract is replaced)`, D247) | 2027-01-01 | the first `shares.ended` alert on a share |
 | The analyst runs about 04:30 in Madrid on a night the machine is on, after the prices, the accounts and the filings, and its sheet carries that night's prices; if the machine was off it runs late in the morning, clear of the cycles (D243) | 2027-01-01 | the second morning with v1.31.1: `sources health`, `llm status` |
 | The day's report says the cash the book holds and what each part waits for, and the parts match the account; a withdrawal announced a month ahead sells nothing until 14 days before it and is in cash on its date (D240) | 2026-12-28 | the first digest with v1.27.0; the first dated withdrawal on paper |
-| The BIS's API answers again and serves `WS_LONG_CPI/M.<area>.771` as its bulk file does: 22 series of prices and 13 of policy rates collected, the 13 new ECB rates too, and `obliskiq currencies` leaves no currency unread (`VERIFY-LIVE(the BIS's consumer prices)`, D239) | 2026-12-28 | the first collection on the machine with v1.26.0 |
+| The BIS's API answers again and serves `WS_LONG_CPI/M.<area>.771` as its bulk file does (`VERIFY-LIVE(the BIS's consumer prices)`, D239). Until then the files are read (D245): on the machine `sources run bis` ends ok and `obliskiq currencies` leaves none waiting | 2026-12-28 | `sources run bis` on the machine with v1.31.2; the API's first answer |
 | A protective stop sent between the order window's end and the close, the closing auction included, is accepted and rests, in New York and on Xetra (`VERIFY-LIVE(a stop placed in the last minutes of a session)`, D228) | 2026-12-25 | the first entry that fills in its window's last minutes on paper |
 | The off-hours alarm's prices: that SPY (ARCA) before 15:30 and after 22:00 in Madrid, and XDWD in Xetra's session, come with a bid, an ask and an `_updated` that moves, so `alarm status` reads calm and not blind; the paper login's delay against `max_quote_age_minutes`; and that the day's close is served soon after it (`VERIFY-LIVE(quotes outside the regular session)`, D225) | 2026-12-24 | two days of `alarm status` on the machine, once the owner turns it on |
 | How IBKR reports a purchase's transaction tax (Spain, France, the United Kingdom): inside the trade's `commission` or as a cash line of its own, which above the 5 EUR tolerance would read as unexplained and freeze buys (`VERIFY-LIVE(a fill's transaction tax)`, D230). On 28 December the preview counted it and the paper fills of 100 SAN and 15 TTE did not, held to the 29th | 2026-12-25 | the first real purchase of a Spanish, French or British share |

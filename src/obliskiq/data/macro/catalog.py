@@ -53,6 +53,8 @@ class SeriesSpec:
     policy: ReleaseDatePolicy
     lag_days: int
     consumers: tuple[str, ...]
+    #: The source's own words for ``units``, where they differ.
+    reported_units: str | None = None
 
     @property
     def is_commodity_history(self) -> bool:
@@ -112,6 +114,7 @@ class MacroCatalog:
                 policy=policy,
                 lag_days=lag,
                 consumers=tuple(series.consumers),
+                reported_units=series.reported_units,
             )
         return cls(specs)
 

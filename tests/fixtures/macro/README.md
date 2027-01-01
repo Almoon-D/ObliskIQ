@@ -35,3 +35,10 @@ Taken on **2026-12-28**, when the BIS's API answered HTTP 503 to every request:
 | file | route |
 |---|---|
 | `bis_cpi_tr.csv` | three rows of the bulk file `https://data.bis.org/static/bulk/WS_LONG_CPI_csv_flat.zip` (dated 2026-12-22), written under the API's column names as `bis_cbpol_jp.csv` shows them: the values and codes are the BIS's, the layout is not a recording |
+
+Captured on **2027-01-01**, the BIS's API still answering HTTP 503:
+
+| file | route |
+|---|---|
+| `fred_dextaus_series.json` | `GET .../fred/series?series_id=DEXTAUS`, its `notes` emptied: the short units have two spaces after "to" |
+| `bis_bulk_cbpol.csv`, `bis_bulk_long_cpi.csv`, `bis_bulk_eer.csv` | the header and the last rows of a few series in `https://data.bis.org/static/bulk/<dataflow>_csv_flat.zip` (files of 2026-12-22), the long texts cut; the last one's first row states the unit of its series |

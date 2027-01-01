@@ -21,6 +21,17 @@ copies the grades; no stored figure changes.
 - Options held or lost in the simulated book no longer take money from the paper or the live book's options.
 - A trade IBKR lists after a green check of the account is no longer reported as a mismatch.
 
+## [1.31.2] - 2027-01-01
+
+Two readings that never arrived (D245). No migration.
+
+### Fixed
+
+- The Taiwan dollar is collected. FRED words its unit another way, so it was refused on every run, and with it every idea
+  on a company of Taiwan.
+- While the server of the Bank for International Settlements does not answer, its inflation, policy rates, credit gaps
+  and exchange-rate indices are read from the files it publishes. An idea in Swiss francs no longer waits for it.
+
 ## [1.31.1] - 2027-01-01
 
 Faults found by an outside audit and confirmed one by one (D243). Nothing was removed; no migration.

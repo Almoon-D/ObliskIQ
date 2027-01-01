@@ -464,7 +464,7 @@ def test_022_keeps_the_analyst_s_earlier_calls_and_their_drafts(
         )
 
 
-def test_036_keeps_the_grades_and_takes_an_exit_at_nothing(
+def test_037_keeps_the_grades_and_takes_an_exit_at_nothing(
     connection: sqlite3.Connection, tmp_path: Path
 ) -> None:
     directory = tmp_path / "shipped"

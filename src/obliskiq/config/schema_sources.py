@@ -179,6 +179,8 @@ class MacroSeriesConfig(FrozenModel):
     source: Identifier
     frequency: Frequency
     units: NonEmptyText
+    #: What the source calls ``units``, where its words are not the ones the readers need.
+    reported_units: NonEmptyText | None = None
     group: Identifier
     key: NonEmptyText | None
     release: ReleaseOverride | None
@@ -238,6 +240,11 @@ class DataUrlConfig(FrozenModel):
     data_url: Url
 
 
+class BisConfig(DataUrlConfig):
+    #: The zipped CSV of a whole dataflow, read while the API does not answer.
+    bulk_url_template: Annotated[str, Field(pattern=r"^https://\S*\{dataflow\}\S*$")]
+
+
 class FrbConfig(FrozenModel):
     ebp_url: Url
 
@@ -251,7 +258,7 @@ class MacroConfig(FrozenModel):
     ons: OnsConfig
     statcan: StatcanConfig
     boj: DataUrlConfig
-    bis: DataUrlConfig
+    bis: BisConfig
     frb: FrbConfig
     series: list[MacroSeriesConfig] = Field(min_length=1)
 
