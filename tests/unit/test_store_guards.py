@@ -161,6 +161,9 @@ STATE_READS = {
     # D228: what an intent traded, from its fills and its orders' last report (both above): a
     # bound could only hide a fill, and the order that follows would buy it again.
     "traded_quantity",
+    # D243: how many orders of a paper account the store holds: a bound could only hide one and
+    # let real money start on test money's positions.
+    "paper_account_orders",
 }
 
 #: Names that write in ``store/orders.py``.
