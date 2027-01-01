@@ -20,6 +20,7 @@ values from one plain call and its dates from the vintage walk.
 SPDX-License-Identifier: AGPL-3.0-or-later
 """
 
+import asyncio
 import csv
 import io
 from collections.abc import Mapping
@@ -33,11 +34,15 @@ import httpx
 
 from ...config.schema import ObliskConfig
 from ...errors import UpstreamError
+from ...logging_setup import get_logger
 from ...util.http import RetryPolicy, get_with_retry, request_with_retry
 from ...util.numeric import safe_float
 from ...util.timeutil import parse_date
+from .bis_bulk import BulkRow, read_bulk
 from .catalog import SeriesSpec
 from .sdmx import decode, parse_period
+
+log = get_logger("data.macro")
 
 #: ALFRED's output_type for "initial release only".
 FRED_INITIAL_RELEASE_ONLY = "4"
@@ -93,6 +98,14 @@ class Fetcher(Protocol):
     async def fetch(self, spec: SeriesSpec, window: Window) -> list[Fetched]: ...
 
 
+def _accepted(response: httpx.Response, what: str) -> httpx.Response:
+    if response.status_code != HTTP_OK:
+        raise UpstreamError(
+            f"{what} returned HTTP {response.status_code}: {response.text[:ERROR_EXCERPT_CHARS]}"
+        )
+    return response
+
+
 class _HttpFetcher:
     def __init__(self, client: httpx.AsyncClient, policy: RetryPolicy) -> None:
         self._client = client
@@ -100,12 +113,7 @@ class _HttpFetcher:
 
     async def _get(self, url: str, params: Mapping[str, Any], *, what: str) -> httpx.Response:
         response = await get_with_retry(self._client, url, policy=self._policy, params=params)
-        if response.status_code != HTTP_OK:
-            raise UpstreamError(
-                f"{what} returned HTTP {response.status_code}: "
-                f"{response.text[:ERROR_EXCERPT_CHARS]}"
-            )
-        return response
+        return _accepted(response, what)
 
     async def _get_json(self, url: str, params: Mapping[str, Any], *, what: str) -> Any:
         response = await self._get(url, params, what=what)
@@ -118,11 +126,7 @@ class _HttpFetcher:
         response = await request_with_retry(
             self._client, "POST", url, policy=self._policy, json_body=body
         )
-        if response.status_code != HTTP_OK:
-            raise UpstreamError(
-                f"{what} returned HTTP {response.status_code}: "
-                f"{response.text[:ERROR_EXCERPT_CHARS]}"
-            )
+        _accepted(response, what)
         try:
             return response.json()
         except ValueError as exc:
@@ -234,12 +238,12 @@ class FredFetcher(_HttpFetcher):
         return out
 
     async def _units(self, spec: SeriesSpec) -> str | None:
-        """FRED's ``units_short`` for the series, stored on every row."""
+        """FRED's ``units_short`` for the series, its runs of spaces made one."""
         body = await self._get_json(
             self._fred.series_url, self._base(spec), what=f"FRED series {spec.id}"
         )
         rows = (body or {}).get("seriess") or []
-        return (rows[0].get("units_short") or None) if rows else None
+        return " ".join(str(rows[0].get("units_short") or "").split()) or None if rows else None
 
     def windows(
         self, spec: SeriesSpec, window: Window, vintages: tuple[date, date]
@@ -591,19 +595,24 @@ class BisFetcher(_HttpFetcher):
 
     The CSV carries ``UNIT_MEASURE`` on every row (BIS's code, 368 for per cent a year), which the
     units guard compares with the declared code; the JSON form carries it nowhere a series reads.
+
+    When the API does not answer, this series and the run's later ones are read from the BIS's
+    bulk files (:mod:`.bis_bulk`), each downloaded once: the same figures, as of the file's day.
     """
 
     def __init__(self, settings: ObliskConfig, client: httpx.AsyncClient, policy: RetryPolicy):
         super().__init__(client, policy)
-        self._url = settings.sources.macro.bis.data_url
+        self._config = settings.sources.macro.bis
+        self._keys = [s.key for s in settings.sources.macro.series if s.source == "bis" and s.key]
+        #: Why the API is not asked again in this run.
+        self._down: str | None = None
+        self._files: dict[str, dict[str, list[BulkRow]]] = {}
 
     async def fetch(self, spec: SeriesSpec, window: Window) -> list[Fetched]:
-        response = await self._get(
-            f"{self._url}/{spec.key}",
-            {"startPeriod": window.start.isoformat(), "format": "csv"},
-            what=f"BIS {spec.id}",
-        )
-        reader = csv.DictReader(io.StringIO(response.text))
+        text = None if self._down else await self._ask(spec, window)
+        if text is None:
+            return await self._from_file(spec, window)
+        reader = csv.DictReader(io.StringIO(text))
         fields = set(reader.fieldnames or [])
         if not {BIS_PERIOD, BIS_VALUE, BIS_UNIT} <= fields:
             raise UpstreamError(f"BIS {spec.id} answered a CSV without {BIS_PERIOD}/{BIS_VALUE}")
@@ -621,6 +630,48 @@ class BisFetcher(_HttpFetcher):
                 )
             )
         return sorted(out, key=lambda fetched: fetched.reference_date)
+
+    async def _ask(self, spec: SeriesSpec, window: Window) -> str | None:
+        """The API's answer; ``None`` when it gives none, which the run then remembers. A refusal
+        of this one key (a 404) is the series' own fault and is raised."""
+        what = f"BIS {spec.id}"
+        try:
+            response = await get_with_retry(
+                self._client,
+                f"{self._config.data_url}/{spec.key}",
+                policy=self._policy,
+                params={"startPeriod": window.start.isoformat(), "format": "csv"},
+            )
+        except UpstreamError as exc:
+            self._down = str(exc)
+        else:
+            if response.status_code not in self._policy.retry_status_codes:
+                return _accepted(response, what).text
+            self._down = f"{what} returned HTTP {response.status_code}"
+        log.warning(
+            "the BIS's API does not answer: its bulk files are read", extra={"why": self._down}
+        )
+        return None
+
+    async def _from_file(self, spec: SeriesSpec, window: Window) -> list[Fetched]:
+        dataflow, _, key = str(spec.key).partition("/")
+        what = f"the BIS's file of {dataflow} (read because {self._down})"
+        if dataflow not in self._files:
+            response = await self._get(
+                self._config.bulk_url_template.format(dataflow=dataflow), {}, what=what
+            )
+            declared = [own.partition("/") for own in {*self._keys, str(spec.key)}]
+            self._files[dataflow] = await asyncio.to_thread(
+                read_bulk,
+                response.content,
+                [own for flow, _, own in declared if flow == dataflow],
+                start=window.start,
+                what=what,
+            )
+        rows = self._files[dataflow].get(key)
+        if rows is None:
+            raise UpstreamError(f"{what} holds no series {key}")
+        return [Fetched(day, value, None, unit) for day, value, unit in rows]
 
 
 # ── Federal Reserve Board: the excess bond premium ──

@@ -6,9 +6,9 @@ service schedules each source on its own cadence), its targets are a :class:`Col
 refetch memory is ``source_targets``, and two guards run on every row:
 
 * **units.** A source that reports units must report the declared ones (``sources.macro.series
-  [].units``); anything else means the series changed meaning (a rebased index, a new unit) and
-  the series fails rather than storing a second quantity under one id. A source that reports none
-  stores the declared units.
+  [].units``, or ``reported_units`` where the source words them its own way); anything else means
+  the series changed meaning (a rebased index, a new unit) and the series fails rather than storing
+  a second quantity under one id. A source that reports none stores the declared units.
 * **frequency.** A row is stored with its series' native frequency; the one exception is FRED's
   commodity history aggregated to monthly when ``commodity_history.frequency`` asks for it.
 
@@ -176,12 +176,13 @@ class MacroPull:
     ) -> list[MacroObservation]:
         """The rows to store: valued, dated by the series' rule, units checked, newest kept."""
         frequency = self.frequency_of(spec)
+        declared = spec.reported_units or spec.units
         rows: list[MacroObservation] = []
         for row in fetched:
-            if row.units is not None and row.units != spec.units:
+            if row.units is not None and row.units != declared:
                 raise UnitsChangedError(
                     f"{spec.id}: {spec.source} reports units {row.units!r}, the series declares "
-                    f"{spec.units!r}; a changed unit is a different quantity under the same id"
+                    f"{declared!r}; a changed unit is a different quantity under the same id"
                 )
             if row.value is None:
                 continue

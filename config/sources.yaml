@@ -622,10 +622,13 @@ sources:
       data_url: https://www.stat-search.boj.or.jp/api/v1/getDataCode
     bis:
       data_url: https://stats.bis.org/api/v1/data
+      # Every series of a dataflow, weekly or so, read while the API does not answer.
+      bulk_url_template: https://data.bis.org/static/bulk/{dataflow}_csv_flat.zip
     frb:
       ebp_url: https://www.federalreserve.gov/econres/notes/feds-notes/ebp_csv.csv
     # Every series at its native frequency, never resampled. `units` is what the source reports
-    # (a mismatch fails the series: its meaning changed) or, where it reports none, what the
+    # (a mismatch fails the series: its meaning changed; `reported_units` holds the source's own
+    # words where the readers need others) or, where it reports none, what the
     # series carries. `key` addresses the series at its source. A series names its consumers;
     # one nothing consumes is not declared.
     series:
@@ -654,7 +657,8 @@ sources:
          consumers: [view:macro_board, component:regime_fragility]}
       # The Federal Reserve's H.10 rate, published weekly for the days of the week before; the ECB
       # publishes no Taiwan dollar.
-      - {id: DEXTAUS, source: fred, frequency: daily, units: TWD per USD, group: fx, key: null,
+      - {id: DEXTAUS, source: fred, frequency: daily, units: TWD per USD,
+         reported_units: "Taiwan $ to 1 U.S. $", group: fx, key: null,
          release: null, value_vintage: initial, consumers: [view:stock_screen]}
       # FRED: OECD long-term government yields (monthly)
       - {id: IRLTLT01DEM156N, source: fred, frequency: monthly, units: "%", group: international,

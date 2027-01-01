@@ -5,6 +5,17 @@ All notable changes to ObliskIQ are recorded here. The format follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Every version below 1.0.0 is a
 pre-release; the release workflow publishes each version's section as its release notes.
 
+## [1.31.2] - 2027-01-01
+
+Two readings that never arrived (D245). No migration.
+
+### Fixed
+
+- The Taiwan dollar is collected. FRED words its unit another way, so it was refused on every run, and with it every idea
+  on a company of Taiwan.
+- While the server of the Bank for International Settlements does not answer, its inflation, policy rates, credit gaps
+  and exchange-rate indices are read from the files it publishes. An idea in Swiss francs no longer waits for it.
+
 ## [1.31.1] - 2027-01-01
 
 Faults found by an outside audit and confirmed one by one (D243). Nothing was removed; no migration.

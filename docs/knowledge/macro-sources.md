@@ -69,6 +69,9 @@ none, and a `from_api` series is never stored without one.
   `units=pc1` with `output_type=4`. Hence `value_vintage: latest`: the vintage walk supplies the
   dates, one plain call values on one base [lite ✓ 2026-09-15]. 2026-01 to 2026-03 were first
   published together on 2026-04-16.
+- **FRED words an exchange rate's unit its own way**: `units_short` of DEXTAUS is `Taiwan $ to  1 U.S. $`, with two
+  spaces. Of the 35 series declared it is the only one whose words differ from the readers', who take
+  the direction of a rate from `TWD per USD`; it declares both (`reported_units`) [FRED ✓ 2027-01-01].
 - **Canada has no daily short rate on FRED**: IRSTCI01CAM156N (monthly) is the live one;
   IRSTCB01CAM156N and INTGSTCAM193N are dead [lite ✓ 2026-09-14].
 
@@ -98,8 +101,16 @@ none, and a `from_api` series is never stored without one.
   repeat the quarter's rate on each of its months. The policy rates (`WS_CBPOL`) have no Singapore nor
   Taiwan. The bulk files (`https://data.bis.org/static/bulk/WS_LONG_CPI_csv_col.zip` and its like) need
   no key [BIS ✓ 2026-12-28].
-- **The BIS's API was down on 2026-12-28**: every key of `stats.bis.org/api/v1` and `v2`, the ones
-  collected since October too, answered HTTP 503 from 12:47 to 13:11 UTC while the bulk files served.
+- **The BIS's API is down for days at a time**: every key of `stats.bis.org/api/v1` and `v2`, the ones
+  collected since October too, answered HTTP 503 on 2026-12-28 from 12:47 to 13:11 UTC and again on
+  2027-01-01 at 13:14, while the bulk files served [BIS ✓ 2027-01-01].
+- **The BIS's bulk files** (`https://data.bis.org/static/bulk/<dataflow>_csv_flat.zip`) hold one observation a
+  row, every cell as `CODE: Name`; the columns between `ACTION` and `TIME_PERIOD` are the API's series key
+  in its order, and `UNIT_MEASURE` carries the same code. The effective exchange rates state it once, on a
+  row with no frequency and no period. A day without a value is `NaN`. `WS_CBPOL` unpacks from 4 MB to
+  482 MB and streams in about 4 s. The `_csv_col` layout (a column a period) is far smaller and states no
+  unit but for consumer prices. On 2027-01-01 the files were of 2026-12-22 (credit gaps: 27 November), so a
+  policy rate there can be some ten days old [BIS ✓ 2027-01-01].
 - **The ECB's reference rates** hold no Chilean peso and no Taiwan dollar [ECB ✓ 2026-12-28].
 
 ## EIA, ONS, Statistics Canada
