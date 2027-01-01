@@ -2,8 +2,9 @@
 Session 4b's lot engine and by hand; the two-month rule triggered by a live buy after a loss sale,
 deferred and later released; currency lots on a conversion and its repatriation; carry-forward
 expiry; what the book cannot account for; whose trades count on a real and on a paper account, and
-a paper record worked out again; persistence across a restart; the annual report; and a
-jurisdiction switch that swaps the policy with no code change.
+a paper record worked out again; persistence across a restart; the annual report; a jurisdiction
+switch that swaps the policy with no code change; and what the account held before the bot and was
+paid since.
 
 SPDX-License-Identifier: AGPL-3.0-or-later
 """
@@ -20,8 +21,11 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from pydantic import ValidationError
 
+from obliskiq.capital.flows import CashLedger
 from obliskiq.config import ObliskConfig, load_config
+from obliskiq.domain.capital import AdjustmentKind
 from obliskiq.domain.orders import (
     ExecutionMode,
     Fill,
@@ -33,7 +37,7 @@ from obliskiq.domain.orders import (
     TimeInForce,
 )
 from obliskiq.domain.share_change import ShareChange
-from obliskiq.domain.tax import Realisation, SecurityKind, TaxLot
+from obliskiq.domain.tax import OpeningLot, Realisation, SecurityKind, TaxLot
 from obliskiq.errors import StoreError, TaxError
 from obliskiq.execution.account import CashLine, CashRead
 from obliskiq.execution.capped_book import TEST_CONVERSION
@@ -41,14 +45,24 @@ from obliskiq.execution.instruments import UniverseDirectory
 from obliskiq.execution.intents import new_intent
 from obliskiq.execution.modes import Profile
 from obliskiq.jurisdiction import TAX_POLICIES, load_profile
+from obliskiq.store import capital as capital_repo
 from obliskiq.store import fx as fx_repo
 from obliskiq.store import lots as lots_repo
 from obliskiq.store import open_store
 from obliskiq.store import orders as repo
 from obliskiq.store import share_changes as change_repo
+from obliskiq.store import tax_entries as entry_repo
+from obliskiq.store.db import Store
 from obliskiq.store.fx import FxRate
+from obliskiq.store.tax_entries import CountedIncome, TakenEntry
 from obliskiq.store.worker import StoreWorker
-from obliskiq.tax.book import TaxBook, identity_of, security_key, universe_tax_facts
+from obliskiq.tax.book import (
+    TaxBook,
+    YearChange,
+    identity_of,
+    security_key,
+    universe_tax_facts,
+)
 from obliskiq.tax.lots import LotEngine
 from obliskiq.tax.report import annual_csv, year_bounds
 
@@ -648,7 +662,7 @@ async def test_a_rebuild_that_cannot_be_saved_leaves_the_record_as_it_was(
     with pytest.raises((StoreError, sqlite3.Error)):
         await worker.run(
             lots_repo.record_tax_rebuild, [(one, ()), (one, ())],  # a fill taken twice
-            changes=(), state=state, at=clock.now, actor="test", reason="broken",
+            changes=(), entries=(), state=state, at=clock.now, actor="test", reason="broken",
         )  # fmt: skip
     assert await worker.run(lots_repo.load_tax_state) == state
     assert await worker.run(lots_repo.taken_fills) == taken
@@ -856,6 +870,8 @@ async def test_a_profile_that_keeps_no_currency_lots_counts_no_currency_result(
     engine = await book.engine()
     assert [lot.security for lot in engine.lots()] == [str(IWDA)]
     assert engine.ledger.provisional(2026).gains == 0
+    with pytest.raises(TaxError, match="keeps no lots of a currency: CCY:USD"):
+        await book.with_openings([opening("CCY:USD", "5", "4", date(2025, 1, 2), clock.now)])
 
 
 def test_an_etc_is_a_debt_security_for_tax(shipped_settings: ObliskConfig) -> None:
@@ -1014,3 +1030,406 @@ async def test_a_split_learned_after_a_trade_of_its_new_shares_puts_the_record_r
     assert (lot.quantity, lot.cost) == (D(470), D(4700))
     assert held.execution_id in await worker.run(lots_repo.taken_fills)
     assert (await book.catch_up()).notes == []
+
+
+# ── what the account held before the bot, and what it was paid (D249) ──
+
+
+def opening(security: str, quantity: str, cost: str, bought: date, entered: datetime) -> OpeningLot:
+    return OpeningLot(
+        security=security, acquired_on=bought, quantity=D(quantity), cost=D(cost),
+        entered_at=entered, entered_by="test", note="the broker's statement",
+    )  # fmt: skip
+
+
+async def enter(worker: StoreWorker, lot: OpeningLot) -> OpeningLot:
+    return await worker.run(entry_repo.add_opening, lot)
+
+
+async def paid(
+    worker: StoreWorker,
+    clock: Clock,
+    amount: str,
+    kind: AdjustmentKind,
+    *,
+    currency: str = "EUR",
+    shown: date = date(2026, 11, 30),
+    in_book: bool = True,
+    **said: Any,
+) -> int:
+    """A cash change the broker showed on ``shown``, classified as ``kind`` with what is ``said``
+    of it; the flow's number."""
+    at = datetime(shown.year, shown.month, shown.day, 11, 0, tzinfo=UTC)
+    event = await worker.run(capital_repo.note_unexplained, currency, D(amount), at=at)
+    ledger = CashLedger(worker, base_currency="EUR", now=clock)
+    flow = ledger.classification(event, kind, actor="test", in_book=in_book, note=None)
+    terms = ledger.terms(
+        flow, **({"on": None, "gross": None, "withheld": None, "country": None} | said), seen=shown
+    )
+    made = await ledger.classify(event, flow, actor="test", terms=terms)
+    assert made.flow_id is not None
+    return made.flow_id
+
+
+async def dollar(worker: StoreWorker, on: date, rate: str) -> None:
+    at = datetime(on.year, on.month, on.day, 9, 0, tzinfo=UTC)
+    await worker.run(fx_repo.record_rates, [FxRate("USD", on, D(rate), "test", at)])
+
+
+async def entries(worker: StoreWorker) -> dict[int, TakenEntry]:
+    """What the saved record made of each income flow."""
+    taken = await worker.run(entry_repo.taken_entries)
+    return {one.entry_id: one for one in taken if one.entry == "flow"}
+
+
+async def rebuilds(worker: StoreWorker) -> list[str]:
+    return await worker.run(
+        lambda store: [
+            row["reason"]
+            for row in store.execute("SELECT reason FROM tax_rebuilds ORDER BY rebuild_id")
+        ]
+    )
+
+
+async def test_what_the_account_held_before_the_bot_is_sold_first(
+    shipped_settings: ObliskConfig, worker: StoreWorker, clock: Clock
+) -> None:
+    """A sale of units the bot never bought is accounted for once they are entered, and the hooks
+    answer for the holding."""
+    book = book_of(shipped_settings, worker, clock)
+    await record(
+        worker,
+        fill(IBGM, BUY, "10", "100", date(2026, 3, 2)),
+        fill(IBGM, SELL, "15", "110", date(2026, 5, 4)),
+    )
+    first = await book.catch_up()
+    assert len(first.incomplete) == 1  # 15 sold, 10 bought
+    assert not (await book.hooks(ExecutionMode.LIVE)).complete(IBGM, D(15))
+    await enter(worker, opening(str(IBGM), "20", "1800", date(2024, 6, 3), clock.now))
+    again = await book.catch_up()
+    assert again.notes == ["the record was worked out again: L1 entered"]
+    (sold,) = await realised(worker)
+    assert (sold.acquired_on, sold.quantity, sold.cost) == (date(2024, 6, 3), D(15), D(1350))
+    hooks = await book.hooks(ExecutionMode.LIVE)
+    assert hooks.complete(IBGM, D(15))
+    assert hooks.basis(IBGM) == D(450) + D(1000)
+    # Nothing new: the record stands, and is not worked out at every heartbeat.
+    assert (await book.catch_up()).notes == []
+    assert await rebuilds(worker) == ["L1 entered"]
+
+
+async def test_a_cancelled_opening_lot_leaves_the_record_as_without_it(
+    shipped_settings: ObliskConfig, worker: StoreWorker, clock: Clock
+) -> None:
+    book = book_of(shipped_settings, worker, clock)
+    await record(worker, fill(IBGM, BUY, "10", "100", date(2026, 3, 2)))
+    await book.catch_up()
+    before = (await book.engine()).lots()
+    await enter(worker, opening(str(IBGM), "20", "1800", date(2024, 6, 3), clock.now))
+    await book.catch_up()
+    assert (await book.engine()).quantity(str(IBGM)) == D(30)
+    await worker.run(entry_repo.cancel_opening, 1, at=clock.now)
+    assert (await book.catch_up()).notes == ["the record was worked out again: L1 cancelled"]
+    assert (await book.engine()).lots() == before
+    with pytest.raises(StoreError, match="unknown or already cancelled"):
+        await worker.run(entry_repo.cancel_opening, 1, at=clock.now)
+
+
+async def test_a_wrong_opening_lot_is_corrected_without_losing_the_sale_that_rests_on_it(
+    shipped_settings: ObliskConfig, worker: StoreWorker, clock: Clock
+) -> None:
+    book = book_of(shipped_settings, worker, clock)
+    await enter(worker, opening(str(IBGM), "20", "1800", date(2024, 6, 3), clock.now))
+    await record(worker, fill(IBGM, SELL, "15", "110", date(2026, 5, 4)))
+    await book.catch_up()
+    with pytest.raises(TaxError, match="no longer count 1 trade"):
+        await book.with_openings([])
+    await enter(worker, opening(str(IBGM), "20", "2000", date(2024, 6, 3), clock.now))
+    await worker.run(entry_repo.cancel_opening, 1, at=clock.now)
+    assert (await book.catch_up()).notes == [
+        "the record was worked out again: L2 entered; L1 cancelled"
+    ]
+    (sold,) = await realised(worker)
+    assert sold.cost == D(1500)
+
+
+@pytest.mark.parametrize(
+    ("entered", "units"),
+    [(datetime(2026, 5, 1, tzinfo=UTC), "10"), (datetime(2026, 9, 1, tzinfo=UTC), "20")],
+    ids=["before the split", "after it"],
+)
+async def test_an_opening_lot_counts_the_shares_of_the_day_it_is_entered(
+    shipped_settings: ObliskConfig,
+    worker: StoreWorker,
+    clock: Clock,
+    entered: datetime,
+    units: str,
+) -> None:
+    """Two new shares for one in June: 10 entered before it or 20 entered after are one holding."""
+    await split(worker, 2, 1, date(2026, 6, 1))
+    await enter(worker, opening(str(IBGM), units, "900", date(2024, 6, 3), entered))
+    book = book_of(shipped_settings, worker, clock)
+    await book.catch_up()
+    (lot,) = (await book.engine()).lots()
+    assert (lot.quantity, lot.cost, lot.acquired_on) == (D(20), D(900), date(2024, 6, 3))
+
+
+async def test_dollars_held_before_the_bot_are_paid_out_at_their_cost(
+    shipped_settings: ObliskConfig, worker: StoreWorker, clock: Clock
+) -> None:
+    book = book_of(shipped_settings, worker, clock)
+    day = date(2026, 5, 4)
+    await dollar(worker, day, "0.9")
+    await enter(worker, opening("CCY:USD", "500", "480", date(2025, 2, 3), clock.now))
+    await record(worker, fill(IWDA, BUY, "1", "99", day, "1"))
+    outcome = await book.catch_up()
+    assert not any("no lots" in note for note in outcome.notes)
+    (used,) = await realised(worker)
+    assert (used.security, used.quantity, used.cost, used.proceeds) == (
+        "CCY:USD", D(100), D(96), D(90),
+    )  # fmt: skip
+
+
+async def test_opening_lots_are_refused_where_they_mean_nothing(
+    shipped_settings: ObliskConfig, worker: StoreWorker, clock: Clock
+) -> None:
+    lot = opening(str(IBGM), "1", "100", date(2025, 1, 2), clock.now)
+    for profile in ("paper", None):
+        other = book_of(shipped_settings, worker, clock, broker_profile=profile)
+        with pytest.raises(TaxError, match="opening lots are the real account's"):
+            await other.with_openings([lot])
+    book = book_of(without_isin(shipped_settings, IBGM), worker, clock)
+    with pytest.raises(TaxError, match="which no tax facts describe"):
+        await book.with_openings([lot])
+    with pytest.raises(ValidationError, match="bought before it is entered"):
+        opening(str(IBGM), "1", "100", date(2027, 1, 2), clock.now)
+    # A trial saves nothing.
+    made = await book_of(shipped_settings, worker, clock).with_openings([lot])
+    assert [one.quantity for one in made.after.lots] == [D(1)]
+    assert (await book_of(shipped_settings, worker, clock).engine()).lots() == ()
+
+
+async def test_a_real_record_is_not_worked_out_again_at_the_price_of_a_trade_it_counted(
+    shipped_settings: ObliskConfig, worker: StoreWorker, clock: Clock
+) -> None:
+    """The fund sold whole last spring left the universe: counting the past again would lose it."""
+    await record(
+        worker,
+        fill(IBGM, BUY, "10", "100", date(2026, 3, 2)),
+        fill(IBGM, SELL, "10", "110", date(2026, 5, 4)),
+    )
+    await book_of(shipped_settings, worker, clock).catch_up()
+    results = await realised(worker)
+    await enter(worker, opening(str(EXV1), "1", "20", date(2025, 1, 2), clock.now))
+    gone = without_isin(shipped_settings, IBGM)
+    with pytest.raises(TaxError, match=r"not worked out again \(L1 entered\).*2 trade\(s\)"):
+        await book_of(gone, worker, clock).catch_up()
+    assert await realised(worker) == results
+    # On paper nothing rests on the record: it is worked out with what is known, and what the
+    # account held is not the managed book's.
+    paper = book_of(gone, worker, clock, broker_profile="paper")
+    assert (await paper.catch_up()).notes == ["the record was worked out again: L1 entered"]
+    assert (await paper.engine()).lots() == ()
+    assert (await paper.catch_up()).notes == []
+
+
+async def test_dividends_and_interest_enter_the_year_they_were_paid_in(
+    shipped_settings: ObliskConfig, worker: StoreWorker, clock: Clock
+) -> None:
+    book = book_of(shipped_settings, worker, clock)
+    shown = await paid(worker, clock, "12.50", AdjustmentKind.INTEREST)
+    earlier = await paid(
+        worker, clock, "8", AdjustmentKind.DIVIDEND, in_book=False, on=date(2025, 12, 30)
+    )
+    assert (await book.catch_up()).notes == [
+        f"the record was worked out again: F{shown}, F{earlier} entered"
+    ]
+    ledger = (await book.engine()).ledger
+    assert ledger.provisional(2026).income == D("12.5")
+    (before,) = ledger.settled()  # 2025 is over: it settled with the dividend in it
+    assert (before.tax_year, before.income) == (2025, D(8))
+    assert (await book.catch_up()).notes == []
+
+
+async def test_tax_kept_in_the_united_states_is_credited_up_to_the_treatys_rate(
+    shipped_settings: ObliskConfig, worker: StoreWorker, clock: Clock
+) -> None:
+    """15 % is credited whole; of 30 % (no form signed) only the treaty's 15 % is."""
+    book = book_of(shipped_settings, worker, clock)
+    await dollar(worker, date(2026, 11, 27), "0.9")  # a Friday; paid on the Monday after it
+    dividend = AdjustmentKind.DIVIDEND
+    right = await paid(worker, clock, "85", dividend, currency="USD", withheld=D(15), country="US")
+    wrong = await paid(worker, clock, "70", dividend, currency="USD", gross=D(100), country="US")
+    await book.catch_up()
+    taken = await entries(worker)
+    assert taken[right].income == CountedIncome(
+        date(2026, 11, 30), D("90.0"), D("13.5"), D("13.500"), "US"
+    )
+    assert taken[right].detail == "counted; the tax US kept is credited"
+    counted = taken[wrong].income
+    assert counted is not None
+    assert (counted.gross, counted.withheld, counted.credited) == (D(90), D(27), D("13.5"))
+    assert "up to 15% of the income" in taken[wrong].detail
+    engine = await book.engine()
+    summary = engine.ledger.provisional(2026)
+    assert summary.income == D(180)
+    assert summary.tax_before_credit == D("34.2")  # 19 % of 180
+    assert summary.foreign_tax_credit == D(27)
+    # What arrived, and no more, is now held in dollars.
+    assert [(lot.quantity, lot.cost) for lot in engine.lots("CCY:USD")] == [
+        (D(85), D("76.5")),
+        (D(70), D(63)),
+    ]
+
+
+async def test_tax_kept_where_the_profile_states_no_rate_is_not_credited(
+    shipped_settings: ObliskConfig, worker: StoreWorker, clock: Clock
+) -> None:
+    book = book_of(shipped_settings, worker, clock)
+    irish = await paid(
+        worker, clock, "80", AdjustmentKind.INTEREST, gross=D(100), withheld=D(20), country="IE"
+    )
+    # The profile's rate for the United States is for dividends.
+    american = await paid(
+        worker, clock, "70", AdjustmentKind.INTEREST, withheld=D(30), country="US"
+    )
+    await book.catch_up()
+    taken = await entries(worker)
+    assert "the tax IE kept is not credited" in taken[irish].detail
+    assert "the tax US kept is not credited" in taken[american].detail
+    summary = (await book.engine()).ledger.provisional(2026)
+    assert (summary.income, summary.foreign_tax_credit) == (D(200), D(0))
+
+
+async def test_money_out_and_tax_kept_apart_are_listed_and_lower_nothing(
+    shipped_settings: ObliskConfig, worker: StoreWorker, clock: Clock
+) -> None:
+    book = book_of(shipped_settings, worker, clock)
+    whole = await paid(
+        worker, clock, "100", AdjustmentKind.DIVIDEND, gross=D(100), withheld=D(15), country="US"
+    )
+    apart = await paid(worker, clock, "-15", AdjustmentKind.WITHHOLDING_TAX)
+    margin = await paid(worker, clock, "-3", AdjustmentKind.INTEREST)
+    await paid(worker, clock, "-2", AdjustmentKind.FEE)  # no income at all
+    await book.catch_up()
+    taken = await entries(worker)
+    assert {number: one.outcome for number, one in taken.items()} == {
+        whole: "applied", apart: "outside", margin: "outside",
+    }  # fmt: skip
+    assert "counts with the income it was kept from" in taken[apart].detail
+    assert "lowers no income" in taken[margin].detail
+    summary = (await book.engine()).ledger.provisional(2026)
+    assert (summary.income, summary.foreign_tax_credit) == (D(100), D(15))
+
+
+async def test_on_paper_only_the_books_income_counts(
+    shipped_settings: ObliskConfig, worker: StoreWorker, clock: Clock
+) -> None:
+    book = book_of(shipped_settings, worker, clock, broker_profile="paper")
+    mine = await paid(worker, clock, "5", AdjustmentKind.DIVIDEND)
+    other = await paid(worker, clock, "900", AdjustmentKind.INTEREST, in_book=False)
+    await book.catch_up()
+    taken = await entries(worker)
+    assert (taken[mine].outcome, taken[other].outcome) == ("applied", "outside")
+    assert (await book.engine()).ledger.provisional(2026).income == D(5)
+
+
+async def test_income_without_a_rate_near_its_day_is_reported_once(
+    shipped_settings: ObliskConfig, worker: StoreWorker, clock: Clock
+) -> None:
+    book = book_of(shipped_settings, worker, clock)
+    await dollar(worker, date(2026, 11, 2), "0.9")  # four weeks before: too old
+    number = await paid(worker, clock, "10", AdjustmentKind.DIVIDEND, currency="USD")
+    outcome = await book.catch_up()
+    assert outcome.incomplete == [
+        f"F{number}: no USD rate was recorded in the 7 days to 2026-11-30, when it was paid"
+    ]
+    assert (await entries(worker))[number].outcome == "incomplete"
+    assert (await book.engine()).lots() == ()
+    second = await paid(worker, clock, "1", AdjustmentKind.INTEREST)
+    later = await book.catch_up()  # worked out again for the interest: the dividend is old news
+    assert (later.incomplete, later.notes) == (
+        [], [f"the record was worked out again: F{second} entered"],
+    )  # fmt: skip
+
+
+@pytest.mark.parametrize("profile", ["live", "paper"])
+async def test_a_settled_year_that_learns_of_a_dividend_says_how_its_tax_changed(
+    shipped_settings: ObliskConfig, worker: StoreWorker, clock: Clock, profile: Profile
+) -> None:
+    await paid(worker, clock, "100", AdjustmentKind.INTEREST)
+    clock.now = datetime(2027, 1, 4, 12, 0, tzinfo=UTC)
+    book = book_of(shipped_settings, worker, clock, broker_profile=profile)
+    assert (await book.catch_up()).settled == [2026]
+    await paid(worker, clock, "50", AdjustmentKind.DIVIDEND, shown=date(2026, 12, 30))
+    outcome = await book.catch_up()
+    assert outcome.settled == [2026]
+    (year,) = (await book.engine()).ledger.settled()
+    assert year.income == D(150)
+    expected = [YearChange(2026, D(19), D("28.5"))] if profile == "live" else []
+    assert outcome.changed_years == expected
+    await paid(worker, clock, "20", AdjustmentKind.INTEREST, shown=date(2027, 1, 4))
+    later = await book.catch_up()  # income of the open year: the settled one owes what it did
+    assert (later.settled, later.changed_years) == ([2026], [])
+
+
+async def test_terms_the_store_cannot_read_stop_the_record(
+    shipped_settings: ObliskConfig, worker: StoreWorker, clock: Clock
+) -> None:
+    number = await paid(worker, clock, "85", AdjustmentKind.DIVIDEND)
+
+    def damage(store: Store) -> None:
+        store.execute(
+            "INSERT INTO flow_income (flow_id, received_on, gross, withheld, source_country) "
+            "VALUES (?, '2026-11-30', '100 or so', '15', 'US')",
+            (number,),
+        )
+
+    await worker.run(damage)
+    with pytest.raises(StoreError, match="a flow_income row cannot be read"):
+        await book_of(shipped_settings, worker, clock).catch_up()
+    assert await entries(worker) == {}  # nothing is counted with what the owner said left out
+
+
+async def test_a_reclassified_dividend_replaces_what_the_record_counted(
+    shipped_settings: ObliskConfig, worker: StoreWorker, clock: Clock
+) -> None:
+    book = book_of(shipped_settings, worker, clock)
+    first = await paid(worker, clock, "85", AdjustmentKind.DIVIDEND)
+    await book.catch_up()
+    ledger = CashLedger(worker, base_currency="EUR", now=clock)
+    flow = await ledger.matched_flow(first)
+    replacement = ledger.reclassification(
+        flow, AdjustmentKind.DIVIDEND, actor="t", in_book=None, note=None, restated=True
+    )
+    terms = ledger.terms(
+        replacement, on=None, gross=None, withheld=D(15), country="US",
+        seen=await ledger.seen_on(flow),
+    )  # fmt: skip
+    made = await ledger.reclassify(flow, replacement, terms)
+    outcome = await book.catch_up()
+    assert outcome.notes == [
+        f"the record was worked out again: F{made.flow_id} entered; F{first} cancelled"
+    ]
+    assert (await book.engine()).ledger.provisional(2026).income == D(100)
+
+
+async def test_the_entries_rows_the_store_cannot_read_fail_loudly(worker: StoreWorker) -> None:
+    await enter(worker, opening("1", "1", "1", date(2025, 1, 2), datetime(2026, 1, 1, tzinfo=UTC)))
+
+    def spoil(store: Store) -> None:
+        store.execute("DROP TRIGGER tax_openings_identity_fixed")
+        store.execute("UPDATE tax_openings SET quantity = '1x'")
+
+    await worker.run(spoil)
+    with pytest.raises(StoreError, match="tax_openings row cannot be read"):
+        await worker.run(entry_repo.openings)
+    await worker.run(
+        lambda store: store.execute(
+            "INSERT INTO tax_entries (entry, entry_id, outcome, detail, received_on, gross, "
+            "withheld, credited, taken_at) VALUES ('flow', 1, 'applied', 'x', '2026-01-01', 'x', "
+            "'0', '0', '2026-01-01T00:00:00Z')"
+        )
+    )
+    with pytest.raises(StoreError, match="not a decimal"):
+        await worker.run(entry_repo.taken_entries)

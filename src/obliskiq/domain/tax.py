@@ -17,7 +17,7 @@ from typing import Annotated, Literal, Self
 
 from pydantic import AfterValidator, Field, model_validator
 
-from .base import CountryCode, DomainModel, NonEmptyText
+from .base import CountryCode, DomainModel, NonEmptyText, UtcDatetime
 
 _ISIN_RE = re.compile(r"[A-Z]{2}[A-Z0-9]{9}[0-9]")
 
@@ -171,6 +171,49 @@ class IncomeEvent(DomainModel):
     def _withheld_within_gross(self) -> Self:
         if self.withheld > self.gross:
             raise ValueError("the amount withheld cannot exceed the gross income")
+        return self
+
+
+class IncomeTerms(DomainModel):
+    """What the owner says of a dividend or of interest beyond what the cash showed: the day it was
+    paid, the income before tax and what its source kept of it, in the currency it was paid in."""
+
+    received_on: date
+    gross: Quantity
+    withheld: Magnitude = Decimal(0)
+    source_country: CountryCode | None = None
+
+    @model_validator(mode="after")
+    def _whose_tax(self) -> Self:
+        if self.withheld > self.gross:
+            raise ValueError("the amount withheld cannot exceed the gross income")
+        if self.withheld > 0 and self.source_country is None:
+            raise ValueError("tax withheld names the country that kept it")
+        return self
+
+
+class OpeningLot(DomainModel):
+    """Units of a security, or an amount of a foreign currency, held before the first trade the tax
+    record takes, as the owner entered them.
+
+    ``security`` is the key the lots are kept by. ``quantity`` is what the account shows at
+    ``entered_at``; ``cost`` is what those units cost in the base currency, buying them included.
+    """
+
+    opening_id: int | None = None
+    security: NonEmptyText
+    acquired_on: date
+    quantity: Quantity
+    cost: Magnitude
+    entered_at: UtcDatetime
+    entered_by: NonEmptyText
+    note: NonEmptyText
+    cancelled_at: UtcDatetime | None = None
+
+    @model_validator(mode="after")
+    def _bought_before_entered(self) -> Self:
+        if self.acquired_on > self.entered_at.date():
+            raise ValueError("an opening lot was bought before it is entered")
         return self
 
 

@@ -1,9 +1,10 @@
 """The annual tax report: a CSV of the year's realised results and the losses still deferred, for
 the owner's return (MASTER_PLAN §5.16). Not tax advice: an estimate under the profile's rules.
 
-One row per realisation (a security's or a currency's lot sold in the year), then one row per lot
-that carries a deferred loss and per loss still waiting for a homogeneous purchase, then the
-year's summary (settled, or provisional while the year is open). Amounts are in the base currency.
+One row per realisation (a security's or a currency's lot sold in the year) and one per dividend or
+interest paid in it, those the record does not count named as such; then one row per lot that
+carries a deferred loss and per loss still waiting for a homogeneous purchase, then the year's
+summary (settled, or provisional while the year is open). Amounts are in the base currency.
 
 SPDX-License-Identifier: AGPL-3.0-or-later
 """
@@ -11,9 +12,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 import csv
 import io
 from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import date, timedelta
 
 from ..domain.tax import OpenLossWindow, Realisation, TaxLot, TaxYearSummary
+from ..store.tax_entries import CountedIncome
 
 COLUMNS = (
     "section",
@@ -32,6 +35,17 @@ COLUMNS = (
 )
 
 
+@dataclass(frozen=True, slots=True)
+class IncomeRow:
+    """A dividend, interest or tax withheld the cash showed; ``income`` is ``None`` when the record
+    does not count it, and ``detail`` says why."""
+
+    label: str
+    received_on: date
+    income: CountedIncome | None
+    detail: str
+
+
 def annual_csv(
     tax_year: int,
     *,
@@ -41,6 +55,7 @@ def annual_csv(
     summary: TaxYearSummary,
     settled: bool,
     identities: dict[str, str],
+    income: Sequence[IncomeRow] = (),
 ) -> str:
     """The report as CSV text; ``identities`` names each security key (an ISIN, a currency)."""
     out = io.StringIO()
@@ -69,6 +84,30 @@ def annual_csv(
                 r.deferred,
                 r.counted,
                 "",
+            )
+        )
+    for row in income:
+        gross = "" if row.income is None else row.income.gross
+        kept = (
+            f"withheld {row.income.withheld}, credited {row.income.credited}; "
+            if row.income is not None and row.income.withheld > 0
+            else ""
+        )
+        writer.writerow(
+            (
+                "income_not_counted" if row.income is None else "income",
+                row.label,
+                "",
+                "",
+                row.received_on.isoformat(),
+                "",
+                "",
+                gross,
+                "",
+                "",
+                "",
+                gross,
+                f"{kept}{row.detail}",
             )
         )
     for lot in lots:
@@ -125,7 +164,8 @@ def annual_csv(
             "",
             "",
             summary.base,
-            f"{state}: income {summary.income}, gains {summary.gains}, tax {summary.tax_due}, "
+            f"{state}: income {summary.income}, gains {summary.gains}, credit for tax withheld "
+            f"abroad {summary.foreign_tax_credit}, tax {summary.tax_due}, "
             f"carried out {sum(c.amount for c in summary.carried_out)}, paid "
             f"{summary.payment_date.isoformat()}{covered}; not tax advice",
         )

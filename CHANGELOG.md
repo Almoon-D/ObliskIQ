@@ -5,6 +5,24 @@ All notable changes to ObliskIQ are recorded here. The format follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Every version below 1.0.0 is a
 pre-release; the release workflow publishes each version's section as its release notes.
 
+## [1.35.0] - 2027-01-01
+
+The live account's tax record takes what the account held before the bot, and its dividends and interest (D249).
+Migration 039 (three new tables; nothing held changes). Nothing here turns on real money.
+
+### Added
+
+- `obliskiq tax opening add|cancel|list`: what the real account held before the bot's first trade, funds, shares or foreign
+  currency, with its cost and day. It shows the effect first and records with `--confirm`.
+- `cash classify` and `cash reclassify` take `--gross`, `--withheld`, `--country` and `--paid-on` for a dividend or interest.
+- `tax report` lists each dividend and interest of the year, those not counted with why, and the credit for tax withheld.
+
+### Changed
+
+- Dividends and interest already classified enter the tax record at the first heartbeat. On a paper account, those of the
+  managed book only.
+- A settled year whose tax changes on a real account is told to the owner.
+
 ## [1.34.0] - 2027-01-01
 
 An idea of the analyst on a share goes from its draft to its grade on paper with nothing typed on the way (D248).

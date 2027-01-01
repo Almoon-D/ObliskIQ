@@ -411,6 +411,14 @@ SPANISH: Final[Mapping[str, Words]] = {
         _NO,
         "Ahora no. Tenlo en cuenta en la declaración.",
     ),
+    "tax.year_changed": Words(
+        "Cambian tus impuestos de {year}",
+        "El bot ha apuntado algo de ese año que no sabía (un dividendo, intereses o una compra "
+        "antigua) y ha rehecho la cuenta.",
+        _NO,
+        "Solo si ya presentaste la declaración de {year}: revísala con el informe nuevo "
+        "(`obliskiq tax report --year {year}`).",
+    ),
     "tax.waiting": Words(
         "Las cuentas de impuestos esperan un dato",
         "Falta el cambio de moneda del día de una operación.",
