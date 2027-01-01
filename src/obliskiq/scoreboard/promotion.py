@@ -9,7 +9,7 @@
   size opens one normal idea within the thesis book's cost ceiling (DECISIONS D216).
 * **L3 live**: months of live-small, a monthly scoreboard report, the owner's command.
 
-**The live account has a store of its own** (``store/live_store.py``, DECISIONS D245), which the
+**The live account has a store of its own** (``store/live_store.py``, DECISIONS D246), which the
 paper account's record reaches as the gate read it there (:func:`paper_record`). On it there is no
 paper level:
 

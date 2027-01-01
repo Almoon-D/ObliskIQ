@@ -1,4 +1,4 @@
-"""``obliskiq live start`` and ``obliskiq live evidence``, run in-process (DECISIONS D245).
+"""``obliskiq live start`` and ``obliskiq live evidence``, run in-process (DECISIONS D246).
 
 SPDX-License-Identifier: AGPL-3.0-or-later
 """

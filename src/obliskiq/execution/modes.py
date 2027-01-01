@@ -22,14 +22,14 @@
   is fixed in code, as the kill switch's is.
 * An upgrade is refused while the broker book's hard breaker is latched (``store/breakers.py``):
   the owner resets it first (``obliskiq breakers reset``).
-* **Each account has a store of its own** (:func:`wrong_store`, DECISIONS D243, D245). The live
+* **Each account has a store of its own** (:func:`wrong_store`, DECISIONS D243, D246). The live
   account's is started from the paper account's by ``obliskiq live start``, without its orders,
   positions, cash or tax lots, which would be read as the live account's; any other store is
   refused for real money, and the live account's for paper. The refusal holds here and for every
   order path (``execution/runtime.py``).
 * **On the live account's store** the mode starts in shadow whatever the configuration says, the
   first level up is ``live-small``, and after a stand-down the owner may go back to the level the
-  account fell from, with the gate's verdict on the way back (DECISIONS D245).
+  account fell from, with the gate's verdict on the way back (DECISIONS D246).
 
 SPDX-License-Identifier: AGPL-3.0-or-later
 """

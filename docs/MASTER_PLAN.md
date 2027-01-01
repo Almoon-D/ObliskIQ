@@ -858,9 +858,13 @@ decision only when its activation condition holds (§2).
   gate and an owner command. Shadow still keeps the broker's protective stops (DECISIONS D204).
   The two live levels are one book: what one bought the other values, manages and sells, and its
   open orders that add no risk go on (DECISIONS D243).
-- **Real money has a store of its own** (DECISIONS D243). A store that holds orders of a paper
-  account is refused under profile `live`, before anything is asked of IBKR, and at the command
-  that would raise the mode.
+- **Each account has a store of its own** (DECISIONS D243, D246). `obliskiq live start` builds the
+  live account's from the paper account's, which it only reads: the market's data, the ideas and
+  the forward records go; orders, fills, positions, cash, flows, tax lots, runs and modes stay, and
+  an idea open on paper is ended in the new store. What the promotion gate says of the paper
+  account's record travels as a dated reading, which `obliskiq live evidence` takes again. Under
+  profile `live` any other store is refused, and under `paper` the live account's is, before
+  anything is asked of IBKR and at the command that would raise the mode.
 
 ### 5.13 Market data
 
@@ -1070,8 +1074,16 @@ rule consumes it (§2).
 |---|---|
 | L0 shadow | Default after deployment. |
 | L1 paper | 10 consecutive trading days of shadow with no unhandled error, clean reconciliation, no stuck intent, every daily reset re-logged in unattended. Fully autonomous from here. |
-| L2 live-small | ≥ 8 weeks of paper: no rail violation, order success above threshold, slippage within the cost model's band, breaker, kill and cash-flow drills passed, and the capital named for the live account opens a normal idea in at least one configured example within the cost ceiling (D216). The analyst's ideas need three conditions more (§5.5). IBKR simulates paper fills, so real transaction costs are first measured at this level, with capital at the live-small cap. |
+| L2 live-small | ≥ 8 weeks of paper: no rail violation, order success above threshold, slippage within the cost model's band, breaker, kill and cash-flow drills passed, and the capital named for the live account opens a normal idea in at least one configured example within the cost ceiling (D216). The analyst's ideas need three conditions more (§5.5). IBKR simulates paper fills, so real transaction costs are first measured at this level, with capital at the live-small cap. On the live account's own store: that paper record, read at most 30 days ago, and 5 clean trading days of shadow on the live account (§5.12). |
 | L3 live | ≥ 3 months of live-small, an owner command and a scoreboard report. |
+
+What must be clean is the level's own stretch of days, weeks or months in a row, the latest ones: an
+older fault no longer counts, and a new one starts the stretch again (DECISIONS D246).
+
+**The way back.** A stand-down to shadow (the hard breaker, failed cycles) leaves a level. On the
+live account's store the owner may go back to it, or to the one below, after one clean whole trading
+day in shadow with the breaker reset; the months of live-small start again. Paper is no step of it:
+that account has its own store.
 
 **Capital follows evidence** (DECISIONS D65). A live record confirms a moderate edge only
 slowly (t ≈ IR·√years: about 16 years at an information ratio of 0.5 for t = 2), so a layer's

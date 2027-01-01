@@ -1,5 +1,5 @@
 """``obliskiq live start`` and ``obliskiq live evidence``: the live account's own store
-(MASTER_PLAN §5.12, §5.19; DECISIONS D245).
+(MASTER_PLAN §5.12, §5.19; DECISIONS D246).
 
 Both run with the paper account's settings, on its store, which they only read. ``start`` builds
 the live account's store in another directory: the markets' data, the ideas and the forward

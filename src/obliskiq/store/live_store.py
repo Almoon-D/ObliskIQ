@@ -1,4 +1,4 @@
-"""The store of the live account (036_live_store; MASTER_PLAN §5.12, DECISIONS D245).
+"""The store of the live account (036_live_store; MASTER_PLAN §5.12, DECISIONS D246).
 
 Real money starts on a store of its own. :func:`start` builds it from the paper account's: what
 was read from the market, the ideas and the forward records are copied (:data:`CARRIED`);

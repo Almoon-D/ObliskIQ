@@ -11,7 +11,7 @@ let it in, so nothing missing or unreadable ever does:
 2. **the weeks of paper**: ``promotion.paper_weeks`` of days, not necessarily running, on which the
    account was in paper and held an idea of that model bought there. The live account's own store
    holds no paper trade: it has those days as the paper account's store counted them
-   (``store/live_store.py``, DECISIONS D245);
+   (``store/live_store.py``, DECISIONS D246);
 3. **what a trade costs at this size**: a normal idea opens in one of the configured examples with
    its round trip within ``thesis.analyst_max_round_trip_cost`` (``capital/viability.py``).
 

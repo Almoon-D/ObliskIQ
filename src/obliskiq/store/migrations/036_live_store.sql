@@ -1,4 +1,4 @@
--- The store of the live account (DECISIONS D245): that this store was started for real money, and
+-- The store of the live account (DECISIONS D246): that this store was started for real money, and
 -- what the paper account's store said of its own record when it was read for it.
 
 CREATE TABLE live_store (

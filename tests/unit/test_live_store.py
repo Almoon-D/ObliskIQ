@@ -1,4 +1,4 @@
-"""The live account's own store (MASTER_PLAN §5.12, DECISIONS D245): what it takes from the paper
+"""The live account's own store (MASTER_PLAN §5.12, DECISIONS D246): what it takes from the paper
 account's, what stays there, and the paper account's record that travels with it.
 
 SPDX-License-Identifier: AGPL-3.0-or-later

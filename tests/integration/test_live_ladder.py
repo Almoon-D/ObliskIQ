@@ -1,4 +1,4 @@
-"""The live account's ladder on a real store (DECISIONS D245): started from a paper account's,
+"""The live account's ladder on a real store (DECISIONS D246): started from a paper account's,
 up to live-small, stood down by the store's own failure, and back.
 
 SPDX-License-Identifier: AGPL-3.0-or-later

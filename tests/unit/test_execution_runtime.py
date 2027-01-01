@@ -151,7 +151,7 @@ async def test_each_account_is_opened_on_its_own_store_only(
     started: bool,
     words: str,
 ) -> None:
-    """DECISIONS D245: refused before anything is asked of IBKR."""
+    """DECISIONS D246: refused before anything is asked of IBKR."""
     if started:
         with open_store(shipped_settings, tmp_path) as store:
             store.execute(

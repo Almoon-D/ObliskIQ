@@ -377,7 +377,7 @@ def failing(verdict: Verdict) -> set[str]:
 def test_a_fault_older_than_the_level_s_own_stretch_no_longer_counts(
     shipped_settings: ObliskConfig, target: ExecutionMode, mode: ExecutionMode, stretch: timedelta
 ) -> None:
-    """DECISIONS D245: the plan asks for days, weeks or months in a row, not for none since ever."""
+    """DECISIONS D246: the plan asks for days, weeks or months in a row, not for none since ever."""
     base = evidence(mode, NOW - timedelta(days=200))
     report = ran(NOW.date() - timedelta(days=20), command=MONTHLY_REPORT_COMMAND)
 

@@ -136,7 +136,7 @@ async def test_a_passed_verdict_still_needs_the_live_profile(
 async def test_real_money_needs_a_store_started_for_it(
     fresh: StoreWorker, shipped_settings: ObliskConfig
 ) -> None:
-    """DECISIONS D245: an empty store has no paper order and no paper record either."""
+    """DECISIONS D246: an empty store has no paper order and no paper record either."""
     modes = Modes(fresh, shipped_settings, profile="live")
     with pytest.raises(ModeChangeRefusedError, match="not_a_live_store"):
         await modes.upgrade(
@@ -196,7 +196,7 @@ async def test_each_account_has_a_store_of_its_own(fresh: StoreWorker) -> None:
     )
 
 
-# ── the way back after a stand-down (DECISIONS D245) ──
+# ── the way back after a stand-down (DECISIONS D246) ──
 
 
 @pytest.mark.parametrize("left", [ExecutionMode.LIVE_SMALL, ExecutionMode.LIVE])
