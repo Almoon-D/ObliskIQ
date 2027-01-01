@@ -13,6 +13,7 @@ from collections import deque
 from decimal import Decimal
 from typing import Any
 
+import httpx
 import pytest
 from order_rig import quote, terms
 
@@ -27,7 +28,7 @@ from obliskiq.domain.orders import (
     RiskEffect,
 )
 from obliskiq.errors import StoreError, WriteRefusedError
-from obliskiq.execution.boundary import OrderAlertKind, adds_risk, state_for
+from obliskiq.execution.boundary import UNREPORTED_STATUS, OrderAlertKind, adds_risk, state_for
 from obliskiq.ibkr.orders import PlacementStatus
 from obliskiq.store import orders as repo
 
@@ -910,3 +911,46 @@ async def test_a_declined_placement_whose_order_may_remain_stays_submitted(
     assert await _state(order_rig, stored) is IntentState.SUBMITTED
     assert order_rig.alerts[-1].kind is OrderAlertKind.WARNING_DECLINED
     assert order_rig.alerts[-1].case == "unverified"
+
+
+# ── edges a small change could move unseen (docs/AUDIT.md, Session 20a) ──
+
+
+@pytest.mark.parametrize(
+    ("status", "state"),
+    [
+        ("Filled", IntentState.FILLED),
+        ("Inactive", IntentState.CANCELLED),
+        ("Submitted", IntentState.WORKING),
+        (None, IntentState.WORKING),  # taken, its status not said: a cycle reads it
+    ],
+)
+async def test_an_order_that_ends_as_it_is_taken_is_not_followed_as_working(
+    order_rig: Any, status: str | None, state: IntentState
+) -> None:
+    stored = await order_rig.intent()
+    answer = {"order_id": "77"} | ({} if status is None else {"order_status": status})
+    clearance = await order_rig.clear(stored.intent)
+    order_rig.broker.respond_next = httpx.Response(200, json=[answer])
+    result = await order_rig.boundary.place(stored.intent.intent_id, clearance)
+    assert (result.status, result.order_id) == (PlacementStatus.PLACED, "77")
+    assert await _state(order_rig, stored) is state
+    [order] = await order_rig.store(repo.broker_orders_for_intent, stored.intent.intent_id)
+    assert order.status == (status or UNREPORTED_STATUS)
+
+
+@pytest.mark.parametrize("confirmed", [True, False])
+async def test_the_record_says_which_warning_was_taken_and_what_was_answered(
+    order_rig: Any, confirmed: bool
+) -> None:
+    order_rig.broker.questions = deque([(["o354"], "no market data")])
+    stored = await order_rig.intent()
+    delayed = quote(status=MarketDataStatus.DELAYED, delay=1200, at=order_rig.clock())
+    evidence = {"evidence": delayed} if confirmed else {}
+    await order_rig.boundary.place(
+        stored.intent.intent_id, await order_rig.clear(stored.intent, **evidence)
+    )
+    said = [e.detail for e in await order_rig.book.history(stored.intent.intent_id)]
+    [record] = [detail for detail in said if detail.startswith("warning (")]
+    assert record.startswith(f"warning (o354) {'confirmed' if confirmed else 'declined'}: ")
+    assert "IBKR: 'no market data'" in record

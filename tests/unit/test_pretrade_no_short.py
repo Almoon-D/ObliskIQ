@@ -433,3 +433,22 @@ def test_modifies_spent_in_the_same_second_count_at_the_larger_size() -> None:
     # Second-resolution stamps cannot order them: either may be the one the broker applied.
     assert count(request(), live, [first, second]) == Decimal(7 + 1)
     assert count(request(), live, [second, first]) == Decimal(7 + 1)
+
+
+# ── edges a small change could move unseen (docs/AUDIT.md, Session 20a) ──
+
+
+def test_a_read_between_two_sales_that_shows_neither_does_not_raise_the_position() -> None:
+    first = fill(OrderSide.SELL, "4", AT + timedelta(minutes=1))
+    second = fill(OrderSide.SELL, "2", AT + timedelta(minutes=3))
+    reads = [read("10", AT + timedelta(minutes=minute)) for minute in (0, 2, 4)]
+    assert store_position(reads, [first, second], STOCK) == Decimal(4)
+
+
+def test_a_modify_counts_for_its_own_order_alone_and_less_what_that_has_sold() -> None:
+    live = [
+        order("1", total=Decimal(5), filled=Decimal(2)),
+        order("2", total=Decimal(4)),
+    ]
+    grown = open_clearance("9", action=ClearanceAction.MODIFY, order_id="1")
+    assert count(request(), live, [grown]) == Decimal((9 - 2) + 4 + 1)

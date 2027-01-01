@@ -14,11 +14,12 @@ import pytest
 
 from obliskiq.config import ObliskConfig
 from obliskiq.domain.orders import ExecutionMode
-from obliskiq.errors import ModeChangeRefusedError
+from obliskiq.errors import ModeChangeRefusedError, StoreError
 from obliskiq.execution.modes import (
     PROMOTION_UNTESTED,
     Modes,
     PromotionCheck,
+    _one_level_up,
     forced_shadow_on,
     forced_shadow_path,
     write_refusal,
@@ -286,3 +287,31 @@ def test_what_each_mode_may_write() -> None:
             refusal = write_refusal(mode, profile)  # type: ignore[arg-type]
             assert refusal is not None
             assert "profile live" in refusal
+
+
+# ── edges a small change could move unseen (docs/AUDIT.md, Session 20a) ──
+
+
+@pytest.mark.parametrize("current", [ExecutionMode.PAPER, ExecutionMode.LIVE])
+def test_only_the_first_live_level_leads_to_the_second(current: ExecutionMode) -> None:
+    assert _one_level_up(ExecutionMode.LIVE, ExecutionMode.LIVE_SMALL, ())
+    assert not _one_level_up(ExecutionMode.LIVE, current, ())
+
+
+async def test_a_stand_down_is_held_by_a_file_even_without_the_data_directory(
+    shipped_settings: ObliskConfig, tmp_path: Path
+) -> None:
+    """The store cannot be opened because its whole directory is gone."""
+    gone = tmp_path / "moved" / "data"
+
+    def unopenable() -> Store:
+        raise StoreError(f"{gone} does not exist")
+
+    worker = StoreWorker(unopenable)
+    modes = Modes(worker, shipped_settings, profile="paper", data_dir=gone)
+    try:
+        stood = await modes.stand_down(actor="breaker", reason="it fell")
+    finally:
+        await worker.aclose()
+    assert stood.by_file
+    assert forced_shadow_on(gone)
