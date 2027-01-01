@@ -660,9 +660,7 @@ class Service:
             elif job.kind == COMPUTE:
                 await self._compute_job(job)
             elif job.kind == ANALYST:
-                await self._analyst_job(
-                    job, as_of=self._clock.now().date() if late else job.session_date
-                )
+                await self._analyst_job(job)
             else:
                 await self._jobs.digest(job.session_date)
         except Exception:  # a job that breaks never stops the service
@@ -721,11 +719,12 @@ class Service:
             return
         await self._compute.run(ALL, as_of=job.session_date, dry_run=False, command=job.command)
 
-    async def _analyst_job(self, job: Job, *, as_of: date) -> None:
-        """The analyst over the day's fact sheet, then the weekly forecast panel
-        (``orchestration/analyst.py``), as a run of its own. A failure here never reaches the
-        cycles: the job's exception stops at
-        :meth:`_run_job`, and the run record says what happened."""
+    async def _analyst_job(self, job: Job) -> None:
+        """The analyst over the fact sheet of the day it runs, then the weekly forecast panel
+        (``orchestration/analyst.py``), as a run of its own. Not of the session's day: the run
+        follows the night's sources past midnight UTC, and a read bounded by the session's day
+        would leave out what they brought. A failure here never reaches the cycles: the job's
+        exception stops at :meth:`_run_job`, and the run record says what happened."""
         if self._analyst is None:  # pragma: no cover - never planned
             return
         analyst = self._analyst
@@ -738,7 +737,8 @@ class Service:
             now=self._clock.now,
         )
         await record.begin()
-        await record.step(ANALYST, functools.partial(analyst.run, as_of), judge_analyst)
+        today = self._clock.now().date()
+        await record.step(ANALYST, functools.partial(analyst.run, today), judge_analyst)
         if panel is not None:
             await record.step(PANEL, panel.run, judge_panel)
         await record.finish()

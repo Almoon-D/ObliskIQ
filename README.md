@@ -15,17 +15,13 @@ An autonomous wealth manager for one Interactive Brokers account.
   with no human in the loop. No leverage, no shorting, no written options, limit-capped
   orders only.
 
-**Status: 1.0.0, built and not yet proven live. It has not filled an order.** The build is
-complete: configuration, the store and calendars, the IBKR read and order paths with the kill
-switch and the pre-trade rails, the collectors, the reserve's engine, the thesis book and its
-analyst, the scoreboard and promotion gate, the cockpit (Claude and Telegram), the deployment
-image with updates, backups and rollback, and the research harness with its verdicts in
-[`research/reports/`](research/reports/). The failure-mode audit is
-[`docs/AUDIT.md`](docs/AUDIT.md). What it has not done: no order has filled on paper, no signal
-has passed its test (the Hunter holds nothing), and no idea has been graded yet. What remains
-is the owner's, on the machine, with the paper account: the ordered checklist in
-[`docs/ROADMAP.md`](docs/ROADMAP.md), then at least eight weeks of autonomous paper before any
-decision about real money.
+**Status: built, running in simulation and on paper, never with real money.** The version in
+force is the latest [release](https://github.com/almoon-d/obliskiq/releases)
+([`CHANGELOG.md`](CHANGELOG.md) says what each one changed; `obliskiq --version` says which one
+a machine runs). Orders have filled on the paper account. What is proven and what is not, no
+signal and no idea yet, is the table "Where the evidence stands" in
+[`docs/ROADMAP.md`](docs/ROADMAP.md), with what is still open. Real money waits for that
+evidence, for the promotion gate and for the owner's order.
 
 ## Start here
 

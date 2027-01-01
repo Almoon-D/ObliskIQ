@@ -45,9 +45,10 @@ from obliskiq.store import theses as thesis_repo
 D = Decimal
 SPPW, FCX = 355720826, 7089
 CURRENCY.update({SPPW: "EUR", FCX: "USD"})
-#: Monday 26 October 2026: New York closes at 20:00 UTC; the compute step runs at 21:00 and the
-#: analyst at 21:30 (config/defaults/runtime.yaml).
+#: Monday 26 October 2026: New York closes at 20:00 UTC; the compute step runs at 02:15 of the
+#: next day and the analyst at 02:30, after the night's sources (config/defaults/runtime.yaml).
 MONDAY = datetime(2026, 10, 26, tzinfo=UTC).date()
+NIGHT = datetime(2026, 10, 27, 2, 30, tzinfo=UTC)
 TUESDAY_EUROPE = datetime(2026, 10, 27, 9, 0, tzinfo=UTC)
 GEMINI = "generativelanguage.googleapis.com"
 KEY = "test-key-not-a-secret"
@@ -223,8 +224,8 @@ async def test_one_scheduled_run_yields_drafts_that_become_shadow_theses(
         owner = await owner_idea(s, "FCX")
         await run_until(
             s,
-            datetime(2026, 10, 26, 21, 25, tzinfo=UTC),
-            datetime(2026, 10, 26, 21, 35, tzinfo=UTC),
+            NIGHT - timedelta(minutes=5),
+            NIGHT + timedelta(minutes=5),
         )
         assert "analyst" in [job.command for job in s.service.ran]
         (run,) = await s.rig.store(run_repo.runs_for, command="analyst", session_date=MONDAY)
@@ -259,7 +260,7 @@ async def test_one_scheduled_run_yields_drafts_that_become_shadow_theses(
         given = await s.rig.store(analyst_repo.opinion_for, owner.thesis_id)
         assert given is not None
         assert given[0].probability == 0.3
-        s.clock.wall.now = datetime(2026, 10, 26, 21, 40, tzinfo=UTC)
+        s.clock.wall.now = NIGHT + timedelta(minutes=10)
         await s.service.jobs.digest(MONDAY)
         digest = s.notifier.digest()
         assert f"second opinion on {owner.ref} FCX" in digest
@@ -294,8 +295,8 @@ async def test_the_trading_path_runs_with_the_llm_unreachable(
         idea = await owner_idea(s, "SPPW")
         await run_until(
             s,
-            datetime(2026, 10, 26, 21, 25, tzinfo=UTC),
-            datetime(2026, 10, 26, 21, 35, tzinfo=UTC),
+            NIGHT - timedelta(minutes=5),
+            NIGHT + timedelta(minutes=5),
         )
         (run,) = await s.rig.store(run_repo.runs_for, command="analyst", session_date=MONDAY)
         assert run.status == "degraded"
@@ -321,8 +322,8 @@ async def test_without_a_key_the_analyst_is_skipped_and_says_so(
         s: ServiceRig = await make(settings=quiet(shipped_settings), http=http)
         await run_until(
             s,
-            datetime(2026, 10, 26, 21, 25, tzinfo=UTC),
-            datetime(2026, 10, 26, 21, 35, tzinfo=UTC),
+            NIGHT - timedelta(minutes=5),
+            NIGHT + timedelta(minutes=5),
         )
     (run,) = await s.rig.store(run_repo.runs_for, command="analyst", session_date=MONDAY)
     assert run.status == "skipped"
@@ -339,8 +340,8 @@ async def test_the_compute_step_runs_as_a_daily_job(
     service._analysis = AnalysisPlan(settings.runtime.compute, None)
     await run_until(
         s,
-        datetime(2026, 10, 26, 20, 55, tzinfo=UTC),
-        datetime(2026, 10, 26, 21, 5, tzinfo=UTC),
+        NIGHT - timedelta(minutes=20),
+        NIGHT - timedelta(minutes=10),
     )
     assert "compute" in [job.command for job in service.ran]
     (run,) = await s.rig.store(run_repo.runs_for, command="compute", session_date=MONDAY)
