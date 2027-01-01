@@ -5,6 +5,7 @@ All notable changes to ObliskIQ are recorded here. The format follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Every version below 1.0.0 is a
 pre-release; the release workflow publishes each version's section as its release notes.
 
+<<<<<<< HEAD
 ## [1.37.4] - 2027-01-01
 
 The security review of the order path ends (Session 20a, `docs/AUDIT.md`). Real money stays off. No migration.
@@ -19,6 +20,8 @@ The security review of the order path ends (Session 20a, `docs/AUDIT.md`). Real 
 - 179 tests, for the small changes to the order path that no test noticed: what an order costs in its currency, when a stop
   or a sale is refused, what a withdrawal sells and asks, whose money a trade spends.
 
+=======
+>>>>>>> origin/main
 ## [1.37.3] - 2027-01-01
 
 Price steps of shares quoted in pence or agorot (D254). No migration.
