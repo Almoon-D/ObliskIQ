@@ -2,7 +2,7 @@
 D180): the SEC's listings, snapshot by snapshot, the names that left them, each company's SIC,
 the XBRL frame values the screen reads, and Yahoo's daily bars; and, for the shares listed
 elsewhere, their listing, their annual accounts (DECISIONS D241) and, where each has its own, their
-board lot (D242).
+board lot (D244).
 
 Every record carries ``known_at``, the instant it was collected: a read as of a date sees only
 what had been collected by its end. Nothing here is a price history before the first run.

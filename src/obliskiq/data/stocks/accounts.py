@@ -1,4 +1,4 @@
-"""The shares listed abroad and their annual accounts (``stocks_abroad``; DECISIONS D241, D242).
+"""The shares listed abroad and their annual accounts (``stocks_abroad``; DECISIONS D241, D244).
 
 A run downloads the funds' holdings files that are due (``data/candidates.py``), which say what is
 listed abroad (``abroad.py``), and the lists of board lots that are (``lots.py``; one that cannot

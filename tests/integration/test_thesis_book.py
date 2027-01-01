@@ -593,7 +593,7 @@ async def test_an_idea_waits_while_nothing_says_what_its_currency_may_lose(
     assert in_euros.action == "enter"
 
 
-# ── the premium of a line in New York over its share at home (D242) ──
+# ── the premium of a line in New York over its share at home (D244) ──
 
 
 def in_seoul(settings: ObliskConfig, *symbols: str) -> ObliskConfig:

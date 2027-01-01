@@ -1,6 +1,6 @@
 # Korea, Taiwan, India, Brazil and China: what the account can buy, and what it costs
 
-For DECISIONS D242, from IBKR's own pages (products, "Stocks" commissions, "Other fees", one page per
+For DECISIONS D244, from IBKR's own pages (products, "Stocks" commissions, "Other fees", one page per
 exchange) `[DOC 2027-01-01]` and its connector `[CONNECTOR ✓ 2027-01-01]`, unless a row says otherwise.
 Nothing here was traded on the live account.
 

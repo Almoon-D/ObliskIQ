@@ -1389,7 +1389,7 @@ sources:
         refresh_days: 7
     receipts:
       # Companies of five markets where the bot buys few or no home shares, by their line in New
-      # York (DECISIONS D242): Yahoo's symbol of the home share and how many of them one unit
+      # York (DECISIONS D244): Yahoo's symbol of the home share and how many of them one unit
       # stands for. Read from the depositaries' ratios and checked the same day against two
       # prices: the home share's (within 7 %, SK hynix apart) and the company's market value.
       read_on: 2027-01-01

@@ -1,4 +1,4 @@
-"""Companies with a line in New York and Hong Kong's board lots (DECISIONS D242): the exchange's
+"""Companies with a line in New York and Hong Kong's board lots (DECISIONS D244): the exchange's
 list, the premium over the home share, which line the screen ranks and what the command prints.
 
 SPDX-License-Identifier: AGPL-3.0-or-later
@@ -65,15 +65,15 @@ def lot(ticker: str, units: int, isin: str = "KYG017191142", at: datetime = HELD
     return BoardLot(exchange="SEHK", ticker=ticker, lot=units, isin=isin, known_at=at)
 
 
-def listed(store: Store, *tickers: str) -> None:
-    """The names of the screen's rig and these, from a snapshot a second later."""
+def listed(store: Store, *tickers: str, later: int = 1) -> None:
+    """The names held and these, from a snapshot ``later`` seconds after the screen's rig."""
     held = stocks_repo.listed(store, stocks_repo.snapshot_as_of(store, as_of=AS_OF))  # type: ignore[arg-type]
     lines = [
-        StockListing(cik=100 + n, ticker=t, name=f"{t} ADR", exchange="NYSE", venue="XNYS")
+        StockListing(cik=100 * later + n, ticker=t, name=f"{t} ADR", exchange="NYSE", venue="XNYS")
         for n, t in enumerate(tickers)
     ]
     stocks_repo.save_snapshot(
-        store, [*held, *lines], known_at=HELD + timedelta(seconds=1), content_sha256="1" * 64
+        store, [*held, *lines], known_at=HELD + timedelta(seconds=later), content_sha256="1" * 64
     )
 
 
@@ -696,13 +696,27 @@ def test_the_command_says_why_a_line_has_no_cost(filled: Any, command: Any) -> N
     assert "no cost: BABA has no 5 recent closes" in out
 
 
+def test_a_line_whose_bars_were_never_read_has_no_cost(
+    command: Any, filled: Any, tmp_path: Path, shipped_settings: ObliskConfig
+) -> None:
+    store = open_database(
+        tmp_path / shipped_settings.paths.database, busy_timeout_ms=1000, synchronous="NORMAL"
+    )
+    listed(store, "JD", later=2)
+    store.close()
+    status, out = command("JD", "--as-of", AS_OF.isoformat())
+    assert status == EXIT_OK
+    assert "  JD: not bought: no close of it is held" in out
+
+
 def test_the_command_refuses_what_it_cannot_answer(
     command: Any, filled: Any, tmp_path: Path, shipped_settings: ObliskConfig
 ) -> None:
     status, out = command("AAPL")
     assert (status, "AAPL is no line in New York" in out) == (EXIT_INVALID, True)
-    with pytest.raises(SystemExit):
-        command("TSM", "--usd", "-1")
+    for amount in ("-1", "much"):
+        with pytest.raises(SystemExit):
+            command("TSM", "--usd", amount)
     (tmp_path / shipped_settings.paths.database).unlink()
     status, out = command("TSM")
     assert (status, "no store" in out) == (EXIT_INVALID, True)

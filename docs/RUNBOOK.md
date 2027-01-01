@@ -369,7 +369,7 @@ uv run obliskiq sources health      # stock_listings, stock_fundamentals, stocks
   `stocks.abroad.exchanges`. The sheet says how many names of each currency it ranked. An idea of
   yours names one by Yahoo's symbol: `idea add ... --stock 7203.T`. On paper and with real money it
   waits for its ISIN, as a US one does (`idea isin`).
-- **Korea, Taiwan, India, Brazil and China** (DECISIONS D242). `stocks_abroad` also reads Hong Kong's list of
+- **Korea, Taiwan, India, Brazil and China** (DECISIONS D244). `stocks_abroad` also reads Hong Kong's list of
   lots once a week and the accounts of the companies with a line in New York; `sources run fred` reads the
   Taiwan dollar. `uv run obliskiq universe lines TSM --usd 5000` prices each line of a company and says why a
   home share is not bought; without a name, a row for each. The ratios (`stocks.receipts`) are kept by hand:

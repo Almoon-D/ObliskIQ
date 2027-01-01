@@ -5018,7 +5018,7 @@ fundamentals (none in the Web API); London, Hong Kong, Israel and the Nordics un
 
 ## The line that costs least (2027-01-01)
 
-### D242 · Korea, Taiwan, India, Brazil and China are bought by the line that costs least (§5.3, §5.5; amends D121, D241)
+### D244 · Korea, Taiwan, India, Brazil and China are bought by the line that costs least (§5.3, §5.5; amends D121, D241)
 
 - **The owner's ask:** choose the vehicle in each of them by its costs: conversion, lots, taxes, currency.
 - **New York for all five, Hong Kong for China too.** IBKR keeps India's exchanges for residents, lists no Korean

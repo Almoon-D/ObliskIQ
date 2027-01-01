@@ -1,4 +1,4 @@
-"""What each line of a company costs to buy and sell (MASTER_PLAN §5.5; DECISIONS D242).
+"""What each line of a company costs to buy and sell (MASTER_PLAN §5.5; DECISIONS D244).
 
 One company can be bought as a receipt in New York and as a share at home: in two currencies, with
 different commissions, duties and board lots, and the receipt at a premium over the share. A line's

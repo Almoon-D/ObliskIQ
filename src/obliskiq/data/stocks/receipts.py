@@ -1,5 +1,5 @@
 """The lines in New York of companies from markets where the bot buys few or no home shares
-(``stocks.receipts``; DECISIONS D242): depositary receipts, and shares listed there alone.
+(``stocks.receipts``; DECISIONS D244): depositary receipts, and shares listed there alone.
 
 The configuration names each line's home share and how many of them one unit stands for; the newest
 holdings files of the universe's funds say its sector, under the home share's ticker or its own.

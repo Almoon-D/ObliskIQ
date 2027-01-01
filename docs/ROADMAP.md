@@ -161,7 +161,7 @@ Session 4c (D61). Entries before Session 13 are in `docs/archive/ROADMAP_LOG.md`
 
 ### The line that costs least in Korea, Taiwan, India, Brazil and China (2027-01-01, v1.30.0)
 
-- **Landed (D242):** 73 companies by their line in New York, on their home accounts and with their premium over the home
+- **Landed (D244):** 73 companies by their line in New York, on their home accounts and with their premium over the home
   share; Hong Kong by the lot, from HKEX's list (migration 035); a company with both enters once, by the cheaper.
   `universe lines` prices every line. The gate counts half of a premium from 20 %, and waits for one it cannot read.
 - **Checked at IBKR:** India's exchange is for residents only, Korea's funds are not sold, neither won, Taiwan dollars
@@ -1333,7 +1333,7 @@ settles it.
 | How IBKR reports a purchase's transaction tax (Spain, France, the United Kingdom): inside the trade's `commission` or as a cash line of its own, which above the 5 EUR tolerance would read as unexplained and freeze buys (`VERIFY-LIVE(a fill's transaction tax)`, D230). On 28 December the preview counted it and the paper fills of 100 SAN and 15 TTE did not, held to the 29th | 2026-12-25 | the first real purchase of a Spanish, French or British share |
 | Which plan (fixed or tiered) IBKR has the live account on, and whether it converts by itself what a buy lacks (AutoFX): the account is a cash account (the owner, 2026-12-28), where IBKR's documents say it does (`VERIFY-LIVE(whether IBKR converts by itself in the live account)`, D216, D238) | 36 | the owner's word or IBKR's connector signed in again, before live-small |
 | A purchase abroad on paper by the bot itself, in yen or Swiss francs: one conversion, its commission in the pair's quote currency, the board lot, the venue's commission as `costs.yaml` has it, and what is left coming home (`VERIFY-LIVE(commissions outside Europe and the US)`, D238) | 2026-12-28 | the first idea outside the euro and the dollar |
-| Hong Kong and the lines in New York on paper (D242): `sources run fred`, `stocks_abroad` and `stock_bars`, then `universe lines` with a cost in every row; a purchase in Hong Kong in whole lots that fills, its lot equal to the rules' `sizeIncrement`, its stamp duty in the commission or apart; `PBR-A` resolved as `PBR A` (`VERIFY-LIVE(a purchase by the lot in Hong Kong)`, `VERIFY-LIVE(IBKR's name for a share class)`) | 2027-01-01 | the laptop test of 4 January; the first ideas of each kind |
+| Hong Kong and the lines in New York on paper (D244): `sources run fred`, `stocks_abroad` and `stock_bars`, then `universe lines` with a cost in every row; a purchase in Hong Kong in whole lots that fills, its lot equal to the rules' `sizeIncrement`, its stamp duty in the commission or apart; `PBR-A` resolved as `PBR A` (`VERIFY-LIVE(a purchase by the lot in Hong Kong)`, `VERIFY-LIVE(IBKR's name for a share class)`) | 2027-01-01 | the laptop test of 4 January; the first ideas of each kind |
 | The shares abroad on the machine: `sources run stocks_abroad` three times and then `stock_bars` until the sheet's line names how many it ranked in each currency; and that a fund's ticker is IBKR's symbol on each exchange (`VERIFY-LIVE(holdings ticker to IBKR symbol per venue)`, D241) | 2026-12-28 | the first runs with v1.29.0; the first ideas abroad that IBKR resolves |
 | No protective stop on the machine is one IBKR never got: with v1.20.1 the first cycles send no "Protección repuesta" message, or send it once and the stop shows at IBKR (D223) | 2026-12-24 | the first hour after the update of 28 December |
 | `tax rebuild` on the machine's store gives the figures of the session log (gains of 2026 about -5.98, the FCX lot of 1 December back, no `CCY:USD` lot), and trades placed by hand afterwards send no message (D222) | 2026-12-24 | the owner's word after the paper market test ends on 29 December |
@@ -1469,10 +1469,10 @@ settles it.
 - **Shares quoted in pence and agorot** (London, Tel Aviv; D238): the order's limit and its status go in a hundredth
   of the currency, trades and cash in the whole one. To build: one place that turns the quote into the currency
   and the limit back, with both read from IBKR's `priceMagnifier`, and a paper round trip in each.
-- **Seoul, Taipei and São Paulo at home** (D242): only by IBKR's own conversion, which a live cash account does and
+- **Seoul, Taipei and São Paulo at home** (D244): only by IBKR's own conversion, which a live cash account does and
   paper does not. To look at just before real money, for what New York lacks (Samsung, Hyundai, MediaTek, WEG) or sells
   dear; they need their commission, tax and custody rows, and won left by a sale need an order on USD.KRW.
-- **Companies cheaper in Europe than in New York** (D242): SK hynix in Frankfurt (`HY9H`, FWB, in euros) and Samsung in
+- **Companies cheaper in Europe than in New York** (D244): SK hynix in Frankfurt (`HY9H`, FWB, in euros) and Samsung in
   London (`SMSN`, LSEIOB1, in dollars) trade at the Seoul price. To build: both venues, and a quote for them.
 - **The yuan:** EUR.CNH never filled on paper. Shanghai's shares are declared in CNY and settle in CNH, which is to be
   settled first. Stock Connect also bars a sale on the day of the purchase, so an entry's stop rests a day later.

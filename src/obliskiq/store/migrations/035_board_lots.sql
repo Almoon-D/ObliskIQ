@@ -1,5 +1,5 @@
 -- The board lot and the ISIN of each share on an exchange where every share has a lot of its own
--- (DECISIONS D242), as the exchange's list stated them. A later list that differs is a new row.
+-- (DECISIONS D244), as the exchange's list stated them. A later list that differs is a new row.
 
 CREATE TABLE board_lots (
     exchange    TEXT NOT NULL CHECK (trim(exchange) <> ''),

@@ -5,7 +5,7 @@ They are the equity lines of the newest holdings files of the universe's funds
 under the symbol Yahoo gives it (``7203.T``). A line whose sector, country, currency or venue is not
 mapped is left out, and so is one in a currency the bot cannot pay in (not the base, nor in a pair
 of ``execution.currency``) and, on an exchange where each share has its own board lot
-(``stocks.lots``; DECISIONS D242), one whose lot is not held. Nothing here reaches the network or
+(``stocks.lots``; DECISIONS D244), one whose lot is not held. Nothing here reaches the network or
 the broker.
 
 SPDX-License-Identifier: AGPL-3.0-or-later

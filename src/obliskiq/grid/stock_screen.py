@@ -1,5 +1,5 @@
 """The stock screen: an untested ranking of today's listed common stocks, in the US and abroad, for
-the thesis book's fact sheet (MASTER_PLAN §5.5; DECISIONS D180, D241, D242). It sizes nothing, has
+the thesis book's fact sheet (MASTER_PLAN §5.5; DECISIONS D180, D241, D244). It sizes nothing, has
 no weight in any gate and no performance record of its own: it is a view of the stocks collectors'
 store, read as of a date.
 

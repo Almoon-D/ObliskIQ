@@ -8,7 +8,7 @@ pre-release; the release workflow publishes each version's section as its releas
 ## [1.30.0] - 2027-01-01
 
 Korea, Taiwan, India, Brazil and China are no longer closed to the bot: it buys each company by the line that costs
-least (D242). Migration 035 (a new table; nothing held changes).
+least (D244). Migration 035 (a new table; nothing held changes).
 
 ### Added
 

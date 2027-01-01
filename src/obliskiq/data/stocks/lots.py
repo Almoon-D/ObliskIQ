@@ -1,4 +1,4 @@
-"""The board lots an exchange states share by share (``stocks.lots``; DECISIONS D242).
+"""The board lots an exchange states share by share (``stocks.lots``; DECISIONS D244).
 
 Hong Kong sets each share's lot, and publishes every security's lot and ISIN in one free workbook.
 :func:`parse_lots` reads it into :class:`~obliskiq.domain.stocks.BoardLot` records, the ticker

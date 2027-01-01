@@ -1,5 +1,5 @@
 """``obliskiq universe lines [<symbol>]``: where a company with a line in New York can be bought,
-and what each line costs (DECISIONS D242).
+and what each line costs (DECISIONS D244).
 
 With a symbol (the SEC's ticker, ``TSM``, or Yahoo's of the home share, ``2330.TW``) it prints every
 line of the company: its premium over the home share, what it costs to buy and sell a position of

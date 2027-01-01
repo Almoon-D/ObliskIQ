@@ -1,4 +1,4 @@
-"""What a line in New York costs above the company's home share (DECISIONS D242).
+"""What a line in New York costs above the company's home share (DECISIONS D244).
 
 A receipt can be turned into home shares and back, so its price follows theirs; where the turning
 is closed or dear it does not, and the buyer pays a premium that has nothing to do with the

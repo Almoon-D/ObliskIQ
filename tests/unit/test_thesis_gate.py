@@ -380,7 +380,7 @@ def test_the_most_an_entry_pays_falls_with_what_the_currency_keeps(gate: ThesisG
     assert codes(above.findings) == ["currency_loss"]
 
 
-# ── the premium of a line in New York (D242) ──
+# ── the premium of a line in New York (D244) ──
 
 
 def dear(share: str) -> dict[str, Kept]:
