@@ -27,6 +27,10 @@ thesis:
     sector: "0.40"
     country: "0.80"
     foreign_currency: "0.80"
+  # The book's ideas together never hold more than its capital. One that finds less than its size
+  # left is bought at what is left, when that is at least this share of it; below, it waits for
+  # an idea to leave, for a sliver would take one of max_positions. A judgement (DECISIONS D243).
+  min_entry_share: "0.5"
   # An idea is traded only while its target's gain is at least this many times its
   # invalidation's loss, at the price it would be entered at. A judgement: at 2 an idea pays
   # when it is right one time in three.

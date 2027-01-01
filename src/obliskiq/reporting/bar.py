@@ -114,7 +114,7 @@ def hunt_reading(
         (
             thesis.size_base or ZERO
             for thesis in thesis_repo.theses(store, as_of=as_of, states=SLOT_STATES)
-            if thesis.mode is mode
+            if mode.shares_book(thesis.mode)
         ),
         ZERO,
     )

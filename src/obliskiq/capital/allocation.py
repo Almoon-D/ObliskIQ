@@ -51,7 +51,7 @@ LAYER_SEPARATOR: Final = ":"
 ALLOCATION_ACTOR: Final = "allocation rule"
 
 #: The modes of the live account.
-LIVE_MODES: Final = frozenset({ExecutionMode.LIVE_SMALL, ExecutionMode.LIVE})
+LIVE_MODES: Final = frozenset(mode for mode in ExecutionMode if mode.real_money)
 
 
 @dataclass(frozen=True, slots=True)
@@ -242,15 +242,15 @@ async def allocation_now(
     return allocation_in(settings, investable, mode, live_shares(recorded))
 
 
-def thesis_commitment(view: CapitalView, approved: Sequence[Thesis]) -> Decimal:
+def thesis_commitment(view: CapitalView, approved: Sequence[Thesis], capital: Decimal) -> Decimal:
     """What the thesis book holds or has approved, in the base currency: its satellite and option
-    holdings at their value, and each approved thesis's size that no holding of its own carries
-    yet (``approved``: the theses approved and not filled, of the view's mode)."""
-    held = _thesis_holdings(view)
-    return sum(held.values(), ZERO) + approved_unfilled(view, approved)
+    holdings at their value, and what its approved theses will still take
+    (:func:`approved_unfilled`)."""
+    return sum(thesis_holdings(view).values(), ZERO) + approved_unfilled(view, approved, capital)
 
 
-def _thesis_holdings(view: CapitalView) -> dict[int, Decimal]:
+def thesis_holdings(view: CapitalView) -> dict[int, Decimal]:
+    """The value of what the thesis book holds, shares and options, by conid."""
     return {
         holding.conid: holding.value or ZERO
         for holding in view.holdings
@@ -258,49 +258,73 @@ def _thesis_holdings(view: CapitalView) -> dict[int, Decimal]:
     }
 
 
-def approved_unfilled(view: CapitalView, approved: Sequence[Thesis]) -> Decimal:
-    """What the ``approved`` theses will still take: each one's size less its own holding."""
-    held = _thesis_holdings(view)
+def approved_unfilled(view: CapitalView, approved: Sequence[Thesis], capital: Decimal) -> Decimal:
+    """What the ``approved`` theses (approved and not filled, of the view's mode) will still take:
+    each one's size less its own holding, and together no more than the book's ``capital`` has
+    left beside what it holds, for the book buys no more than that (DECISIONS D243)."""
+    held = thesis_holdings(view)
     waiting = ZERO
     for thesis in approved:
-        size = thesis.size_base or ZERO
         conid = thesis.instrument.conid
-        waiting += max(ZERO, size - (held.get(conid, ZERO) if conid is not None else ZERO))
-    return waiting
+        waiting += unfilled(thesis, held.get(conid, ZERO) if conid is not None else ZERO)
+    return min(waiting, max(ZERO, capital - sum(held.values(), ZERO)))
+
+
+@dataclass(slots=True)
+class Claims:
+    """What the book's approved ideas will still take, by thesis, in the order they are served:
+    first those whose order works, then by approval. One idea is judged beside those before it,
+    so two that do not fit together do not keep each other out."""
+
+    waiting: dict[int, Decimal]
+
+    def ahead(self, thesis_id: int) -> list[Decimal]:
+        """The claims served before ``thesis_id``'s; every one, for an idea not approved yet."""
+        found: list[Decimal] = []
+        for owner, amount in self.waiting.items():
+            if owner == thesis_id:
+                break
+            found.append(amount)
+        return found
+
+
+def unfilled(thesis: Thesis, holding: Decimal) -> Decimal:
+    """What an approved ``thesis`` will still take beside the ``holding`` of its own."""
+    return max(ZERO, (thesis.size_base or ZERO) - holding)
 
 
 async def reserve_budget(
     worker: StoreWorker,
-    settings: ObliskConfig,
+    allocation: Allocation,
     view: CapitalView,
     mode: ExecutionMode,
     *,
     today: date,
 ) -> Decimal:
-    """The reserve's budget now: its allocation in ``mode`` less what the thesis book holds or
-    has approved (D159 amended, D185), plus the withdrawals whose window has not opened (D240).
-    Capital no thesis has taken waits in the reserve; a thesis approved without the cash for it is
-    funded by the reserve's funding sale (``capital/planner.py``)."""
-    allocation = await allocation_now(worker, settings, view.investable, mode)
-    committed = await committed_now(worker, view, mode, today=today)
+    """The reserve's budget now: its part of the ``allocation`` in ``mode`` less what the thesis
+    book holds or has approved (D159 amended, D185), plus the withdrawals whose window has not
+    opened (D240). Capital no thesis has taken waits in the reserve; a thesis approved without the
+    cash for it is funded by the reserve's funding sale (``capital/planner.py``)."""
+    committed = await committed_now(worker, view, mode, allocation.thesis_book, today=today)
     return max(ZERO, allocation.core + view.waiting - committed)
 
 
 async def committed_now(
-    worker: StoreWorker, view: CapitalView, mode: ExecutionMode, *, today: date
+    worker: StoreWorker, view: CapitalView, mode: ExecutionMode, capital: Decimal, *, today: date
 ) -> Decimal:
-    """What the thesis book holds or has approved in ``mode`` (:func:`thesis_commitment`)."""
-    return thesis_commitment(view, await approved_now(worker, mode, today=today))
+    """What the thesis book, of ``capital``, holds or has approved in ``mode``
+    (:func:`thesis_commitment`)."""
+    return thesis_commitment(view, await approved_now(worker, mode, today=today), capital)
 
 
 async def approved_now(worker: StoreWorker, mode: ExecutionMode, *, today: date) -> list[Thesis]:
-    """The theses approved in ``mode`` and not filled yet."""
+    """The theses approved in the book of ``mode`` and not filled yet."""
     return [
         thesis
         for thesis in await worker.run(
             thesis_repo.theses, as_of=today, states=[ThesisState.APPROVED]
         )
-        if thesis.mode is mode
+        if mode.shares_book(thesis.mode)
     ]
 
 

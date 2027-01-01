@@ -120,22 +120,26 @@ class BookCash:
         self._book = CappedBook(settings, directory=directory)
 
     async def pending(self, mode: ExecutionMode) -> tuple[list[OrderIntent], list[OrderIntent]]:
-        """The intents of this mode that still work on an instrument (a cancelled one waiting to
-        be retried at the next window included), and every open buy of this mode."""
+        """The intents of this mode's book that still work on an instrument (a cancelled one
+        waiting to be retried at the next window included), and every open buy of it."""
         now = self._now()
         busy: list[OrderIntent] = []
         buys: list[OrderIntent] = []
         open_states = [state for state in IntentState if state not in TERMINAL_STATES]
         for stored in await self._worker.run(repo.intents_in_states, open_states):
             intent = stored.intent
-            if intent.mode is not mode:
+            if not mode.shares_book(intent.mode):
                 continue
             busy.append(intent)
             if intent.side is OrderSide.BUY and not intent.terms.conversion:
                 buys.append(intent)
         for stored in await self._worker.run(repo.intents_in_states, [IntentState.CANCELLED]):
             intent = stored.intent
-            if intent.mode is mode and intent.expires_at > now and not intent.terms.conversion:
+            if (
+                mode.shares_book(intent.mode)
+                and intent.expires_at > now
+                and not intent.terms.conversion
+            ):
                 busy.append(intent)
         return busy, buys
 

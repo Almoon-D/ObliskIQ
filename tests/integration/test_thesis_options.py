@@ -785,6 +785,71 @@ async def test_real_money_buys_no_option_for_an_analyst_s_idea_that_misses_its_c
     assert only(await surveyed(s)).action == "enter"  # in shadow it does
 
 
+#: A second fund of ARCA with options (config/universe.yaml).
+IWM = 9579970
+
+
+async def two_falls(s: ServiceRig) -> None:
+    """The same bearish idea on SPY and on IWM, whose chain is SPY's on contracts of its own."""
+    settings = s.path.settings
+    CURRENCY[IWM] = "USD"
+    s.broker.quote(IWM, bid="499.98", ask="500.02", last="500", sigma="15%")
+    seeded = await s.rig.store(
+        lambda store: seed_options(
+            store, settings, first_conid=FIRST + 1000, history=260, risk_free=4.0,
+            underlying=(IWM, "IWM"),
+        )
+    )  # fmt: skip
+    for row in seeded.rows:
+        CURRENCY[row.option_conid] = "USD"
+        quote_option(s, row.option_conid, f"{row.mid:.2f}")
+    await idea(s)
+    await idea(s, symbol="IWM")
+
+
+async def test_an_option_chosen_in_the_same_cycle_takes_its_part_of_the_pool(
+    make: Any, shipped_settings: ObliskConfig
+) -> None:
+    """Each of the two would buy three contracts alone; the pool pays three and one (D243)."""
+    s = await started(make, shipped_settings, block_share=D("0.9"))
+    await two_falls(s)
+    plan = await surveyed(s)
+    first, second = plan.decisions
+    assert (first.action, second.action) == ("enter", "enter"), plan.render()
+    assert first.size_base is not None
+    assert second.size_base is not None
+    assert first.quantity > second.quantity
+    assert first.size_base + second.size_base <= (await pool(s)).budget
+    # Nor in the next cycle, its order working and its position not open yet.
+    await book(s).apply(plan)
+    later = await surveyed(s)
+    assert sum(later.premiums.waiting.values()) == first.size_base + second.size_base
+
+
+async def test_an_option_chosen_in_the_same_cycle_takes_one_of_the_positions(
+    make: Any, shipped_settings: ObliskConfig
+) -> None:
+    s = await started(make, shipped_settings, max_concurrent_positions=1)
+    await two_falls(s)
+    plan = await surveyed(s)
+    first, second = plan.decisions
+    assert (first.action, second.action) == ("enter", "wait"), plan.render()
+    assert "concurren" in second.reason
+
+
+async def test_an_option_is_cut_to_the_capital_the_other_ideas_leave(
+    make: Any, shipped_settings: ObliskConfig
+) -> None:
+    """A book of 2,000: one put of about 1,180 leaves no second one its price."""
+    s = await started(make, shipped_settings, capital_share="0.02", block_share=D(1))
+    await two_falls(s)
+    plan = await surveyed(s)
+    assert plan.capital == D(2000)
+    first, second = plan.decisions
+    assert (first.action, second.action) == ("enter", "wait"), plan.render()
+    assert [f.code.value for f in second.findings] == ["option_gates"]
+
+
 async def test_a_new_option_waits_for_the_kill_switch_and_a_full_book(
     make: Any, shipped_settings: ObliskConfig
 ) -> None:

@@ -57,6 +57,7 @@ class ThesisBookConfig(FrozenModel):
     conviction: ConvictionConfig
     caps: ThesisCapsConfig
     min_gain_to_loss: QuotedMultiple
+    min_entry_share: QuotedFraction
     max_round_trip_cost: QuotedFraction
     analyst_max_round_trip_cost: QuotedFraction
     liquidity: ThesisLiquidityConfig

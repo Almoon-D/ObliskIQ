@@ -68,6 +68,7 @@ from ..capital.allocation import (
     first_live_shares,
     live_allocation,
     recorded_shares,
+    thesis_holdings,
 )
 from ..capital.entry import ExamSource, analyst_entry, missing
 from ..capital.managed import CapitalReader
@@ -321,7 +322,18 @@ class ThesisRebalancer:
             unproven=await self._unproven(theses, view.investable, at) if live else {},
         )
         plan.outlooks = await self._worker.run(self._outlooks, theses, today)
-        slots = {t.thesis_id: _slot(t) for t in theses if t.state in SLOT_STATES}
+        slots = {
+            t.thesis_id: _slot(t)
+            for t in theses
+            if t.state in SLOT_STATES and mode.shares_book(t.mode)
+        }
+        held = thesis_holdings(view)
+        plan.holds = sum(held.values(), ZERO)
+        plan.claims, plan.premiums = await self._options.claims(
+            [t for t in theses if t.state is ThesisState.APPROVED and mode.shares_book(t.mode)],
+            held,
+            {intent.conid for intent in read.busy},
+        )
         spent = ZERO
         for thesis in await self._offer_order(theses, read, plan):
             others = tuple(slot for owner, slot in slots.items() if owner != thesis.thesis_id)
@@ -329,6 +341,7 @@ class ThesisRebalancer:
             plan.decisions.append(decision)
             if decision.action in (ENTER, FUND) and decision.size_base is not None:
                 spent += read.room.takes(self._currency(thesis), decision.size_base)
+                plan.enters(decision)
                 slots[thesis.thesis_id] = _slot(thesis, decision.size_base)
                 self._spend(plan, thesis.instrument.currency, decision.size_base, read)
         plan.twins = await self._options.twins(read, plan)
@@ -498,7 +511,7 @@ class ThesisRebalancer:
     ) -> ThesisDecision:
         instrument = thesis.instrument
         conid = instrument.conid
-        if thesis.mode is not None and thesis.mode is not plan.mode:
+        if thesis.mode is not None and not plan.mode.shares_book(thesis.mode):
             return ThesisDecision(
                 thesis, HOLD, f"it belongs to the {thesis.mode.value} record, not this mode's"
             )
@@ -826,6 +839,7 @@ class ThesisRebalancer:
             sessions=0 if found is None else found.sessions,
             slots=slots,
             minimum=read.minimum,
+            committed=plan.committed_beside(thesis),
             sized_as=_sized_as(thesis, read),
             entry_size=read.entry_size,
             trip=self._trip(listing, read, plan),

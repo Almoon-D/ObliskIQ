@@ -56,7 +56,12 @@ from datetime import date, datetime, timedelta
 from decimal import ROUND_CEILING, Decimal
 
 from ..calendars.service import Calendars
-from ..capital.allocation import approved_now, approved_unfilled, reserve_budget
+from ..capital.allocation import (
+    allocation_now,
+    approved_now,
+    approved_unfilled,
+    reserve_budget,
+)
 from ..capital.core_value import CoreStrategyValue
 from ..capital.idle import IdleCash, IdleReason, WaitingYield, split_idle, waiting_yield
 from ..capital.managed import BookHolding, CapitalReader, CapitalView
@@ -512,7 +517,8 @@ class CoreRebalancer:
             plan.blocked = view if isinstance(view, str) else view.apart
             return plan
         plan.capital = view
-        budget = await reserve_budget(self._worker, self._settings, view, mode, today=today)
+        allocation = await allocation_now(self._worker, self._settings, view.investable, mode)
+        budget = await reserve_budget(self._worker, allocation, view, mode, today=today)
         plan.core_capital = budget
         room = await self._cash.room(mode, view, cash)
         if isinstance(room, str):
@@ -591,7 +597,9 @@ class CoreRebalancer:
             report=plan.breakers,
             caps=await self._cash.caps(room, view.nav),
         )
-        plan.idle = await self._idle(plan, view, room, kept, over_caps, busy, today)
+        plan.idle = await self._idle(
+            plan, view, room, kept, over_caps, allocation.thesis_book, busy, today
+        )
         return plan
 
     async def _kept_for_withdrawals(
@@ -655,10 +663,12 @@ class CoreRebalancer:
         room: CashRoom,
         kept: Decimal,
         over_caps: Decimal,
+        ideas: Decimal,
         busy: set[int],
         today: date,
     ) -> IdleCash:
-        """What each part of the book's cash waits for once the plan's buys are made."""
+        """What each part of the book's cash waits for once the plan's buys are made (``ideas``:
+        the capital of the thesis book)."""
         approved = [
             thesis
             for thesis in await approved_now(self._worker, plan.mode, today=today)
@@ -674,7 +684,7 @@ class CoreRebalancer:
                 (IdleReason.DEPOSIT, room.held_back),
                 (IdleReason.BUYS, room.committed + buys),
                 (IdleReason.CAPS, over_caps),
-                (IdleReason.IDEAS, approved_unfilled(view, approved)),
+                (IdleReason.IDEAS, approved_unfilled(view, approved, ideas)),
                 (IdleReason.FLOOR, max(floor, room.floor)),
                 (IdleReason.FROZEN, view.book_cash if frozen else ZERO),
             ],

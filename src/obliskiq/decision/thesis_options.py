@@ -30,12 +30,13 @@ the methods the rebalancer calls when it applies a plan.
 SPDX-License-Identifier: AGPL-3.0-or-later
 """
 
-from collections.abc import Callable
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import replace
 from datetime import date, datetime
 from decimal import ROUND_FLOOR, Decimal
 
 from ..calendars.service import Calendars
+from ..capital.allocation import Claims, unfilled
 from ..capital.managed import CapitalReader
 from ..config.schema import ObliskConfig
 from ..domain.instrument import TradedInstrument
@@ -154,6 +155,31 @@ class ThesisOptions:
         for chosen in await self._worker.run(link_repo.every):
             self._directory.add(chosen.traded())
 
+    async def claims(
+        self, approved: Sequence[Thesis], held: Mapping[int, Decimal], busy: Collection[int]
+    ) -> tuple[Claims, Claims]:
+        """What the ``approved`` theses, shares and options, will still take of the book's
+        capital beside what it holds (``held``, by conid), and the premiums of the options among
+        them whose position the sleeve has not opened; ``busy``: the conids an order works on."""
+        options = {chosen.thesis_id: chosen for chosen in await self._worker.run(link_repo.every)}
+
+        def conid(thesis: Thesis) -> int | None:
+            chosen = options.get(thesis.thesis_id)
+            return thesis.instrument.conid if chosen is None else chosen.option_conid
+
+        served = sorted(
+            approved, key=lambda t: (conid(t) not in busy, t.approved_at or t.created_at)
+        )
+        capital, premiums = Claims({}), Claims({})
+        for thesis in served:
+            own = conid(thesis)
+            holding = ZERO if own is None else held.get(own, ZERO)
+            capital.waiting[thesis.thesis_id] = unfilled(thesis, holding)
+            chosen = options.get(thesis.thesis_id)
+            if chosen is not None and chosen.position_id is None:
+                premiums.waiting[thesis.thesis_id] = thesis.size_base or ZERO
+        return capital, premiums
+
     # ── entry ──
 
     def _facts(
@@ -186,6 +212,7 @@ class ThesisOptions:
             sessions=0,
             slots=slots,
             minimum=read.minimum,
+            committed=plan.committed_beside(thesis),
         )
 
     def _contract(self, thesis: Thesis, chosen: Chosen, read: BookRead) -> ThesisOption | str:
@@ -244,7 +271,8 @@ class ThesisOptions:
         found = self._gate.market(thesis, facts)
         if any(finding.permanent for finding in found):
             return found
-        spendable = read.room.largest(underlying.currency, spent)
+        left = max(ZERO, read.capital - plan.committed_beside(thesis))
+        spendable = min(left, read.room.largest(underlying.currency, spent))
         chosen = await self._worker.run(
             self._link.choose,
             thesis,
@@ -252,6 +280,7 @@ class ThesisOptions:
             investable=read.view.investable,
             book_capital=read.capital,
             spendable=spendable,
+            pending=plan.premiums.ahead(thesis.thesis_id),
         )
         if isinstance(chosen, list):
             return [*found, *chosen]
@@ -285,7 +314,7 @@ class ThesisOptions:
                     Finding(
                         Reason.OPTION_BUDGET,
                         f"at its live quote the block costs {premium:.2f}, above the "
-                        f"{ceiling:.2f} the pool and the book's cash allow",
+                        f"{ceiling:.2f} the pool, the book's capital and its cash allow",
                     )
                 )
         if found:
@@ -386,9 +415,8 @@ class ThesisOptions:
         again, while the thesis's levels and the pool still allow it."""
         thesis, chosen = base.thesis, base.option
         assert chosen is not None  # a thesis approved as an option has its contract
-        found = self._gate.market(
-            thesis, self._facts(thesis, read, plan, (), base.underlying, base.rate)
-        )
+        facts = self._facts(thesis, read, plan, (), base.underlying, base.rate)
+        found = self._gate.market(thesis, facts)
         permanent = [finding for finding in found if finding.permanent]
         if permanent:
             return replace(
@@ -404,11 +432,13 @@ class ThesisOptions:
         if blocked is not None:
             found.append(Finding(Reason.ENTRIES_BLOCKED, blocked))
         found += self._venue(chosen.traded(), read.at)
+        found += self._gate.room(thesis.size_base or ZERO, facts)
         status = await self._worker.run(
             self._link.status,
             as_of=read.today,
             investable=read.view.investable,
             book_capital=read.capital,
+            pending=plan.premiums.ahead(thesis.thesis_id),
         )
         live = await self._capital.valuer.unit(chosen.option_conid, read.cash)
         if live.unit is None:
@@ -486,7 +516,7 @@ class ThesisOptions:
         closing: list[TwinClose] = []
         for chosen in await self._worker.run(link_repo.open_twins):
             thesis = await self._worker.run(thesis_repo.get_thesis, chosen.thesis_id)
-            if thesis is None or thesis.mode is not plan.mode:
+            if thesis is None or not plan.mode.shares_book(thesis.mode):
                 continue
             if chosen.underlying_conid in read.doubts:
                 continue

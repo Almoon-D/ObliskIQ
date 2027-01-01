@@ -486,7 +486,7 @@ class ReservationPlanner:
         pending = ZERO
         for stored in await self._worker.run(repo.intents_in_states, open_states):
             intent = stored.intent
-            if intent.mode is not mode or intent.terms.conversion:
+            if not mode.shares_book(intent.mode) or intent.terms.conversion:
                 continue
             busy.add(intent.conid)
             if intent.side is OrderSide.SELL and intent.reason == reason:
@@ -521,7 +521,9 @@ class ReservationPlanner:
         # capital, which is the reservation itself.
         before = view.investable + view.reserved
         allocation = await allocation_now(self._worker, self._settings, before, mode)
-        committed = await committed_now(self._worker, view, mode, today=today)
+        committed = await committed_now(
+            self._worker, view, mode, allocation.thesis_book, today=today
+        )
         budgets = {
             Sleeve.CORE: max(ZERO, allocation.core - committed),
             Sleeve.SATELLITE: allocation.satellite,

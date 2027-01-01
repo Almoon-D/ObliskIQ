@@ -97,6 +97,16 @@ class ExecutionMode(StrEnum):
     def rank(self) -> int:
         return list(ExecutionMode).index(self)
 
+    @property
+    def real_money(self) -> bool:
+        """Whether its orders go to the live account."""
+        return self in (ExecutionMode.LIVE_SMALL, ExecutionMode.LIVE)
+
+    def shares_book(self, other: ExecutionMode | None) -> bool:
+        """Whether both modes run one book: the two levels of the live account do, so what one
+        opened the other goes on managing (DECISIONS D243)."""
+        return other is not None and (self is other or (self.real_money and other.real_money))
+
 
 class Sleeve(StrEnum):
     """The part of the book an intent or a holding belongs to."""

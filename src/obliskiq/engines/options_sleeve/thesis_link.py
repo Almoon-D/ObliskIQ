@@ -27,6 +27,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 """
 
 from collections import Counter
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
@@ -133,12 +134,20 @@ class ThesisLink:
         return min(investable * self._budget_share, book_capital)
 
     def status(
-        self, store: Store, *, as_of: date, investable: Decimal, book_capital: Decimal
+        self,
+        store: Store,
+        *,
+        as_of: date,
+        investable: Decimal,
+        book_capital: Decimal,
+        pending: Sequence[Decimal] = (),
     ) -> SleeveStatus:
         """The pool on ``as_of``: the budget, the penalty balance, the commitments, what is
-        left."""
+        left. ``pending``: the premium of each option chosen whose position is not open yet."""
         return PenaltyLedger(store, self._settings).status(
-            budget=self.budget(investable=investable, book_capital=book_capital), as_of=as_of
+            budget=self.budget(investable=investable, book_capital=book_capital),
+            as_of=as_of,
+            pending=sum(pending, ZERO),
         )
 
     # ── the choice ──
@@ -152,9 +161,12 @@ class ThesisLink:
         investable: Decimal,
         book_capital: Decimal,
         spendable: Decimal,
+        pending: Sequence[Decimal] = (),
     ) -> Chosen | list[Finding]:
         """The contract ``thesis`` is held as on ``as_of``, or why none is bought. A permanent
-        finding says the instrument has no options to buy at all."""
+        finding says the instrument has no options to buy at all. ``pending``: the premium of
+        each option already chosen whose position is not open yet, this cycle's among them: each
+        takes its part of the pool and of the positions the sleeve may hold (DECISIONS D243)."""
         conid = thesis.instrument.conid
         symbol = thesis.instrument.symbol
         declared = None if conid is None else self._settings.universe.pinned(conid)
@@ -167,7 +179,13 @@ class ThesisLink:
                     permanent=True,
                 )
             ]
-        status = self.status(store, as_of=as_of, investable=investable, book_capital=book_capital)
+        status = self.status(
+            store,
+            as_of=as_of,
+            investable=investable,
+            book_capital=book_capital,
+            pending=pending,
+        )
         activation = thesis_activation(
             book_capital=book_capital, available=status.available if book_capital > ZERO else None
         )
@@ -189,7 +207,7 @@ class ThesisLink:
         pool = Pool(
             affordability=affordability,
             affordability_gap=None,
-            open_positions=len(options_repo.open_positions(store, as_of=as_of)),
+            open_positions=len(options_repo.open_positions(store, as_of=as_of)) + len(pending),
             open_positions_gap=None,
         )
         book = CandidateBook(store, self._settings, self._calendars)
