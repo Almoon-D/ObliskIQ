@@ -20,6 +20,7 @@ from obliskiq.decision.thesis_intake import ThesisIntake
 from obliskiq.domain.orders import ExecutionMode, IntentRole, IntentState
 from obliskiq.domain.share_change import ShareDoubt
 from obliskiq.domain.thesis import Thesis, ThesisState
+from obliskiq.execution.instruments import UniverseDirectory
 from obliskiq.orchestration.parts import build_capital
 from obliskiq.store import orders as repo
 from obliskiq.store import share_changes as change_repo
@@ -193,6 +194,23 @@ async def test_a_share_that_may_still_trade_is_kept(
     assert (await decide(s)).action == "hold"
     assert (await idea(s)).state is ThesisState.ACTIVE
     assert s.notifier.alerts("shares.ended") == []
+
+
+async def test_a_share_nothing_describes_is_kept(make: Any, shipped_settings: ObliskConfig) -> None:
+    s = await holding(make, shipped_settings)
+    retire(s)
+    s.clock.wall.now = WEDNESDAY
+    await s.rig.heartbeat_reconciled()
+    ended = EndedContracts(
+        s.path.settings,
+        capital=build_capital(s.path.settings, s.path, now=s.clock.now).capital,
+        secdef=s.path.client.secdef,
+        calendars=s.path.calendars,
+        directory=UniverseDirectory([]),
+        worker=s.path.worker,
+        now=s.clock.now,
+    )
+    assert await ended.settle(ExecutionMode.SHADOW) == []
 
 
 async def test_the_brokers_book_is_never_touched(make: Any, shipped_settings: ObliskConfig) -> None:

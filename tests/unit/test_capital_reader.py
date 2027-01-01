@@ -16,7 +16,7 @@ import respx
 from capital_rig import capital_parts, make_rebalancer, store_close
 from fake_broker import EURUSD, FakeBroker
 from order_rig import build_rig, spec, terms
-from service_rig import EMIM, IBGM, SERVICE_VENUES, skeleton_market
+from service_rig import EMIM, IBGM, IWDA, SERVICE_VENUES, skeleton_market
 
 from obliskiq.calendars.service import Calendars
 from obliskiq.capital.managed import CapitalView
@@ -267,6 +267,27 @@ async def test_a_holding_with_no_price_at_all_leaves_the_book_without_a_value(ri
     assert isinstance(view, CapitalView)
     assert (view.apart, view.aged) == ("a held position has no price: EMIM", ())
     assert view.holdings[0].value is None  # never counted at nothing as if it had been lost
+
+
+async def test_a_mark_in_a_currency_without_a_rate_values_nothing(rig: Any) -> None:
+    """IBKR marks the position in Swiss francs, which the account's ledger gives no rate for."""
+    await bought(rig, EMIM, "2", "46", mode=PAPER)
+    del rig.broker.quotes[EMIM]
+    rig.broker.marks[EMIM] = D("46")
+    held, _ = rig.broker.positions[EMIM]
+    rig.broker.positions[EMIM] = (held, "CHF")
+    view = await read(rig)
+    assert isinstance(view, CapitalView)
+    assert (view.apart, view.aged) == ("a held position has no price: EMIM", ())
+
+
+async def test_a_stored_close_in_a_currency_without_a_rate_values_nothing(rig: Any) -> None:
+    await bought(rig, IWDA, "1", "146", mode=SHADOW)
+    await rig.store(store_close, IWDA, 146.5, NOW.date())
+    del rig.broker.quotes[IWDA]
+    del rig.broker.quotes[EURUSD]
+    rig.broker.cash = {"EUR": (D(10000), None)}
+    assert await read(rig, SHADOW) == "the book's cash in a foreign currency cannot be valued"
 
 
 async def test_an_unreadable_account_or_nav_manages_nothing(rig: Any) -> None:

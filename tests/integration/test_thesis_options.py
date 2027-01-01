@@ -769,17 +769,19 @@ async def test_an_expired_option_waits_for_the_close_it_is_settled_on(
 async def test_an_expired_option_is_settled_on_the_shares_it_was_written_on(
     make: Any, shipped_settings: ObliskConfig
 ) -> None:
-    """Two for one before the expiry: SPY closes at 215.25, which is 430.50 of its old shares."""
+    """Two for one before the expiry: SPY closes at 215.25, which is 430.50 of its old shares. A
+    split before the option was bought is in its strike already."""
     s = await started(make, shipped_settings)
     chosen = await expired(s, 215.25)
     split = datetime(2027, 1, 15, 23, 0, tzinfo=UTC)
-    await s.rig.store(
-        change_repo.insert_change,
-        ShareChange(
-            conid=SPY, new_shares=2, old_shares=1, last_session=split.date(), effective_at=split,
-            recorded_at=split, price_after=D(250), recorded_by="test", detail="a split",
-        ),
-    )  # fmt: skip
+    for at, new in ((datetime(2026, 9, 1, 23, 0, tzinfo=UTC), 5), (split, 2)):
+        await s.rig.store(
+            change_repo.insert_change,
+            ShareChange(
+                conid=SPY, new_shares=new, old_shares=1, last_session=at.date(), effective_at=at,
+                recorded_at=at, price_after=D(250), recorded_by="test", detail="a split",
+            ),
+        )  # fmt: skip
     doubt = ShareDoubt(
         conid=SPY, kind="jump", opened_at=split, session=split.date(), close=D(250), detail="x"
     )
@@ -789,6 +791,21 @@ async def test_an_expired_option_is_settled_on_the_shares_it_was_written_on(
     assert only(await cycle(s)).reason == "ended"
     (graded,) = await s.rig.store(thesis_repo.grades, as_of=date(2027, 4, 19))
     assert graded.exit_price == D(str(chosen.strike)) - D("430.5")
+
+
+async def test_an_expired_option_with_no_close_up_to_its_expiry_waits(
+    make: Any, shipped_settings: ObliskConfig
+) -> None:
+    """Its underlying's stored closes all came after it expired: none says what it was worth."""
+    s = await started(make, shipped_settings)
+    await expired(s, 430.5, on=FAR + timedelta(days=1))
+    await s.rig.store(
+        lambda store: store.execute(
+            "DELETE FROM bars WHERE conid = ? AND session_date <= ?", (SPY, FAR.isoformat())
+        )
+    )
+    assert only(await cycle(s)).action != "close"
+    assert s.notifier.alerts("shares.ended") == []
 
 
 async def test_the_scaled_exit_sells_half_a_block_once_and_one_contract_runs_whole(
