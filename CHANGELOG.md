@@ -21,6 +21,26 @@ copies the grades; no stored figure changes.
 - Options held or lost in the simulated book no longer take money from the paper or the live book's options.
 - A trade IBKR lists after a green check of the account is no longer reported as a mismatch.
 
+## [1.32.0] - 2027-01-01
+
+The live account gets a store of its own, started from the paper account's (D246). Nothing here turns on real money.
+Migration 036 (two new tables; nothing held changes).
+
+### Added
+
+- `obliskiq live start --to <directory>`: builds the live account's store with the market's data, the ideas and their
+  record, and none of the paper account's orders, positions, cash or taxes. Without `--confirm` it only says what it would
+  do. The paper account's store is never written.
+- `obliskiq live evidence --to <directory>`: reads the paper account's record again into it.
+- On that store the gate goes from shadow to the small real-money level, and after a forced stop back to the level it left.
+
+### Changed
+
+- The gate asks for its days, weeks or months clean in a row, the latest ones. One old failure no longer closes the next
+  level for good; a new one starts the count again.
+- A stand-down held by the `FORCED_SHADOW` file is written in the audit at the next heartbeat, not at the next upgrade.
+- Real money refuses any store not started for it, and the paper account refuses the live one's.
+
 ## [1.31.2] - 2027-01-01
 
 Two readings that never arrived (D245). No migration.

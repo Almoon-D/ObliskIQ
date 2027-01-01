@@ -36,7 +36,6 @@ from ..jurisdiction.eligibility_policies import ELIGIBILITY_POLICIES
 from ..jurisdiction.profile import JurisdictionProfile
 from ..quant.costs import CostBook
 from ..store import open_store
-from ..store import orders as orders_repo
 from ..store.worker import StoreWorker
 from ..util.http import RetryPolicy
 from ..util.timeutil import utc_now
@@ -50,7 +49,7 @@ from .flatten import Flattener
 from .instruments import UniverseDirectory, describe_pinned
 from .killswitch import KillSwitch
 from .ledger import StoreClearanceLedger
-from .modes import Modes, paper_store
+from .modes import Modes, Profile, wrong_store
 from .pretrade import PretradeGate
 from .pricing import Pricer
 from .protective import ProtectiveManager
@@ -271,11 +270,11 @@ def assemble(
     )
 
 
-def _own_store(settings: ObliskConfig, data_dir: Path) -> None:
-    """Refuse a store of test money for the live account, before anything is asked of IBKR: its
-    collections would file the live account's trades and cash beside the paper's."""
+def _own_store(settings: ObliskConfig, data_dir: Path, profile: Profile) -> None:
+    """Refuse one account's store for the other, before anything is asked of IBKR: its
+    collections would file the one's trades and cash beside the other's."""
     with open_store(settings, data_dir) as store:
-        refusal = paper_store(orders_repo.paper_account_orders(store))
+        refusal = wrong_store(store, profile)
     if refusal is not None:
         raise ExecutionError(refusal)
 
@@ -309,8 +308,7 @@ async def open_order_path(
     account_id = env.ibkr_account_id.get_secret_value() if env.ibkr_account_id else ""
     guard = AccountGuard(account_id, env.ibkr_profile, tuple(ibkr.paper_account_prefixes))
     guard.check_prefix()
-    if env.ibkr_profile == "live":
-        await asyncio.to_thread(_own_store, settings, data_dir)
+    await asyncio.to_thread(_own_store, settings, data_dir, env.ibkr_profile)
     if transport is None:
         transport = build_transport(env, settings, data_dir=data_dir, login_driver=login_driver)
     session = BrokerSession(

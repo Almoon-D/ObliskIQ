@@ -5080,6 +5080,24 @@ name waits); paper tests of the local exchanges as proof (paper sold us an India
 
 Rejected: dropping the guard for FRED's rates; a second publisher for 22 inflations (22 rules to keep).
 
+## The live account's own store (2027-01-01)
+
+### D246 · Real money starts on a store made from the paper account's, and has a way back from shadow (§5.12, §5.19; amends D170, D172, D243)
+
+- **The gap D243 left:** the ladder read its evidence from the store it runs on, and real money refuses the paper one.
+- **A copy by list.** `live start` copies the market's data, the ideas and the forward records into a new store and leaves
+  every record of the paper account. Each table is named in one list or the other; an unnamed one stops the copy.
+- **The paper record travels as the gate's own reading,** dated, and expires after 30 days; the exam is read from the
+  repository as before. Ideas open on paper end in the new store: their positions are not there.
+- **Five clean trading days of shadow on the live account come first,** and can run beside the paper weeks.
+- **Back after a stand-down** to the level it left, after one clean whole day, the breaker reset and the owner's command:
+  another eight weeks on paper would say nothing about a book that is already real.
+- **Clean means the latest stretch in a row,** as §5.19 says of shadow. Counting since ever closed the level for good after
+  one failed run, and putting the mode down and up again emptied the count anyway.
+
+Rejected: one store with the account as a column (every read would need it, and one that forgets mixes the accounts);
+copying everything and deleting (a missed table would be found in the tax record); carrying the verdict alone, unread.
+
 ## Faults of the book left open (2027-01-01)
 
 ### D247 · A holding without a price, and one without a contract, no longer stop the book (§5.5, §5.6, §5.12, §5.15, §5.16; amends D110, D157, D167, D219)
