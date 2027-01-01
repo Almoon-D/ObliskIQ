@@ -128,7 +128,8 @@ class ExamReading(DomainModel):
     """What a locked exam of the analyst's models read of one of them (three readings, H19's and
     H20's), as ``research/pattern_registry.yaml`` records it. ``theta`` is the registration's: the
     effect that pays for its own trading. ``beats_fund`` is whether the model's favourites beat the
-    world fund, for an exam that asks it (H20); ``None`` for one that does not."""
+    world fund, for an exam that asks it: in H20, by both its comparisons, its own and the one on
+    those chosen on their day (DECISIONS D242). ``None`` for one that does not."""
 
     exam: NonEmptyText
     model_id: NonEmptyText
@@ -142,7 +143,7 @@ class ExamReading(DomainModel):
     def passed(self) -> bool:
         """Whether the model may trade real money by it: it adds something, the estimate reaches
         what pays for it (DECISIONS D232) and, where the exam asks, its favourites beat the world
-        fund (DECISIONS D235)."""
+        fund (DECISIONS D235, D242)."""
         return (
             self.reading == "go_on"
             and self.estimate is not None

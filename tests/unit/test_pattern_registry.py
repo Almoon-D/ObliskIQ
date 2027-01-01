@@ -12,6 +12,7 @@ from pathlib import Path
 import yaml
 
 from obliskiq.research.registry import file_sha256
+from obliskiq.scoreboard.rules import READING_FUND_PATH, load_locked_fund
 
 LIFECYCLE = {"idea", "pre-registered", "tested", "shadow", "active", "retired"}
 NEEDS = {"shadow": "grading", "retired": "result", "idea": "data_needed"}
@@ -44,6 +45,13 @@ def test_every_named_file_exists_and_every_lock_matches(repo_root):
             prereg = repo_root / pattern["preregistration"]
             assert lock["file"] == prereg.name
             assert lock["sha256"] == file_sha256(prereg)
+
+
+def test_a_second_registration_of_an_entry_is_locked_too(repo_root):
+    """H20's second comparison with the world fund (DECISIONS D242)."""
+    second = [p["fund_known_then"] for p in entries(repo_root) if "fund_known_then" in p]
+    assert [(repo_root / path) for path in second] == [repo_root / READING_FUND_PATH]
+    load_locked_fund(repo_root / second[0])
 
 
 def test_a_tested_entry_states_its_outcome(repo_root):

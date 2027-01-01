@@ -276,6 +276,8 @@ patterns:
     status: pre-registered
     preregistration: research/preregistrations/analyst-reads-events.md
     lock: research/preregistrations/analyst-reads-events.lock
+    # Its favourites against the world fund, chosen on their day: real money needs it too (D242).
+    fund_known_then: research/preregistrations/analyst-reads-events-forward.md
   - id: options-for-theses
     hypothesis: H8
     title: A long option against the same thesis held in its underlying

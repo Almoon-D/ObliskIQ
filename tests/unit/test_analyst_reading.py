@@ -16,11 +16,12 @@ import shutil
 import sqlite3
 import subprocess
 import sys
-from collections.abc import AsyncIterator, Callable, Iterator
+from collections.abc import AsyncIterator, Callable, Iterator, Sequence
 from contextlib import asynccontextmanager
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import httpx
@@ -42,6 +43,7 @@ from reading_rig import (
     about,
     asked,
     build,
+    forward_spec,
     is_memory,
     oracle,
     quota,
@@ -70,26 +72,31 @@ from obliskiq.errors import ReplayRefusedError, StoreError
 from obliskiq.research.decide import Outcome
 from obliskiq.research.patterns import REGISTRY_PATH, RegistryError
 from obliskiq.research.prereg import load_any
+from obliskiq.research.prereg_forward_fund import ForwardFundSpec
 from obliskiq.research.prereg_reading import FACTS, KINDS, AnalystReadingSpec
 from obliskiq.research.replay.grade import StockCosts
+from obliskiq.research.replay.probe import QuarterRecall
 from obliskiq.research.replay.read_exam import (
     BAR,
     Closes,
     Figure,
     FundYardstick,
     Graded,
+    Grader,
     GroupResult,
+    KnownThen,
     Made,
     Reading,
     Statistic,
     Why,
-    average_ranks,
     less_fund,
     make_reading,
     outcome_of,
     read,
 )
-from obliskiq.research.replay.read_panel import HorizonPath
+from obliskiq.research.replay.read_forward import Answered, picked
+from obliskiq.research.replay.read_measure import FIFTH, INDUSTRY_EVENTS, average_ranks
+from obliskiq.research.replay.read_panel import NEW, HorizonPath, Priced
 from obliskiq.research.replay.read_report import as_record, report_text
 from obliskiq.research.replay.read_run import (
     ALLOWANCE_TARGET,
@@ -125,7 +132,7 @@ from obliskiq.research.replay.read_sources import (
     outcomes,
 )
 from obliskiq.research.replay.sources import SOURCE, Loaded
-from obliskiq.scoreboard.rules import READING_PATH
+from obliskiq.scoreboard.rules import READING_FUND_PATH, READING_PATH
 from obliskiq.store import Store, open_replay_store
 from obliskiq.store import ranking as ranking_repo
 from obliskiq.store import reading as reading_repo
@@ -143,6 +150,11 @@ ALLOWANCE = f"{GEMINI}/models/{MODEL_ID}:generateContent"
 @pytest.fixture(scope="module")
 def spec(repo_root: Path) -> AnalystReadingSpec:
     return small_spec(repo_root)
+
+
+@pytest.fixture(scope="module")
+def forward(repo_root: Path) -> ForwardFundSpec:
+    return forward_spec(repo_root)
 
 
 @pytest.fixture(scope="module")
@@ -679,7 +691,7 @@ async def test_a_run_needs_its_events_fixed_and_their_texts(
 
 async def test_too_few_valid_answers_send_it_to_its_own_temperature_and_then_out(
     spec: AnalystReadingSpec, shipped_settings: ObliskConfig, folder: Path, store: Store,
-    files: Files,
+    files: Files, forward: ForwardFundSpec,
 ) -> None:  # fmt: skip
     allowed(store)
     said: list[str] = []
@@ -697,7 +709,7 @@ async def test_too_few_valid_answers_send_it_to_its_own_temperature_and_then_out
     state = exam_state(store, spec, MODEL_ID, "all")
     assert (state.setting, state.evaluable, state.left) == ("fallback", False, 0)
     assert unfinished(store, spec, MODEL_ID, "all") is None
-    made = make_reading(store, shipped_settings, spec, files=files, today=NOW.date())
+    made = make_reading(store, shipped_settings, spec, forward, files=files, today=NOW.date())
     assert (made.result.reading, made.result.why) == ("cannot_tell", "not_evaluable")
     text = report_text(made, spec, as_of=NOW.date())
     assert "The exam could not be given" in text
@@ -788,17 +800,18 @@ def test_the_measure_by_hand(spec: AnalystReadingSpec) -> None:
     assert Statistic(alike, spec).figure() is None
 
 
-def _explored(repo_root: Path) -> Any:
-    """The exploration's ``power.py``, whose hash the registration fixes, with its ``panel``."""
+def _explored(repo_root: Path, wanted: str = "power") -> Any:
+    """A module of the exploration whose hash a registration fixes, with those it imports."""
     home = repo_root / "research" / "explore" / "special_situations"
-    for name in ("panel", "power"):
+    for name in dict.fromkeys(("panel", "power", wanted)):
         found = importlib.util.spec_from_file_location(name, home / f"{name}.py")
         assert found is not None
         assert found.loader is not None
         module = importlib.util.module_from_spec(found)
         sys.modules[name] = module
         found.loader.exec_module(module)
-    del sys.modules["panel"], sys.modules["power"]
+    for name in {"panel", "power", wanted}:
+        del sys.modules[name]
     return module
 
 
@@ -866,6 +879,193 @@ def test_the_registered_numbers_are_the_exploration_s(repo_root: Path) -> None:
         unit = float(registered.statistic.excess_per_unit[group])
         assert float(registered.statistic.theta[group]) * unit == pytest.approx(0.036, abs=5e-4)
         assert BAR[group] * unit == pytest.approx(power.EFFECTS["bar_best_eight"], abs=1.5e-3)
+
+
+# ── the favourites chosen on their day ──
+
+
+def some_answers(n: int, seed: int) -> list[Answered]:
+    """Events over half a year with missing facts, ties, industries of every size and new shares
+    that first trade weeks after their filing."""
+    rng = random.Random(seed)
+    made = []
+    for place in range(n):
+        facts = {fact: rng.gauss(0, 1) for fact in FACTS if fact == "traded" or rng.random() > 0.1}
+        kind = rng.choice(KINDS)
+        filed = date(2026, 1, 5) + timedelta(days=rng.randrange(190))
+        row = graded(
+            place, round(rng.gauss(0.5, 0.1), 2), 0.0, filed=filed, kind=kind, facts=facts,
+            sic=rng.choice(["3571", "2834", "7372", "2860", "", "100"]),
+        )  # fmt: skip
+        later = timedelta(days=rng.randrange(1, 40) if kind in ("spin", "exit") else 1)
+        made.append(Answered(row.event, row.p, filed + later))
+    return made
+
+
+def test_the_favourites_chosen_on_their_day_are_the_registered_ones(repo_root: Path) -> None:
+    explored = _explored(repo_root, "forward")
+    registered = load_any(repo_root / READING_FUND_PATH).spec  # type: ignore[union-attr]
+    assert isinstance(registered, ForwardFundSpec)
+    rule = registered.rule
+    code = (repo_root / rule.code).read_bytes()
+    assert hashlib.sha256(code).hexdigest() == rule.sha256
+    assert (rule.least_events, rule.industry_events) == (explored.LEAST, INDUSTRY_EVENTS)
+    assert (explored.FIFTH, explored.INDUSTRY_EVENTS) == (FIFTH, INDUSTRY_EVENTS)
+    rows = some_answers(260, 7)
+    names = {"last_month": "month"}
+    theirs = explored.Forward(
+        [
+            {
+                "day": row.event.filed,
+                "entry": row.entry,
+                "kind": row.event.kind,
+                "sic": row.event.sic,
+                **{names.get(fact, fact): value for fact, value in row.event.facts.items()},
+            }
+            for row in rows
+        ]
+    )
+    expected = np.flatnonzero(theirs.picks(np.array([[row.p for row in rows]]))[0]).tolist()
+    found = picked(rows, rule)
+    assert found == expected
+    assert 20 < len(found) < 45  # about a fifth of those that came after the first hundred
+
+
+def test_nothing_that_comes_later_changes_a_pick(forward: ForwardFundSpec) -> None:
+    """Every later answer, fact, kind and event changed, and later events added or gone."""
+    rows = some_answers(200, 11)
+    day = date(2026, 4, 15)
+
+    def by_then(answered: list[Answered]) -> set[int]:
+        return {
+            answered[n].event.cik
+            for n in picked(answered, forward.rule)
+            if (known := answered[n].known_on) is not None and known <= day
+        }
+
+    def later(row: Answered) -> bool:
+        return row.known_on is not None and row.known_on > day
+
+    def turned(row: Answered) -> Answered:
+        kind = row.event.kind if row.event.kind in NEW else "sale"  # a new share's day is its own
+        event = dataclasses.replace(row.event, kind=kind, sic="9999", facts={"value": 9.0})
+        return Answered(event, 0.95, row.entry)
+
+    before = by_then(rows)
+    assert len(before) > 5
+    assert by_then([turned(row) if later(row) else row for row in rows]) == before
+    assert by_then([row for row in rows if not later(row)]) == before
+    assert by_then(rows[::-1]) == before
+    whole = {rows[n].event.cik for n in picked(rows, forward.rule)}
+    assert whole > before
+
+
+def test_a_new_share_is_known_at_its_first_close_and_few_events_pick_nothing(
+    forward: ForwardFundSpec,
+) -> None:
+    rows = some_answers(200, 13)
+    spun = next(n for n, row in enumerate(rows) if row.event.kind == "spin")
+    entry = rows[spun].entry
+    assert entry is not None
+    assert rows[spun].known_on == entry > rows[spun].event.filed
+    rows[spun] = dataclasses.replace(rows[spun], p=1.0)
+    assert spun in picked(rows, forward.rule)
+    rows[spun] = dataclasses.replace(rows[spun], entry=None)  # it never had a close to buy at
+    assert spun not in picked(rows, forward.rule)
+
+
+def test_too_few_events_known_pick_nothing_and_then_the_greatest_fifth_does(
+    forward: ForwardFundSpec,
+) -> None:
+    """All on one day and alike but for their answers."""
+    least = forward.rule.least_events
+    rows = [
+        Answered(graded(n, 0.3 + n / 100, 0.0).event, 0.3 + n / 100, None) for n in range(least)
+    ]
+    assert picked(rows[1:], forward.rule) == []
+    assert picked(rows, forward.rule) == list(range(least - least // FIFTH, least))
+
+
+def test_the_second_comparison_with_the_fund_by_hand(
+    spec: AnalystReadingSpec, forward: ForwardFundSpec, shipped_settings: ObliskConfig,
+    store: Store, tmp_path: Path,
+) -> None:  # fmt: skip
+    """Twenty events alike but for their answers, then ten more: every other one is the best so
+    far, so each of those five is a pick, on a fund and a euro that do not move."""
+    files = Files(tmp_path)
+    for symbol in ("EUNL.DE", "EURUSD=X"):
+        path = files.closes(symbol)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("2025-01-02,1.0\n")
+    days = [
+        "05-12",
+        "05-20",
+        "05-26",
+        "05-28",
+        "06-09",
+        "06-12",
+        "06-20",
+        "06-25",
+        "07-07",
+        "07-09",
+    ]
+    gained = {20: 0.10, 22: 0.0, 24: 0.30, 28: 0.04}
+    events, priced, answers = [], {}, {}
+    for n in range(30):
+        day = date(2025, 3, 3) if n < 20 else date.fromisoformat(f"2025-{days[n - 20]}")
+        p = (0.9 if n % 2 == 0 else 0.1) if n >= 20 else 0.4 - n / 100
+        row = graded(n, p, math.log1p(gained.get(n, -0.5)), filed=day, event_id=n + 1)
+        events.append(row.event)
+        answers[n + 1] = p
+        priced[n + 1] = Priced("gone", "X", 5.0, row.entry, {}, {65: row.path})
+
+    def compared(missing: int | None = None, recalls: Sequence[QuarterRecall] = ()) -> GroupResult:
+        held = dict(priced)
+        if missing is not None:
+            held[missing + 1] = dataclasses.replace(held[missing + 1], paths={})
+        prices: Any = SimpleNamespace(sessions=[])
+        grader = Grader(
+            store, shipped_settings, spec, forward, files=files, priced=held, prices=prices
+        )
+        return grader.grade(
+            "all", ExamState("first", evaluable=True, answers=answers), events, recalls,
+            model_id=MODEL_ID, unpriced=0, asked_on=None,
+        )  # fmt: skip
+
+    # Event 0 is the best of the first twenty, with 1 to 3: picks too, each at half its money.
+    found = compared().known_then
+    assert found is not None
+    lost = [-0.5] * 4
+    gaps = [*lost, 0.10, 0.0, 0.30, -0.5, 0.04]
+    assert (found.picks, found.graded, found.enough) == (9, 9, True)
+    assert found.gross == pytest.approx(sum(gaps) / 9)
+    assert found.net == pytest.approx(found.gross - 0.02)
+    months = (-0.5, 0.05, -0.1, 0.04)
+    assert found.by_month == pytest.approx(sum(months) / 4 - 0.02)
+    assert found.since_release == (pytest.approx((0.30 - 0.5 + 0.04) / 3 - 0.02), 3)
+    assert [(net, priced) for _, net, priced in found.by_size] == [(None, 0), (None, 0)]
+    assert not found.beats
+
+    # A quarter it remembers: its picks do not count, and its answers go on being compared with.
+    def recalled(*quarters: str) -> list[QuarterRecall]:
+        return [QuarterRecall(MODEL_ID, quarter, 12, 12, 12, 0.5, 0.0001) for quarter in quarters]
+
+    later = compared(recalls=recalled("2025Q1")).known_then
+    assert later is not None
+    assert (later.picks, later.graded) == (5, 5)
+    assert later.net == pytest.approx((0.10 + 0.30 - 0.5 + 0.04) / 5 - 0.02)
+    # One in five without an outcome is too many: whatever the rest made, it does not beat it.
+    cut = compared(missing=26, recalls=recalled("2025Q1")).known_then
+    assert cut is not None
+    assert (cut.picks, cut.graded, cut.enough) == (5, 4, False)
+    assert cut.net == pytest.approx(0.11 - 0.02)
+    assert not cut.beats
+    summer = compared(recalls=recalled("2025Q1", "2025Q2")).known_then
+    assert summer is not None
+    assert (summer.picks, summer.enough, summer.beats) == (1, True, True)
+    assert summer.net == pytest.approx(0.02)
+    # None of its picks with an outcome: nothing to compare.
+    assert compared(missing=28, recalls=recalled("2025Q1", "2025Q2")).known_then is None
 
 
 def test_the_fund_s_side_in_euros() -> None:
@@ -958,13 +1158,13 @@ async def run(
 
 async def test_nothing_is_shown_before_its_time(
     spec: AnalystReadingSpec, shipped_settings: ObliskConfig, folder: Path, store: Store,
-    files: Files,
+    files: Files, forward: ForwardFundSpec,
 ) -> None:  # fmt: skip
     """Before the last event is asked, before its day, and before the outcomes are over."""
     allowed(store)
 
     def made(today: date) -> Made:
-        return make_reading(store, shipped_settings, spec, files=files, today=today)
+        return make_reading(store, shipped_settings, spec, forward, files=files, today=today)
 
     with pytest.raises(ReplayRefusedError, match="36 memory questions and 121 events"):
         made(NOW.date())
@@ -995,12 +1195,12 @@ async def test_nothing_is_shown_before_its_time(
 
 async def test_a_model_that_knows_goes_on_twice_and_the_first_report_says_nothing_by_size(
     spec: AnalystReadingSpec, shipped_settings: ObliskConfig, folder: Path, store: Store,
-    files: Files,
+    files: Files, forward: ForwardFundSpec,
 ) -> None:  # fmt: skip
     allowed(store)
     answer = model_that(lambda _: 0.95, store, files, spec)
     service = await run(shipped_settings, spec, folder, answer)
-    first = make_reading(store, shipped_settings, spec, files=files, today=NOW.date())
+    first = make_reading(store, shipped_settings, spec, forward, files=files, today=NOW.date())
     result = first.result
     assert (result.group, result.reading, result.why) == ("all", "go_on", "adds")
     assert first.again is None
@@ -1010,6 +1210,11 @@ async def test_a_model_that_knows_goes_on_twice_and_the_first_report_says_nothin
     assert result.fund is not None
     assert result.fund.beats
     assert result.fund.gross - result.fund.net == pytest.approx(0.02)
+    then = result.known_then
+    assert then is not None
+    assert then.beats
+    assert 0 < then.shared <= then.picks == then.graded < result.fund.picks + 5
+    assert then.gross - then.net == pytest.approx(0.02)
     assert [size for size, _, priced in result.fund.by_size] == [Decimal(345), Decimal(10000)]
     assert result.beside.keys() == {20, 130}
     kinds = {kind.kind: kind for kind in result.kinds}
@@ -1019,7 +1224,7 @@ async def test_a_model_that_knows_goes_on_twice_and_the_first_report_says_nothin
     assert "the first reading" in text
     assert "all: Go on" not in text
     assert "companies of every kind: Go on" in text
-    assert "**they beat the fund.**" in text
+    assert text.count("**they beat the fund.**") == 2
     assert "This does not say that it beats an index fund" in text
     assert "D62's outcome: sufficient." in text
     assert "spin-offs (1): too few to say anything" in text
@@ -1038,21 +1243,28 @@ async def test_a_model_that_knows_goes_on_twice_and_the_first_report_says_nothin
     assert before > len(service.requests) > 0
     with pytest.raises(ReplayRefusedError, match="the second reading is made from 2026-03-09"):
         make_reading(
-            store, shipped_settings, spec, files=files, today=SECOND_READ - timedelta(days=1)
+            store,
+            shipped_settings,
+            spec,
+            forward,
+            files=files,
+            today=SECOND_READ - timedelta(days=1),
         )
-    second = make_reading(store, shipped_settings, spec, files=files, today=NOW.date())
+    second = make_reading(store, shipped_settings, spec, forward, files=files, today=NOW.date())
     assert (second.result.group, second.result.reading) == ("small", "go_on")
     small = chosen(reading_repo.events(store, spec.id, "first", "second"), spec, "small")
     assert second.result.asked == len(small)
     assert second.again is not None
     assert second.again.figure == result.figure  # the same events, on the same closes
+    assert second.again.known_then == result.known_then
     text = report_text(second, spec, as_of=NOW.date())
     assert "small companies alone: Go on" in text
     assert "Companies of all sizes again" in text
+    assert f"Chosen on their day, against the world fund: {then.net:+.1%} a pick" in text
     reading_repo.record_report(store, spec.id, as_record(second, spec, as_of=NOW.date()))
     assert due_group(store, spec) is None
     with pytest.raises(ReplayRefusedError, match="both readings are made"):
-        make_reading(store, shipped_settings, spec, files=files, today=NOW.date())
+        make_reading(store, shipped_settings, spec, forward, files=files, today=NOW.date())
     service = Service(whole)
     async with reading(shipped_settings, spec, folder, service) as reader:
         assert (await reader.run()).over == "both readings are made: nothing is left to ask"
@@ -1061,7 +1273,7 @@ async def test_a_model_that_knows_goes_on_twice_and_the_first_report_says_nothin
 
 async def test_a_model_wrong_on_purpose_stops_and_one_that_remembers_does_not_go_on(
     spec: AnalystReadingSpec, shipped_settings: ObliskConfig, folder: Path, store: Store,
-    files: Files,
+    files: Files, forward: ForwardFundSpec,
 ) -> None:  # fmt: skip
     allowed(store)
     before = [(e.filed, e.company) for e in asked_events(store, spec) if e.filed < RELEASED]
@@ -1076,7 +1288,9 @@ async def test_a_model_wrong_on_purpose_stops_and_one_that_remembers_does_not_go
         return says(round(1 - said["p_beats"], 3))
 
     await run(shipped_settings, spec, folder, turned)
-    result = make_reading(store, shipped_settings, spec, files=files, today=NOW.date()).result
+    result = make_reading(
+        store, shipped_settings, spec, forward, files=files, today=NOW.date()
+    ).result
     assert result.since_release is not None
     assert result.before_release is not None
     assert result.since_release < 0 < result.before_release
@@ -1085,7 +1299,7 @@ async def test_a_model_wrong_on_purpose_stops_and_one_that_remembers_does_not_go
 
 async def test_a_quarter_it_remembers_is_left_out_and_its_result_stays_beside(
     spec: AnalystReadingSpec, shipped_settings: ObliskConfig, folder: Path, store: Store,
-    files: Files,
+    files: Files, forward: ForwardFundSpec,
 ) -> None:  # fmt: skip
     allowed(store)
     rose = {(q.ticker, q.sheet_date.isoformat()): q for q in reading_repo.questions(store, spec.id)}
@@ -1103,7 +1317,9 @@ async def test_a_quarter_it_remembers_is_left_out_and_its_result_stays_beside(
         return reply(json.dumps({"answers": answers}))
 
     await run(shipped_settings, spec, folder, answer)
-    result = make_reading(store, shipped_settings, spec, files=files, today=NOW.date()).result
+    result = make_reading(
+        store, shipped_settings, spec, forward, files=files, today=NOW.date()
+    ).result
     assert result.trimmed == ("2025Q1",), result.recalls
     assert result.kept < result.graded
     assert result.untrimmed is not None
@@ -1119,7 +1335,7 @@ async def test_a_quarter_it_remembers_is_left_out_and_its_result_stays_beside(
 
 async def test_too_many_events_without_an_answer_decide_nothing(
     spec: AnalystReadingSpec, shipped_settings: ObliskConfig, folder: Path, store: Store,
-    files: Files,
+    files: Files, forward: ForwardFundSpec,
 ) -> None:  # fmt: skip
     allowed(store)
     knowing = model_that(lambda _: 0.95, store, files, spec)
@@ -1134,7 +1350,9 @@ async def test_too_many_events_without_an_answer_decide_nothing(
         return knowing(request)
 
     await run(shipped_settings, spec, folder, answer)
-    result = make_reading(store, shipped_settings, spec, files=files, today=NOW.date()).result
+    result = make_reading(
+        store, shipped_settings, spec, forward, files=files, today=NOW.date()
+    ).result
     assert (result.reading, result.why) == ("cannot_tell", "few_graded")
     assert result.asked - result.answered == len(mute)
     assert result.figure is not None  # it is still reported
@@ -1142,7 +1360,7 @@ async def test_too_many_events_without_an_answer_decide_nothing(
 
 async def test_the_cost_model_s_round_trip_by_the_size_of_the_idea(
     spec: AnalystReadingSpec, shipped_settings: ObliskConfig, folder: Path, store: Store,
-    files: Files, monkeypatch: pytest.MonkeyPatch,
+    files: Files, forward: ForwardFundSpec, monkeypatch: pytest.MonkeyPatch,
 ) -> None:  # fmt: skip
     allowed(store)
     listed = [made for made in world().companies.values() if made.listed]
@@ -1184,11 +1402,15 @@ async def test_the_cost_model_s_round_trip_by_the_size_of_the_idea(
         return knowing(request)
 
     await run(shipped_settings, spec, folder, answer)
-    fund = make_reading(store, shipped_settings, spec, files=files, today=NOW.date()).result.fund
+    fund = make_reading(
+        store, shipped_settings, spec, forward, files=files, today=NOW.date()
+    ).result.fund
     assert fund is not None
     (_, little, priced), (_, large, _) = fund.by_size
     monkeypatch.setattr(StockCosts, "round_trip", lambda *_, **__: 0.0)
-    free = make_reading(store, shipped_settings, spec, files=files, today=NOW.date()).result.fund
+    free = make_reading(
+        store, shipped_settings, spec, forward, files=files, today=NOW.date()
+    ).result.fund
     assert free is not None
     _, before, _ = free.by_size[0]
     assert little is not None
@@ -1254,24 +1476,49 @@ def test_what_each_reading_proposes(spec: AnalystReadingSpec) -> None:
     beats = FundYardstick(-0.02, 0.05, 0.03, 480, ((Decimal(345), None, 0),))
     trails = dataclasses.replace(beats, gross=0.01, net=-0.01)
     low = Figure(0.09, 0.05, 0.13, 2400, 20)
-    assert "Real money then follows the steps the ROADMAP gives" in said(fund=beats)
-    assert "opens nothing for real money: its favourites do not beat the world fund." in said(
-        fund=trails
+    then = KnownThen(
+        picks=470, graded=465, shared=410, gross=0.04, net=0.02, by_month=0.01,
+        since_release=(0.03, 160), by_size=((Decimal(345), 0.001, 400),), enough=True,
+    )  # fmt: skip
+    behind = dataclasses.replace(then, gross=0.01, net=-0.01)
+    few = dataclasses.replace(then, graded=300, enough=False, since_release=(None, 0))
+    real = "Real money then follows the steps the ROADMAP gives"
+    passed = said(fund=beats, known_then=then)
+    assert real in passed
+    assert passed.count("**they beat the fund.**") == 2
+    assert "Of the 470 picks that count, 5 without an outcome and 410 in the fifth above" in passed
+    assert "With the same money each month: +1.0% after costs." in passed
+    assert "cannot be memory: +3.0% after costs (160 picks)." in passed
+    # Real money needs both comparisons: each alone opens nothing.
+    opens_nothing = "opens nothing for real money: "
+    assert opens_nothing + "its favourites do not beat the world fund." in said(
+        fund=trails, known_then=then
     )
+    for second in (behind, few, None):
+        text = said(fund=beats, known_then=second)
+        assert real not in text
+        assert opens_nothing + "those chosen on their day do not beat it." in text
+    short = said(fund=beats, known_then=few)
+    assert "Too many of the picks have no outcome for the comparison to count." in short
+    assert "cannot be memory: none." in short
+    assert "the comparison could not be made, which counts as not" in said(known_then=None)
     assert "The comparison with the world fund could not be made." in said(fund=None)
-    assert "**they do not beat the fund.**" in said(fund=trails)
-    both = said(figure=low, fund=trails)
-    assert "the estimate is under what pays for its trading and its favourites do not" in both
+    assert "**they do not beat the fund.**" in said(fund=trails, known_then=then)
+    both = said(figure=low, fund=trails, known_then=behind)
+    assert (
+        "the estimate is under what pays for its trading and its favourites do not beat the world "
+        "fund and those chosen on their day do not beat it." in both
+    )
     assert "**This model cannot reach the owner's 50 % a year.** That needs +7.1% a pick" in both
     assert "the interval does not rule it out, nor shows it." in said(
         figure=Figure(0.2, 0.1, 0.3, 9, 20)
     )
     assert "does not rule it out, and it is above it." in said(figure=Figure(0.3, 0.2, 0.4, 9, 20))
     assert "The second reading is still made" in said(reading="stop", why="ruled_out")
-    second = {"group": "small"}
-    assert "This model gets no slot" in said(reading="stop", why="ruled_out", **second)
+    small = {"group": "small"}
+    assert "This model gets no slot" in said(reading="stop", why="ruled_out", **small)
     assert "no new exam on this model unless the first one says otherwise" in said(
-        reading="cannot_tell", why="undecided", **second
+        reading="cannot_tell", why="undecided", **small
     )
     warm = said(state=ExamState("fallback", evaluable=True))
     assert "2440 asked, at the provider's own temperature, 10 without a valid answer" in warm
@@ -1450,4 +1697,10 @@ def test_the_command_refuses_too_few_calls_and_another_exam_s_key(
             status, out = command(*given, *step)
             assert status == 1
             assert "refused: H19 still asks with the same free key" in out
+        # Nothing is asked, loaded or read before its second comparison with the fund is locked.
+        (repository / READING_FUND_PATH).with_suffix(".lock").unlink()
+        for step in ((), ("--load",), ("--allowance",), ("--report",)):
+            status, out = command(*given, *step)
+            assert status == 1
+            assert "refused: analyst-reads-events-forward.md has no readable lock" in out
     del monkeypatch
