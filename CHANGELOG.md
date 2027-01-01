@@ -5,6 +5,16 @@ All notable changes to ObliskIQ are recorded here. The format follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Every version below 1.0.0 is a
 pre-release; the release workflow publishes each version's section as its release notes.
 
+## [1.37.3] - 2027-01-01
+
+Price steps of shares quoted in pence or agorot (D254). No migration.
+
+### Fixed
+
+- IBKR states a share's price steps in pounds or shekels even where it quotes it in pence or agorot; the bot took them for
+  the smaller unit. From GBP 10 a share in London, and for most in Tel Aviv, IBKR would have refused its limits and its
+  stops. Nothing was sent there: such purchases still wait for the owner's word.
+
 ## [1.37.2] - 2027-01-01
 
 Faults in how an order waits, found by crossing each state it can wait in with each thing that can change meanwhile

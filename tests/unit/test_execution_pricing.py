@@ -165,7 +165,7 @@ def test_a_share_in_a_fraction_waits_for_its_paper_round_trip(
 
 
 def test_a_limit_in_pounds_lands_on_a_whole_tick_of_a_tenth_of_a_penny(pricer: Pricer) -> None:
-    """The rules' ticks reach the pricer in the currency (``ibkr/units.py``)."""
+    """IBKR's rules state their ticks in the currency (``ibkr/units.py``)."""
     ticks = CENTS.model_copy(
         update={
             "price_magnifier": 100,
