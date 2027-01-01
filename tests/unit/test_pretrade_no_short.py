@@ -253,6 +253,24 @@ def test_the_store_position_takes_the_lowest_read_from_before_the_first_fill() -
     assert store_position([stale], [sold], STOCK) == Decimal(10)  # no earlier read to anchor
 
 
+def test_a_read_that_does_not_show_a_purchase_yet_holds_the_position_down_only_until_the_next() -> (
+    None
+):
+    bought = fill(OrderSide.BUY, "10", AT + timedelta(seconds=30))
+    before, same = read("5", AT), read("5", bought.executed_at)
+    late = read("5", AT + timedelta(minutes=1))  # taken after the fill, not showing it
+    shown = read("15", AT + timedelta(minutes=2))
+    assert store_position([before, same], [bought], STOCK) == Decimal(5)
+    assert store_position([before, late], [bought], STOCK) == Decimal(5)
+    assert store_position([before, same, late, shown], [bought], STOCK) == Decimal(15)
+
+
+def test_what_left_without_a_fill_is_known_from_the_latest_read() -> None:
+    bought = fill(OrderSide.BUY, "10", AT + timedelta(seconds=30))
+    reads = [read("0", AT), read("10", AT + timedelta(minutes=1)), read("3", AT + timedelta(1))]
+    assert store_position(reads, [bought], STOCK) == Decimal(3)
+
+
 def test_a_sell_in_the_same_second_as_a_read_counts_and_a_buy_does_not() -> None:
     assert store_position([read("10", AT)], [fill(OrderSide.SELL, "4", AT)], STOCK) == Decimal(6)
     assert store_position([read("10", AT)], [fill(OrderSide.BUY, "4", AT)], STOCK) == Decimal(10)

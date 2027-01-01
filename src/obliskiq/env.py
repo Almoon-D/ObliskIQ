@@ -200,6 +200,11 @@ class Environment(BaseSettings):
             raise ValueError("must be a bare origin without a path, such as https://api.ibkr.com")
         return f"{parts.scheme}://{parts.netloc}"
 
+    @property
+    def env_file(self) -> Path | None:
+        """The env file this environment was loaded with, if any."""
+        return self._env_file
+
     def named_secret(self, name: str) -> SecretStr | None:
         """A variable a configuration file names rather than this class (an LLM provider's
         ``key_env``, MASTER_PLAN §5.10: adding a provider is a YAML entry), read as this class

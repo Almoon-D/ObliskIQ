@@ -9,7 +9,9 @@ a positions and a cash snapshot) and compares:
   listed under its cOID or has fills, unless it moved within the grace period
   (``execution.reconcile.grace_seconds``, IBKR's reporting lag); past it, its order's status is
   read, and one still unaccounted for is drift. A working order the bot did not place (no cOID,
-  or one the store does not know) is drift: the cash and the position it moves are unknown.
+  or one the store does not know) is drift: the cash and the position it moves are unknown. So is
+  one still working past the grace period although its intent ended, a protective stop aside: the
+  executor cancels it, and nothing else counts what it may still buy.
 * **Fills.** A working order that reports more filled than the store holds under its cOID, and an
   execution the bot did not make, are drift.
 * **Positions.** Each instrument against the **anchor** — the reads of the latest run that was
@@ -51,6 +53,7 @@ from ..config.schema import ObliskConfig
 from ..domain.capital import CashFlow, Deposit, Withdrawal
 from ..domain.orders import (
     ACCEPTED,
+    TERMINAL_STATES,
     UNMANAGED,
     CashBalance,
     ExecutionMode,
@@ -322,6 +325,20 @@ class Reconciler:
             if known is None:
                 findings.append(
                     _freeze("foreign_order", f"order {order.order_id} was not placed by the bot")
+                )
+                continue
+            intent = known.intent
+            if (
+                intent.state in TERMINAL_STATES
+                and intent.role is not IntentRole.PROTECTIVE
+                and not await self._recent(intent.intent_id, now)
+            ):
+                findings.append(
+                    _freeze(
+                        "order_outlives_intent",
+                        f"order {order.order_id} is still working although its intent ended as "
+                        f"{intent.state.value}",
+                    )
                 )
         return findings
 

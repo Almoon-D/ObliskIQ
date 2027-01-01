@@ -51,7 +51,7 @@ def _spreads(loaded: Loaded, out: TextIO) -> int:
     from .app import _broker_refusal
     from .collect import _with_collection_path
 
-    refused = _broker_refusal(loaded.env, out)
+    refused = _broker_refusal(loaded, out)
     if refused is not None:
         return refused
     named = [symbol.upper() for symbol in loaded.args.symbols]

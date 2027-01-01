@@ -852,8 +852,8 @@ failure (the owner would fix one thing at a time), and a gate that trusts the ca
 
 The position is the lower of the broker's fresh read and the store's. The store's is its latest
 positions read when the instrument has no fill in the window the trades cover
-(`trades_lookup_days − 1` days); with fills, every read from the last one before the first of them
-onwards, each plus the fills reported after it, and the lowest wins. A sell in the same second as a
+(`trades_lookup_days − 1` days); with fills, the last read before the first of them and the latest
+one (D252), each plus the fills reported after it, and the lower wins. A sell in the same second as a
 read counts against it and a buy does not, since second-resolution stamps cannot order them. So a
 stale broker read after a fill cannot re-arm a stop, and a position that arrives without a fill (a
 transfer) is not understated for days. The gate records every positions read and the trades it reads,
@@ -5187,6 +5187,19 @@ all of Singapore; waiting for the paper test to build the rest (what it must ans
 - **No claim that ideas improve:** only the ledger can say so (H14). The calls are the same number, each somewhat longer.
 
 Rejected: the matrix's numbers as they are stored (a dump); one section a version (each restarts the record).
+
+### D252 · An order never waits unwatched, a position never waits without its stop (§5.11, §5.12; amends D55, D211, D243)
+
+- **Session 20a runs now,** not when real money is near (D212): the owner asked on 1 January that what is missing be done
+  while the bot waits. Each state an order waits in was crossed with each thing that can change (`docs/AUDIT.md`).
+- **An order is followed until the broker says it ended,** whatever its intent says: one working past its intent is
+  cancelled, and is drift until gone. An exit that never arrived and cannot be sent ends, so the stop cut for it returns.
+- **Less is believed after two readings of a position, never one.** D55's every read after a fill let a single one that
+  missed a purchase refuse its stop and its sale as a short for days: the lower of two reads decides.
+- **A buy goes on only if the mode of now would send it,** and one that ended counts at what the broker says it traded.
+- **Live never starts from a folder synced to the cloud or a Windows or network drive;** paper warns (PR 111).
+
+Rejected: cancelling a stray at once (its cancel and its listing cross for seconds); trusting the latest position read.
 
 ## The versions of 1 January read together (2027-01-01)
 

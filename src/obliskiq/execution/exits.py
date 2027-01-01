@@ -19,10 +19,9 @@ this order:
    (``execution/protective.py`` repairs the position's cover in the same cycle) or other orders
    have sold what it protected.
 
-A downgrade can come between a cut and its restore (downgrades are automatic and never wait),
-and the write boundary then refuses the restore: the owner is alerted at once and the restore
-waits until a mode can write again. Nothing here runs the exit's executor: Session 5 reprices and
-expires exits and calls :meth:`settle` each cycle.
+A downgrade can come between a cut and its restore (downgrades are automatic and never wait):
+shadow mode still writes the stop (DECISIONS D204). Nothing here decides that an exit will not
+sell: the executor reprices, expires and recalls exits and calls :meth:`settle` each cycle.
 
 SPDX-License-Identifier: AGPL-3.0-or-later
 """
@@ -35,6 +34,7 @@ from uuid import UUID
 
 from ..config.schema import ObliskConfig
 from ..domain.orders import (
+    ENDED_UNFILLED,
     BrokerOrder,
     ClearanceAction,
     IntentRole,
@@ -67,9 +67,6 @@ ZERO = Decimal(0)
 
 #: Resizes that still owe a restore, or may.
 OPEN_RESIZES = (StopResizeState.RESIZED, StopResizeState.RESTORE_FAILED)
-
-#: Exit states after which the exit can no longer sell: what it did not fill is restored.
-_ENDED_UNFILLED = frozenset({IntentState.CANCELLED, IntentState.REJECTED, IntentState.EXPIRED})
 
 
 @dataclass(frozen=True, slots=True)
@@ -305,7 +302,7 @@ class ExitCoordinator:
         state, coid = await self._exit_state(resize, ended=ended)
         if state is IntentState.FILLED:
             return await self._mark(resize_id, StopResizeState.CLOSED, "the exit filled")
-        if state not in _ENDED_UNFILLED:
+        if state not in ENDED_UNFILLED:
             return None  # still working, or its outcome is not known yet
         stop = (await self._book.get(resize.stop_intent_id)).intent
         changes = await self._worker.run(changes_of, stop.conid)

@@ -33,7 +33,8 @@ session in a thread of its own:
    the last quarter's insider trades, about 7 January (docs/RUNBOOK.md, "The exam on companies' filings"). Two
    readings: companies of all sizes from 8 February 2027, small ones alone from 7 July 2027. Its favourites are
    compared with the world fund a second time, chosen on their day (D242).
-8. **Session 20a, the order path's mutants**, when real money is near.
+8. **Session 20a, the order path's mutants**: under way since 1 January (D252). Its first part, the waiting states, is
+   in v1.37.2; the mutation pass follows.
 
 H15's second run waits: by its own power table it cannot see the effect it looks for, its leak control
 cannot be read as registered (D213), and it gives Gemini 3.8 Flash a cutoff fourteen months too early
@@ -119,7 +120,7 @@ fees without borrowing.
 | 18a | Scoreboard, the remainder | H13's after-tax monthly record and its looks, the weekly forecast panel's producer, the broker session's re-logins in the store | done (on fixtures; no thesis has a record yet; the panel waits on the analyst's key; no IBKR call) | v0.27.0 |
 | 19 | Cockpit, settings and deployment | MCP cockpit, Telegram, settings flow, dashboard, Docker, machine, backups, updates | done (image built and run in the session; the machine's deployment and the full preflight are the owner's list in docs/DEPLOY.md; no IBKR call) | v0.28.0 |
 | 20 | Red-team and cleanup | failure-mode audit, mutation tests, `legacy/` deleted, docs truth pass, 1.0.0 | done (three silent failures fixed, docs/AUDIT.md; no IBKR call; the owner's checklist below is what remains) | v1.0.0 |
-| 20a | The order path's mutants, before real money | the files that size, check, send, cancel or protect an order; every waiting state against every change meanwhile | rescoped (D212): when L2 lacks only weeks, or the owner names a date for real money | |
+| 20a | The order path's mutants, before real money | the files that size, check, send, cancel or protect an order; every waiting state against every change meanwhile | first part done (D252: the waiting states, seven faults fixed, live's refusal of a synced folder); the mutation pass is next | v1.37.2 |
 | 30 | Stock screen for the thesis book | free US listings, SEC fundamentals and prices collected forward and kept; an untested screen on the analyst's fact sheet, its theses a segment of their own | done (fixtures recorded live from the SEC and Yahoo; ranks after the first pass since v1.2.0, D190; the analyst cannot yet name a screen stock, D183; no IBKR call) | v1.1.0, v1.2.0 |
 | 31 | Any listed stock, and the reserve's funding sale | a screen stock as a thesis through a contract and ISIN route; the hunting share in config; the reserve sells to fund an approved thesis | done (paper and live wait for an owner-given ISIN; live keeps its ceilings) | v1.4.0 |
 | 32 | Idea ledger | H14 pre-registered first; every idea graded forward whether or not it trades; calibration; the rank that may order the slots | done (H14 locked; no verdict before about two years a segment) | v1.5.0 |
@@ -159,6 +160,19 @@ Session 4c (D61). Entries before Session 13 are in `docs/archive/ROADMAP_LOG.md`
 | Would paid or free data let the Hunter run? | No. The constraint is the effect the literature supports, not the data; no free source keeps the history of delisted names in the US, Japan, the UK or Germany (the SEC's fails-to-deliver files give some closes of the US ones, D235), and a survivor-only test is never run. Free data is used forward only, as an untested screen for the thesis book | D180, `docs/knowledge/research-sources.md` |
 
 ## Session log
+
+### Session 20a, first part — What can change while an order waits (2027-01-01, v1.37.2)
+
+- **Why now:** it waited for real money to be near (D212); the owner asked to use the days until Monday for what is missing.
+  The coordinator added `execution/modes.py`, `execution/runtime.py` and `store/live_store.py` to its files.
+- **Landed (D252):** 65 cases, each state an order can wait in against a brake, the book's cash, the mode, the kill switch, an
+  expired quote (`docs/AUDIT.md`, `tests/unit/test_order_waiting.py`), and the seven faults that came out of it.
+- **The one that matters on paper now:** a positions reading in the same second as a purchase, or that missed it, held the
+  store's position down for up to six days, and every stop and sale of that share was refused as a short. The first
+  heartbeat with this version places the missing stops.
+- **PR 111's refusal ported:** live does not start from a synced folder or a Windows drive; paper warns. The PR stays open.
+- **Left to the second part:** the mutation pass on the order path, with the rest of `docs/AUDIT.md`.
+- **H19 and H20 are untouched.** No IBKR call was made.
 
 ### The versions of 1 January rehearsed together (2027-01-01, v1.37.1)
 
@@ -788,7 +802,7 @@ Session 4c (D61). Entries before Session 13 are in `docs/archive/ROADMAP_LOG.md`
 - **Dropped:** tender offers with odd-lot priority: US issuers' offer documents say agents withhold
   30 % (or the treaty's rate) of the gross proceeds from a foreign holder [SEC ✓ 2026-12-23].
 - **Prompts edited:** 36 to 39 added; 20a rescoped; 21 and 17's conditions; 15, 16, 24, 26 retired.
-- **Open pull requests:** 104 and 113 are ported by Session 39, 111's refusal by 20a.
+- **Open pull requests:** 104 and 113 are ported by Session 39, 111's refusal by 20a (D252).
 
 ### European shares and bond funds in the round trip (2026-12-08, v1.13.0)
 
@@ -1607,6 +1621,13 @@ settles it.
 
 ## Follow-ups
 
+- **A stop older than a year** (D252): its intent ends after `execution.protective.intent_ttl_days`, and from then on its changes of
+  price or size are refused. To be settled before any position is that old.
+- **A change to a part-filled purchase** is checked at the cost of the whole order (D252), so it can be refused for cash the
+  book does have. It fails closed.
+- **An empty positions reading just before a purchase of a share already held** still counts that share low while the trades
+  window lasts (D252): its stop covers the new units alone, and the owner is alerted. Taking the higher of two readings
+  there could sell more than is held after a transfer out.
 - **Funds near their yearly high are refused as options** (D243): the rule asks for a dated catalyst and a fund has no
   report. Which macro date would count for which fund is a rule of its own, to be settled with the options' forward record.
 - **An idea of the analyst on a share of Asia** waits for the next day's Asian cycle, which starts before the night's data

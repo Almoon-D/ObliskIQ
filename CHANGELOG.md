@@ -5,6 +5,27 @@ All notable changes to ObliskIQ are recorded here. The format follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Every version below 1.0.0 is a
 pre-release; the release workflow publishes each version's section as its release notes.
 
+## [1.37.2] - 2027-01-01
+
+Faults in how an order waits, found by crossing each state it can wait in with each thing that can change meanwhile
+(D252). Real money stays off. No migration.
+
+### Fixed
+
+- A positions reading that came just before a purchase showed in it kept the bot believing it held less for days: it
+  refused to place the stop or to sell. Each position is now judged on two readings, and the stop returns by itself.
+- A sale whose sending failed and could not be repeated left the position without its stop for up to eight hours.
+- One empty answer from IBKR about the positions cancelled every protective stop without a word.
+- An order still at IBKR after the bot had given it up was followed by nobody. It is cancelled, and stops new purchases
+  until it is gone.
+- Purchases waiting at IBKR are cancelled when the mode is lowered, and none made for one live level is paid for by another.
+- A purchase cancelled half done counts in the book's cash before IBKR lists its trades.
+
+### Added
+
+- With real money the bot refuses to start from a folder synced to the cloud (OneDrive, Dropbox) or on a Windows or
+  network drive; on paper it warns. RUNBOOK "Where the bot lives" says how to move it.
+
 ## [1.37.1] - 2027-01-01
 
 Found by rehearsing the laptop's upgrade from v1.29.0 to v1.37.0 (D253). No migration.

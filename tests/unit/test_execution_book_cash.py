@@ -139,6 +139,22 @@ async def test_a_fill_the_trades_do_not_show_yet_still_counts(rig: Any) -> None:
     assert "may spend 399.00 EUR of its own, 0.00 committed" in (await refusal(rig, second)).reason
 
 
+async def test_a_part_filled_buy_counts_until_its_trades_show_although_it_was_cancelled(
+    rig: Any,
+) -> None:
+    first = await buy(rig, "8")
+    order = await place(rig, first)
+    rig.broker.fill(order, quantity="6")
+    await rig.assign(EUR_ETF)
+    late, rig.broker.trades = rig.broker.trades, []
+    await rig.boundary.cancel(order)
+    assert (await rig.book.get(first.intent.intent_id)).intent.state is IntentState.CANCELLED
+    second = await buy(rig, "6")
+    assert "600.00 committed" in (await refusal(rig, second)).reason
+    rig.broker.trades = late
+    assert "may spend 399.00 EUR of its own, 0.00 committed" in (await refusal(rig, second)).reason
+
+
 async def test_a_reserved_withdrawal_is_not_spent(rig: Any) -> None:
     at = rig.clock()
     await rig.store(
@@ -263,6 +279,21 @@ async def test_dollars_another_order_takes_are_not_brought_home_twice(rig: Any) 
     refused = await refusal(rig, await home(rig, "500"))
     assert "holds 400.50 USD of its own, 0.00 committed" in refused.reason
     assert isinstance(await rig.gate.clear((await home(rig, "400")).intent), PretradeClearance)
+
+
+async def test_dollars_a_cancelled_conversion_took_are_not_brought_home_twice(rig: Any) -> None:
+    pair_quoted(rig)
+    await rig.book_owns("1000")
+    first = await home(rig, "600")
+    order = await place(rig, first)
+    rig.broker.fill(order, quantity="300", price="1.1")
+    late, rig.broker.trades = rig.broker.trades, []
+    await rig.boundary.cancel(order)
+    assert (await rig.book.get(first.intent.intent_id)).intent.state is IntentState.CANCELLED
+    assert "600.00 committed" in (await refusal(rig, await home(rig, "500"))).reason
+    rig.broker.trades = late
+    assert "0.00 committed" in (await refusal(rig, await home(rig, "900"))).reason
+    assert isinstance(await rig.gate.clear((await home(rig, "600")).intent), PretradeClearance)
 
 
 async def test_a_conversion_home_of_an_unknown_book_is_refused(rig: Any) -> None:

@@ -91,6 +91,9 @@ TERMINAL_STATES: Final = frozenset(
     {IntentState.FILLED, IntentState.CANCELLED, IntentState.REJECTED, IntentState.EXPIRED}
 )
 
+#: States an intent ends in with something of it unfilled: nothing more of it trades.
+ENDED_UNFILLED: Final = TERMINAL_STATES - {IntentState.FILLED}
+
 
 class ExecutionMode(StrEnum):
     """Where orders go (MASTER_PLAN §5.19), in ascending order of what they risk."""
