@@ -496,6 +496,9 @@ honest test is forward: the book exists to produce that record and to trade on i
   any other idea; `high` and `max` multiply the base size by configured factors within the
   position cap. Each level is graded apart, so the record says whether his stronger
   convictions are better.
+- **A grade** tells what a closed idea made in the base currency, each fill at the rate of its day,
+  beside what it made in its own: in a currency that falls, an idea can reach its target and lose
+  (DECISIONS D245).
 - **The book.** At most a configured number of positions (eight by default; the owner
   raises it as capital grows), equal base sizes, slots filled in order of arrival among the
   ideas that pass until the ledger's rank applies (above). The caps per sector, country and currency keep them from being one bet. Exits are the thesis's
@@ -581,6 +584,8 @@ trades whenever that book trades, the premium paid from the book's capital, and 
 beside the same thesis in its underlying is H8's forward record. Options chosen in one cycle count
 against the pool and the concurrency cap as those held do, and the dated catalyst that an option
 on a share near its yearly high needs is the share's next report within the horizon (D243).
+Each book (simulated, paper, live) has its own pool: what one holds or lost takes nothing from
+another's (DECISIONS D245).
 Additions:
 
 - **Integer contracts.** At small NAV the budget buys one or two contracts; concurrency
@@ -817,7 +822,9 @@ decision only when its activation condition holds (§2).
   IBKR's reporting lag before a missing order or position counts as drift. New risk needs a
   green reconciliation that exists and is recent (`execution.reconcile.max_age_seconds`):
   before the first run, on drift and once the last green run has aged, orders that add risk
-  are neither planned, staged nor cleared, and sells go on (DECISIONS D179). Restart-safe: the
+  are neither planned, staged nor cleared, and sells go on (DECISIONS D179). A fill made before a
+  green run and listed by IBKR after it counts as one since that run (DECISIONS D245).
+  Restart-safe: the
   `cOID` is looked up before any placement. The cost model is given the listing venue,
   never `SMART`.
 - **Paper guard.** In `paper` mode every broker write is refused unless the account id has
@@ -964,6 +971,14 @@ idempotent intents.
   the share is left alone: no entry, exit or new stop, and no reading of the book that holds it,
   until the history is restated, the price comes back or that session closes. A history restated by
   no split the bot knows (a spin-off, a merger) waits for the owner: `obliskiq splits settle`.
+- **A holding without a quote** (DECISIONS D245) does not stop the book. It is valued at IBKR's own
+  mark of the position, else at the last price stored, at most `scoreboard.max_mark_age_days` old;
+  the plans name it, and it is neither bought nor sold. Without any such price the book has no value:
+  no close, no buy, and the other ideas' exits go on.
+- **A contract that ended** (DECISIONS D245). At the broker the account says what became of a company
+  that was replaced or of an expired option. The simulated book has nobody to say so: it sells the
+  share at its last close once IBKR has no such contract and its closes stopped, and settles the
+  option at what it was worth on its last day. The idea closes as `ended`, and is graded.
 - **Performance** is time-weighted, so flows never look like profit or loss. A report shows the
   simulated book and the broker's apart, each beside the references over its own days, and names
   the whole account as such: under the cap it is not what the bot made (D230).
@@ -993,6 +1008,9 @@ engine and tax ledger that call them.
   and the two-month rule are the taxpayer's, not the bot's. Holdings at other brokers count
   for them too and are not seen. A paper account owes no tax: its record takes the trades the
   managed book's cash counts, so a test run by hand in the account moves no lot (D222).
+- **The simulated book's lots** are worked out from its own fills whenever a decision asks, and saved
+  nowhere: nothing is owed on them, but its trend brake, its withdrawals and its purchases then
+  answer to the same rules as the broker's book (DECISIONS D245).
 - **A split is no sale.** The lots go on the new shares with their dates and costs, and so do the
   windows of a loss that waits for its two months. The fraction of a share a reverse split leaves
   stays in the lots: the broker pays it in cash, and that is not among its trades (D233).

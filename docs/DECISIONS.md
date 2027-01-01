@@ -5066,3 +5066,20 @@ one store with the paper rows filtered out (one read that forgets puts paper tra
 
 Rejected: reading ratios from the SEC's F-6 (free text; a changed ratio shows as a split or a gap of 60 %, and the
 name waits); paper tests of the local exchanges as proof (paper sold us an Indian share the live account cannot buy).
+
+## Faults of the book left open (2027-01-01)
+
+### D245 · A holding without a price, and one without a contract, no longer stop the book (§5.5, §5.6, §5.12, §5.15, §5.16; amends D110, D157, D167, D219)
+
+- **Without a quote** a holding is valued at IBKR's mark, else at its last stored price of seven days at most (H13's
+  limit for a mark), and not traded. Stopping every decision for one of them cost more than a price a few days old.
+- **Ended contracts** leave the simulated book alone. A share needs three signs: no quote, IBKR has no such contract,
+  and two sessions without a close. The broker's book is not touched: its account says what came of it.
+- **The simulated book has tax lots,** made from its fills at each reading. Funding an idea there still ignores the
+  two-month rule: nothing is owed, and a simulated idea should not wait for it.
+- **A grade tells both payoffs.** Averages use the one in euros; old grades keep theirs and say so.
+- **The option pool is per book.** Events written before this that name no thesis count in every book.
+- **A fill listed after a green run** counts as one since: that run compared every position, so it was in none.
+
+Rejected: a sale at the broker of what IBKR retired (it cannot be traded); saving the simulated lots (a second tax
+record to keep in step); taking a late fill as in or out of an accepted read (nothing compared it).

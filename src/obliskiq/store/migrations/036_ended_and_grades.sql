@@ -1,5 +1,5 @@
 -- 036_ended_and_grades — a grade in the base currency, and a position that ended worth nothing
--- (MASTER_PLAN §5.5, §5.15, DECISIONS DXXX); whose gain repaid the options' penalty (§5.6); when the store
+-- (MASTER_PLAN §5.5, §5.15, DECISIONS D245); whose gain repaid the options' penalty (§5.6); when the store
 -- learned of each fill (§5.12).
 --
 -- Forward-only. SQLite cannot change a CHECK in place, so thesis_grades is rebuilt with every row

@@ -15,7 +15,7 @@ discipline:
   # D104), withdrawal (the reservation planner's sales, D108), funding (the reserve's sales that
   # fund an approved thesis, D195), scaled_exit (the part of an option block sold at
   # option_sleeve.scaled_exit, D167) and ended (the simulated book lets go of a contract that no
-  # longer exists, DXXX).
+  # longer exists, D245).
   exit_reasons_allowed:
     [invalidation, target, time_window, zombie, mandatory_close, stop, trailing_stop, override,
      rebalance, withdrawal, funding, scaled_exit, ended]
