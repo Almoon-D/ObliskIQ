@@ -161,6 +161,15 @@ Session 4c (D61). Entries before Session 13 are in `docs/archive/ROADMAP_LOG.md`
 
 ## Session log
 
+### The price steps of a share in pence (2027-01-01, v1.37.3)
+
+- **Fault of v1.36.0, fixed (D254):** the rules' price steps were divided by 100 like the quote, and they come in the
+  currency already. IBKR would have refused limits and stops of any share above GBP 10. No order was ever sent there.
+- **Found by** reading again the rows of December with the thread of Monday's test: Teva's step says 0.1 and its quotes
+  stood 10 agorot apart. Settled by eight limits another project sent to IBKR's gateway on 1 December; they are the test now.
+- **Vodafone alone would not have shown it:** below GBP 10 both readings give the same steps.
+- **VERIFY-LIVE:** the whole table of steps on the Client Portal route, for VOD and TEVA.
+
 ### Session 20a, first part — What can change while an order waits (2027-01-01, v1.37.2)
 
 - **Why now:** it waited for real money to be near (D212); the owner asked to use the days until Monday for what is missing.
@@ -1489,7 +1498,7 @@ settles it.
 | A purchase abroad on paper by the bot itself, in yen or Swiss francs: one conversion, its commission in the pair's quote currency, the board lot, the venue's commission as `costs.yaml` has it, and what is left coming home (`VERIFY-LIVE(commissions outside Europe and the US)`, D238) | 2026-12-28 | the first idea outside the euro and the dollar |
 | Hong Kong and the lines in New York on paper (D244): `sources run fred`, `stocks_abroad` and `stock_bars`, then `universe lines` with a cost in every row; a purchase in Hong Kong in whole lots that fills, its lot equal to the rules' `sizeIncrement`, its stamp duty in the commission or apart; `PBR-A` resolved as `PBR A` (`VERIFY-LIVE(a purchase by the lot in Hong Kong)`, `VERIFY-LIVE(IBKR's name for a share class)`) | 2027-01-01 | the laptop test of 4 January; the first ideas of each kind |
 | One share bought and sold back on paper in each market of D250, `preflight --round-trip` with 140148322 (VOD), 160213127 (TEVA), 917845 (ERIC.B), 652806383 (NOVO.B), 251259604 (ABI), 12600162 (EDP), 3306504 (OMV) and 12492456 (EQNR): the price, the cash and the commission as `costs.yaml` has it (`VERIFY-LIVE(a round trip of each)`, `VERIFY-LIVE(a round trip in pence and one in agorot)`). When London's and Tel Aviv's square, GBP and ILS go in `execution.pricing.confirmed_fractions` | 2027-01-01 | the laptop test of 4 January |
-| The unit IBKR gives for VOD and TEVA on the Client Portal route in the whatif's `amount`, the daily bars, a position's `mktPrice` and `mktValue` (until then such a holding without a quote is valued at its last stored close, never at IBKR's mark), and a dividend (`VERIFY-LIVE(the whatif's amount for a share in pence)`, `VERIFY-LIVE(the unit of London's and Tel Aviv's bars on this route)`, `VERIFY-LIVE(the unit of a position's mark)`, D250) | 2027-01-01 | the same test; the first dividend |
+| The unit IBKR gives for VOD and TEVA on the Client Portal route in the whatif's `amount`, the daily bars, a position's `mktPrice` and `mktValue` (until then such a holding without a quote is valued at its last stored close, never at IBKR's mark), and a dividend (`VERIFY-LIVE(the whatif's amount for a share in pence)`, `VERIFY-LIVE(the unit of London's and Tel Aviv's bars on this route)`, `VERIFY-LIVE(the unit of a position's mark)`, D250); and the whole `incrementRules` of both, which say 0.005 from 10 and 0.01 from 20 if London's are in pounds (`VERIFY-LIVE(the price increments of a share in pence)`, D254) | 2027-01-01 | the same test; the first dividend |
 | A purchase in Oslo by SMART; if it is refused, by `OMXNO`, and the words of the refusal: only if they name a permission does the owner switch on Norway under the stock trading permissions (`VERIFY-LIVE(a purchase in Oslo by SMART)`, D250) | 2027-01-01 | the same test |
 | A purchase of SK hynix in Frankfurt (`HY9H`, 517397504, FWB, about EUR 800 the unit): that it resolves, has a quote and fills by SMART within Xetra's hours, and its commission (`VERIFY-LIVE(a purchase on Frankfurt's floor)`, D250) | 2027-01-01 | the same test, or the first idea on it |
 | EUR.SEK and EUR.DKK both ways at EUR 1,000 with a wait of several minutes (`VERIFY-LIVE(EUR.SEK and EUR.DKK at 1,000 euros)`, D250); if neither fills on paper, the live account's first conversion tells | 2027-01-01 | the same test |

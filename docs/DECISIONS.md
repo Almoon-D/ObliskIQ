@@ -5215,3 +5215,16 @@ Rejected: cancelling a stray at once (its cancel and its listing cross for secon
   so the rehearsal says nothing of IBKR's refusals.
 
 Rejected: leaving it until after the installation, since each round trip on Monday adds a currency to the account.
+
+## The price steps of a share in pence (2027-01-01)
+
+### D254 · IBKR's price increments are in the currency, also where its quotes are not (§5.3, §5.12; amends D250)
+
+- **Fault:** D250 divided the rules' increments by `priceMagnifier`, as it does the quote. IBKR takes and refuses limits by
+  steps read in pounds (docs/knowledge/ibkr-orders.md); above GBP 10 a share the bot's limits and stops would have been refused.
+- **Rule:** the increments are used as they come. The proof is from IBKR's other API; on the Client Portal route Teva's one
+  reading agrees, and the whole table is read on the machine before the owner confirms a currency. Vodafone's round trip
+  cannot tell: below GBP 10 both readings give the same steps.
+- **Why it matters beyond a refused purchase:** a refused stop leaves a holding without protection.
+
+Rejected: choosing the unit by which one the quotes fit: the finer reading fits every quote, so it can never lose.

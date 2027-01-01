@@ -1042,7 +1042,7 @@ def in_pence(rig: Any, *, confirmed: bool) -> None:
     """Quote the test stock in London's pence, in an account that holds pounds."""
     describe(rig, STOCK, currency="GBP")
     rig.broker.rules_by_conid[STOCK] = rig.broker.rules_answer | {
-        "incrementRules": [{"lowerEdge": 0.0, "increment": 1}],
+        "incrementRules": [{"lowerEdge": 0.0, "increment": 0.01}],
         "priceMagnifier": 100,
     }
     rig.broker.quote(STOCK, bid="9990", ask="10010", last="10000")

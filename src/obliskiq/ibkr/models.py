@@ -226,6 +226,8 @@ class ContractIdentity(IbkrModel):
 
 
 class IncrementRule(IbkrModel):
+    """The price increment from ``lower_edge`` up, both in the contract's currency."""
+
     lower_edge: float
     increment: float = Field(gt=0)
 

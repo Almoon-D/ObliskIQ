@@ -23,6 +23,7 @@ from order_rig import STOCK, terms
 
 from obliskiq.config import ObliskConfig
 from obliskiq.errors import WriteRefusedError
+from obliskiq.execution.pricing import tick_for, to_tick
 from obliskiq.ibkr.client import IbkrClient
 from obliskiq.ibkr.errors import PriceUnitError
 from obliskiq.ibkr.guard import AccountGuard
@@ -37,11 +38,18 @@ OTHER = 5
 LAST_BAR = datetime(2026, 12, 31, 8, 0, tzinfo=UTC)
 
 
-def rules(magnifier: Any, *, increment: float = 0.05) -> dict[str, Any]:
+#: The steps IBKR's market rule 1918 (London) has from half a pound up, in pounds.
+LONDON_STEPS = (
+    (0.5, 0.0002), (1.0, 0.0005), (2.0, 0.001), (5.0, 0.002),
+    (10.0, 0.005), (20.0, 0.01), (50.0, 0.02), (100.0, 0.05),
+)  # fmt: skip
+
+
+def rules(magnifier: Any) -> dict[str, Any]:
     return {
         "orderTypes": ["limit"],
         "sizeIncrement": 1,
-        "incrementRules": [{"lowerEdge": 100.0, "increment": increment}],
+        "incrementRules": [{"lowerEdge": e, "increment": i} for e, i in LONDON_STEPS],
         "priceMagnifier": magnifier,
     }
 
@@ -155,12 +163,31 @@ async def test_a_quote_in_pence_is_read_in_pounds_and_says_what_it_was(client: I
 
 
 @respx.mock
-async def test_the_ticks_of_a_share_in_pence_are_read_in_pounds(client: IbkrClient) -> None:
+@pytest.mark.parametrize(
+    ("pence", "taken"),
+    [
+        ("1800.0", True),
+        ("1800.2", False),
+        ("1800.3", False),
+        ("1800.5", True),
+        ("1999.5", True),
+        ("2000.4", False),
+        ("2000.5", False),
+        ("2001.0", True),
+    ],
+)
+async def test_a_share_in_pence_is_priced_on_the_steps_ibkr_takes(
+    client: IbkrClient, pence: str, taken: bool
+) -> None:
+    """The limits IBKR's gateway took and refused on Diageo (docs/knowledge/ibkr-orders.md): the
+    rules state their steps in pounds, though the limit goes in pence."""
     Broker(respx.mock, closes=1.267)
     found = await client.contracts.rules(VOD)
-    (rule,) = found.increment_rules
-    assert (rule.lower_edge, rule.increment) == (1.0, 0.0005)
     assert found.price_magnifier == 100
+    limit = Decimal(pence) / 100
+    tick = tick_for(found, limit)
+    assert tick is not None
+    assert (to_tick(limit, tick, up=False) == limit) is taken
 
 
 @pytest.mark.parametrize(

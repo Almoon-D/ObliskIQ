@@ -1751,7 +1751,10 @@ async def test_a_share_in_pence_is_priced_in_pounds_and_waits_outside_shadow(
     until a round trip in pounds has confirmed the conversion (DECISIONS D250)."""
     s = await started(make, shipped_settings)
     vodafone = 140148322
-    s.broker.rules_by_conid[vodafone] = s.broker.rules_answer | {"priceMagnifier": 100}
+    s.broker.rules_by_conid[vodafone] = s.broker.rules_answer | {
+        "incrementRules": [{"lowerEdge": 0.0, "increment": 0.0005}],  # in pounds
+        "priceMagnifier": 100,
+    }
     s.broker.quote(vodafone, bid="99.98", ask="100.02", last="100")
     maker = build_capital(s.path.settings, s.path, now=s.clock.now).maker
     asked = {

@@ -14,8 +14,8 @@ and exposes the groups:
 * ``contracts`` — trading rules, algos and the trading schedule;
 * ``scanner`` — parameters and runs.
 
-``price_units`` (:mod:`~obliskiq.ibkr.units`) is where quotes, bars, price increments and order
-limits change between the unit IBKR quotes in and the currency.
+``price_units`` (:mod:`~obliskiq.ibkr.units`) is where quotes, bars and order limits change between
+the unit IBKR quotes in and the currency.
 
 Every method is a read; nothing here places, modifies or confirms an order.
 
