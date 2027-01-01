@@ -295,7 +295,7 @@ SHAPE = {
         "delta:REAL, multiplier:REAL, currency:TEXT!, premium_base:TEXT, iv_percentile:REAL, "
         "market_data_status:TEXT, untested:TEXT!, activation:TEXT!, computed_at:TEXT!"
     ),
-    # 013_theses, rebuilt by 016_thesis_options; its grades by 036_ended_and_grades
+    # 013_theses, rebuilt by 016_thesis_options; its grades by 037_ended_and_grades
     "theses": (
         "thesis_id:INTEGER*, source:TEXT!, conviction:TEXT!, view:TEXT!, expression:TEXT!, "
         "symbol:TEXT!, "

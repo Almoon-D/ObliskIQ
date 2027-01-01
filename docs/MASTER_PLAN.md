@@ -498,7 +498,7 @@ honest test is forward: the book exists to produce that record and to trade on i
   convictions are better.
 - **A grade** tells what a closed idea made in the base currency, each fill at the rate of its day,
   beside what it made in its own: in a currency that falls, an idea can reach its target and lose
-  (DECISIONS D245).
+  (DECISIONS D247).
 - **The book.** At most a configured number of positions (eight by default; the owner
   raises it as capital grows), equal base sizes, slots filled in order of arrival among the
   ideas that pass until the ledger's rank applies (above). The caps per sector, country and currency keep them from being one bet. Exits are the thesis's
@@ -585,7 +585,7 @@ beside the same thesis in its underlying is H8's forward record. Options chosen 
 against the pool and the concurrency cap as those held do, and the dated catalyst that an option
 on a share near its yearly high needs is the share's next report within the horizon (D243).
 Each book (simulated, paper, live) has its own pool: what one holds or lost takes nothing from
-another's (DECISIONS D245).
+another's (DECISIONS D247).
 Additions:
 
 - **Integer contracts.** At small NAV the budget buys one or two contracts; concurrency
@@ -823,7 +823,7 @@ decision only when its activation condition holds (§2).
   green reconciliation that exists and is recent (`execution.reconcile.max_age_seconds`):
   before the first run, on drift and once the last green run has aged, orders that add risk
   are neither planned, staged nor cleared, and sells go on (DECISIONS D179). A fill made before a
-  green run and listed by IBKR after it counts as one since that run (DECISIONS D245).
+  green run and listed by IBKR after it counts as one since that run (DECISIONS D247).
   Restart-safe: the
   `cOID` is looked up before any placement. The cost model is given the listing venue,
   never `SMART`.
@@ -971,11 +971,11 @@ idempotent intents.
   the share is left alone: no entry, exit or new stop, and no reading of the book that holds it,
   until the history is restated, the price comes back or that session closes. A history restated by
   no split the bot knows (a spin-off, a merger) waits for the owner: `obliskiq splits settle`.
-- **A holding without a quote** (DECISIONS D245) does not stop the book. It is valued at IBKR's own
+- **A holding without a quote** (DECISIONS D247) does not stop the book. It is valued at IBKR's own
   mark of the position, else at the last price stored, at most `scoreboard.max_mark_age_days` old;
   the plans name it, and it is neither bought nor sold. Without any such price the book has no value:
   no close, no buy, and the other ideas' exits go on.
-- **A contract that ended** (DECISIONS D245). At the broker the account says what became of a company
+- **A contract that ended** (DECISIONS D247). At the broker the account says what became of a company
   that was replaced or of an expired option. The simulated book has nobody to say so: it sells the
   share at its last close once IBKR has no such contract and its closes stopped, and settles the
   option at what it was worth on its last day. The idea closes as `ended`, and is graded.
@@ -1010,7 +1010,7 @@ engine and tax ledger that call them.
   managed book's cash counts, so a test run by hand in the account moves no lot (D222).
 - **The simulated book's lots** are worked out from its own fills whenever a decision asks, and saved
   nowhere: nothing is owed on them, but its trend brake, its withdrawals and its purchases then
-  answer to the same rules as the broker's book (DECISIONS D245).
+  answer to the same rules as the broker's book (DECISIONS D247).
 - **A split is no sale.** The lots go on the new shares with their dates and costs, and so do the
   windows of a loss that waits for its two months. The fraction of a share a reverse split leaves
   stays in the lots: the broker pays it in cash, and that is not among its trades (D233).

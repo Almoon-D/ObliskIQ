@@ -5,9 +5,9 @@ All notable changes to ObliskIQ are recorded here. The format follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Every version below 1.0.0 is a
 pre-release; the release workflow publishes each version's section as its release notes.
 
-## [1.32.0] - 2027-01-01
+## [1.33.0] - 2027-01-01
 
-Faults of the book that were written down and still open (D245). Nothing was removed. Migration 036 adds two columns and
+Faults of the book that were written down and still open (D247). Nothing was removed. Migration 037 adds two columns and
 copies the grades; no stored figure changes.
 
 ### Fixed

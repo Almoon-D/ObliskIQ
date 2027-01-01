@@ -160,10 +160,10 @@ Session 4c (D61). Entries before Session 13 are in `docs/archive/ROADMAP_LOG.md`
 
 ## Session log
 
-### Faults of the book that were written down and open (2027-01-01, v1.32.0)
+### Faults of the book that were written down and open (2027-01-01, v1.33.0)
 
 - **Asked:** the owner wanted the days before Monday used to finish what is missing; these five were in the Follow-ups.
-- **Landed (D245, migration 036):** a holding without a quote is valued at its last known price and no longer stops the
+- **Landed (D247, migration 037):** a holding without a quote is valued at its last known price and no longer stops the
   book; the simulated book lets go of contracts that ended (a replaced company, an expired option); it has tax lots, so
   its trend brake sells; a closed idea is graded in euros as well; each book has its own option pool; a fill IBKR
   lists after a green run is no mismatch.
@@ -1366,7 +1366,7 @@ settles it.
 
 | Item | Added | Settled by |
 |---|---|---|
-| A share the simulated book holds loses its quote and its contract details on the day its contract is replaced, as Sysco's old one had by 21 December, and the book lets go of it two sessions later (`VERIFY-LIVE(the quote and the contract details of a share the simulated book holds, on the day its contract is replaced)`, D245) | 2027-01-01 | the first `shares.ended` alert on a share |
+| A share the simulated book holds loses its quote and its contract details on the day its contract is replaced, as Sysco's old one had by 21 December, and the book lets go of it two sessions later (`VERIFY-LIVE(the quote and the contract details of a share the simulated book holds, on the day its contract is replaced)`, D247) | 2027-01-01 | the first `shares.ended` alert on a share |
 | The analyst runs about 04:30 in Madrid on a night the machine is on, after the prices, the accounts and the filings, and its sheet carries that night's prices; if the machine was off it runs late in the morning, clear of the cycles (D243) | 2027-01-01 | the second morning with v1.31.1: `sources health`, `llm status` |
 | The day's report says the cash the book holds and what each part waits for, and the parts match the account; a withdrawal announced a month ahead sells nothing until 14 days before it and is in cash on its date (D240) | 2026-12-28 | the first digest with v1.27.0; the first dated withdrawal on paper |
 | The BIS's API answers again and serves `WS_LONG_CPI/M.<area>.771` as its bulk file does: 22 series of prices and 13 of policy rates collected, the 13 new ECB rates too, and `obliskiq currencies` leaves no currency unread (`VERIFY-LIVE(the BIS's consumer prices)`, D239) | 2026-12-28 | the first collection on the machine with v1.26.0 |
@@ -1531,20 +1531,20 @@ settles it.
   name both lines of a company and would show a changed one.
 - **Banks are never ranked** by the screen, in any market: neither the SEC's frames nor Yahoo state their gross profit.
   A quality measure for them (return on equity) is a change to the screen's formula, so after H20.
-- **A grade without a rate** (D245): the day's rates are recorded for the currencies the account's ledger lists, so a
+- **A grade without a rate** (D247): the day's rates are recorded for the currencies the account's ledger lists, so a
   simulated idea in another one is graded in its own currency, and says so. Its index in the loss brake is not valued
   either. To build: the pair's quote recorded as the day's rate for every currency an open idea trades in.
 - **The analyst does not see the currency outlook.** Its sheet shows inflation and policy rates by market; a line per
   currency belongs with its next prompt version, when it may name shares outside the euro, the dollar and the franc.
 - **A currency hedge needs its own pre-registration** (owner, 1 December; D122): on the forecast alone a hedged class
   earns the euro's rate, so its case is less risk, not more return.
-- **A company whose contract is replaced** (D245): Sysco became Sysco Holdings on 16 December 2026, with a new CUSIP
+- **A company whose contract is replaced** (D247): Sysco became Sysco Holdings on 16 December 2026, with a new CUSIP
   and the same ticker, and IBKR answers "Contract details are not available" for the old conid. The simulated book now
   lets go of such a share at its last close. Left: nothing follows the idea to the new contract. On paper and live the
   reconciliation shows the old shares gone and the new ones as `unmanaged`, and the owner accepts it; the idea on the
   old ones stays open, as does one on an option that expired at the broker. An option's twin on a share that ended
   stays open too. It matters more if the book comes to trade special situations (H20).
-- **A share suspended for more than seven days** (D245) has no price the bot accepts, so the book it is in has no value:
+- **A share suspended for more than seven days** (D247) has no price the bot accepts, so the book it is in has no value:
   nothing is bought until it trades again. To decide with the first one: a mark the owner gives.
 - **TTF's curve:** ICEEU lists no future of it on any run; the contract is ICE Endex's. The code IBKR gives that
   exchange and the root's symbol there are to be read before it is declared.
@@ -1580,7 +1580,7 @@ settles it.
 - **Tax on a real account (D222):** under a cap, the monthly report's "Realised tax" is the account's, the
   owner's own trades included, not the book's. What the taxpayer holds at other brokers counts for FIFO and
   the two-month rule and is not read (`holdings external` has no lots).
-- **A fill listed late after an acceptance** (D219, D245): a fill IBKR lists after a green run counts as one since it.
+- **A fill listed late after an acceptance** (D219, D247): a fill IBKR lists after a green run counts as one since it.
   After the first run, or one the owner accepted, nothing says whether its positions held the fill: it is taken to be in
   them, and a mismatch then asks for another `reconcile accept`.
 - **Session 37, step 1:** `gemini-3.1-flash-lite`, the model of `lite`, shuts down on

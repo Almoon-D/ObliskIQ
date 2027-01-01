@@ -5069,7 +5069,7 @@ name waits); paper tests of the local exchanges as proof (paper sold us an India
 
 ## Faults of the book left open (2027-01-01)
 
-### D245 · A holding without a price, and one without a contract, no longer stop the book (§5.5, §5.6, §5.12, §5.15, §5.16; amends D110, D157, D167, D219)
+### D247 · A holding without a price, and one without a contract, no longer stop the book (§5.5, §5.6, §5.12, §5.15, §5.16; amends D110, D157, D167, D219)
 
 - **Without a quote** a holding is valued at IBKR's mark, else at its last stored price of seven days at most (H13's
   limit for a mark), and not traded. Stopping every decision for one of them cost more than a price a few days old.
