@@ -123,6 +123,8 @@ class FakeBroker:
         self.fill_before_cancel = False
         #: Cancels are refused with this error, or fail with a 503 when ``"503"``.
         self.cancel_failure: str | None = None
+        #: A cancel is taken and the order stays ``PendingCancel`` until ``finish_cancels``.
+        self.slow_cancels = False
         #: The status endpoint answers 503 (no cached order).
         self.status_unavailable = False
         #: The whatif answer.
@@ -352,6 +354,13 @@ class FakeBroker:
             cash, known = self.cash.get(currency, (Decimal(0), None))
             self.cash[currency] = (cash + change, known)
 
+    def finish_cancels(self) -> None:
+        """The cancels taken slowly reach their orders."""
+        self.slow_cancels = False
+        for order in self.orders.values():
+            if order.status == "PendingCancel":
+                order.status = "Cancelled"
+
     def conversions(self) -> list[dict[str, Any]]:
         """The orders sent on a spot pair."""
         return [body for body in self.placements if body.get("conid") in self.pairs]
@@ -542,7 +551,7 @@ class FakeBroker:
             self.fill(id)
         if order.status == "Filled":
             return httpx.Response(200, json={"error": f"OrderID {id} is already filled"})
-        order.status = "Cancelled"
+        order.status = "PendingCancel" if self.slow_cancels else "Cancelled"
         return httpx.Response(
             200,
             json={

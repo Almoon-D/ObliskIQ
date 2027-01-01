@@ -35,6 +35,7 @@ from uuid import UUID
 
 from ..config.schema import ObliskConfig
 from ..domain.orders import (
+    ENDED_UNFILLED,
     BrokerOrder,
     ClearanceAction,
     IntentRole,
@@ -67,9 +68,6 @@ ZERO = Decimal(0)
 
 #: Resizes that still owe a restore, or may.
 OPEN_RESIZES = (StopResizeState.RESIZED, StopResizeState.RESTORE_FAILED)
-
-#: Exit states after which the exit can no longer sell: what it did not fill is restored.
-_ENDED_UNFILLED = frozenset({IntentState.CANCELLED, IntentState.REJECTED, IntentState.EXPIRED})
 
 
 @dataclass(frozen=True, slots=True)
@@ -305,7 +303,7 @@ class ExitCoordinator:
         state, coid = await self._exit_state(resize, ended=ended)
         if state is IntentState.FILLED:
             return await self._mark(resize_id, StopResizeState.CLOSED, "the exit filled")
-        if state not in _ENDED_UNFILLED:
+        if state not in ENDED_UNFILLED:
             return None  # still working, or its outcome is not known yet
         stop = (await self._book.get(resize.stop_intent_id)).intent
         changes = await self._worker.run(changes_of, stop.conid)

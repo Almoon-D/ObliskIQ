@@ -58,6 +58,7 @@ from ..calendars.service import Calendars
 from ..config.schema import ObliskConfig
 from ..domain.enums import AssetClass
 from ..domain.orders import (
+    ENDED_UNFILLED,
     ApprovalDecision,
     ClearanceAction,
     ExecutionMode,
@@ -71,7 +72,8 @@ from ..domain.orders import (
 from ..domain.share_change import written_before
 from ..errors import CalendarError, ObliskError
 from ..ibkr.models import Algo, ContractRules
-from ..ibkr.orders import OrderClient, PlacementStatus, is_live
+from ..ibkr.order_decode import LiveOrders
+from ..ibkr.orders import Lookup, OrderClient, PlacementStatus, is_live
 from ..logging_setup import get_logger
 from ..store import orders as repo
 from ..store.orders import StoredIntent
@@ -86,7 +88,7 @@ from .exits import ExitCoordinator
 from .freeze import new_risk_frozen
 from .instruments import InstrumentDirectory
 from .intents import new_intent
-from .modes import Modes
+from .modes import Modes, crosses_modes
 from .pretrade import PretradeGate, PretradeRefusal, Reason
 from .pricing import Pricer, cost_venue
 from .protective import ProtectiveManager, ProtectOutcome
@@ -250,8 +252,7 @@ class Executor:
                 self._raise(intent.intent_id, f"the lookup by cOID failed: {exc}")
                 continue
             if lookup.found:
-                await self._worker.run(repo.upsert_fills, list(lookup.fills), at=self._now())
-                await self._boundary.record_orders(list(lookup.orders))
+                await self._record(lookup)
                 state = (await self._book.get(intent.intent_id)).intent.state
                 steps.append(Step(intent.intent_id, "found", f"at the broker, {state.value}"))
             elif intent.state is IntentState.SUBMITTED:
@@ -266,15 +267,22 @@ class Executor:
                 )
         return steps
 
+    async def _record(self, lookup: Lookup) -> None:
+        """Record what a lookup by cOID found at the broker."""
+        await self._worker.run(repo.upsert_fills, list(lookup.fills), at=self._now())
+        await self._boundary.record_orders(list(lookup.orders))
+
     # ── the cycle ──
 
     async def cycle(self) -> CycleReport:
         report = CycleReport()
         started = self._now()
         self._verdicts, self._halted = {}, set()
-        await self._sync()
+        live = await self._sync()
         await self._coordinator.settle()
-        await self._expire(report)
+        await self._expire(report, listed=live is not None and live.complete)
+        if live is not None:
+            await self._cancel_strays(live, report)
         await self._follow()
         await self._halt_buys(report)
         await self._work(report)
@@ -287,19 +295,23 @@ class Executor:
         self._since = started
         return report
 
-    async def _sync(self) -> None:
+    async def _sync(self) -> LiveOrders | None:
+        """Record the live orders and the trades; what was listed, ``None`` when unread."""
         try:
             live = await self._reader.live_orders()
             trades = await self._reader.trades()
         except ObliskError as exc:
             log.warning("the cycle's sync read failed", extra={"error": str(exc)})
-            return
+            return None
         await self._worker.run(repo.upsert_fills, list(trades), at=self._now())
         await self._boundary.record_orders(list(live.orders))
+        return live
 
     # ── expiry ──
 
-    async def _expire(self, report: CycleReport) -> None:
+    async def _expire(self, report: CycleReport, *, listed: bool) -> None:
+        """End what is past its time. ``listed``: this cycle read every live order, so an intent
+        no order is known of has none; without that read, one whose answer was lost waits."""
         now = self._now()
         before = (IntentState.PROPOSED, IntentState.APPROVED, IntentState.STAGED)
         candidates = await self._worker.run(repo.intents_in_states, (*before, *BROKER_STATES))
@@ -318,13 +330,46 @@ class Executor:
                 await self._book.advance(intent.intent_id, IntentState.EXPIRED, "expired")
                 report.add(intent.intent_id, "expired", "expired before it filled")
                 continue
+            known = await self._worker.run(repo.broker_orders_for_intent, intent.intent_id)
+            if not known and not listed:
+                report.add(intent.intent_id, "waiting", "expired; the live orders are unread")
+                continue
             await self._cancel_all(stored, report, "expired")
-            if (await self._book.get(intent.intent_id)).intent.state in BROKER_STATES:
-                listed = await self._live_orders_of(stored)
-                if not listed:
-                    await self._book.advance(
-                        intent.intent_id, IntentState.EXPIRED, "expired; nothing working"
-                    )
+            if (
+                await self._book.get(intent.intent_id)
+            ).intent.state in BROKER_STATES and not await self._live_orders_of(stored):
+                await self._book.advance(
+                    intent.intent_id, IntentState.EXPIRED, "expired; nothing working"
+                )
+                if intent.role is IntentRole.EXIT:
+                    await self._coordinator.settle(intent.intent_id)
+
+    async def _cancel_strays(self, live: LiveOrders, report: CycleReport) -> None:
+        """Cancel an order still working although its intent ended: one whose answer was lost and
+        that the broker listed only later. Nothing else would follow it. A protective stop is
+        left: it covers its position (``ProtectiveManager``)."""
+        for order in live.orders:
+            owner = await self._worker.run(repo.intent_for_order, order.order_id)
+            if owner is None or not is_live(order):
+                continue
+            stored = await self._book.get(owner)
+            if (
+                stored.intent.state not in ENDED_UNFILLED
+                or stored.intent.role is IntentRole.PROTECTIVE
+                or await self._moved_within_grace(owner)
+            ):
+                continue
+            why = f"its intent ended as {stored.intent.state.value}"
+            failed = await self._cancel_all(stored, report, why)
+            if failed and await self._live_orders_of(stored):
+                self._cancel_failed(
+                    stored, f"an order could not be cancelled although {why}", failed
+                )
+
+    async def _moved_within_grace(self, intent_id: UUID) -> bool:
+        """Whether anything was recorded of the intent within the grace period."""
+        history = await self._book.history(intent_id)
+        return bool(history) and self._now() - history[-1].at < self._grace
 
     async def _live_orders_of(self, stored: StoredIntent) -> list[str]:
         orders = await self._worker.run(repo.broker_orders_for_intent, stored.intent.intent_id)
@@ -361,12 +406,34 @@ class Executor:
         verdict = await self._verdict(intent.mode)
         return held_by(verdict, intent, pairs=self._pairs, base=self._base)
 
+    def _of_another_mode(self, intent: OrderIntent, mode: ExecutionMode | None) -> str | None:
+        """Why a buy or a conversion at the broker may no longer be written: the mode changed
+        since it was sent. ``None`` when it may, or when the mode cannot be read."""
+        if mode is None or intent.mode is ExecutionMode.SHADOW:
+            return None
+        if not crosses_modes(intent.mode, mode, protective=False, adds_risk=adds_risk(intent)):
+            return None
+        why = f"it was sent in {intent.mode.value} and the mode is now {mode.value}"
+        return held_by(BrakeVerdict(buys=why), intent, pairs=self._pairs, base=self._base)
+
+    async def _mode(self) -> ExecutionMode | None:
+        """The current mode; ``None`` when it cannot be read."""
+        try:
+            return await self._modes.current()
+        except Exception as exc:
+            log.warning("the mode cannot be read", extra={"error": str(exc)})
+            return None
+
     async def _halt_buys(self, report: CycleReport) -> None:
-        """Cancel the working buys of a book whose breaker tripped after they were sent."""
+        """Cancel the working buys of a book whose breaker tripped after they were sent, and those
+        the current mode would no longer send."""
+        mode = await self._mode()
         for stored in await self._worker.run(repo.intents_in_states, BROKER_STATES):
             intent = stored.intent
             held = await self._braked(intent)
             if held is None or not (await self._verdict(intent.mode)).cancels(intent):
+                held = self._of_another_mode(intent, mode)
+            if held is None:
                 continue
             self._halted.add(intent.intent_id)
             if intent.mode is ExecutionMode.SHADOW:
@@ -375,16 +442,18 @@ class Executor:
                 continue
             failed = await self._cancel_all(stored, report, held)
             if failed and await self._live_orders_of(stored):
-                raise_alert(
-                    self._alert,
-                    OrderAlert(
-                        kind=OrderAlertKind.CANCEL_FAILED,
-                        intent_id=intent.intent_id,
-                        detail=f"a buy could not be cancelled although {held}; it may still fill: "
-                        + "; ".join(failed),
-                        at=self._now(),
-                    ),
-                )
+                self._cancel_failed(stored, f"a buy could not be cancelled although {held}", failed)
+
+    def _cancel_failed(self, stored: StoredIntent, why: str, failed: list[str]) -> None:
+        raise_alert(
+            self._alert,
+            OrderAlert(
+                kind=OrderAlertKind.CANCEL_FAILED,
+                intent_id=stored.intent.intent_id,
+                detail=f"{why}; it may still fill: " + "; ".join(failed),
+                at=self._now(),
+            ),
+        )
 
     # ── fills ──
 
@@ -431,11 +500,7 @@ class Executor:
         """A simulated order still unfilled is repriced toward the touch on the same clock as a
         real one, then given up and retried at the next window: nothing reaches the broker, so
         each reprice only changes the terms the next simulation fills against."""
-        try:
-            mode = await self._modes.current()
-        except Exception:  # the mode unreadable: nothing is worked
-            return
-        if mode is not ExecutionMode.SHADOW:
+        if await self._mode() is not ExecutionMode.SHADOW:  # or unreadable: nothing is worked
             return
         submitted = await self._worker.run(repo.intents_in_states, [IntentState.SUBMITTED])
         for stored in submitted:
@@ -681,10 +746,8 @@ class Executor:
 
     async def _place(self, report: CycleReport) -> None:
         frozen = await self._stage(report)
-        try:
-            mode = await self._modes.current()
-        except Exception as exc:  # the mode unreadable: nothing is placed
-            log.warning("no placement: the mode cannot be read", extra={"error": str(exc)})
+        mode = await self._mode()
+        if mode is None:  # unreadable: nothing is placed
             return
         staged = await self._worker.run(repo.intents_in_states, [IntentState.STAGED])
         staged = [s for s in staged if s.intent.role not in _MANAGED_ROLES]
@@ -695,13 +758,15 @@ class Executor:
             for stored in shadow:
                 if stored.intent.mode is ExecutionMode.SHADOW:
                     await self._simulate(stored, report)
+            await self._retry_unknown(report, send=False)
             return
         live = [s for s in staged if s.intent.mode is not ExecutionMode.SHADOW]
-        # A buy staged before a freeze or a brake waits here: funding it would send a conversion
-        # the gate refuses, and alert for it.
+        # A buy staged before a freeze, a brake or a change of level waits here: funding it would
+        # send a conversion the gate refuses, or one too large for the buys that may go.
         free: list[StoredIntent] = []
         for stored in live:
             held = await self._held_back(stored.intent, frozen=frozen)
+            held = held or self._of_another_mode(stored.intent, mode)
             if held is None:
                 free.append(stored)
             else:
@@ -747,7 +812,8 @@ class Executor:
             await self._book.advance(intent.intent_id, IntentState.STAGED, "staged")
         return frozen
 
-    async def _place_one(self, stored: StoredIntent, report: CycleReport) -> None:
+    async def _place_one(self, stored: StoredIntent, report: CycleReport) -> bool:
+        """Clear and send one intent; whether anything was sent or found at the broker."""
         intent = stored.intent
         if intent.role is IntentRole.EXIT:
             result = await self._coordinator.place_exit(intent.intent_id)
@@ -757,17 +823,18 @@ class Executor:
                 report.add(
                     intent.intent_id, "placed" if result.placed else "not placed", result.detail
                 )
-            return
+            return result.placement is not None
         clearance = await self._gate.clear(intent)
         if isinstance(clearance, PretradeRefusal):
             await self._refused(stored, clearance, report)
-            return
+            return False
         try:
             placement = await self._boundary.place(intent.intent_id, clearance)
         except ObliskError as exc:
             report.add(intent.intent_id, "not placed", str(exc))
-            return
+            return False
         report.add(intent.intent_id, placement.status.value, placement.detail or "sent")
+        return True
 
     async def _refused(
         self, stored: StoredIntent, refusal: PretradeRefusal, report: CycleReport
@@ -799,19 +866,40 @@ class Executor:
             },
         )
 
-    async def _retry_unknown(self, report: CycleReport) -> None:
+    async def _retry_unknown(self, report: CycleReport, *, send: bool = True) -> None:
         """A submitted intent the broker does not list, past the grace period: placed again with a
-        fresh clearance, its cOID looked up first (the order client does it)."""
-        now = self._now()
+        fresh clearance, its cOID looked up first (the order client does it). An exit that cannot
+        be sent now (``send`` false: shadow mode sends none) is recalled."""
         submitted = await self._worker.run(repo.intents_in_states, [IntentState.SUBMITTED])
         for stored in submitted:
             intent = stored.intent
             if intent.mode is ExecutionMode.SHADOW or intent.role in _MANAGED_ROLES:
                 continue
-            history = await self._book.history(intent.intent_id)
-            if history and now - history[-1].at < self._grace:
+            if await self._moved_within_grace(intent.intent_id):
                 continue
-            await self._place_one(stored, report)
+            if send and await self._place_one(stored, report):
+                continue
+            if intent.role is IntentRole.EXIT:
+                await self._recall(stored, report)
+
+    async def _recall(self, stored: StoredIntent, report: CycleReport) -> None:
+        """End an exit the broker never received and that cannot be sent now. While it counts as
+        selling, the stop cut for it stays cut and nobody protects the position: its end restores
+        the stop, and a successor follows at the next tradable window (DECISIONS D252)."""
+        intent_id = stored.intent.intent_id
+        try:
+            lookup = await self._orders.find(stored.coid)
+        except ObliskError as exc:
+            report.add(intent_id, "waiting", f"not sent again, and its lookup failed: {exc}")
+            return
+        if lookup.found:
+            await self._record(lookup)
+            return
+        why = "it never reached the broker and cannot be sent now"
+        await self._book.fact(intent_id, f"{RETRY_NEXT_WINDOW}: {why}")
+        await self._book.advance(intent_id, IntentState.CANCELLED, why)
+        report.add(intent_id, "recalled", why)
+        await self._coordinator.settle(intent_id)
 
     # ── shadow ──
 

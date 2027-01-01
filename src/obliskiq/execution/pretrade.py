@@ -91,6 +91,8 @@ from ..config.schema_execution import NavPriced
 from ..domain.enums import AssetClass
 from ..domain.instrument import TradedInstrument
 from ..domain.orders import (
+    ENDED_UNFILLED,
+    TERMINAL_STATES,
     UNMANAGED,
     ClearanceAction,
     ExecutionMode,
@@ -1441,20 +1443,21 @@ class PretradeGate:
         now: datetime,
     ) -> list[PretradeFailure]:
         """The capped book brings home its own foreign cash, not the account's: what it holds in
-        ``currency`` less what its other orders may still take of it. An order the broker reports
-        filled whose trades have not arrived has moved nothing in the book yet, so it counts."""
+        ``currency`` less what its other orders may still take of it. What the broker reports
+        traded and the trades do not show yet has moved nothing in the book, so it counts."""
         if not self._book.applies or request.owner_test:
             return []
         held = self._book.cash(store, request.intent.mode, as_of=now.date())
         if isinstance(held, str):
             return [PretradeFailure(Reason.BOOK_CASH, f"the book's cash is unknown: {held}")]
-        filled = [
+        window = repo.clearances_issued(store, since=now - CAP_WINDOW, as_of=now)
+        ended = [entry for entry in window if entry.intent_state in TERMINAL_STATES]
+        known = repo.fills_by_coid(store, [entry.coid for entry in ended])
+        unseen = [
             entry
-            for entry in repo.clearances_issued(store, since=now - CAP_WINDOW, as_of=now)
-            if entry.intent_state is IntentState.FILLED
+            for entry in ended
+            if entry.intent_state is not IntentState.FILLED or entry.coid not in known
         ]
-        known = repo.fills_by_coid(store, [entry.coid for entry in filled])
-        unseen = [entry for entry in filled if entry.coid not in known]
         committed = self._committed(store, request, [*clearances, *unseen], currency, now)
         own = held.get(currency, ZERO)
         if amount > own - committed:
@@ -1478,18 +1481,18 @@ class PretradeGate:
     ) -> Decimal | None:
         """What the book's other open buys may still take, in the base currency; ``None`` when
         one cannot be valued. A conversion moves the book's cash and spends none of it. An order
-        the broker reports filled whose trades have not arrived still counts what is missing."""
+        that ended, filled or cancelled partway, still counts what the broker reports traded and
+        the trades do not show yet."""
         if is_shadow_family(request.intent.mode):
             return self._simulated_buys(store, request, found)
         window = repo.clearances_issued(store, since=now - CAP_WINDOW, as_of=now)
-        filled = [
+        ended = [
             entry
             for entry in window
-            if entry.intent_state is IntentState.FILLED
-            and entry.clearance.terms.quantity is not None
+            if entry.intent_state in TERMINAL_STATES and entry.clearance.terms.quantity is not None
         ]
         total = ZERO
-        for entry in self._commitments(store, request, [*clearances, *filled], now):
+        for entry in self._commitments(store, request, [*clearances, *ended], now):
             if entry.conversion or entry.left == ZERO:
                 continue
             base = entry.left_base
@@ -1548,10 +1551,10 @@ class PretradeGate:
         clearances: Sequence[OpenClearance],
         now: datetime,
     ) -> list[_Commitment]:
-        """What the other open buys and conversions may still take: one figure per open intent,
-        the largest any of its clearances that may still be or have been sent commits, less what
-        it filled."""
-        per_intent: dict[UUID, tuple[str, Decimal, PretradeClearance]] = {}
+        """What the other buys and conversions may still take: one figure per intent, the largest
+        any of its clearances that may still be or have been sent commits, less what it filled.
+        One that ended short of its size takes only what it traded that the fills do not show."""
+        per_intent: dict[UUID, tuple[OpenClearance, Decimal]] = {}
         for entry in clearances:
             clearance = entry.clearance
             if (
@@ -1569,16 +1572,22 @@ class PretradeGate:
                 amount = _notional(clearance.terms, Decimal(1))
             held = per_intent.get(clearance.intent_id)
             if held is None or amount > held[1]:
-                per_intent[clearance.intent_id] = (entry.coid, amount, clearance)
-        fills = repo.fills_by_coid(store, [coid for coid, _, _ in per_intent.values()])
+                per_intent[clearance.intent_id] = (entry, amount)
+        fills = repo.fills_by_coid(store, [entry.coid for entry, _ in per_intent.values()])
         found: list[_Commitment] = []
-        for coid, amount, clearance in per_intent.values():
+        for entry, amount in per_intent.values():
+            clearance = entry.clearance
             terms = clearance.terms
-            done = fills.get(coid, [])
+            done = fills.get(entry.coid, [])
+            filled = sum((fill.quantity for fill in done), ZERO)
+            most = terms.quantity
+            if entry.intent_state in ENDED_UNFILLED:
+                most = repo.traded_quantity(store, clearance.intent_id, entry.coid)
+                if most <= filled:
+                    continue
             leg = conversion_leg(self._pairs, terms) if terms.conversion else None
-            if terms.quantity is not None:
-                filled = sum((fill.quantity for fill in done), ZERO)
-                left = amount * max(ZERO, 1 - filled / terms.quantity)
+            if terms.quantity is not None and most is not None:
+                left = amount * max(ZERO, most - filled) / terms.quantity
             elif leg is not None:
                 left = max(ZERO, amount - leg.spent(done))
             else:

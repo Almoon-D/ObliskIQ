@@ -4,11 +4,12 @@ Pure functions over what the gate read; the gate runs them inside the store tran
 records the clearance, so two processes clearing one instrument see each other's clearances.
 
 * **The position** is the lower of the broker's fresh read and the store's. The store's is its
-  latest positions read when the instrument has no fill in the trades window; with fills, every
-  read from the last one before the first of them onwards, each plus the fills reported after it
-  (a sell in the same second counts, a buy does not), and the lowest of those. A stale broker read
-  after a fill therefore cannot raise the position: the read before the fill, less the fill,
-  brings it down.
+  latest positions read when the instrument has no fill in the trades window; with fills, the
+  lower of that read and the last one before the first of them, each plus the fills reported after
+  it (a sell in the same second counts, a buy does not). A stale broker read after a fill therefore
+  cannot raise the position: the read before the fill, less the fill, brings it down. Nor can a
+  read that missed a fill keep it down once a later one shows it: counted for as long as the window
+  lasts, it refused the position its stop for days (D252).
 * **The sells** counted against it, for the instrument:
   - every working sell the broker lists (its remaining quantity), at the largest size a modify
     could still leave it: an unspent modify clearance, or the latest spent one, may not have
@@ -67,19 +68,21 @@ def store_position(
     a read. ``reads`` are oldest first.
 
     Without a fill of the instrument in the window, the latest read is the store's position.
-    With fills, every read from the last one before the first of those fills onwards counts,
-    each with the fills reported after it, and the lowest wins: a read taken after a fill that
-    does not show it yet cannot raise the position.
+    With fills, two reads count, each with the fills reported after it, and the lower wins: the
+    last one before the first of those fills (the oldest, when none is), since a read taken after
+    a fill that does not show it yet cannot raise the position; and the latest, which knows of
+    what left without a fill.
     """
     if not reads:
         return None
     own = [fill for fill in fills if fill.conid == conid]
-    if not own:
-        anchors: Sequence[AccountRead[Position]] = reads[-1:]
-    else:
+    anchors = [reads[-1]]
+    if own:
         first = min(fill.executed_at for fill in own)
-        before = [index for index, read in enumerate(reads) if read.observed_at <= first]
-        anchors = reads[before[-1] :] if before else reads
+        # One in the fill's own second may or may not show it: an earlier one is the better.
+        before = [read for read in reads if read.observed_at < first]
+        beside = [read for read in reads if read.observed_at == first]
+        anchors.append((before or beside or reads[:1])[-1])
     lowest: Decimal | None = None
     for read in anchors:
         quantity = sum((row.quantity for row in read.rows if row.conid == conid), ZERO)

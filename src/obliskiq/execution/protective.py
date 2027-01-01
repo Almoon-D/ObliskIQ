@@ -17,9 +17,12 @@ protects the position whether or not the bot is running.
   open to its close, the minutes outside the order window included, so an entry that fills as the
   window ends is not left without one overnight (D228). A stop the heartbeat finds missing or
   short is re-placed and the owner alerted; a stop larger than the position is cut, because a stop
-  that triggers beyond the position would sell short. A stop placed for an intent the broker does
-  not list yet counts as covering (the gate counts it too, until the broker lists it or its intent
-  ends), so a listing lag never doubles a stop.
+  that triggers beyond the position would sell short. A position that reads smaller than the last
+  reading and the trades since account for is left covered until the next heartbeat reads it so
+  again: IBKR's portfolio is a cache, and one empty answer must not take every stop away (D252).
+  A stop placed for an intent the broker does not list yet counts as covering (the gate counts it
+  too, until the broker lists it or its intent ends), so a listing lag never doubles a stop; one
+  the broker lists as working counts whatever became of its intent.
 * **Roll-ups.** :meth:`ProtectiveManager.roll_up` raises every working stop of a position (never
   lowers one), with its limit at the spec's offset below the new stop.
 * **Gaps.** A stop-limit becomes a limit when it triggers, and a gap through its limit leaves it
@@ -78,6 +81,7 @@ from ..store.worker import StoreWorker
 from ..util.timeutil import utc_now
 from .account import AccountReader, PositionsRead
 from .boundary import OrderAlert, OrderAlertHook, OrderAlertKind, WriteBoundary, raise_alert
+from .exposure import store_position
 from .intents import new_intent
 from .modes import Modes
 from .pretrade import PretradeGate, PretradeRefusal
@@ -283,8 +287,9 @@ class ProtectiveManager:
             elif selling and intent.role is IntentRole.PROTECTIVE:
                 spec = intent.protective or spec
                 template, restated = intent, old
-                if intent.state in BROKER_STATES:
-                    stop = await self._stop(stored, listed.get(stored.coid))
+                order = listed.get(stored.coid)
+                if intent.state in BROKER_STATES or (order is not None and is_live(order)):
+                    stop = await self._stop(stored, order)
                     stops.append(replace(stop, old_shares=old))
             elif selling and intent.role is IntentRole.EXIT and intent.state in BROKER_STATES:
                 left = await self._open(stored, listed.get(stored.coid))
@@ -414,6 +419,9 @@ class ProtectiveManager:
         if covered == needed:
             return outcome("none", "covered")
         if covered > needed:
+            doubt = await self._unexplained_drop(survey)
+            if doubt is not None:
+                return outcome("waiting", doubt)
             return outcome("resized down", await self._cut(survey))
         if survey.spec is None:
             return outcome("refused", "no protective spec to place a stop by")
@@ -435,6 +443,31 @@ class ProtectiveManager:
         if failure is None:
             return outcome("placed", f"a stop for {missing}")
         return outcome("refused", failure)
+
+    async def _unexplained_drop(self, survey: _Survey) -> str | None:
+        """Why the position may be larger than it reads: the last reading older than the grace
+        period held more, and no trade since sold the difference. ``None`` when the reading is
+        confirmed, or when there is nothing to hold it against."""
+        conid, now = survey.conid, self._now()
+        before = await self._worker.run(repo.positions_as_of, as_of=now - self._grace)
+        changes = await self._worker.run(changes_of, conid)
+        if before is None or written_before(before.observed_at, changes) is not None:
+            return None
+        # That reading may not have shown yet a sale made just before it.
+        recorded = await self._worker.run(
+            repo.fills_for_conid, conid, since=before.observed_at - self._grace, as_of=now
+        )
+        fills = [fill for fill in recorded if not fill.simulated]
+        late = [f for f in fills if f.side is OrderSide.SELL and f.executed_at < before.observed_at]
+        expected = store_position([before], fills, conid) or ZERO
+        expected -= sum((fill.quantity for fill in late), ZERO)
+        if survey.held >= expected:
+            return None
+        log.warning(
+            "a position reads smaller than its trades account for; its stops wait",
+            extra={"conid": conid, "held": str(survey.held), "expected": str(expected)},
+        )
+        return f"{survey.held} held, {expected} expected: the stops wait for a second reading"
 
     async def _cut(self, survey: _Survey) -> str:
         """Bring the stops down to what the position needs: largest first, cancelled at zero."""
