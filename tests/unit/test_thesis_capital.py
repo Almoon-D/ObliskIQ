@@ -5,13 +5,12 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 import json
 from dataclasses import replace
-from datetime import date
 from decimal import Decimal
 from pathlib import Path
 
 import pytest
 from pydantic import ValidationError
-from thesis_rig import EMIM_CONID, approved, instrument
+from thesis_rig import EMIM_CONID, NOW, approved, instrument, thesis
 
 from obliskiq.capital.allocation import (
     Claims,
@@ -34,6 +33,8 @@ from obliskiq.research.patterns import registered_hypothesis
 from obliskiq.research.prereg import FORWARD_KINDS, ForwardBookPrereg, load_any
 from obliskiq.research.registry import lock_path
 from obliskiq.scoreboard.layers import ThesisBookCapital, thesis_book_share
+from obliskiq.store import theses
+from obliskiq.store.db import Store
 from obliskiq.store.worker import StoreWorker
 
 D = Decimal
@@ -140,11 +141,23 @@ async def test_the_reserve_s_budget_is_what_the_book_has_not_taken_and_the_waiti
         view = replace(_view(_held(EMIM_CONID, Sleeve.SATELLITE, "1", held)), waiting=D(50))
         allocation = book_allocation(shipped_settings, D(1000), ExecutionMode.PAPER)
         return await reserve_budget(
-            store_worker, allocation, view, ExecutionMode.PAPER, today=date(2026, 10, 21)
+            store_worker, allocation, view, ExecutionMode.PAPER, today=NOW.date()
+        )
+
+    def approve(store: Store, conid: int, mode: ExecutionMode, size: int) -> None:
+        stored = theses.insert_thesis(
+            store, thesis(instrument=instrument(conid=conid)), actor="owner"
+        )
+        theses.approve(
+            store, stored.thesis_id, mode=mode, size_base=D(size), at=NOW, actor="t", detail="t"
         )
 
     assert await budget("120") == 990 + 50 - 120
     assert await budget("2000") == 0
+    # What its own mode has approved is promised too; an idea of the simulation is not.
+    await store_worker.run(approve, 98, ExecutionMode.SHADOW, 70)
+    await store_worker.run(approve, 99, ExecutionMode.PAPER, 180)
+    assert await budget("120") == 990 + 50 - 120 - 180
 
 
 def test_what_is_approved_takes_no_more_of_the_reserve_than_the_book_will_buy() -> None:
