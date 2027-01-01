@@ -5015,3 +5015,21 @@ brake that buys is no brake); bills and short bonds (0.2 points more, less their
 
 Rejected: a second screen beside the first; ranking all markets in one pool (cheap markets would fill it); IBKR's
 fundamentals (none in the Web API); London, Hong Kong, Israel and the Nordics until their unit, lots or venue are built.
+
+## Faults found by an outside audit (2027-01-01)
+
+### D243 · The caps, the capital and the mode hold at every step of an order's life (§5.4–§5.6, §5.11, §5.12, §5.14; amends D185, D211; with D167, D222)
+
+- **Found** by an outside audit, reproduced on the fake broker: each rule was right and read too early or by one path.
+- **The reserve buys in parts.** Its one order passed the 25 % cap whenever the account was about the size of the
+  managed capital, so it never bought. The plan now reads the gate's own count and leaves the collar out of it.
+- **The ideas' sum stops at the book's capital** (five `max` ideas took 125 %). An idea that no longer fits whole enters
+  at what is left from half its size up (`thesis.min_entry_share`, a judgement): less is mostly commission.
+- **An approval is a ceiling.** Until it is bought an idea is sized again with today's capital and loss brake.
+- **Live-small and live are one book; paper and live never share a store.** The start of real money on a paper store is
+  refused, so the promotion's paper evidence has to be carried to a clean store by work still to be done.
+- **The analyst runs 6 h 30 min after New York's close**, not 1 h 30: prices, accounts and filings land until 6 h after.
+- **A dated catalyst is the share's own next report.** The macro calendar would always have one, and empty the rule.
+
+Rejected: raising the caps (they stop a wrong order); cutting every idea in proportion (it resizes what is held);
+one store with the paper rows filtered out (one read that forgets puts paper trades in the tax record).

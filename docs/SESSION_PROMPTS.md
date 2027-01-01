@@ -3260,6 +3260,10 @@ PRECONDITION: Sessions 36 and 38 are merged and either `promotion status` lacks 
 weeks for L2 or the owner has named a date for real money. Otherwise STOP: code that will
 still change is not worth the pass.
 
+FACT (D243): profile `live` refuses a store that holds a paper account's orders, and the
+promotion ladder reads its evidence from the store it runs on (ROADMAP Follow-ups, "A clean
+store for real money"). That work is not part of this session.
+
 GOAL: no small change to the code that sizes, checks, sends, cancels or protects an order can pass
 the tests unseen.
 

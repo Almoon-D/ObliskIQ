@@ -793,6 +793,7 @@ them on schedule. No broker session is opened; it can run beside the service.
    hash H7 is bound to, the analyst's segment). `uv run obliskiq compute all`, then `uv run
    obliskiq llm facts` prints the analyst's fact sheet and `uv run obliskiq llm analyst` runs it
    once: its drafts become candidate theses (`obliskiq idea list`), its opinions show in `obliskiq
-   idea show`. The service runs both each day after New York's close.
+   idea show`. The service runs both each night, 6 h 15 min and 6 h 30 min after New
+   York's close (about 04:15 and 04:30 in Madrid), once the night's data is in.
 5. Paste the masked output of steps 2 and 4 into a short session: *"Record Session 10's source
    runs per SESSION_PROMPTS §A.5."* GDELT and the first extraction close their VERIFY-LIVE rows.

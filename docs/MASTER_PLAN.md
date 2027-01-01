@@ -334,7 +334,8 @@ cycles. All of these live in config with a source per value.
   rule does not defer the loss.
   Spanish rules are in §5.16.
 - **Rebalancing.** Monthly evaluation, daily drift check, wide inner/outer bands, minimum
-  trade, integer shares, cash flows first, sells beyond the outer band only.
+  trade, integer shares, cash flows first, sells beyond the outer band only. A buy larger than one
+  order or one day may commit (§5.12) is made in parts, the next cycles buying the rest (D243).
 - **Exits.** Core positions carry no stop orders: their downside control is the trend tilt. It
   needs thirteen month-end closes of the equity and the money-market fund; without them the
   reserve holds equities whole and says it is untilted.
@@ -491,6 +492,11 @@ honest test is forward: the book exists to produce that record and to trade on i
   raises it as capital grows), equal base sizes, slots filled in order of arrival among the
   ideas that pass until the ledger's rank applies (above). The caps per sector, country and currency keep them from being one bet. Exits are the thesis's
   own: the target, the invalidation, the horizon's end, a protective stop.
+- **The sum of the ideas** (DECISIONS D243) never passes the book's capital: what is held, approved
+  or already ordered, shares and premiums alike, leaves the rest to the next idea. That one takes
+  what is left while it is at least `thesis.min_entry_share` of its size, and waits otherwise. An
+  approved idea is sized again at every cycle until it is bought, at the smaller of its approved size
+  and what today's capital and loss brake give it.
 - **Capital** follows the forward record (§5.19): shadow and paper first; on the live account
   the hunting share the owner sets (H13's exploration share; `thesis.capital_share`, all
   investable capital by his ruling, D185), kept while the graded record stays above its
@@ -564,7 +570,9 @@ pre-registered number of median premiums within the friction gate. Until then it
 shadow, and the chain collector stores option surfaces forward for H8 (DECISIONS D66, D71).
 A thesis of the thesis book is the exception (§5.5, DECISIONS D157): its long call or put
 trades whenever that book trades, the premium paid from the book's capital, and the option
-beside the same thesis in its underlying is H8's forward record.
+beside the same thesis in its underlying is H8's forward record. Options chosen in one cycle count
+against the pool and the concurrency cap as those held do, and the dated catalyst that an option
+on a share near its yearly high needs is the share's next report within the horizon (D243).
 Additions:
 
 - **Integer contracts.** At small NAV the budget buys one or two contracts; concurrency
@@ -742,8 +750,9 @@ decision only when its activation condition holds (§2).
   Their thresholds are keys of their own, and the owner sets no drawdown limit beside them (§11,
   DECISIONS D147). Neither sells, and while one refuses every buy the reserve sells for its trend
   brake alone: any other sale would leave cash that earns nothing (DECISIONS D240).
-- **The brakes hold at execution too** (DECISIONS D211). The breakers and the loss brake are read
-  again when an order is cleared and in every order cycle, for the book the order belongs to:
+- **The brakes hold at execution too** (DECISIONS D211, D243). The breakers and the loss brake are
+  read again when an order is cleared, in every order cycle and, with the kill switch, in the last
+  check before each broker write, for the book the order belongs to:
   a buy not sent yet waits, one working at the broker is cancelled, and so is the conversion
   that funds it. Sells, protective stops and conversions back to the base currency go on. A brake
   that cannot be read holds new buys and cancels nothing.
@@ -839,6 +848,11 @@ decision only when its activation condition holds (§2).
 - **Modes.** `shadow` (simulated fills with the cost model), `paper` (IBKR paper account),
   `live-small` (capital cap), `live`. Downgrades are automatic; upgrades need the promotion
   gate and an owner command. Shadow still keeps the broker's protective stops (DECISIONS D204).
+  The two live levels are one book: what one bought the other values, manages and sells, and its
+  open orders that add no risk go on (DECISIONS D243).
+- **Real money has a store of its own** (DECISIONS D243). A store that holds orders of a paper
+  account is refused under profile `live`, before anything is asked of IBKR, and at the command
+  that would raise the mode.
 
 ### 5.13 Market data
 
@@ -874,8 +888,8 @@ broker session, a look for splits, the off-hours alarm when it is on, trigger ev
 whose venue is open); four decision cycles per
 trading day anchored to venue sessions (Asia, Europe, US, US-late), computed from
 calendars, none of which rebuilds the book (DECISIONS D151); collectors per venue after the close and per source cadence; the
-measurement store's compute step and the analyst daily after New York's close (D166); monthly core
-evaluation; weekly grading, DevilsAdvocate and digest. What reads data and was missed while the
+measurement store's compute step and the analyst daily after the night's last source they read, hours
+before Europe's cycle (D166, D243); monthly core evaluation; weekly grading, DevilsAdvocate and digest. What reads data and was missed while the
 machine was off is read late, clear of the cycles (D231). Crash-safe through run records;
 idempotent intents.
 

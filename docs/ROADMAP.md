@@ -159,6 +159,21 @@ Session 4c (D61). Entries before Session 13 are in `docs/archive/ROADMAP_LOG.md`
 
 ## Session log
 
+### Faults found by an outside audit (2027-01-01, v1.29.2)
+
+- **Found:** an audit by another AI, checked line by line in its own thread; ten faults confirmed. None showed on paper,
+  whose account of a million hides the first.
+- **Landed (D243):** the reserve buys in parts the order caps let through; the ideas' sum stops at the book's capital; an
+  approved idea is sized again until it is bought; what live-small bought is managed in live; options chosen in one
+  cycle count against the pool; the brake and the kill switch are read in the last check before sending; real money
+  refuses a store with paper orders; an option on a share near its yearly high gets its next report as catalyst; the
+  compute step and the analyst run after the night's data (about 04:15 and 04:30 in Madrid).
+- **On the sheet:** the analyst reads the day it runs, so what was collected after midnight UTC is in it. No exam reads
+  this hour; H19 runs on its own frozen code, at noon, with other models.
+- **Cost of the new hour:** an idea on a share of Tokyo or Sydney enters one day later than it could have.
+- **Deferred:** a clean live store that keeps the paper evidence; funds near their high as options (Follow-ups).
+- **VERIFY-LIVE:** the analyst's first night on the machine (the queue).
+
 ### Holdings files the iShares UK site refuses (2026-12-31, v1.29.1)
 
 - **Live finding:** the first start of v1.29.0 on the machine got 400 for the 15 files of the UK site, as the cloud
@@ -1312,6 +1327,7 @@ settles it.
 
 | Item | Added | Settled by |
 |---|---|---|
+| The analyst runs about 04:30 in Madrid on a night the machine is on, after the prices, the accounts and the filings, and its sheet carries that night's prices; if the machine was off it runs late in the morning, clear of the cycles (D243) | 2027-01-01 | the second morning with v1.29.2: `sources health`, `llm status` |
 | The day's report says the cash the book holds and what each part waits for, and the parts match the account; a withdrawal announced a month ahead sells nothing until 14 days before it and is in cash on its date (D240) | 2026-12-28 | the first digest with v1.27.0; the first dated withdrawal on paper |
 | The BIS's API answers again and serves `WS_LONG_CPI/M.<area>.771` as its bulk file does: 22 series of prices and 13 of policy rates collected, the 13 new ECB rates too, and `obliskiq currencies` leaves no currency unread (`VERIFY-LIVE(the BIS's consumer prices)`, D239) | 2026-12-28 | the first collection on the machine with v1.26.0 |
 | A protective stop sent between the order window's end and the close, the closing auction included, is accepted and rests, in New York and on Xetra (`VERIFY-LIVE(a stop placed in the last minutes of a session)`, D228) | 2026-12-25 | the first entry that fills in its window's last minutes on paper |
@@ -1444,6 +1460,15 @@ settles it.
 
 ## Follow-ups
 
+- **A clean store for real money** (D243), before live-small: the promotion ladder reads its evidence (shadow days, paper
+  weeks, the analyst's weeks on paper, the exam's verdict) from the store it runs on, and a store with paper orders is
+  refused. To build: a command that starts the live store with that evidence and none of the paper account's orders,
+  fills, lots or flows. After a forced stand-down to shadow the live store has no way back up either: paper needs the
+  paper profile.
+- **Funds near their yearly high are refused as options** (D243): the rule asks for a dated catalyst and a fund has no
+  report. Which macro date would count for which fund is a rule of its own, to be settled with the options' forward record.
+- **An idea of the analyst on a share of Asia** waits for the next day's Asian cycle, which starts before the night's data
+  is in. A second, earlier run would spend the free plan's calls twice.
 - **Markets the stock screen leaves out** (D241): London and Tel Aviv wait for the entry on pence below, Hong Kong for
   the one on lots. Brussels, Lisbon, Vienna, Dublin, Stockholm, Copenhagen, Oslo, Helsinki, Singapore and New Zealand
   have no venue in `venues.yaml`; the krona, Danish krone and Norwegian krone no conversion pair either.
@@ -1508,8 +1533,7 @@ settles it.
   A merger that changes the conid is not followed: reconciliation shows it.
 - **Tax on a real account (D222):** under a cap, the monthly report's "Realised tax" is the account's, the
   owner's own trades included, not the book's. What the taxpayer holds at other brokers counts for FIFO and
-  the two-month rule and is not read (`holdings external` has no lots). A live start on a store that holds
-  a paper account's rows would carry them into the real record: start it on a new store, or refuse it.
+  the two-month rule and is not read (`holdings external` has no lots).
 - **An anchor taken in IBKR's lag (D219):** a fill that neither the trades nor the positions list yet when
   a run is green is older than that run's anchor once it appears: `position_mismatch` until the owner
   accepts the broker's state. Reproduced in a test rig, on earlier versions too; the fix needs the
@@ -1582,7 +1606,7 @@ settles it.
   both since Session 29 (`decision/thesis_options.py`, D167).
 - Options for theses (Session 29), open: the sleeve's pool and penalty balance are one record
   across modes, so a shadow position commits premium a paper book then lacks (with the thesis
-  left in another mode's record, Session 18); the collar of an option order is built on its
+  left in another mode's record, below); the collar of an option order is built on its
   underlying's volatility, so the exit of a cheap, wide option can rest inside the spread until
   its intent ends and the next cycle retries it; an option whose quote is missing blocks the
   capital view, and with it every decision of the cycle; an option still held after its last
@@ -1697,10 +1721,6 @@ settles it.
   read still counts.
 - The kill switch classes a sell by the most cautious of its intent's spent clearances (D48); once
   reconciliation knows the terms the broker accepted, it can class by those instead.
-- Session 18 (I5): the boundary writes an intent only in the mode it was made for, so an
-  automatic `live → live-small` downgrade would freeze every modify of an intent made under
-  `live`, stop resizes and restores included. When the live levels can write, let a downgrade
-  between two writing modes keep protective modifies of existing intents working.
 - First session with captured paper rows (the core's live paper cycle): the sweep cancels a live-order
   row it cannot read (D48), which could strip a protective stop whose row fails validation for
   another field; read the raw `side` and `secType` of an unreadable row and keep a readable
@@ -1754,8 +1774,8 @@ settles it.
   orders one; Session 8 stores them.
 - Session 18: the thesis book's twin, its looks and its live share by H13
   (`research/preregistrations/thesis-book.md`); how its idle capital is held on the live account
-  (cash in shadow and paper, D159); a thesis left in another mode's record after a mode change
-  (held, never managed, today).
+  (cash in shadow and paper, D159); a thesis left in another mode's record after a change between
+  shadow, paper and the live levels (held, never managed; the live levels share theirs, D243).
 - A pinned stock candidate's venue lot (Tokyo's board lot of 100) is not applied to a thesis's
   quantity: IBKR's contract rules refuse an odd lot at the order. A venue first used by a thesis
   has its calendar loaded at the service's next start.
