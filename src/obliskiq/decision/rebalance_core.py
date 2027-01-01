@@ -354,9 +354,9 @@ class CoreRebalancer:
         busy, _ = await self._cash.pending(mode)
         return {intent.conid for intent in busy}
 
-    async def _hooks(self) -> TaxHooks | None:
+    async def _hooks(self, mode: ExecutionMode) -> TaxHooks | None:
         try:
-            return await self._tax.hooks()
+            return await self._tax.hooks(mode)
         except TaxError as exc:
             log.warning("the tax lots cannot be read", extra={"error": str(exc)})
             return None
@@ -566,7 +566,7 @@ class CoreRebalancer:
 
             return leg
 
-        hooks = await self._hooks()
+        hooks = await self._hooks(mode)
         state = BookState(
             units={conid: h.units for conid, h in held.items()},
             prices={conid: p.unit for conid, p in priced.items()},

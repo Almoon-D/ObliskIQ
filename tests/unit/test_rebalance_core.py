@@ -530,7 +530,7 @@ async def test_without_readable_lots_buys_proceed_unchecked_by_the_two_month_rul
 ) -> None:
     survey = rebalancer(rig)
 
-    async def unreadable() -> Any:
+    async def unreadable(mode: ExecutionMode) -> Any:
         raise TaxError("the lots are corrupt")
 
     monkeypatch.setattr(survey._tax, "hooks", unreadable)
@@ -564,7 +564,7 @@ async def test_a_buy_inside_an_open_loss_window_is_withheld(
 ) -> None:
     survey = rebalancer(rig)
 
-    async def hooks() -> Any:
+    async def hooks(mode: ExecutionMode) -> Any:
         return DefersLosses({EMIM})
 
     monkeypatch.setattr(survey._tax, "hooks", hooks)

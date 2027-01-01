@@ -449,7 +449,7 @@ class ReservationPlanner:
             return plan
         plan.capital = view
         try:
-            hooks: TaxHooks | None = await self._tax.hooks()
+            hooks: TaxHooks | None = await self._tax.hooks(mode)
         except TaxError as exc:
             log.warning("the tax lots cannot be read", extra={"error": str(exc)})
             hooks = None
@@ -1184,7 +1184,7 @@ class ReservationPlanner:
         left_out: list[str] = []
         held = self._reserve_holdings(view, busy, left_out)
         try:
-            hooks: TaxHooks | None = await self._tax.hooks()
+            hooks: TaxHooks | None = await self._tax.hooks(mode)
         except TaxError as exc:
             hooks = None
             left_out.append(f"the tax lots cannot be read ({exc}): the two-month rule is unchecked")
@@ -1254,9 +1254,9 @@ class ReservationPlanner:
     def _lots_read(
         held: _Held, mode: ExecutionMode, hooks: TaxHooks | None, left_out: list[str]
     ) -> bool:
-        """Whether the two-month rule can be read for ``held``. The shadow book keeps no tax
-        lots, so there the rule is not read; elsewhere lots that do not account for the holding
-        leave it out (fail closed)."""
+        """Whether the two-month rule can be read for ``held``: lots that do not account for the
+        holding leave it out (fail closed). In shadow no funding sale waits for the rule: nothing
+        is owed on it, and the ideas it pays for are the record being kept."""
         if mode is ExecutionMode.SHADOW:
             return True
         if hooks is None or not hooks.complete(held.conid, held.units):
@@ -1275,7 +1275,7 @@ class ReservationPlanner:
     ) -> set[int]:
         """The holdings whose sale, at its size, the two-month rule bars: a sale that would
         defer a loss is not made, and lots that cannot price it bar it (fail closed). None in
-        shadow, which keeps no tax lots."""
+        shadow (:meth:`_lots_read`)."""
         if mode is ExecutionMode.SHADOW or hooks is None:
             return set()
         unit = {held.conid: held.unit for held in chosen}

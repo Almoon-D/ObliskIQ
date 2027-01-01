@@ -17,6 +17,7 @@ from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -52,6 +53,7 @@ from obliskiq.tax.lots import LotEngine
 from obliskiq.tax.report import annual_csv, year_bounds
 
 D = Decimal
+PAPER, SHADOW = ExecutionMode.PAPER, ExecutionMode.SHADOW
 #: The skeleton's euro bond fund on Amsterdam, its world fund on London in dollars, the pair.
 IBGM, IWDA, EXV1, EURUSD = 43614383, 78999785, 89005163, 12087792
 
@@ -177,7 +179,7 @@ async def test_a_live_buy_after_a_loss_sale_defers_the_loss_until_those_units_ar
         fill(IBGM, SELL, "10", "80", date(2026, 3, 2)),  # a loss of 200
     )
     await book.catch_up()
-    hooks = await book.hooks()
+    hooks = await book.hooks(PAPER)
     assert hooks.provisional(2026).gains == D(-200)
     assert hooks.purchase_defers_loss(IBGM, date(2026, 3, 20))  # inside the two months after
     assert not hooks.purchase_defers_loss(IBGM, date(2026, 5, 3))
@@ -306,7 +308,7 @@ async def test_what_the_book_cannot_account_for_is_recorded_incomplete(
     assert "no instrument" in outcome.incomplete[0]
     assert "units the bot did not buy" in outcome.incomplete[1]
     assert "no USD rate was recorded on 2026-03-04" in outcome.incomplete[2]
-    hooks = await book.hooks()
+    hooks = await book.hooks(PAPER)
     assert not hooks.complete(IBGM, D(5))  # an incomplete fill: its tax is not answered
     taken = await worker.run(lots_repo.taken_fills)
     assert {t.outcome for t in taken.values()} == {"incomplete"}
@@ -438,11 +440,95 @@ async def test_on_paper_a_trade_that_is_not_the_bots_moves_nothing(
     engine = await book.engine()
     assert [(lot.cost, lot.deferred_loss) for lot in engine.lots()] == [(D(101), 0), (D(181), 0)]
     assert engine.ledger.years_with_activity() == ()
-    assert (await book.hooks()).complete(IBGM, D(3))
+    assert (await book.hooks(PAPER)).complete(IBGM, D(3))
     taken = await worker.run(lots_repo.taken_fills)
     assert sorted(t.outcome for t in taken.values()) == ["applied"] * 2 + ["outside"] * 4
     again = await book.catch_up()  # and each is taken once
     assert (again.applied, again.outside) == ([], [])
+
+
+# ── the simulated book's lots ──
+
+
+def simulated(*args: Any, **kwargs: Any) -> Fill:
+    return fill(*args, **kwargs).model_copy(update={"simulated": True})
+
+
+async def test_the_simulated_book_has_lots_of_its_own_fills_alone(
+    shipped_settings: ObliskConfig, worker: StoreWorker, clock: Clock
+) -> None:
+    await ordered(shipped_settings, worker, fill(IBGM, BUY, "5", "100", date(2026, 6, 1)))
+    await record(
+        worker,
+        simulated(IBGM, BUY, "10", "100", date(2026, 3, 2), "2"),
+        simulated(IBGM, BUY, "5", "110", date(2026, 4, 1), "1"),
+        simulated(IBGM, SELL, "12", "90", date(2026, 11, 20), "3"),
+    )
+    book = book_of(shipped_settings, worker, clock, broker_profile="paper")
+    await book.catch_up()
+    hooks = await book.hooks(SHADOW)
+    assert hooks.complete(IBGM, D(3))
+    (left,) = hooks.lots(IBGM)
+    assert (left.quantity, left.cost) == (D(3), D("330.6"))
+    assert hooks.provisional(2026).gains == D(12 * 90 - 3) - D(1002) - D("220.4")
+    # Its loss bars its own purchases, and not the broker's book's; nor the other way round.
+    assert hooks.purchase_defers_loss(IBGM, clock.now.date())
+    broker = await book.hooks(PAPER)
+    assert broker.complete(IBGM, D(5))
+    assert not broker.purchase_defers_loss(IBGM, clock.now.date())
+    # Nothing of it is saved.
+    assert [lot.cost for lot in (await book.engine()).lots()] == [D(500)]
+    assert len(await worker.run(lots_repo.taken_fills)) == 1
+
+
+async def test_simulated_lots_that_cannot_answer_say_so(
+    shipped_settings: ObliskConfig, worker: StoreWorker, clock: Clock
+) -> None:
+    """What nobody describes, what is sold without lots and what waits for its day's rate: none of
+    them stops the lots of the others."""
+    today = clock.now.date()
+    await record(
+        worker,
+        simulated(424242, BUY, "1", "10", date(2026, 3, 2)),
+        simulated(EXV1, SELL, "1", "10", date(2026, 3, 3)),
+        simulated(IWDA, BUY, "2", "100", today),
+        simulated(IBGM, BUY, "1", "100", today),
+    )
+    book = book_of(shipped_settings, worker, clock, broker_profile="paper")
+    hooks = await book.hooks(SHADOW)
+    assert hooks.complete(IBGM, D(1))
+    assert not any(hooks.complete(conid, D(n)) for conid, n in ((424242, 1), (EXV1, 0), (IWDA, 2)))
+    await worker.run(fx_repo.record_rates, [FxRate("USD", today, D("0.9"), "test", clock.now)])
+    hooks = await book.hooks(SHADOW)  # the day's rate has come
+    assert hooks.complete(IWDA, D(2))
+    assert hooks.basis(IWDA) == D(180)
+
+
+async def test_simulated_lots_follow_a_split_and_close_their_years(
+    shipped_settings: ObliskConfig, worker: StoreWorker, clock: Clock
+) -> None:
+    await record(
+        worker,
+        simulated(IBGM, BUY, "10", "100", date(2024, 2, 1)),
+        simulated(IBGM, SELL, "5", "50", date(2024, 6, 3)),  # a loss of 250, carried forward
+    )
+    split = datetime(2026, 5, 4, 7, 0, tzinfo=UTC)
+    await worker.run(
+        change_repo.insert_change,
+        ShareChange(
+            conid=IBGM, new_shares=4, old_shares=1, last_session=date(2026, 5, 1),
+            effective_at=split, recorded_at=split, price_after=D(20), recorded_by="test",
+            detail="a split",
+        ),
+    )  # fmt: skip
+    book = book_of(shipped_settings, worker, clock, broker_profile="paper")
+    hooks = await book.hooks(SHADOW)
+    assert hooks.complete(IBGM, D(20))
+    assert hooks.basis(IBGM) == D(500)
+    # Two years later the loss still pays for the gain of a sale.
+    gain = [(IBGM, D(20), D("37.5"))]  # 250 more than they cost
+    assert hooks.trial_tax(gain, on=clock.now.date()) == 0
+    assert hooks.trial_tax([(IBGM, D(20), D(50))], on=clock.now.date()) > 0
 
 
 async def test_on_paper_the_owners_test_conversion_is_not_the_books(
@@ -647,7 +733,7 @@ async def test_switching_the_jurisdiction_swaps_the_policy_without_code(
     await book.catch_up()
     # Without the two-month rule the loss stays in the year; under es_irpf it would leave it.
     assert (await book.engine()).ledger.provisional(2026).gains == D(-200)
-    assert (await book.hooks()).purchase_defers_loss(IBGM, date(2026, 3, 21)) is False
+    assert (await book.hooks(PAPER)).purchase_defers_loss(IBGM, date(2026, 3, 21)) is False
 
 
 async def test_a_year_with_a_loss_window_still_open_waits_to_settle(
@@ -678,7 +764,7 @@ async def test_the_hooks_answer_from_the_live_lots(
         fill(IBGM, SELL, "4", "80", date(2026, 11, 20)),  # a loss: its window runs to January
     )
     await book.catch_up()
-    hooks = await book.hooks()
+    hooks = await book.hooks(PAPER)
     (lot,) = hooks.lots(IBGM)
     assert lot.quantity == D(6)
     assert hooks.basis(IBGM) == D(600)  # six units at 100, no loss deferred onto them
@@ -828,7 +914,7 @@ async def test_a_split_moves_no_cost_and_sells_nothing(
     await book.catch_up()
     assert sum(r.counted for r in await realised(worker)) == D(1440) - D(1000) - D(220)
     assert (await book.catch_up()).notes == []  # taken once
-    assert (await book.hooks()).complete(IBGM, D(30))
+    assert (await book.hooks(PAPER)).complete(IBGM, D(30))
 
 
 async def test_what_the_broker_lists_late_goes_in_on_its_own_shares(
@@ -876,7 +962,7 @@ async def test_a_reverse_split_keeps_the_fraction_in_the_lots(
         (D(1), D(30)),
         (D("1.5"), D(60)),
     ]
-    hooks = await book.hooks()
+    hooks = await book.hooks(PAPER)
     assert hooks.complete(IBGM, D(2))  # the broker holds the whole shares
     assert hooks.complete(IBGM, D("2.5"))
     assert not hooks.complete(IBGM, D(3))
