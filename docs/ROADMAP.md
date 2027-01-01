@@ -1611,6 +1611,9 @@ settles it.
   price or size are refused. To be settled before any position is that old.
 - **A change to a part-filled purchase** is checked at the cost of the whole order (D252), so it can be refused for cash the
   book does have. It fails closed.
+- **An empty positions reading just before a purchase of a share already held** still counts that share low while the trades
+  window lasts (D252): its stop covers the new units alone, and the owner is alerted. Taking the higher of two readings
+  there could sell more than is held after a transfer out.
 - **Funds near their yearly high are refused as options** (D243): the rule asks for a dated catalyst and a fund has no
   report. Which macro date would count for which fund is a rule of its own, to be settled with the options' forward record.
 - **An idea of the analyst on a share of Asia** waits for the next day's Asian cycle, which starts before the night's data
