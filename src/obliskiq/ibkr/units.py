@@ -2,13 +2,13 @@
 (DECISIONS D250).
 
 IBKR quotes some listings in a fraction of their currency: London in pence, Tel Aviv in agorot. The
-contract's rules say so (``priceMagnifier`` 100). The snapshot, the rules' price increments and an
-order's limit are then in the fraction, while the trade, the cash and the position are in the
+contract's rules say so (``priceMagnifier`` 100). The snapshot and an order's limit are then in the
+fraction, while the rules' price increments, the trade, the cash and the position are in the
 currency (docs/knowledge/ibkr-orders.md, "Prices in a hundredth of the currency"). Everything
 outside ``ibkr/`` works in the currency:
 
-* :meth:`PriceUnits.quotes` and :meth:`PriceUnits.rules` divide what is read, and
-  :func:`as_quoted` multiplies an order's limit and stop just before they are sent;
+* :meth:`PriceUnits.quotes` divides what is read, and :func:`as_quoted` multiplies an order's limit
+  and stop just before they are sent;
 * :func:`bars_divisor` tells from a quote which of the two units the daily bars came in, since
   nothing IBKR sends with them says it.
 
@@ -61,24 +61,6 @@ def quote_in_currency(quote: Quote, magnifier: int) -> Quote:
             "bid": in_currency(quote.bid, magnifier),
             "ask": in_currency(quote.ask, magnifier),
             "price_magnifier": magnifier,
-        }
-    )
-
-
-def rules_in_currency(rules: ContractRules, magnifier: int) -> ContractRules:
-    if magnifier == WHOLE:
-        return rules
-    return rules.model_copy(
-        update={
-            "increment_rules": tuple(
-                rule.model_copy(
-                    update={
-                        "lower_edge": in_currency(rule.lower_edge, magnifier),
-                        "increment": in_currency(rule.increment, magnifier),
-                    }
-                )
-                for rule in rules.increment_rules
-            )
         }
     )
 
@@ -141,18 +123,19 @@ class PriceUnits:
     async def rules(
         self, conid: int, *, exchange: str | None = None, is_buy: bool = True
     ) -> ContractRules:
-        """The contract's trading rules, its price increments in the currency. Raises
-        :class:`PriceUnitError` when they state a unit the configuration does not expect."""
+        """The contract's trading rules. Their price increments come in the currency, whatever unit
+        IBKR quotes the contract in (DECISIONS D254); that unit is kept for its quotes and limits.
+        Raises :class:`PriceUnitError` when they state a unit the configuration
+        does not expect."""
         body: dict[str, Any] = {"conid": int(conid), "isBuy": is_buy}
         if exchange:
             body["exchange"] = exchange
         answer = await self._session.request("POST", RULES_PATH, json_body=body)
         found = decode_rules(int(conid), is_buy, answer)
         magnifier = self._stated(found)
-        if magnifier is None:
-            return found
-        self._magnifiers[found.conid] = magnifier
-        return rules_in_currency(found, magnifier)
+        if magnifier is not None:
+            self._magnifiers[found.conid] = magnifier
+        return found
 
     def _stated(self, rules: ContractRules) -> int | None:
         """The unit ``rules`` state; ``None`` when they state nothing at all."""
