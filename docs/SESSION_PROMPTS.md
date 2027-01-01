@@ -2,8 +2,7 @@
 
 Committed by Session 1 as `docs/SESSION_PROMPTS.md`. One session is one PR (a pre-registration
 in a PR of its own), merged and released by the agent itself (protocol in `AGENTS.md`). Sessions
-1–35 are done or closed; the run order from here is §C's: 36 to 41, then 20a before any real money
-(DECISIONS D212, D232), with 17, 19a and 21 on the condition §C names for each. Sessions 15, 16, 24 and 26
+1–35 are done or closed; the run order from here is §C's: 36 to 41 (DECISIONS D212, D232), 20a being done (D252), with 17, 19a and 21 on the condition §C names for each. Sessions 15, 16, 24 and 26
 are retired: their prompts are read at release `v1.13.0`. There is no Session 14. The design lives in `docs/MASTER_PLAN.md`; this file says
 what each session does. Section F holds the templates for feature and maintenance sessions
 after the build.
@@ -261,8 +260,7 @@ records it.
 | 20a | The order path's mutants, before real money | Opus 5.6 | xhigh | Custom | — |
 
 **From here (DECISIONS D212):** 36, 37, 38 and 39, one at a time, each in a new session; docs/ROADMAP.md
-"What runs next" says what comes between them. 37 may go before 36. 20a runs when `promotion
-status` nears L2 or the owner names a date for real money, whichever is first. 40 and 41 (DECISIONS D232)
+"What runs next" says what comes between them. 37 may go before 36. 20a ran on 1 January 2027, asked for by the owner (D252). 40 and 41 (DECISIONS D232)
 wait for no verdict and can run side by side.
 
 How the finished ones ran: in that order; 22 and 23 can run side by side, 27, then 28 and 29, follow 22 beside 23 and

@@ -4,19 +4,22 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 """
 
 import json
+from dataclasses import replace
 from decimal import Decimal
 from pathlib import Path
 
 import pytest
 from pydantic import ValidationError
-from thesis_rig import EMIM_CONID, approved, instrument
+from thesis_rig import EMIM_CONID, NOW, approved, instrument, thesis
 
 from obliskiq.capital.allocation import (
     Claims,
     LiveShares,
     approved_unfilled,
     live_allocation,
+    reserve_budget,
     thesis_commitment,
+    thesis_holdings,
 )
 from obliskiq.capital.budgets import SleeveBudgets, book_allocation, thesis_share
 from obliskiq.capital.managed import BookHolding, CapitalView
@@ -30,6 +33,9 @@ from obliskiq.research.patterns import registered_hypothesis
 from obliskiq.research.prereg import FORWARD_KINDS, ForwardBookPrereg, load_any
 from obliskiq.research.registry import lock_path
 from obliskiq.scoreboard.layers import ThesisBookCapital, thesis_book_share
+from obliskiq.store import theses
+from obliskiq.store.db import Store
+from obliskiq.store.worker import StoreWorker
 
 D = Decimal
 
@@ -120,6 +126,38 @@ def test_the_reserve_gives_up_what_the_book_holds_or_has_approved() -> None:
     # Held: 90 of the satellite and 30 of an option; approved and not yet held: 90 and 100.
     assert thesis_commitment(view, [waiting, other], D(990)) == D(310)
     assert thesis_commitment(_view(_held(1, Sleeve.CORE, "10", "50")), [], D(990)) == D(0)
+
+
+def test_an_option_of_the_book_without_a_price_takes_nothing_of_the_reserve() -> None:
+    unpriced = BookHolding(3, Sleeve.OPTIONS, D(1), UnitValue(3, None, None, D(1)))
+    view = _view(_held(EMIM_CONID, Sleeve.SATELLITE, "2", "45"), unpriced)
+    assert thesis_holdings(view) == {EMIM_CONID: D(90), 3: D(0)}
+
+
+async def test_the_reserve_s_budget_is_what_the_book_has_not_taken_and_the_waiting_money(
+    store_worker: StoreWorker, shipped_settings: ObliskConfig
+) -> None:
+    async def budget(held: str) -> Decimal:
+        view = replace(_view(_held(EMIM_CONID, Sleeve.SATELLITE, "1", held)), waiting=D(50))
+        allocation = book_allocation(shipped_settings, D(1000), ExecutionMode.PAPER)
+        return await reserve_budget(
+            store_worker, allocation, view, ExecutionMode.PAPER, today=NOW.date()
+        )
+
+    def approve(store: Store, conid: int, mode: ExecutionMode, size: int) -> None:
+        stored = theses.insert_thesis(
+            store, thesis(instrument=instrument(conid=conid)), actor="owner"
+        )
+        theses.approve(
+            store, stored.thesis_id, mode=mode, size_base=D(size), at=NOW, actor="t", detail="t"
+        )
+
+    assert await budget("120") == 990 + 50 - 120
+    assert await budget("2000") == 0
+    # What its own mode has approved is promised too; an idea of the simulation is not.
+    await store_worker.run(approve, 98, ExecutionMode.SHADOW, 70)
+    await store_worker.run(approve, 99, ExecutionMode.PAPER, 180)
+    assert await budget("120") == 990 + 50 - 120 - 180
 
 
 def test_what_is_approved_takes_no_more_of_the_reserve_than_the_book_will_buy() -> None:

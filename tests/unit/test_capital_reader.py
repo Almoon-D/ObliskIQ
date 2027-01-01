@@ -15,7 +15,7 @@ import pytest
 import respx
 from capital_rig import capital_parts, make_rebalancer, store_close
 from fake_broker import EURUSD, FakeBroker
-from order_rig import build_rig, spec, terms
+from order_rig import OPTION, Directory, build_rig, spec, terms
 from service_rig import EMIM, IBGM, IWDA, SERVICE_VENUES, skeleton_market
 
 from obliskiq.calendars.service import Calendars
@@ -80,6 +80,23 @@ def settings_with(settings: ObliskConfig, **capital: Any) -> ObliskConfig:
 
 async def read(rig: Any, mode: ExecutionMode = PAPER, **kw: Any) -> CapitalView | str:
     return await capital_parts(rig, **kw).capital.read(mode)
+
+
+async def sold(rig: Any, conid: int, units: str, price: str) -> None:
+    """A sale the simulation made."""
+    stored = await rig.intent(
+        terms(conid=conid, quantity=units, limit=price, side=OrderSide.SELL),
+        role=IntentRole.EXIT,
+        reason="target",
+        state=IntentState.SUBMITTED,
+        mode=SHADOW,
+    )
+    fill = Fill(
+        execution_id=f"sold-{units}", coid=stored.coid, conid=conid, side=OrderSide.SELL,
+        quantity=D(units), price=D(price), commission=D(1), executed_at=NOW, simulated=True,
+    )  # fmt: skip
+    await rig.store(repo.upsert_fills, [fill])
+    await rig.book.advance(stored.intent.intent_id, IntentState.FILLED, "test")
 
 
 async def bought(rig: Any, conid: int, units: str, price: str, *, mode: ExecutionMode) -> None:
@@ -148,6 +165,19 @@ async def test_shadow_reads_the_books_simulated_fills_only(rig: Any) -> None:
     assert paper.holdings == ()
 
 
+async def test_a_simulated_sale_leaves_the_simulated_book(rig: Any) -> None:
+    await bought(rig, EMIM, "3", "46", mode=SHADOW)
+    await sold(rig, EMIM, "1", "47")
+    left = await read(rig, SHADOW)
+    assert isinstance(left, CapitalView)
+    assert [(h.conid, h.units) for h in left.holdings] == [(EMIM, D(2))]
+    assert left.book_cash == 1000 - 3 * 46 - 1 + 47 - 1
+    await sold(rig, EMIM, "2", "47")
+    gone = await read(rig, SHADOW)
+    assert isinstance(gone, CapitalView)
+    assert gone.holdings == ()
+
+
 async def test_a_deposit_is_deployed_in_tranches(rig: Any) -> None:
     deployment = rig.settings.capital.deployment.model_copy(update={"tranche_days": 4})
     settings = settings_with(rig.settings, deployment=deployment)
@@ -187,6 +217,24 @@ async def test_the_whole_account_counts_unmanaged_holdings_but_never_invests_the
     reserved = await read(rig, settings=whole)
     assert isinstance(reserved, CapitalView)
     assert reserved.investable == D(100000) - D(4642) - D(1000)
+
+
+async def test_what_is_in_dollars_is_counted_at_what_a_dollar_is_worth(rig: Any) -> None:
+    """The owner's own shares, and the withdrawals promised, one of them not being raised yet."""
+    whole = settings_with(rig.settings, mode="whole_account", cap_base=None)
+    rig.broker.cash["USD"] = (D(0), D("0.80"))
+    rig.broker.hold(IWDA, "10", "USD")
+    rig.broker.marks[IWDA] = D(150)
+    for amount, days in ((1000, 5), (500, 60)):
+        promised = WithdrawalReservation(
+            amount=D(amount), currency="USD", due_date=NOW.date() + timedelta(days=days),
+            reason="r", created_at=NOW, created_by="o", updated_at=NOW,
+        )  # fmt: skip
+        await rig.store(capital_repo.record_reservation, promised)
+    view = await read(rig, settings=whole)
+    assert isinstance(view, CapitalView)
+    assert (view.unmanaged, view.reserved, view.waiting) == (D(1200), D(1200), D(400))
+    assert view.investable == D(100000) - D(1200) - D(1200)
 
 
 # ── what stops it ──
@@ -239,6 +287,21 @@ async def test_a_holding_without_a_quote_is_valued_at_ibkrs_mark_and_named(rig: 
     assert isinstance(view, CapitalView)
     assert (view.apart, view.book_value, view.managed) == (None, D(528), D(1017))
     assert view.aged == ("IBGM has no quote now: valued at IBKR's mark of the position",)
+
+
+async def test_a_mark_is_its_own_position_s_and_in_its_own_currency(rig: Any) -> None:
+    """Listed after another holding, and in dollars worth 0.80 euros."""
+    rig.broker.hold(IBGM, "3", "EUR")
+    rig.broker.marks[IBGM] = D(176)
+    await rig.assign(IBGM, UNMANAGED)
+    await bought(rig, IWDA, "2", "150", mode=PAPER)
+    rig.broker.hold(IWDA, "2", "USD")
+    rig.broker.marks[IWDA] = D(150)
+    rig.broker.cash["USD"] = (D(0), D("0.80"))
+    del rig.broker.quotes[IWDA]
+    view = await read(rig)
+    assert isinstance(view, CapitalView)
+    assert [(h.conid, h.value) for h in view.holdings] == [(IWDA, D(240))]
 
 
 async def test_the_last_stored_close_values_it_where_ibkr_marks_nothing(rig: Any) -> None:
@@ -298,6 +361,15 @@ async def test_a_share_in_pence_is_never_valued_at_a_mark_whose_unit_is_not_know
     assert view.holdings[0].value == D(25)
 
 
+async def test_a_stored_price_of_an_option_is_of_one_share_and_in_dollars(rig: Any) -> None:
+    await bought(rig, OPTION, "2", "3", mode=SHADOW)
+    await rig.store(store_close, OPTION, 4.5, NOW.date(), currency="USD")
+    rig.broker.cash["USD"] = (D(0), D("0.80"))
+    view = await read(rig, SHADOW, directory=Directory())
+    assert isinstance(view, CapitalView)
+    assert view.book_value == 2 * D("4.5") * 100 * D("0.80")
+
+
 async def test_a_stored_close_in_a_currency_without_a_rate_values_nothing(rig: Any) -> None:
     await bought(rig, IWDA, "1", "146", mode=SHADOW)
     await rig.store(store_close, IWDA, 146.5, NOW.date())
@@ -311,8 +383,9 @@ async def test_an_unreadable_account_or_nav_manages_nothing(rig: Any) -> None:
     rig.broker.unavailable.add("positions")
     assert "the account cannot be read" in str(await read(rig))
     rig.broker.unavailable.clear()
-    rig.broker.nav = None
-    assert "nothing is managed" in str(await read(rig))
+    for unread in (None, D(0), D("-5")):
+        rig.broker.nav = unread
+        assert "nothing is managed" in str(await read(rig))
 
 
 async def test_a_conversion_in_the_book_moves_its_cash_but_is_no_holding(rig: Any) -> None:

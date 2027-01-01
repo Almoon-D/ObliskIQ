@@ -17,7 +17,7 @@ from ideas_rig import bought, capital, closes_of, filled, sold
 from thesis_rig import EMIM_CONID
 
 from obliskiq.capital import ideas as ideas_module
-from obliskiq.capital.ideas import idea_index
+from obliskiq.capital.ideas import IdeaIndex, idea_index
 from obliskiq.capital.marks import StoreMarks
 from obliskiq.config import ObliskConfig
 from obliskiq.config.schema_engines import LossBrakeConfig
@@ -28,6 +28,7 @@ from obliskiq.decision.breakers import (
     UNREADABLE,
     BreakerReport,
     LossBrake,
+    loss_brake,
     release,
     stored_report,
 )
@@ -479,3 +480,33 @@ def test_closes_read_at_once_answer_as_one_by_one(store: Store) -> None:
         many.read_from(conid, after(3))
         for day in range(-2, 28):
             assert many.price(conid, after(day)) == one.price(conid, after(day)), (conid, day)
+
+
+# ── edges a small change could move unseen (docs/AUDIT.md, Session 20a) ──
+
+
+def read_by(settings: ObliskConfig, index: IdeaIndex) -> LossBrake:
+    config = settings.portfolio_circuit_breaker
+    return loss_brake(
+        config.loss_brake.steps, index, minimum=config.min_observations, span="so far"
+    )
+
+
+def test_closes_that_would_just_suffice_had_they_been_read_hold_new_ideas(
+    shipped_settings: ObliskConfig,
+) -> None:
+    minimum = shipped_settings.portfolio_circuit_breaker.min_observations
+    closes = tuple((after(day), D(1)) for day in range(minimum - 1))
+    short = read_by(shipped_settings, IdeaIndex(closes=closes, now=D(1)))
+    assert (short.status, short.entry_size) == (NOT_MEASURED, D(1))
+    hidden = read_by(shipped_settings, IdeaIndex(closes=closes, now=D(1), unread=1))
+    assert (hidden.status, hidden.entry_size) == (UNREADABLE, D(0))
+
+
+def test_ideas_that_were_never_worth_anything_are_a_whole_fall(
+    shipped_settings: ObliskConfig,
+) -> None:
+    minimum = shipped_settings.portfolio_circuit_breaker.min_observations
+    closes = tuple((after(day), D(0)) for day in range(minimum))
+    lost = read_by(shipped_settings, IdeaIndex(closes=closes, now=D(0)))
+    assert (lost.status, lost.fall, lost.entry_size) == (TRIPPED_STATE, D(1), D(0))

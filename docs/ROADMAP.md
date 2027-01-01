@@ -33,8 +33,7 @@ session in a thread of its own:
    the last quarter's insider trades, about 7 January (docs/RUNBOOK.md, "The exam on companies' filings"). Two
    readings: companies of all sizes from 8 February 2027, small ones alone from 7 July 2027. Its favourites are
    compared with the world fund a second time, chosen on their day (D242).
-8. **Session 20a, the order path's mutants**: under way since 1 January (D252). Its first part, the waiting states, is
-   in v1.37.2; the mutation pass follows.
+8. **Session 20a, the order path's mutants**: done on 1 January (D252, v1.37.2 and v1.37.4).
 
 H15's second run waits: by its own power table it cannot see the effect it looks for, its leak control
 cannot be read as registered (D213), and it gives Gemini 3.8 Flash a cutoff fourteen months too early
@@ -120,7 +119,7 @@ fees without borrowing.
 | 18a | Scoreboard, the remainder | H13's after-tax monthly record and its looks, the weekly forecast panel's producer, the broker session's re-logins in the store | done (on fixtures; no thesis has a record yet; the panel waits on the analyst's key; no IBKR call) | v0.27.0 |
 | 19 | Cockpit, settings and deployment | MCP cockpit, Telegram, settings flow, dashboard, Docker, machine, backups, updates | done (image built and run in the session; the machine's deployment and the full preflight are the owner's list in docs/DEPLOY.md; no IBKR call) | v0.28.0 |
 | 20 | Red-team and cleanup | failure-mode audit, mutation tests, `legacy/` deleted, docs truth pass, 1.0.0 | done (three silent failures fixed, docs/AUDIT.md; no IBKR call; the owner's checklist below is what remains) | v1.0.0 |
-| 20a | The order path's mutants, before real money | the files that size, check, send, cancel or protect an order; every waiting state against every change meanwhile | first part done (D252: the waiting states, seven faults fixed, live's refusal of a synced folder); the mutation pass is next | v1.37.2 |
+| 20a | The order path's mutants, before real money | the files that size, check, send, cancel or protect an order; every waiting state against every change meanwhile | done (D252, docs/AUDIT.md: 65 waiting states, 3,018 changes, eight faults fixed; live's refusal of a synced folder; no IBKR call) | v1.37.4 |
 | 30 | Stock screen for the thesis book | free US listings, SEC fundamentals and prices collected forward and kept; an untested screen on the analyst's fact sheet, its theses a segment of their own | done (fixtures recorded live from the SEC and Yahoo; ranks after the first pass since v1.2.0, D190; the analyst cannot yet name a screen stock, D183; no IBKR call) | v1.1.0, v1.2.0 |
 | 31 | Any listed stock, and the reserve's funding sale | a screen stock as a thesis through a contract and ISIN route; the hunting share in config; the reserve sells to fund an approved thesis | done (paper and live wait for an owner-given ISIN; live keeps its ceilings) | v1.4.0 |
 | 32 | Idea ledger | H14 pre-registered first; every idea graded forward whether or not it trades; calibration; the rank that may order the slots | done (H14 locked; no verdict before about two years a segment) | v1.5.0 |
@@ -160,6 +159,20 @@ Session 4c (D61). Entries before Session 13 are in `docs/archive/ROADMAP_LOG.md`
 | Would paid or free data let the Hunter run? | No. The constraint is the effect the literature supports, not the data; no free source keeps the history of delisted names in the US, Japan, the UK or Germany (the SEC's fails-to-deliver files give some closes of the US ones, D235), and a survivor-only test is never run. Free data is used forward only, as an untested screen for the thesis book | D180, `docs/knowledge/research-sources.md` |
 
 ## Session log
+
+### Session 20a, second part — What no test would have noticed (2027-01-01, v1.37.4)
+
+- **Landed (`docs/AUDIT.md`, "The mutation pass"):** 3,018 small changes to the 22 files of the order path, each made alone and
+  run against every test that reaches it. 179 new tests; 173 changes still pass unseen and none changes anything that matters,
+  listed by file and by why. The rest of Session 20's old list is closed as not pursued, as the prompt asks.
+- **The eighth fault, fixed:** the reserve could refuse to sell for an approved idea though it had plenty, when rounding to
+  whole units covered part of the costs (`capital/planner.py: spread_funding`). The idea waited; nothing was lost or sent wrong.
+- **Checked by breaking it:** every new test was run against the change it is for. Several first versions did not see it and
+  were written again.
+- **H19 and H20 are untouched;** the laptop's list for Monday does not change. No IBKR call was made, so nothing is added
+  to the live queue.
+- **Follow-up:** an idea to be held as an option never reaches the idea ledger (`rebalance_thesis.py: _decide` returns before
+  it), though MASTER_PLAN §5.5 has every draft that passes its checks graded. No money depends on it; seen, not changed.
 
 ### The price steps of a share in pence (2027-01-01, v1.37.3)
 
@@ -1743,8 +1756,8 @@ settles it.
   pre-earnings rules) has no reader until a stock book exists (D181). `cryptography` deprecates
   the finite-field Diffie-Hellman IBKR's OAuth handshake needs: the pin stays below 51 and the
   maintenance session watches IBKR for another exchange (D182). A credit matched after the
-  day's last NAV reading is still counted in that reading (D184). The mutation pass's survivors
-  left open are listed in docs/AUDIT.md, with why each was left.
+  day's last NAV reading is still counted in that reading (D184). What the
+  mutation passes left, and why, is in docs/AUDIT.md.
 - **Scoreboard (Session 18):** a layer's activation condition and pooled re-test are registered per layer when one
   exists; none is, so no layer activates or steps. The thesis book's grading as calls uses the
   approval date and the 28-day horizon; H13 reads its own record (18a).

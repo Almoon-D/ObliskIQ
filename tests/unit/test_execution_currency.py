@@ -12,7 +12,8 @@ from typing import Any
 
 import pytest
 from fake_broker import EURUSD
-from order_rig import EUR_ETF, STOCK, US_ETF, whatif_answer, whole_account
+from order_rig import EUR_ETF, OPTION, STOCK, US_ETF, whatif_answer, whole_account
+from order_rig import terms as order_terms
 
 from obliskiq.config import ObliskConfig
 from obliskiq.domain.orders import (
@@ -24,7 +25,8 @@ from obliskiq.domain.orders import (
     OrderSide,
 )
 from obliskiq.execution.boundary import OrderAlertKind
-from obliskiq.execution.currency import CurrencyManager
+from obliskiq.execution.currency import CurrencyManager, _Idle
+from obliskiq.execution.fx import ConversionLeg
 from obliskiq.execution.pretrade import PretradeClearance, PretradeRefusal, Reason
 from obliskiq.store import orders as repo
 
@@ -125,6 +127,26 @@ async def test_two_buys_in_dollars_are_funded_by_one_conversion(rig: Any) -> Non
     # The trades it funded now clear.
     rig.broker.whatif_answer = whatif_answer("1001.00", "USD")
     assert isinstance(await rig.gate.clear(first.intent), PretradeClearance)
+
+
+async def test_a_conversion_the_bot_makes_is_checked_as_its_own_and_not_as_an_owners_test(
+    rig: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A test of the owner's by hand skips the book's own limits; the bot's money never does."""
+    asked: list[bool] = []
+    clear = type(rig.gate).clear
+
+    async def noted(gate: Any, intent: Any, **kw: Any) -> Any:
+        asked.append(kw.get("owner_test", False))
+        return await clear(gate, intent, **kw)
+
+    monkeypatch.setattr(type(rig.gate), "clear", noted)
+    managed = manager(rig)
+    await managed.fund([(await rig.staged(quantity="10")).intent])
+    assert asked == [False]
+    by_hand = {"mode": ExecutionMode.PAPER, "reason": "test", "owner_test": True}
+    await managed.convert("EUR", "USD", Decimal(100), **by_hand)
+    assert asked == [False, True]
 
 
 async def test_a_small_shortfall_is_raised_to_the_minimum_conversion(rig: Any) -> None:
@@ -770,3 +792,65 @@ async def test_a_conversion_the_boundary_refuses_fails(
         "EUR", "USD", Decimal(1000), mode=ExecutionMode.PAPER, reason="test"
     )
     assert (outcome.status, outcome.detail) == ("failed", "not placed: the boundary refused")
+
+
+# ── edges a small change could move unseen (docs/AUDIT.md, Session 20a) ──
+
+
+async def test_an_options_buy_is_funded_by_its_whole_premium(rig: Any) -> None:
+    """Twenty calls at five dollars are ten thousand dollars: a contract is a hundred shares."""
+    stored = await rig.staged(OPTION, quantity="20", limit="5")
+    report = await manager(rig).fund([stored.intent])
+    (outcome,) = report.conversions
+    assert outcome.amount is not None
+    assert Decimal(8600) < outcome.amount < Decimal(8650)  # less the 100 held, with the buffer
+
+
+async def test_what_the_euros_lack_counts_every_order_and_the_way_through_them(rig: Any) -> None:
+    """A buy of 300,000 yen with 50,000 held, 20,000 of them taken by an open order: 270,000 and
+    the buffer's 100 euros, converted at most 0.2 % worse; then the 1,000 euros another order
+    takes and the 25 that stay, less the 500 there are."""
+    share = rig.directory.describe(STOCK).model_copy(
+        update={"conid": 77, "symbol": "7203", "listing_exchange": "TSEJ", "currency": "JPY"}
+    )
+    rig.directory.add(share)
+    rig.broker.cash = {
+        "EUR": (Decimal(500), None),
+        "JPY": (Decimal(50000), Decimal("0.00576")),
+    }
+    buy = await rig.staged(77, quantity="100", limit="3000")
+    await rig.staged(77, quantity="10", limit="2000", state=IntentState.SUBMITTED)
+    await rig.staged(EUR_ETF, quantity="10", state=IntentState.SUBMITTED)
+    usable = {"EUR": Decimal(500), "JPY": Decimal(50000)}
+    cash = await rig.reader.cash()
+    money = manager(rig)
+    short = await money._base_short([buy.intent], cash, usable)
+    assert short == Decimal("2183.5104")
+    assert await money._base_short([], cash, usable) == 0  # nobody waits: nobody is short
+    rig.broker.cash = {"JPY": (Decimal(50000), Decimal("0.00576"))}
+    assert await money._base_short([buy.intent], await rig.reader.cash(), usable) == 0
+
+
+def test_what_comes_home_is_less_than_what_leaves(shipped_settings: ObliskConfig) -> None:
+    pair = shipped_settings.execution.currency.pairs[0]
+    money = _Idle(
+        leg=ConversionLeg(pair, OrderSide.BUY),
+        reference=Decimal("1.165"),
+        excess=Decimal(1165),
+        worth=Decimal(1000),
+        cost=Decimal("1.72"),
+    )
+    assert money.brings(Decimal("0.002")) == Decimal("996.28")
+
+
+async def test_a_conversion_of_a_pair_no_longer_traded_stops_no_other(rig: Any) -> None:
+    await seen(rig, days=30)
+    rig.broker.cash["USD"] = (Decimal(5000), Decimal("0.86"))
+    await rig.intent(
+        order_terms(side=OrderSide.SELL, cash="100", limit="2", conversion=True, conid=999),
+        role=IntentRole.CONVERSION,
+        reason="funding",
+        state=IntentState.SUBMITTED,
+    )
+    (outcome,) = await manager(rig).repatriate()
+    assert outcome.status == "working"

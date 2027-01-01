@@ -26,6 +26,7 @@ from obliskiq.decision.breakers import (
     BreakerReport,
     book_flows,
     book_of,
+    flow_timing,
     judge,
     release,
     restated,
@@ -500,6 +501,44 @@ def test_the_books_flows_are_the_capped_books_or_the_accounts(
     assert "no USD rate was recorded on 2026-10-26" in str(
         book_flows(store, shipped_settings, as_of=DAY)
     )
+    fx_repo.record_rates(store, [fx_repo.FxRate("USD", DAY, Decimal("0.8"), "test", NOON)])
+    dollars = book_flows(store, shipped_settings, as_of=DAY)
+    assert dollars[-1] == ExternalFlow(DAY, Decimal(80))
+
+
+def test_a_flow_counts_from_its_day_in_a_capped_book_and_as_configured_in_a_whole_account(
+    shipped_settings: ObliskConfig,
+) -> None:
+    """The wrong day turns a deposit into a gain and a withdrawal into a fall that trips."""
+    other = shipped_settings.capital.twr.model_copy(update={"flow_timing": "after_reading"})
+    capital = shipped_settings.capital.model_copy(update={"twr": other})
+    capped = shipped_settings.model_copy(update={"capital": capital})
+    assert (capped.capital.mode, flow_timing(capped)) == ("cap", "in_reading")
+    whole = capital.model_copy(update={"mode": "whole_account"})
+    account = shipped_settings.model_copy(update={"capital": whole})
+    assert flow_timing(account) == "after_reading"
+
+
+@pytest.mark.parametrize("managed", ["0", "-1", "NaN"])
+def test_a_book_worth_nothing_is_no_reading(store: Store, managed: str) -> None:
+    with pytest.raises(StoreError, match="is not a book's value"):
+        repo.record_reading(store, reading(DAY, managed))
+
+
+def test_the_window_holds_its_first_day_and_no_close_after_the_value_judged(
+    shipped_settings: ObliskConfig,
+) -> None:
+    """A high 30 days ago still counts; one of the day after a stored value does not."""
+    config = shipped_settings.portfolio_circuit_breaker
+    days = config.window_days
+    values = ["2000", *(["1000"] * (days - 1))]
+    report = judged(shipped_settings, closes(*values), live("1000"))
+    assert report.rolling.status == TRIPPED_STATE
+    assert report.rolling.closes == days
+    stored = live("1000", day=DAY - timedelta(days=1))
+    later = [*closes(*(["1000"] * 20), last=DAY - timedelta(days=1)), reading(DAY, "5000")]
+    report = judged(shipped_settings, later, stored)
+    assert (report.rolling.status, report.rolling.closes) == (OK, 20)
 
 
 def test_a_mode_runs_its_own_book() -> None:

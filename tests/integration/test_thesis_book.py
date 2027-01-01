@@ -32,6 +32,7 @@ from obliskiq.decision import rebalance_thesis, thesis_intake
 from obliskiq.decision.rebalance_thesis import ThesisPlan, ThesisRebalancer
 from obliskiq.decision.share_isin import FoundIsin
 from obliskiq.decision.thesis_intake import ThesisIntake
+from obliskiq.decision.thesis_options import ThesisOptions
 from obliskiq.domain.enums import AssetClass, InstrumentRole
 from obliskiq.domain.instrument import Instrument
 from obliskiq.domain.market import Bar
@@ -49,8 +50,17 @@ from obliskiq.domain.orders import (
     Sleeve,
 )
 from obliskiq.domain.research import ExamReading
+from obliskiq.domain.share_change import ShareDoubt
 from obliskiq.domain.stocks import BoardLot, FiledIsin, IsinDataSet, StockBar, StockListing
-from obliskiq.domain.thesis import Conviction, Thesis, ThesisDraft, ThesisSource, ThesisState
+from obliskiq.domain.thesis import (
+    Conviction,
+    Expression,
+    Thesis,
+    ThesisDraft,
+    ThesisSource,
+    ThesisState,
+    View,
+)
 from obliskiq.errors import CalendarError, ObliskError
 from obliskiq.execution.instruments import UniverseDirectory, describe_pinned
 from obliskiq.execution.runtime import schedule_references
@@ -61,6 +71,7 @@ from obliskiq.orchestration.assemble import build_thesis_book
 from obliskiq.orchestration.parts import build_capital
 from obliskiq.store import Store, open_database, repos
 from obliskiq.store import breakers as breaker_repo
+from obliskiq.store import fx as fx_repo
 from obliskiq.store import ledger as ledger_repo
 from obliskiq.store import orders as repo
 from obliskiq.store import stocks as stocks_repo
@@ -71,6 +82,7 @@ from obliskiq.store.h13 import H13Look, book_capital, record_h13_look
 from obliskiq.store.ledger import SegmentState
 from obliskiq.store.live_checks import live_checks
 from obliskiq.store.scoreboard import AllocationEvent, record_allocation
+from obliskiq.store.share_changes import open_doubt
 from obliskiq.tax.book import identity_of
 
 D = Decimal
@@ -391,6 +403,36 @@ async def test_an_illiquid_instrument_is_refused_and_an_unmeasured_one_waits(
     assert (only(plan).action, codes(plan)) == ("refuse", ["illiquid"])
 
 
+async def test_an_idea_under_the_smallest_trade_is_not_bought(
+    make: Any, shipped_settings: ObliskConfig
+) -> None:
+    trading = shipped_settings.trading
+    smallest = trading.min_trade.model_copy(update={"absolute_base": D(1300)})
+    settings = shipped_settings.model_copy(
+        update={"trading": trading.model_copy(update={"min_trade": smallest})}
+    )
+    s = await started(make, settings)
+    await idea(s)  # a normal one, of 1,250
+    plan = await surveyed(s)
+    assert (only(plan).action, codes(plan)) == ("wait", ["too_small"]), plan.render()
+
+
+@pytest.mark.parametrize("sigma", ["15%", "60%"])
+async def test_an_entry_s_stop_gives_way_by_how_much_the_share_moves(
+    make: Any, shipped_settings: ObliskConfig, sigma: str
+) -> None:
+    s = await started(make, shipped_settings)
+    s.broker.quote(SPPW, bid="44.98", ask="45.02", last="45", sigma=sigma)
+    await idea(s)
+    thesis_book = book(s)
+    (entry,) = await thesis_book.apply(await thesis_book.survey(ExecutionMode.SHADOW))
+    limits = s.path.settings.execution.protective.limit_offset
+    daily = D(sigma.removesuffix("%")) / 100 / D(252).sqrt()
+    expected = min(max(limits.floor_fraction, limits.sigma_multiple * daily), limits.max_fraction)
+    assert entry.protective is not None
+    assert entry.protective.limit_offset_fraction == pytest.approx(expected)
+
+
 async def test_a_full_book_withholds_the_next_idea_in_order_of_arrival(
     make: Any, shipped_settings: ObliskConfig
 ) -> None:
@@ -479,8 +521,11 @@ async def approved_at(s: ServiceRig, thesis: Thesis, size: str, mode: ExecutionM
     )
 
 
-async def held_idea(s: ServiceRig, stored: Thesis, mode: ExecutionMode) -> None:
-    """``stored``, an idea on SPPW, approved, bought in ``mode`` and held: ten units at 45."""
+async def held_idea(
+    s: ServiceRig, stored: Thesis, mode: ExecutionMode, *, seen: bool = True
+) -> None:
+    """``stored``, an idea on SPPW, approved, bought in ``mode`` and held: ten units at 45.
+    ``seen``: a cycle has read its fill since."""
 
     def held(store: Store) -> None:
         at = s.clock.now() - timedelta(minutes=30)
@@ -502,9 +547,10 @@ async def held_idea(s: ServiceRig, stored: Thesis, mode: ExecutionMode) -> None:
             price="45",
             conid=SPPW,
         )
-        thesis_repo.move(
-            store, stored.thesis_id, ThesisState.ACTIVE, at=at, actor="test", detail="bought"
-        )
+        if seen:
+            thesis_repo.move(
+                store, stored.thesis_id, ThesisState.ACTIVE, at=at, actor="test", detail="bought"
+            )
         repo.assign_holding(
             store,
             HoldingAssignment(
@@ -578,6 +624,7 @@ async def test_an_idea_of_the_simulation_takes_no_place_of_the_paper_book(
         ("XEON", "enter"),
     ], plan.render()
     assert plan.holds == 0
+    assert list(plan.claims.waiting) == [2]  # the simulation's claims none of this book's money
 
 
 @pytest.mark.parametrize(
@@ -631,6 +678,7 @@ async def test_a_trusted_segment_s_better_idea_is_offered_the_free_slot_first(
         (2, "owner", 0.7),
         (1, "owner", None),
     ]  # in the order they were judged, both: a full book is not a check the idea failed
+    assert all(call.rises for call in written)  # as they say: graded as falls, each would be wrong
     await thesis_book.apply(await thesis_book.survey(ExecutionMode.SHADOW))
     assert len(await s.rig.store(ledger_repo.calls, as_of=MONDAY)) == 2  # written once each
 
@@ -650,6 +698,35 @@ async def test_a_trusted_segment_s_idea_without_an_expected_gain_waits_its_turn(
     # Believed 0.25 of a 15 gain against 0.75 of a 5 loss: nothing expected, arrival decides.
     plan = await two_ideas_one_slot(s, passed=True, probability=0.0)
     assert [(d.thesis.thesis_id, d.action) for d in plan.decisions] == [(1, "enter"), (2, "wait")]
+
+
+async def test_trusted_ideas_are_offered_by_what_each_is_expected_to_gain_at_its_own_price(
+    make: Any, shipped_settings: ObliskConfig
+) -> None:
+    """Both expect a gain and the better one came last. FCX is judged at its 45 dollars: at what
+    they are worth in euros its target would look nearer twice the price, and it would go first."""
+    s = await started(make, shipped_settings, max_positions=1)
+    quote(s, XEON, "45")
+    await seed_bars(s, XEON, 45.0)
+    await idea(s, symbol="FCX", probability=0.4)
+    await idea(s, symbol="XEON", probability=0.7)
+    # Another source that has not passed takes nothing from the one that has.
+    for segment, passed in (("owner", True), ("analyst:other", False)):
+        graded = SegmentState(segment, MONDAY - timedelta(days=1), passed, 0.5, 0.5, "graded")
+        await s.rig.store(ledger_repo.record_segment, graded, at=EUROPE - timedelta(days=1))
+    plan = await book(s).survey(ExecutionMode.SHADOW)
+    assert [d.thesis.instrument.symbol for d in plan.decisions] == ["XEON", "FCX"], plan.render()
+
+
+async def test_an_approved_idea_of_a_trusted_segment_is_judged_once_a_cycle(
+    make: Any, shipped_settings: ObliskConfig
+) -> None:
+    """Offered with the positions and again with the candidates, it would be bought twice."""
+    s = await started(make, shipped_settings)
+    first = await idea(s, symbol="SPPW", probability=0.7)
+    await approved_at(s, first, "1250", ExecutionMode.SHADOW)
+    plan = await two_ideas_one_slot(s, passed=True)
+    assert [d.thesis.thesis_id for d in plan.decisions] == [1, 3, 2], plan.render()
 
 
 async def test_a_refused_idea_is_not_written_into_the_ledger(
@@ -684,6 +761,7 @@ async def test_a_conid_another_book_or_thesis_holds_is_refused(
         "refuse",
         "held_elsewhere: another thesis already holds a slot on SPPW",
     )
+    assert (first.ledger, twin.ledger) == (True, False)
     assert assigned.reason == (
         "held_elsewhere: XEON is assigned to core, not to the thesis book's sleeve"
     )
@@ -1278,6 +1356,7 @@ async def test_a_share_in_tokyo_is_bought_by_the_lot_with_yen_converted_for_it(
     # 1,250 euros at 170 yen are 236 shares of 900 yen: two lots of a hundred.
     (buy,) = stock_orders(s, TOYOTA_CONID)
     assert (buy["side"], buy["quantity"]) == ("BUY", 200)
+    assert only(plan).live.quantity % 100 == 0  # real money too would buy whole lots
     # What they cost at the limit, 180,000 yen less four cents a share, and the buffer of 100
     # euros in yen, for euros at no less than 169.66.
     (conversion,) = s.conversions()
@@ -1407,6 +1486,140 @@ async def test_a_position_its_stop_sold_is_closed_for_the_stop(
     assert (graded.exit_reason, graded.mode, graded.reached) == ("stop", ExecutionMode.PAPER, False)
 
 
+async def test_a_position_bought_and_stopped_between_two_cycles_is_closed_and_graded(
+    make: Any, shipped_settings: ObliskConfig
+) -> None:
+    """No cycle saw it open: it is opened and closed in the same one, not left approved and
+    bought again."""
+    s = await started(make, shipped_settings, paper=True)
+    s.broker.settle_cash = True
+    await idea(s)
+    await cycle(s)
+    s.fill_working()
+    await s.service.jobs.heartbeat()
+    (stop,) = [o for o in s.broker.live() if o.conid == SPPW and o.side == "SELL"]
+    quote(s, SPPW, "39.9")
+    s.broker.fill(stop.order_id, price="39.9")
+    await s.service.jobs.heartbeat()
+    assert (await state(s)).state is ThesisState.APPROVED
+    assert only(await cycle(s)).action == "close"
+    closed = await state(s)
+    assert (closed.state, closed.exit_reason) == (ThesisState.CLOSED, "stop")
+    (graded,) = await s.rig.store(thesis_repo.grades, as_of=MONDAY)
+    assert graded.exit_reason == "stop"
+    assert (await cycle(s)).decisions == []
+
+
+async def test_a_position_in_dollars_is_graded_and_repays_in_euros(
+    make: Any, shipped_settings: ObliskConfig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Ten of FCX from 45 to 61 dollars, a dollar being 0.80 euros the day it was bought and 0.86
+    now: 160 dollars are 137.60 euros."""
+    repaid: list[Decimal] = []
+
+    async def noted(_options: Any, _decision: Any, gain: Decimal) -> None:
+        repaid.append(gain)
+
+    monkeypatch.setattr(ThesisOptions, "repay", noted)
+    s = await small_account(make, shipped_settings, cap_base=100000)
+    start, end = s.clock.now() - timedelta(days=5), s.clock.now() - timedelta(minutes=10)
+
+    def traded(store: Store) -> None:
+        held = ideas_rig.bought(
+            store, mode=ExecutionMode.PAPER, at=start, price="45", quantity="10",
+            conid=FCX, symbol="FCX", currency="USD",
+        )  # fmt: skip
+        ideas_rig.filled(
+            store, thesis_id=held, mode=ExecutionMode.PAPER, side=OrderSide.SELL, at=end,
+            price="61", conid=FCX,
+        )  # fmt: skip
+        rates = ((start, "0.80"), (end, "0.86"))
+        fx_repo.record_rates(
+            store, [fx_repo.FxRate("USD", at.date(), D(rate), "test", at) for at, rate in rates]
+        )
+
+    await s.rig.store(traded)
+    await s.rig.heartbeat_reconciled()
+    thesis_book = book(s)
+    plan = await thesis_book.survey(ExecutionMode.PAPER)
+    assert only(plan).action == "close", plan.render()
+    await thesis_book.apply(plan)
+    (graded,) = await s.rig.store(thesis_repo.grades, as_of=MONDAY)
+    assert graded.payoff == pytest.approx(D(16) / D(45))
+    assert graded.payoff_base == pytest.approx(D(61) * D("0.86") / (D(45) * D("0.80")) - 1)
+    assert repaid == [D(16) * D(10) * D("0.86")]
+
+
+def jumped(s: ServiceRig, conid: int) -> ShareDoubt:
+    """Nobody knows yet whether the shares of ``conid`` changed."""
+    return ShareDoubt(
+        conid=conid,
+        kind="jump",
+        opened_at=s.clock.now(),
+        session=MONDAY - timedelta(days=3),
+        close=D(45),
+        detail="it jumped and nothing says why",
+    )
+
+
+async def test_an_idea_on_a_share_in_doubt_waits_and_its_owner_is_told(
+    make: Any, shipped_settings: ObliskConfig
+) -> None:
+    s = await started(make, shipped_settings)
+    await idea(s)
+    await s.rig.store(open_doubt, jumped(s, SPPW))
+    thesis_book = book(s)
+    plan = await thesis_book.survey(ExecutionMode.SHADOW)
+    assert (only(plan).action, codes(plan)) == ("wait", ["entries_blocked"])
+    assert await thesis_book.apply(plan) == []
+    assert (await log(s))[-1] == "withheld: entries_blocked: it jumped and nothing says why"
+
+
+@pytest.mark.parametrize("seen", [True, False], ids=["open", "filled since the last cycle"])
+async def test_a_position_in_a_share_in_doubt_is_held_whatever_its_price(
+    make: Any, shipped_settings: ObliskConfig, seen: bool
+) -> None:
+    """Its levels are of the old shares: the price of the new ones says nothing about them."""
+    s = await small_account(make, shipped_settings, cap_base=100000)
+    await held_idea(s, await idea(s), ExecutionMode.PAPER, seen=seen)
+    walked(s, SPPW, "39")
+    await s.rig.store(open_doubt, jumped(s, SPPW))
+    kept = only(await book(s).survey(ExecutionMode.PAPER))
+    assert (kept.action, kept.held) == ("hold", D(10)), kept
+    assert kept.reason == "it jumped and nothing says why"
+
+
+@pytest.mark.parametrize(
+    "option",
+    [
+        {"expression": Expression.OPTION},
+        {
+            "expression": Expression.AUTO,
+            "view": View.BEARISH,
+            "target": D(30),
+            "invalidation": D(50),
+        },
+    ],
+    ids=["a rise held as an option alone", "a fall"],
+)
+async def test_an_idea_that_is_an_option_or_nothing_never_buys_the_share(
+    make: Any, shipped_settings: ObliskConfig, option: dict[str, Any]
+) -> None:
+    """The intake refuses both where no option is collected; one stored before that is no buy."""
+    s = await started(make, shipped_settings)
+    stored = await idea(s)
+    leave = {"at": EUROPE, "actor": "test", "detail": "test"}
+    await s.rig.store(
+        lambda store: thesis_repo.move(store, stored.thesis_id, ThesisState.WITHDRAWN, **leave)
+    )
+    other = Thesis.model_validate({**stored.model_dump(), **option, "thesis_id": 2})
+    await s.rig.store(lambda store: thesis_repo.insert_thesis(store, other, actor="test"))
+    thesis_book = book(s)
+    plan = await thesis_book.survey(ExecutionMode.SHADOW)
+    assert (only(plan).action, codes(plan)) == ("refuse", ["no_options"]), plan.render()
+    assert await thesis_book.apply(plan) == []
+
+
 async def test_a_thesis_of_another_mode_s_record_is_left_alone(
     make: Any, shipped_settings: ObliskConfig
 ) -> None:
@@ -1439,6 +1652,25 @@ async def test_a_venue_the_calendars_cannot_judge_withholds_the_entry(
     plan = await book(s, calendars=NoVenue()).survey(ExecutionMode.SHADOW)
     assert codes(plan) == ["venue_not_tradable"]
     assert "its venue cannot be judged" in only(plan).reason
+
+
+@pytest.mark.parametrize("fault", ["in doubt", "no value"])
+async def test_a_book_without_ideas_records_no_capital_it_cannot_know(
+    make: Any, shipped_settings: ObliskConfig, fault: str
+) -> None:
+    """The record of what it held is read later as its return: none is better than a wrong one."""
+    s = await started(make, shipped_settings, paper=True)
+    s.broker.positions[SPPW] = (D(10), "EUR")
+    s.broker.marks[SPPW] = D(45)
+    await s.rig.assign(SPPW, Sleeve.CORE)
+    await s.rig.reconciled()
+    thesis_book = book(s)
+    assert (await thesis_book.survey(ExecutionMode.PAPER)).capital is not None
+    if fault == "in doubt":
+        await s.rig.store(open_doubt, jumped(s, SPPW))
+    else:
+        s.broker.nav = None
+    assert (await thesis_book.survey(ExecutionMode.PAPER)).capital is None
 
 
 async def test_the_cycle_s_thesis_step_says_what_it_did(
@@ -1679,6 +1911,35 @@ async def test_a_currency_already_held_pays_no_conversion_until_it_is_spoken_for
         "CCJ": "wait",
     }, plan.render()
     assert [f.code.value for f in found["CCJ"].findings] == ["round_trip_cost"]
+
+
+async def test_what_an_idea_spends_of_a_currency_is_counted_in_that_currency(
+    make: Any, shipped_settings: ObliskConfig
+) -> None:
+    """375 dollars: the first idea takes 125 euros of them, 145 dollars. The second's three
+    shares would leave 95, under the balance of 100 euros, and its conversion is too dear."""
+    s = await small_account(make, shipped_settings)
+    s.broker.cash["USD"] = (D(20000), D("0.86"))
+    await s.rig.book_owns("375")
+    quote(s, ALB, "45")
+    await seed_bars(s, ALB, 45.0, volume=LIQUID)
+    for symbol in ("FCX", "ALB"):
+        await idea(s, symbol=symbol)
+    plan = await book(s).survey(ExecutionMode.LIVE)
+    assert [d.action for d in plan.decisions] == ["enter", "wait"], plan.render()
+    assert [f.code.value for f in plan.decisions[1].findings] == ["round_trip_cost"]
+
+
+async def test_dollars_that_would_leave_less_than_the_working_balance_pay_the_conversion(
+    make: Any, shipped_settings: ObliskConfig
+) -> None:
+    """245 less three shares at 45 leave 110 dollars, 94.60 euros: under the balance of 100."""
+    s = await small_account(make, shipped_settings)
+    s.broker.cash["USD"] = (D(20000), D("0.86"))
+    await s.rig.book_owns("245")
+    await idea(s, symbol="FCX")
+    plan = await book(s).survey(ExecutionMode.LIVE)
+    assert (only(plan).action, codes(plan)) == ("wait", ["round_trip_cost"]), plan.render()
 
 
 async def test_dollars_an_open_buy_takes_are_not_free(
@@ -1949,15 +2210,17 @@ async def test_the_owner_s_ideas_ask_for_none_of_the_analyst_s_conditions(
 class _Reserve:
     """The reserve's funding, which can always raise what is asked of it."""
 
-    def __init__(self) -> None:
+    def __init__(self, pending: Decimal | int = 0, deferred: tuple[str, ...] = ()) -> None:
         self.asked: list[Decimal] = []
+        self.pending = D(pending)
+        self.deferred = deferred
 
     async def funding_pending(self, *_: Any) -> Decimal:
-        return D(0)
+        return self.pending
 
     async def plan_funding(self, _mode: Any, _view: Any, need: Decimal, **_kw: Any) -> FundingPlan:
         self.asked.append(need)
-        return FundingPlan(need)
+        return FundingPlan(need, deferred=self.deferred)
 
 
 async def test_the_reserve_sells_nothing_for_an_idea_real_money_may_not_buy(
@@ -1998,6 +2261,62 @@ async def test_a_funding_sale_that_must_wait_is_told_and_without_a_reserve_the_i
     assert (await state(s)).state is ThesisState.APPROVED
     told = "withheld: funding sales wait: IWDA: XETR is not tradable now (closed)"
     assert (await log(s))[-1] == told
+
+
+async def test_the_sales_already_working_pay_for_one_idea_and_the_next_raises_the_rest(
+    make: Any, shipped_settings: ObliskConfig
+) -> None:
+    """Their proceeds are counted once: twice, the second idea would wait for money nobody is
+    raising; not at all, the reserve would sell for the first idea again."""
+    s = await small_account(make, shipped_settings, cap_base=100000)
+    s.broker.cash = {"EUR": (D(2000), None)}
+    s.broker.nav = D(100000)
+    quote(s, EXV1, "45")
+    await seed_bars(s, EXV1, 45.0)
+    await idea(s)
+    await idea(s, symbol="EXV1")
+
+    async def funded(reserve: _Reserve) -> tuple[list[str], list[Decimal]]:
+        plan = await book(s, funding=reserve).survey(ExecutionMode.PAPER)
+        return [d.action for d in plan.decisions], reserve.asked
+
+    # Nothing works yet: the first is funded, and the second, as large, waits for its turn.
+    actions, (need,) = await funded(_Reserve())
+    assert (actions, need > 0) == (["fund", "wait"], True)
+    # What works pays for the first to the cent, or with ten left over for the second.
+    assert await funded(_Reserve(need)) == (["wait", "fund"], [need])
+    assert await funded(_Reserve(need + 10)) == (["wait", "fund"], [need - 10])
+
+
+async def test_a_funded_idea_says_what_it_will_buy_and_what_the_tax_rule_would_defer(
+    make: Any, shipped_settings: ObliskConfig
+) -> None:
+    s = await small_account(make, shipped_settings, cap_base=100000)
+    s.broker.cash = {"EUR": (D(2000), None)}
+    s.broker.nav = D(100000)
+    await idea(s)
+    plain = only(await book(s, funding=_Reserve()).survey(ExecutionMode.PAPER))
+    assert (plain.action, plain.quantity) == ("fund", D(27))  # 1,250 at 45
+    assert "two-month" not in plain.reason
+    deferring = _Reserve(deferred=("VAGT",))
+    told = only(await book(s, funding=deferring).survey(ExecutionMode.PAPER))
+    assert "the two-month rule would defer the loss on VAGT: real money would wait" in told.reason
+
+
+async def test_dollars_the_book_keeps_pay_for_no_idea_in_euros(
+    make: Any, shipped_settings: ObliskConfig
+) -> None:
+    """Fifty dollars are 43 euros of its cash and stay as they are: the reserve raises as much."""
+    s = await small_account(make, shipped_settings, cap_base=100000)
+    s.broker.cash = {"EUR": (D(2000), None)}
+    s.broker.nav = D(100000)
+    await idea(s)
+    without, beside = _Reserve(), _Reserve()
+    await book(s, funding=without).survey(ExecutionMode.PAPER)
+    s.broker.cash["USD"] = (D(50), D("0.86"))
+    await s.rig.book_owns("50")
+    await book(s, funding=beside).survey(ExecutionMode.PAPER)
+    assert beside.asked == without.asked != []
 
 
 async def test_the_reserve_raises_what_the_conversion_needs_beside_the_idea(
@@ -2331,6 +2650,9 @@ async def test_an_approved_thesis_without_free_cash_is_funded_by_the_reserve_the
     ]
     assert sales
     assert {(i.intent.side, i.intent.sleeve) for i in sales} == {(OrderSide.SELL, Sleeve.CORE)}
+    told = (await log(s))[-1]
+    assert told.startswith("order: the reserve's funding sale: intent ")
+    assert all(str(sale.intent.intent_id) in told for sale in sales)
     await work(s, 60)
 
     async def core_buys() -> int:

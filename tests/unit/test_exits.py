@@ -549,3 +549,138 @@ async def test_an_empty_position_read_alone_closes_no_lost_stop(rig: Any) -> Non
     rig.clock.advance(60)
     (failed,) = await rig.coordinator.settle()
     assert failed.state is StopResizeState.RESTORE_FAILED
+
+
+async def test_a_cut_that_fails_gives_back_the_ones_made_before_it(
+    rig: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await rig.hold(STOCK, "14")
+    small = await second_stop(rig, "4")
+    cancel = rig.boundary.cancel
+
+    async def locked(order_id: str) -> Any:
+        if order_id == small:
+            rig.broker.cancel_failure = "the order is locked"
+        try:
+            return await cancel(order_id)
+        finally:
+            rig.broker.cancel_failure = None
+
+    monkeypatch.setattr(rig.boundary, "cancel", locked)
+    exit_intent = await exit_of(rig, "14")
+    result = await rig.coordinator.place_exit(exit_intent.intent.intent_id)
+    assert not result.placed
+    assert [r.state for r in result.restored] == [StopResizeState.RESTORED]
+    live = [o for o in rig.broker.live() if o.order_type == "STOP_LIMIT"]
+    assert sorted(o.quantity for o in live) == [Decimal(4), Decimal(10)]
+
+
+@pytest.mark.parametrize(("quantity", "left"), [("3", "7"), ("8", "0")])
+async def test_a_part_filled_stop_is_cut_by_what_it_has_left(
+    rig: Any, quantity: str, left: str
+) -> None:
+    """Two of ten sold by the stop: IBKR's size of the cut order counts them."""
+    rig.broker.trade_clock = rig.clock
+    rig.clock.advance(1)
+    rig.broker.fill(rig.stop_order, "2")
+    rig.clock.advance(1)
+    await rig.store(repo.upsert_fills, await rig.client.trades())
+    exit_intent = await exit_of(rig, quantity)
+    result = await rig.coordinator.place_exit(exit_intent.intent.intent_id)
+    assert result.placed
+    (cut,) = result.resized
+    if left == "0":
+        assert cut.resized_quantity == 0
+        assert rig.broker.orders[rig.stop_order].status == "Cancelled"
+    else:
+        assert cut.resized_quantity == stop_size(rig) == Decimal(left)
+        assert sum(o.quantity - o.filled for o in rig.broker.live()) == Decimal(8)
+
+
+async def test_a_bot_that_stops_between_the_cut_and_the_send_sends_the_exit_later(
+    rig: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    rig.make_execution()
+    exit_intent = await exit_of(rig, "4", limit="100.05")
+
+    async def dies(*args: Any, **kwargs: Any) -> Any:
+        raise KeyboardInterrupt
+
+    with monkeypatch.context() as patched:
+        patched.setattr(rig.coordinator, "_place", dies)
+        with pytest.raises(KeyboardInterrupt):
+            await rig.coordinator.place_exit(exit_intent.intent.intent_id)
+    assert stop_size(rig) == Decimal(6)
+    await rig.executor.cycle()
+    sells = [o for o in rig.broker.live() if o.side == "SELL"]
+    assert sorted((o.order_type, o.quantity) for o in sells) == [
+        ("LMT", Decimal(4)),
+        ("STOP_LIMIT", Decimal(6)),
+    ]
+
+
+async def test_a_partly_cut_stop_beside_a_new_one_counts_as_restored(
+    rig: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    exit_intent = await exit_of(rig, "4")
+    result = await rig.coordinator.place_exit(exit_intent.intent.intent_id)
+    assert result.placement is not None
+    with monkeypatch.context() as patched:
+        refuse_modifies(rig, patched)
+        await rig.boundary.cancel(result.placement.order_id)
+        (failed,) = await rig.coordinator.settle()
+    assert failed.state is StopResizeState.RESTORE_FAILED
+    rig.clock.advance(120)  # the clearance of the refused restore is spent
+    await second_stop(rig, "4")  # six still stopped, and four more since
+    before = len(rig.alerts)
+    (restored,) = await rig.coordinator.settle()
+    assert restored.state is StopResizeState.RESTORED
+    assert len(rig.alerts) == before
+
+
+async def test_a_stop_still_being_cancelled_is_not_taken_for_restored(rig: Any) -> None:
+    """The cancel is on its way when the exit is refused: changing that order would protect
+    nothing once it ends, so the stop is placed again when it has."""
+    rig.make_execution()
+    exit_intent = await exit_of(rig, "10")
+    rig.broker.slow_cancels = True
+    rig.broker.reject_next = "the price is too far from the market"
+    await rig.coordinator.place_exit(exit_intent.intent.intent_id)
+    rig.broker.finish_cancels()
+    await rig.reconciled()
+    await rig.executor.cycle()
+    live = [o for o in rig.broker.live() if o.order_type == "STOP_LIMIT"]
+    assert [o.quantity for o in live] == [Decimal(10)]
+
+
+async def test_a_replacement_stop_waits_for_no_approval(rig: Any) -> None:
+    await full_exit_then_cancel(rig)
+    (restored,) = await rig.coordinator.settle()
+    assert restored.state is StopResizeState.RESTORED
+    made = await rig.store(repo.intents_for_conid, STOCK)
+    stops = [s.intent for s in made if s.intent.role is IntentRole.PROTECTIVE]
+    assert [s.approval_required for s in stops] == [False, False]
+
+
+def test_a_stop_whose_sales_are_not_shown_has_all_of_it_left() -> None:
+    from datetime import UTC, datetime
+
+    from obliskiq.domain.orders import BrokerOrder
+    from obliskiq.execution.exits import _Stop
+
+    order = BrokerOrder(
+        order_id="1",
+        coid="c",
+        conid=STOCK,
+        side=OrderSide.SELL,
+        sec_type="STK",
+        order_type="STOP_LIMIT",
+        status="Submitted",
+        total_quantity=Decimal(10),
+        filled_quantity=None,
+        remaining_quantity=None,
+        average_price=None,
+        tif="GTC",
+        observed_at=datetime(2026, 10, 13, tzinfo=UTC),
+    )
+    assert _Stop(stored=None, order=order).remaining == Decimal(10)  # type: ignore[arg-type]

@@ -479,3 +479,72 @@ async def test_a_books_cash_that_cannot_be_known_buys_nothing_and_is_noted(rig: 
     refused = await rig.gate.check(other.intent, assume={}, simulated=True)
     assert refused is not None
     assert refused.codes == ("book_cash",)
+
+
+async def still_since(rig: Any, currency: str = "USD", *, later: int = 0) -> Any:
+    """Since when the book's money in ``currency`` lies still, asked ``later`` minutes on."""
+    book = CappedBook(rig.settings, directory=rig.directory)
+    return await rig.store(
+        book.idle_since,
+        ExecutionMode.PAPER,
+        currency,
+        as_of=rig.clock() + timedelta(minutes=later),
+    )
+
+
+async def test_money_lies_still_since_the_last_thing_that_moved_its_currency(rig: Any) -> None:
+    await rig.book_owns("300")
+    came = rig.clock().replace(hour=0, minute=0, second=0, microsecond=0)
+    assert await still_since(rig) == came
+    await interest(rig, "5")  # euros, which move no dollar
+    await recorded(
+        rig,
+        ("thesis", "BUY", STOCK, "1", "100", "1"),
+        ("target", "SELL", STOCK, "1", "110", "1"),
+        ("the reserve", "BUY", EUR_ETF, "1", "100", "1"),
+        ("execution test", "BUY", EURUSD, "50", "1.1", "1"),
+        ("thesis", "BUY", STOCK, "1", "100", "1"),
+    )
+    bought = rig.clock()
+    assert await still_since(rig) == bought  # the first of the five; the others come later
+    assert await still_since(rig, later=3) == bought + timedelta(minutes=1)
+    assert await still_since(rig, later=4) == bought + timedelta(minutes=4)
+    assert await still_since(rig, "EUR", later=4) == bought + timedelta(minutes=2)
+
+
+async def test_a_flow_that_was_cancelled_or_is_not_the_books_moves_nothing(rig: Any) -> None:
+    await recorded(rig, ("target", "SELL", STOCK, "1", "110", "1"))
+    sold = rig.clock()
+    rig.clock.advance(3 * 86400)
+    at = rig.clock()
+    apart, asked = [
+        Adjustment(
+            amount=D(300),
+            currency="USD",
+            on=at.date(),
+            recorded_at=at,
+            recorded_by="test",
+            category=AdjustmentKind.OTHER,
+            in_book=in_book,
+        )
+        for in_book in (False, True)
+    ]
+    await rig.store(capital_repo.record_flow, apart)
+    asked = await rig.store(capital_repo.record_flow, asked)
+    await rig.store(capital_repo.cancel_flow, asked.flow_id, at=at)
+    assert await still_since(rig) == sold
+
+
+async def test_a_currency_only_the_book_holds_takes_its_rate_from_the_pair(rig: Any) -> None:
+    """The ledger of the account shows no line for it: the book still owns it and must value it."""
+    rig.broker.cash = {"EUR": (D(10000), None)}
+    pair_quoted(rig)
+    await rig.book_owns("300")
+    book = CappedBook(rig.settings, directory=rig.directory)
+    cash = await rig.reader.cash()
+    on = rig.clock().date()
+    found = await book.rates(rig.worker, rig.reader, ExecutionMode.PAPER, cash, as_of=on)
+    assert set(found) == {"EUR", "USD"}
+    assert found["USD"] == pytest.approx(D("0.909"), abs=D("0.001"))
+    held = await book.value(rig.worker, rig.reader, ExecutionMode.PAPER, cash, as_of=on)
+    assert held == 1000 + 300 * found["USD"]

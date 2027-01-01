@@ -4,7 +4,7 @@ transport says so, started through the account guard, and closed with its store.
 SPDX-License-Identifier: AGPL-3.0-or-later
 """
 
-from datetime import timedelta
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -191,3 +191,32 @@ async def test_the_order_path_builds_the_transport_the_environment_selects(
         async with open_order_path(env, shipped_settings, profile, data_dir=tmp_path):
             pass
     assert built == [tmp_path]
+
+
+@pytest.mark.parametrize("cross_check", [False, True])
+async def test_only_the_service_checks_its_calendars_against_ibkrs_schedule(
+    monkeypatch: pytest.MonkeyPatch,
+    shipped_settings: Any,
+    fake_transport: Any,
+    tmp_path: Path,
+    repo_root: Path,
+    cross_check: bool,
+) -> None:
+    profile = load_profile(repo_root / "config", "es")
+    with respx.mock(assert_all_called=False) as router:
+        FakeBroker(router)
+        async with open_order_path(
+            environment(monkeypatch),
+            shipped_settings,
+            profile,
+            data_dir=tmp_path,
+            transport=fake_transport,
+            **({"cross_check": True} if cross_check else {}),
+        ) as path:
+            checks = path.calendars._sources
+            assert checks == (() if path.schedule is None else (path.schedule,))
+            assert len(checks) == cross_check
+            if path.schedule is not None:  # a weekday the venue trades, and one it never does
+                trades = path.schedule._is_trading_weekday
+                assert trades("XNYS", date(2027, 1, 4))
+                assert not trades("XNYS", date(2027, 1, 3))

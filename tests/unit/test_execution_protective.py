@@ -812,3 +812,135 @@ async def test_a_simulated_sale_leaves_the_brokers_shares_protectable(rig: Any) 
     (outcome,) = await rig.protective.verify()
     assert outcome.action == "placed", outcome.detail
     assert [s.quantity for s in stops(rig)] == [Decimal(10)]
+
+
+# ── edges a small change could move unseen (docs/AUDIT.md, Session 20a) ──
+
+
+async def test_the_brokers_remaining_size_counts_before_the_trades_are_listed(rig: Any) -> None:
+    await entry(rig)
+    await fill(rig, rig.entry_order)
+    await rig.protective.protect(STOCK)
+    (stop,) = stops(rig)
+    rig.broker.fill(stop.order_id, "4")
+    rig.broker.trades.clear()  # the status shows the sale, the list of trades not yet
+    assert (await rig.protective.protect(STOCK)).action == "none"  # six held, six covered
+    assert stop.quantity == Decimal(10)
+
+
+async def sold(rig: Any, order_id: str, quantity: str) -> None:
+    """The order sells some, in a second of its own."""
+    rig.broker.trade_clock = rig.clock
+    rig.clock.advance(1)
+    await fill(rig, order_id, quantity)
+    rig.clock.advance(1)
+
+
+async def test_an_exit_the_broker_does_not_list_sells_only_what_it_has_left(rig: Any) -> None:
+    await entry(rig)
+    await fill(rig, rig.entry_order)
+    rig.broker.listing_delay = 50
+    sale = await rig.staged(side=OrderSide.SELL, quantity="6", role=IntentRole.EXIT)
+    clearance = await rig.gate.clear(sale.intent)
+    assert isinstance(clearance, PretradeClearance), clearance
+    placed = await rig.boundary.place(sale.intent.intent_id, clearance)
+    await sold(rig, placed.order_id, "2")
+    outcome = await rig.protective.protect(STOCK)
+    assert outcome.action == "placed"  # eight held, four still selling: four to protect
+    assert [stop.quantity for stop in stops(rig)] == [Decimal(4)]
+
+
+async def test_a_sale_on_record_explains_only_its_own_shares(rig: Any) -> None:
+    """Two sold of ten, and six read: the other two are not accounted for, so the stop waits."""
+    await entry(rig)
+    await fill(rig, rig.entry_order)
+    await rig.protective.protect(STOCK)
+    rig.broker.trade_clock = rig.clock
+    await rig.store(
+        repo.record_positions,
+        (await rig.reader.positions()).positions,
+        observed_at=rig.clock(),
+    )
+    rig.clock.advance(rig.settings.execution.reconcile.grace_seconds + 1)
+    foreign = rig.broker.add_order(side="SELL", quantity="2")
+    await fill(rig, foreign.order_id)
+    rig.broker.hold(STOCK, "6")
+    assert (await rig.protective.protect(STOCK)).action == "waiting"
+    (stop,) = stops(rig)
+    assert stop.quantity == Decimal(10)
+
+
+async def test_a_cut_one_stop_absorbs_leaves_the_others_untouched(rig: Any) -> None:
+    await entry(rig)
+    await fill(rig, rig.entry_order, "4")
+    await rig.protective.protect(STOCK)
+    await fill(rig, rig.entry_order, "6")
+    stops(rig)[0].hidden_reads = 3  # not listed now: a second stop is placed for the rest
+    assert (await rig.protective.protect(STOCK)).action == "placed"
+    for order in rig.broker.live():
+        order.hidden_reads = 0
+    rig.broker.hold(STOCK, "7")
+    sent = len(rig.broker.modifies)
+    (outcome,) = await rig.protective.verify()
+    assert outcome.action == "resized down"
+    assert sorted(o.quantity for o in stops(rig)) == [Decimal(3), Decimal(4)]
+    assert len(rig.broker.modifies) == sent + 1
+
+
+async def test_a_part_filled_stop_keeps_what_it_sold_in_its_new_size(rig: Any) -> None:
+    """IBKR's size is the whole order's: what it already sold plus what it must still cover."""
+    await entry(rig)
+    await fill(rig, rig.entry_order, "6")
+    await rig.protective.protect(STOCK)
+    (stop,) = stops(rig)
+    await sold(rig, stop.order_id, "2")
+    await fill(rig, rig.entry_order, "4")
+    rig.clock.advance(1)
+    outcome = await rig.protective.protect(STOCK)
+    assert outcome.action == "resized up"
+    assert (stop.quantity, stop.filled) == (Decimal(10), Decimal(2))
+    assert stop.quantity - stop.filled == rig.broker.positions[STOCK][0]
+
+
+async def test_a_stops_tick_is_read_for_a_sale_and_it_waits_for_no_approval(
+    rig: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    asked = []
+    rules = rig.ibkr.contracts.rules
+
+    async def spy(conid: int, **kwargs: Any) -> Any:
+        asked.append(kwargs["is_buy"])
+        return await rules(conid, **kwargs)
+
+    await entry(rig)
+    await fill(rig, rig.entry_order)
+    monkeypatch.setattr(rig.ibkr.contracts, "rules", spy)
+    assert (await rig.protective.protect(STOCK)).action == "placed"
+    assert asked
+    assert not any(asked)
+    made = await rig.store(repo.intents_for_conid, STOCK)
+    assert [s.intent.approval_required for s in made if s.intent.role is IntentRole.PROTECTIVE] == [
+        False
+    ]
+
+
+async def test_a_roll_up_to_the_level_it_has_sends_nothing(rig: Any) -> None:
+    await entry(rig)
+    await fill(rig, rig.entry_order)
+    await rig.protective.protect(STOCK)
+    sent = len(rig.broker.modifies)
+    assert await rig.protective.roll_up(STOCK, Decimal(95)) == []
+    assert len(rig.broker.modifies) == sent
+
+
+async def test_a_thin_bid_moves_no_stop_the_market_has_not_reached(rig: Any) -> None:
+    stop = await gapped(rig)
+    limit = stop.price
+    rig.broker.quote(STOCK, bid="92", ask="99")  # the middle above it
+    assert await rig.protective.reprice_gaps() == []
+    assert stop.price == limit
+    assert not [a for a in rig.alerts if a.kind is OrderAlertKind.STOP_GAPPED]
+    rig.clock.advance(3600)
+    rig.broker.quote(STOCK, bid="92", ask="98")  # the middle exactly at its level: triggered
+    await rig.protective.reprice_gaps()  # the collar refuses a limit so far from the middle
+    assert [a for a in rig.alerts if a.kind is OrderAlertKind.STOP_GAPPED]
