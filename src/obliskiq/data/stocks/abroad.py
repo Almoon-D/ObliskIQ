@@ -4,7 +4,9 @@ They are the equity lines of the newest holdings files of the universe's funds
 (``data/candidates.py`` downloads them) whose exchange is one of ``stocks.abroad.exchanges``, each
 under the symbol Yahoo gives it (``7203.T``). A line whose sector, country, currency or venue is not
 mapped is left out, and so is one in a currency the bot cannot pay in (not the base, nor in a pair
-of ``execution.currency``). Nothing here reaches the network or the broker.
+of ``execution.currency``) and, on an exchange where each share has its own board lot
+(``stocks.lots``; DECISIONS D244), one whose lot is not held. Nothing here reaches the network or
+the broker.
 
 SPDX-License-Identifier: AGPL-3.0-or-later
 """
@@ -15,6 +17,7 @@ from datetime import date
 
 from ...config.schema import ObliskConfig
 from ...domain.stocks import StockAbroad
+from ...store import stocks as stocks_repo
 from ...store import universe as universe_repo
 from ...store.db import Store
 from ...util.yahoo import yahoo_symbol
@@ -34,6 +37,7 @@ def shares_abroad(store: Store, settings: ObliskConfig, *, as_of: date) -> dict[
     yahoo = settings.research.data.yahoo
     pairs = settings.execution.currency.pairs
     payable = {settings.account.base_currency, *(pair.quote for pair in pairs)}
+    lots = stocks_repo.board_lots(store, as_of=as_of)
     found: dict[str, StockAbroad] = {}
     for line in universe_repo.candidate_holdings(store, as_of=as_of):
         exchange = line.ibkr_exchange
@@ -45,6 +49,9 @@ def shares_abroad(store: Store, settings: ObliskConfig, *, as_of: date) -> dict[
         symbol = yahoo_symbol(line.ticker, exchange, yahoo.suffixes, yahoo.digits)
         # A line in a second currency of its venue is another contract than the one quoted.
         if symbol is None or line.currency != settings.venues[venue].currencies[0]:
+            continue
+        lot = lots.get((exchange, line.ticker))
+        if lot is None and exchange in settings.sources.stocks.lots:
             continue
         found.setdefault(
             symbol,
@@ -58,6 +65,8 @@ def shares_abroad(store: Store, settings: ObliskConfig, *, as_of: date) -> dict[
                 company=line.candidate_key,
                 sector=line.sector,
                 country=line.country,
+                lot=None if lot is None else lot.lot,
+                isin=None if lot is None else lot.isin,
             ),
         )
     return found

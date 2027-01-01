@@ -500,6 +500,11 @@ class ObliskConfig(FrozenModel):
                 problems.append(f"{where} is not in ibkr_exchanges")
             elif code not in self.research.data.yahoo.suffixes:
                 problems.append(f"{where} has no Yahoo suffix (research.data.yahoo.suffixes)")
+        problems += [
+            f"sources.stocks.lots.{code} is not in ibkr_exchanges"
+            for code in sorted(self.sources.stocks.lots)
+            if code not in self.ibkr_exchanges
+        ]
         return problems
 
     def _outlook_problems(self) -> list[str]:
@@ -520,6 +525,13 @@ class ObliskConfig(FrozenModel):
                     problems.append(
                         f"{where}.{field}: {series_id} is not a declared series in per cent"
                     )
+        for currency, rate in sorted(self.fx_inflation.valued.items()):
+            where = f"fx_inflation.valued.{currency}"
+            if currency in regions or currency in self.fx_inflation.outlook.currencies:
+                problems.append(f"{where}: its rate is already declared")
+            entry = series.get(rate)
+            if entry is None or not entry.units.startswith(f"{currency} per "):
+                problems.append(f"{where}: {rate} is not a declared series in {currency} per unit")
         return problems
 
     @model_validator(mode="after")

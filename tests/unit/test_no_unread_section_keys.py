@@ -42,6 +42,9 @@ SECTION_FILES = {
             "items",
             "registration_forms",
             "no_source",
+            "countries",
+            "lines",
+            "lots",
         }
     ),
     "llm.yaml": frozenset({"providers", "models", "segments"}),
@@ -85,7 +88,7 @@ def test_every_structural_key_of_the_universe_is_read() -> None:
 @pytest.mark.parametrize(
     ("name", "identifiers"),
     [
-        ("sources.yaml", {"cftc", "COT_GOLD", "fed_press", "bullish", "NASDAQ"}),
+        ("sources.yaml", {"cftc", "COT_GOLD", "fed_press", "bullish", "NASDAQ", "TSM"}),
         ("llm.yaml", {"gemini", "gemini_flash_lite", "lite"}),
     ],
 )

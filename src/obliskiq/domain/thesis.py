@@ -174,8 +174,10 @@ class ThesisInstrument(DomainModel):
 
     @property
     def sheet_symbol(self) -> str:
-        """What the fact sheet calls it: IBKR's symbol alone does not name a share abroad."""
-        return self.abroad_symbol or self.symbol
+        """What the fact sheet calls it: IBKR's symbol alone does not name a share abroad, and it
+        writes a share class of the SEC's listings with a space."""
+        name = self.symbol if self.sec_cik is None else self.symbol.replace(" ", "-")
+        return self.abroad_symbol or name
 
     @property
     def sec_cik(self) -> int | None:

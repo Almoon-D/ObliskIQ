@@ -165,6 +165,8 @@ class FxInflationConfig(FrozenModel):
     depreciation_window_years: PositiveInt
     carry_illusion_tolerance: PositiveFloat
     outlook: CurrencyOutlookConfig
+    #: The rate series of a currency nothing here is bought in, whose amounts are still read.
+    valued: dict[CurrencyCode, SeriesId]
 
 
 class CommodityTermStructureConfig(FrozenModel):

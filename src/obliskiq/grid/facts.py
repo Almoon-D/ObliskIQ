@@ -575,6 +575,20 @@ class FactSheetBuilder:
                 "funds hold today (survivors only), and have no SEC filing. Ranked of listed: "
                 + ", ".join(f"{c.currency} {c.ranked} of {c.listed}" for c in screen.abroad),
             )
+        if screen.receipts:
+            config = self._settings.sources.stocks.receipts
+            premium = config.premium
+            self._add(
+                as_of,
+                MeasurementStatus.OK.value,
+                SCREEN,
+                f"companies of {', '.join(config.countries)} are named by their line in New York, "
+                "ranked among themselves and priced as paid there; one that costs at least "
+                f"{premium.counted_from:.0%} more than its home share is expected to lose "
+                f"{premium.fades:.0%} of that, which the gate counts. Ranked of listed, by home "
+                "currency: "
+                + ", ".join(f"{c.currency} {c.ranked} of {c.listed}" for c in screen.receipts),
+            )
         for line in screen.lines[: self._config.stock_screen_top]:
             self._stocks[line.ticker] = line.close
             self._add(
@@ -584,7 +598,8 @@ class FactSheetBuilder:
                 f"#{line.rank} {line.ticker} ({line.name}, {_industry(line)}): close "
                 f"{number(line.close)}, earnings to price {number(line.earnings_yield)}, gross "
                 f"profit to assets {number(line.gross_profitability)}, industry 12-1 return "
-                f"{number(line.industry_trend)}, score {number(line.score)}; {UNTESTED}",
+                f"{number(line.industry_trend)}, score {number(line.score)}{_premium(line)}; "
+                f"{UNTESTED}",
             )
         if screen.lacking:
             self._add(
@@ -597,10 +612,20 @@ class FactSheetBuilder:
 
 
 def _industry(line: ScreenLine) -> str:
-    """What the screen's trend is of: a US name's SIC division, else its sector and currency."""
+    """What the screen's trend is of: a US name's SIC division, else its sector and currency, or
+    its sector and country for a line in New York."""
+    if line.currency == USD and line.country is not None:
+        return f"{line.division}, a company of {line.country}"
     if line.currency == USD:
         return f"SIC division {line.division}"
     return f"{line.division}, quoted in {line.currency}"
+
+
+def _premium(line: ScreenLine) -> str:
+    """What a line in New York costs against the home share."""
+    if line.premium is None:
+        return ""
+    return f", {abs(line.premium):.1%} {'above' if line.premium >= 0 else 'below'} its home share"
 
 
 def build_fact_sheet(

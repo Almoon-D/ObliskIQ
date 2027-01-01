@@ -267,7 +267,7 @@ def collector(
             settings, fetch=down, scanner=None, worker=worker,
             pacer=Pacer(settings.collectors, no_sleep), now=lambda: now,
         ),
-        fetch=yahoo, worker=worker, sleep=no_sleep, now=lambda: now,
+        fetch=yahoo, download=down, worker=worker, sleep=no_sleep, now=lambda: now,
     )  # fmt: skip
 
 

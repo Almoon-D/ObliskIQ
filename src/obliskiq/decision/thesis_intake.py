@@ -34,6 +34,7 @@ from datetime import date, datetime, timedelta
 from ..config.schema import ObliskConfig
 from ..data.candidates import Candidate, Quoted, candidate_cells
 from ..data.stocks.abroad import shares_abroad
+from ..data.stocks.receipts import receipt
 from ..domain.enums import AssetClass
 from ..domain.orders import TERMINAL_STATES
 from ..domain.share_change import ShareDoubt
@@ -116,16 +117,22 @@ def listing_sector(settings: ObliskConfig, store: Store, cik: int, *, as_of: dat
     return None if division is None else f"SIC {division.name}"
 
 
-def listing_country(settings: ObliskConfig, store: Store, cik: int, *, as_of: date) -> str | None:
-    """A listed company's issuer country: the home country where its submissions state a home
-    incorporation, else ``None`` (unstated)."""
+def listing_country(
+    settings: ObliskConfig, store: Store, listing: StockListing, *, as_of: date
+) -> str | None:
+    """A listed company's issuer country: the one ``stocks.receipts`` names it under, the home
+    country where its submissions state a home incorporation, else ``None`` (unstated)."""
+    line = receipt(settings, listing.ticker)
+    if line is not None:
+        return line.country
     config = settings.sources.stocks.listings
-    code = stocks_repo.incorporation(store, cik, as_of=as_of)
+    code = stocks_repo.incorporation(store, listing.cik, as_of=as_of)
     return config.home_country if code in config.home_incorporations else None
 
 
 def listing_candidate(settings: ObliskConfig, listing: StockListing) -> Candidate | None:
-    """A listed stock as IBKR's contract search is asked for it: its ticker on the listing
+    """A listed stock as IBKR's contract search is asked for it: its ticker (a share class after a
+    space, not the SEC's dash: ``VERIFY-LIVE(IBKR's name for a share class)``) on the listing
     exchange its SEC exchange maps to, in the listings' currency; ``None`` where none is mapped."""
     config = settings.sources.stocks.listings
     exchange = config.ibkr_exchanges.get(listing.exchange)
@@ -134,7 +141,7 @@ def listing_candidate(settings: ObliskConfig, listing: StockListing) -> Candidat
     return Candidate(
         key=sec_key(listing.cik),
         name=listing.name,
-        listings=(Quoted(listing.ticker, exchange, config.currency),),
+        listings=(Quoted(listing.ticker.replace("-", " "), exchange, config.currency),),
         country=None,
         weight=None,
         sources=("sec",),
@@ -330,7 +337,7 @@ class ThesisIntake:
             asset_class=AssetClass.STOCK,
             description=listing.name,
             sector=listing_sector(self._settings, store, listing.cik, as_of=today),
-            country=listing_country(self._settings, store, listing.cik, as_of=today),
+            country=listing_country(self._settings, store, listing, as_of=today),
             defensive=False,
             isin=isin,
         )
@@ -348,7 +355,7 @@ class ThesisIntake:
             sector=share.sector,
             country=share.country,
             defensive=False,
-            isin=isin,
+            isin=isin or share.isin,
         )
 
     def _submit(self, store: Store, draft: ThesisDraft, actor: str) -> Thesis | list[Finding]:

@@ -374,9 +374,8 @@ async def test_the_service_collects_each_venue_after_its_close_and_survives_a_fa
     assert commands.index("collect:XAMS") < commands.index("collect:XNYS")
     venues = dict(seen)
     assert venues["collect:XAMS"] == ("XAMS",)
-    # The service's calendars cover seven venues: every other venue of the plan, uncovered, is
-    # collected in New York's job.
-    assert {"XNYS", "XHKG", "XKRX"} <= set(venues["collect:XNYS"])
+    # A venue of the plan that the service's calendars do not cover is collected in New York's job.
+    assert {"XNYS", "XTAI", "XKRX"} <= set(venues["collect:XNYS"])
     assert any(job.command == "digest" for job in s.service.ran)  # the broken job stopped nothing
 
 

@@ -19,6 +19,9 @@ DECLARED = {
     "EURTRY": ("ecb", "daily", "TRY per EUR"),
     "EURUSD": ("ecb", "daily", "USD per EUR"),
     "EURJPY": ("ecb", "daily", "JPY per EUR"),
+    "EURHKD": ("ecb", "daily", "HKD per EUR"),
+    "EURKRW": ("ecb", "daily", "KRW per EUR"),
+    "DEXTAUS": ("fred", "daily", "TWD per USD"),
 }
 BIS_POLICY, BIS_INFLATION = ("bis", "daily", "368"), ("bis", "monthly", "771")
 

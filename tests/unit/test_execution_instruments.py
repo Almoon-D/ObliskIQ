@@ -23,6 +23,15 @@ def test_the_universe_directory_describes_its_pinned_instruments(shipped_setting
     assert UniverseDirectory.from_settings(shipped_settings, options=[on_fcx]).describe(800001)
 
 
+def test_a_described_instrument_keeps_its_entry_but_for_the_lot_its_exchange_sets_again() -> None:
+    directory = UniverseDirectory([STOCK])
+    renamed = STOCK.model_copy(update={"description": "another", "lot": 100})
+    directory.add(renamed)
+    assert directory.describe(STOCK.conid) == STOCK.model_copy(update={"lot": 100})
+    directory.add(STOCK)  # the exchange's list states none today: what is held stands
+    assert directory.describe(STOCK.conid) == STOCK.model_copy(update={"lot": 100})
+
+
 def test_nothing_ordinary_is_prohibited(shipped_settings: Any) -> None:
     assert prohibited_reasons(STOCK, None, shipped_settings) == []
     assert prohibited_reasons(option(10, STOCK), STOCK, shipped_settings) == []

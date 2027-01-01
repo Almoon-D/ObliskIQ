@@ -450,12 +450,16 @@ class PinnedShare:
     isin: str | None
     #: The issuer's country, where the thesis states it.
     country: str | None = None
+    #: The newest board lot its exchange stated for it (``board_lots``).
+    lot: int | None = None
 
 
 def pinned_shares(store: Store) -> list[PinnedShare]:
     """The shares outside the universe file the order path must describe, one per conid."""
     rows = store.execute(
-        "SELECT conid, symbol, listing_exchange, currency, description, isin, country FROM theses "
+        "SELECT conid, symbol, listing_exchange, currency, description, isin, country, "
+        "(SELECT lot FROM board_lots WHERE exchange = theses.listing_exchange "
+        "AND ticker = theses.symbol ORDER BY known_at DESC LIMIT 1) FROM theses "
         "WHERE candidate_key IS NOT NULL AND conid IS NOT NULL ORDER BY thesis_id"
     ).fetchall()
     found: dict[int, PinnedShare] = {}

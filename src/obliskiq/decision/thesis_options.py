@@ -182,6 +182,7 @@ class ThesisOptions:
             reference=reference,
             rate=rate,
             kept=plan.kept(thesis.instrument.currency, thesis.horizon),
+            premium=plan.premium(thesis),
             daily_value=None,
             sessions=0,
             slots=slots,

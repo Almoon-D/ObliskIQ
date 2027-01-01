@@ -3,7 +3,8 @@
 **The direction is decided here, once.** The declared FX series are quoted as units of the local
 currency per unit of the base (``config/universe.yaml``, each region's ``fx_vs_base``, and
 ``fx_inflation.outlook.currencies`` for a currency no region is in, their units declared as
-``"<local> per <base>"``), so an amount in the local currency becomes base by
+``"<local> per <base>"``; a series of ``fx_inflation.valued`` may be per unit of another currency,
+whose own rate then carries it to the base), so an amount in the local currency becomes base by
 **dividing** by the rate; :meth:`BaseRates.to_base` returns that multiplier. Inverting it at each
 call site is how a conversion silently runs backwards.
 
@@ -49,6 +50,8 @@ class BaseRates:
             for currency, named in settings.fx_inflation.outlook.currencies.items()
             if named.fx is not None
         }
+        self._valued = settings.fx_inflation.valued
+        self._series |= self._valued
         for region, entry in sorted(universe.macro_board.regions.items()):
             spec = market_spec(universe, region)
             if spec.fx is not None and entry.currency is not None:
@@ -74,9 +77,9 @@ class BaseRates:
         ``max_age_days`` older than ``day``. A past day is converted at its own rate."""
         if currency == self._base:
             return RateReading(currency, ONE, f"{currency} is the base currency")
-        series, refused = self._series_of(currency)
-        if series is None:
-            return RateReading(currency, None, refused)
+        series, refused, per = self._series_of(currency)
+        if series is None or per != self._base:
+            return RateReading(currency, None, refused or f"{series} is not against {self._base}")
         found = self._reader.series(series)
         observations = () if found is None else found.observations
         latest = next((o for o in reversed(observations) if o.reference_date <= day), None)
@@ -95,35 +98,43 @@ class BaseRates:
             f"{latest.value:g} {currency} per {self._base} ({series}, {latest.reference_date})",
         )
 
-    def _series_of(self, currency: str) -> tuple[str | None, str]:
-        """The declared FX series for ``currency`` against the base, or why there is none."""
+    def _series_of(self, currency: str) -> tuple[str | None, str, str]:
+        """The declared FX series for ``currency``, why there is none, and the currency one unit
+        of which it prices."""
         series = self._series.get(currency)
         if series is None:
-            return None, (
+            return (
+                None,
                 f"no macro-board region in {currency} declares an FX series against {self._base}, "
-                "nor does fx_inflation.outlook.currencies"
+                "nor does fx_inflation.outlook.currencies",
+                "",
             )
-        expected = f"{currency} per {self._base}"
-        units = self._reader.units(series)
-        if units != expected:
-            return None, (
-                f"{series} is declared in {units!r}, not {expected!r}; read the other way up it "
-                "would invert every conversion"
+        units = self._reader.units(series) or ""
+        per = units.removeprefix(f"{currency} per ")
+        if units != f"{currency} per {per}" or (per != self._base and currency not in self._valued):
+            return (
+                None,
+                f"{series} is declared in {units!r}, not '{currency} per {self._base}'; read the "
+                "other way up it would invert every conversion",
+                "",
             )
-        return series, ""
+        return series, "", per
 
     def _read(self, currency: str) -> RateReading:
         if currency == self._base:
             return RateReading(currency, ONE, f"{currency} is the base currency")
-        series, refused = self._series_of(currency)
+        series, refused, per = self._series_of(currency)
         if series is None:
             return RateReading(currency, None, refused)
-        expected = f"{currency} per {self._base}"
+        unit = self.reading(per)
+        if unit.value is None:
+            return RateReading(currency, None, f"{series} is per {per}: {unit.reason}")
+        expected = f"{currency} per {per}"
         value = self._reader.value_at(series, self._as_of)
         if value is None or value <= 0:
             return RateReading(currency, None, self._reader.absence(series))
         return RateReading(
             currency,
-            ONE / Decimal(repr(value)),
+            unit.value / Decimal(repr(value)),
             f"1 / {value:g} {expected} ({series}, known on {self._as_of})",
         )

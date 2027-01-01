@@ -56,6 +56,7 @@ def traded_instrument(declared: UniverseInstrument) -> TradedInstrument | None:
         multiplier=UNIT_MULTIPLIER,
         underlying_conid=None,
         expiry=None,
+        lot=declared.attributes.lot_size,
     )
 
 
@@ -72,6 +73,7 @@ def share_instrument(share: PinnedShare) -> TradedInstrument:
         underlying_conid=None,
         expiry=None,
         issuer_country=share.country,
+        lot=share.lot,
     )
 
 
@@ -103,8 +105,11 @@ class UniverseDirectory:
         return self._instruments.get(conid)
 
     def add(self, instrument: TradedInstrument) -> None:
-        """Describe one more contract; one the directory already describes keeps its entry."""
-        self._instruments.setdefault(instrument.conid, instrument)
+        """Describe one more contract; one the directory already describes keeps its entry, but
+        for the lot, which its exchange may set again."""
+        held = self._instruments.setdefault(instrument.conid, instrument)
+        if instrument.lot not in (None, held.lot):
+            self._instruments[instrument.conid] = held.model_copy(update={"lot": instrument.lot})
 
     def listing_exchanges(self) -> tuple[str, ...]:
         return tuple(sorted({i.listing_exchange for i in self._instruments.values()}))

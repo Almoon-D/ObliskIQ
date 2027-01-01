@@ -52,6 +52,7 @@ THREE_FUND_WEIGHTS = {
 SERVICE_VENUES = (
     "XAMS",
     "XETR",
+    "XHKG",
     "XLON",
     "XMAD",
     "XMIL",

@@ -117,6 +117,7 @@ def rule(**overrides: Any) -> TaxRule:
     fields: dict[str, Any] = {
         "id": "test_tax",
         "issuer_country": "GB",
+        "venue": None,
         "asset_classes": [AssetClass.STOCK],
         "sides": ["buy"],
         "rate": D("0.005"),

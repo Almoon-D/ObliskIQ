@@ -138,8 +138,9 @@ each way, limits 0.2 % through the quote:
 - **The commission's figure is in the pair's quote currency** and is about USD 2.00: JPY 325.98, HKD
   15.69, ILS 6.68, CHF 1.73, GBP 1.57 [OBS 2026-12-28 CP paper]. The euros pay it.
 - **Without a conversion first, the paper account lends.** It is `INDIVIDUAL`, `STKNOPT`; its purchases
-  of 24 December left TWD, KRW, INR and CNH below zero, and four days later IBKR had converted none of
-  them [OBS 2026-12-28 CP paper]. So IBKR's own conversion (docs/knowledge/costs.md, "AutoFX") cannot be
+  of 24 December left TWD, KRW, INR and CNH below zero, and four days later they still were [OBS
+  2026-12-28 CP paper]. Overnight to the 29th IBKR swept leftovers of up to about EUR 1 a currency, and
+  INR -12.79 and SAR -0.07, but not TWD or KRW [OBS 2026-12-29 CP paper]. So IBKR's own conversion (docs/knowledge/costs.md, "AutoFX") cannot be
   tried there. TWD went from -15,505 to -12,355 with no trade of ours; why is not known.
 
 **IBKR's own flag is refused.** The documents describe `isCcyConv: true` with `fxQty`, the amount
@@ -168,7 +169,8 @@ replacement for the minimum (docs/knowledge/costs.md).
 The rules' `sizeIncrement` is the exchange's lot in Tokyo (7203: 100) and Hong Kong (HSBC 400, the
 fund 2800 500), and is not in Singapore (DBS says 10, with a `defaultSize` of 100, its lot). Elsewhere it does
 not bind: Petrobras says 100 and one share was accepted, the currency pairs say 1000 and 5 filled
-[OBS 2026-12-28 CP paper].
+[OBS 2026-12-28 CP paper]. HKEX publishes the lot of every share, HSBC's 400 among them
+(docs/knowledge/emerging-lines.md).
 
 ## Prices in a hundredth of the currency
 

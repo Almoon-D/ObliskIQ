@@ -47,3 +47,7 @@ fx_inflation:
       SGD: {fx: EURSGD, inflation: BIS_CPI_SG, policy: null}
       TRY: {fx: EURTRY, inflation: BIS_CPI_TR, policy: BIS_CBPOL_TR}
       ZAR: {fx: EURZAR, inflation: BIS_CPI_ZA, policy: BIS_CBPOL_ZA}
+  # A currency nothing here is bought in, whose amounts are still read (a company's accounts, its
+  # home share's price): its rate per unit of the base, or of a currency that has one. The ECB
+  # publishes no Taiwan dollar.
+  valued: {TWD: DEXTAUS}

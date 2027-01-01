@@ -431,6 +431,8 @@ SHAPE = {
         "symbol:TEXT!*, input:TEXT!*, period_end:TEXT!*, currency:TEXT!, value:REAL!, "
         "known_at:TEXT!*"
     ),
+    # 035_board_lots
+    "board_lots": "exchange:TEXT!*, ticker:TEXT!*, lot:INTEGER!, isin:TEXT!, known_at:TEXT!*",
     # 020_stock_incorporations
     "stock_incorporations": "cik:INTEGER*, code:TEXT, known_at:TEXT!",
     # 021_idea_ledger

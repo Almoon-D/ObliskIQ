@@ -146,7 +146,8 @@ with 5,000 in cash, 0.84 % for one of 80,000 with 20,000.
 
 ## Transaction taxes (by the issuer's country)
 
-Transaction taxes follow the company, not the venue. Each row says what was read and how
+Transaction taxes follow the company, not the venue, except Hong Kong's, which follows the share register
+there: most companies listed in Hong Kong are Chinese (`venue` in `config/defaults/costs.yaml`). Each row says what was read and how
 well it was confirmed. A rate that could not be stated with confidence is `null`, and the
 estimator returns `tax_unknown` — never zero. An estimate uses the rate as a conservative
 upper bound (reliefs and exemptions are ignored) and carries the label `unverified` until
