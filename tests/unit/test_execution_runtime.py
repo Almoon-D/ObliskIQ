@@ -4,20 +4,26 @@ transport says so, started through the account guard, and closed with its store.
 SPDX-License-Identifier: AGPL-3.0-or-later
 """
 
+from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
 import pytest
 import respx
 from fake_broker import ACCOUNT, FakeBroker
+from order_rig import terms
 
-from obliskiq.domain.orders import ExecutionMode
+from obliskiq.domain.orders import ExecutionMode, IntentRole, Sleeve
 from obliskiq.env import Environment
 from obliskiq.errors import ExecutionError
 from obliskiq.execution.instruments import UniverseDirectory
+from obliskiq.execution.intents import new_intent
 from obliskiq.execution.runtime import calendar_venues, open_order_path
 from obliskiq.ibkr.errors import AccountGuardError
 from obliskiq.jurisdiction import load_profile
+from obliskiq.store import open_store
+from obliskiq.store import orders as repo
+from obliskiq.util.timeutil import utc_now
 
 
 def environment(monkeypatch: pytest.MonkeyPatch, **values: str) -> Environment:
@@ -90,6 +96,37 @@ async def test_the_order_path_refuses_before_reading_a_credential(
     with pytest.raises(error, match=words):
         async with open_order_path(env, shipped_settings, profile, data_dir=tmp_path):
             pass  # pragma: no cover - refused before it opens
+
+
+async def test_the_live_account_is_not_opened_on_a_store_of_the_paper_account(
+    monkeypatch: pytest.MonkeyPatch,
+    shipped_settings: Any,
+    fake_transport: Any,
+    tmp_path: Path,
+    repo_root: Path,
+) -> None:
+    """DECISIONS D243: refused before anything is asked of IBKR."""
+    made = new_intent(
+        shipped_settings,
+        sleeve=Sleeve.CORE,
+        role=IntentRole.ENTRY,
+        terms=terms(),
+        reason="entry",
+        mode=ExecutionMode.PAPER,
+        approval_required=False,
+        created_at=utc_now(),
+        expires_at=utc_now() + timedelta(hours=1),
+    )
+    with open_store(shipped_settings, tmp_path) as store:
+        repo.insert_intent(store, made, coid=str(made.intent_id), at=made.created_at)
+    env = environment(monkeypatch, OBLISK_IBKR_PROFILE="live", OBLISK_IBKR_ACCOUNT_ID="U_LIVE_TEST")
+    profile = load_profile(repo_root / "config", "es")
+    with pytest.raises(ExecutionError, match="paper_store: this store holds 1 orders"):
+        async with open_order_path(
+            env, shipped_settings, profile, data_dir=tmp_path, transport=fake_transport
+        ):
+            pass  # pragma: no cover - refused before it opens
+    assert fake_transport.closed == 0
 
 
 async def test_the_order_path_builds_the_transport_the_environment_selects(

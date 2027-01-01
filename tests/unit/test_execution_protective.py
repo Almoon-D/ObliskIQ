@@ -693,10 +693,25 @@ def test_only_a_protective_stop_writes_in_shadow_and_never_across_paper_and_live
     assert write_refusal(M.SHADOW, "paper") is not None
     assert write_refusal(M.SHADOW, "paper", protective=True) is None
     assert write_refusal(M.SHADOW, None, protective=True) is not None
-    assert not crosses_modes(M.PAPER, M.SHADOW, protective=True)
-    assert not crosses_modes(M.SHADOW, M.PAPER, protective=True)
-    assert crosses_modes(M.PAPER, M.SHADOW, protective=False)
-    assert crosses_modes(M.PAPER, M.LIVE, protective=True)
+    assert not crosses_modes(M.PAPER, M.SHADOW, protective=True, adds_risk=False)
+    assert not crosses_modes(M.SHADOW, M.PAPER, protective=True, adds_risk=False)
+    assert crosses_modes(M.PAPER, M.SHADOW, protective=False, adds_risk=False)
+    assert crosses_modes(M.PAPER, M.LIVE, protective=True, adds_risk=False)
+
+
+def test_stops_and_exits_cross_the_levels_of_real_money_and_buys_do_not() -> None:
+    """The live account's book is one (DECISIONS D243): a change of level froze its stops."""
+    from obliskiq.domain.orders import ExecutionMode as M
+    from obliskiq.execution.modes import crosses_modes
+
+    for made, now in ((M.LIVE_SMALL, M.LIVE), (M.LIVE, M.LIVE_SMALL)):
+        assert not crosses_modes(made, now, protective=True, adds_risk=False)
+        assert not crosses_modes(made, now, protective=False, adds_risk=False)
+        assert crosses_modes(made, now, protective=False, adds_risk=True)
+    for live in (M.LIVE_SMALL, M.LIVE):
+        assert crosses_modes(M.PAPER, live, protective=False, adds_risk=False)
+        assert crosses_modes(live, M.PAPER, protective=False, adds_risk=False)
+        assert crosses_modes(live, M.SHADOW, protective=False, adds_risk=False)
 
 
 async def test_shadow_mode_places_and_resizes_a_stop_for_a_broker_position(rig: Any) -> None:
@@ -728,11 +743,7 @@ async def test_shadow_mode_still_sends_no_entry(rig: Any) -> None:
     assert not isinstance(refusal, PretradeClearance)
     assert "mode_forbids_write" in refusal.codes
     with pytest.raises(WriteRefusedError):
-        await rig.boundary.check_write(
-            adds_risk=True,
-            intent_mode=ExecutionMode.SHADOW,
-            expires_at=stored.intent.expires_at,
-        )
+        await rig.boundary.check_write(stored.intent, adds_risk=True)
     assert rig.broker.placements == []
 
 

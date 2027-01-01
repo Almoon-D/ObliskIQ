@@ -343,6 +343,9 @@ class PretradeClearance(DomainModel):
     expires_at: UtcDatetime
     #: Whether the intent is of mode ``paper``: its quotes answer to the paper quote policy.
     paper: bool = False
+    #: Whether it is a connectivity test the owner runs by hand on paper, which neither the loss
+    #: brake nor a freeze holds.
+    owner_test: bool = False
     #: What the order commits at its limit, in ``currency`` (the instrument's), and in the base
     #: currency: the cash check and the daily caps add up the clearances that are still open.
     currency: CurrencyCode | None = None

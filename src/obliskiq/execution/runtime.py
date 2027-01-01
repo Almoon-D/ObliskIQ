@@ -36,6 +36,7 @@ from ..jurisdiction.eligibility_policies import ELIGIBILITY_POLICIES
 from ..jurisdiction.profile import JurisdictionProfile
 from ..quant.costs import CostBook
 from ..store import open_store
+from ..store import orders as orders_repo
 from ..store.worker import StoreWorker
 from ..util.http import RetryPolicy
 from ..util.timeutil import utc_now
@@ -49,7 +50,7 @@ from .flatten import Flattener
 from .instruments import UniverseDirectory, describe_pinned
 from .killswitch import KillSwitch
 from .ledger import StoreClearanceLedger
-from .modes import Modes
+from .modes import Modes, paper_store
 from .pretrade import PretradeGate
 from .pricing import Pricer
 from .protective import ProtectiveManager
@@ -138,12 +139,15 @@ def assemble(
     book = IntentBook(worker, coid_max_length=settings.execution.orders.coid_max_length, now=now)
     modes = Modes(worker, settings, profile=guard.profile, data_dir=data_dir, now=now)
     kill = KillSwitch(data_dir, worker, settings, now=now)
+    brake = StoredBrake(settings, worker=worker, now=now)
     boundary = WriteBoundary(
+        settings,
         client=orders,
         book=book,
         worker=worker,
         modes=modes,
         kill_switch=kill,
+        brake=brake,
         guard=guard,
         replies=ReplyPolicy(settings),
         alert=alert,
@@ -152,7 +156,6 @@ def assemble(
     if directory is None:
         directory = UniverseDirectory.from_settings(settings)
     reader = IbkrAccountReader(client, orders, settings, now=now)
-    brake = StoredBrake(settings, worker=worker, now=now)
     gate = PretradeGate(
         settings,
         worker=worker,
@@ -268,6 +271,15 @@ def assemble(
     )
 
 
+def _own_store(settings: ObliskConfig, data_dir: Path) -> None:
+    """Refuse a store of test money for the live account, before anything is asked of IBKR: its
+    collections would file the live account's trades and cash beside the paper's."""
+    with open_store(settings, data_dir) as store:
+        refusal = paper_store(orders_repo.paper_account_orders(store))
+    if refusal is not None:
+        raise ExecutionError(refusal)
+
+
 @asynccontextmanager
 async def open_order_path(
     env: Environment,
@@ -297,6 +309,8 @@ async def open_order_path(
     account_id = env.ibkr_account_id.get_secret_value() if env.ibkr_account_id else ""
     guard = AccountGuard(account_id, env.ibkr_profile, tuple(ibkr.paper_account_prefixes))
     guard.check_prefix()
+    if env.ibkr_profile == "live":
+        await asyncio.to_thread(_own_store, settings, data_dir)
     if transport is None:
         transport = build_transport(env, settings, data_dir=data_dir, login_driver=login_driver)
     session = BrokerSession(

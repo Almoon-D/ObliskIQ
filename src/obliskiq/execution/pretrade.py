@@ -604,7 +604,8 @@ class PretradeGate:
         simulated = request.simulated and mode is ExecutionMode.SHADOW
         if refusal is not None and not simulated:
             found.fail(Reason.MODE_FORBIDS_WRITE, refusal)
-        if crosses_modes(intent.mode, mode, protective=stop):
+        reduces = request.effect is RiskEffect.REDUCES
+        if crosses_modes(intent.mode, mode, protective=stop, adds_risk=not reduces):
             found.fail(
                 Reason.INTENT_MODE,
                 f"the intent was made for {intent.mode.value}; the mode is {mode.value}",
@@ -1665,6 +1666,7 @@ class PretradeGate:
             issued_at=now,
             expires_at=expires,
             paper=paper,
+            owner_test=request.owner_test,
             currency=currency,
             notional=notional,
             notional_base=notional_base,
