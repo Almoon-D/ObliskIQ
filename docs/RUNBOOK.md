@@ -845,7 +845,8 @@ is allowed. Inside Xetra's order window (09:30 to 17:15 Madrid time), after a gr
 ### F. One product bought and sold back (paper)
 
 Shows each kind of product the bot trades goes through the whole order path, without touching
-the idea ledger. Service stopped, mode `paper`, inside the product's market hours.
+the idea ledger. Service stopped, mode `paper`, the last `reconcile run` green, inside the product's market hours.
+It pays its commissions from the managed book, and the currency it buys for the trade stays in the account.
 
 - `uv run obliskiq preflight --round-trip CONID` buys one unit of a product listed in
   `ibkr.preflight.round_trip.conids` at the touch and sells it straight back.
