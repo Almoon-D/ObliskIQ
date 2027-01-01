@@ -449,7 +449,7 @@ class WriteBoundary:
         if status is PlacementStatus.ALREADY_PLACED and result.lookup is not None:
             lookup = result.lookup
             await self._worker.run(repo.upsert_broker_orders, list(lookup.orders))
-            await self._worker.run(repo.upsert_fills, list(lookup.fills))
+            await self._worker.run(repo.upsert_fills, list(lookup.fills), at=self._now())
             target = self._state_from_lookup(intent.terms, result)
             await self._move(intent_id, target, "found at the broker under its cOID")
             return

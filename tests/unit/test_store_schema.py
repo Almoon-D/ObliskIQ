@@ -71,7 +71,8 @@ SHAPE = {
     ),
     "fills": (
         "execution_id:TEXT*, intent_id:TEXT, coid:TEXT, conid:INTEGER!, side:TEXT!, "
-        "quantity:TEXT!, price:TEXT!, commission:TEXT, executed_at:TEXT!, simulated:INTEGER!"
+        "quantity:TEXT!, price:TEXT!, commission:TEXT, executed_at:TEXT!, simulated:INTEGER!, "
+        "recorded_at:TEXT"
     ),
     "holding_assignments": (
         "assignment_id:INTEGER*, conid:INTEGER!, owner:TEXT!, assigned_by:TEXT!, "

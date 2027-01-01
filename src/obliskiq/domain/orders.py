@@ -401,7 +401,8 @@ class BrokerOrder(DomainModel):
 
 class Fill(DomainModel):
     """One execution. Its price is above zero but for one: a simulated sale at nothing, which is
-    how the simulated book lets go of an option that expired worthless."""
+    how the simulated book lets go of an option that expired worthless. ``recorded_at``: when the
+    store learned of it (``None``: not known), which IBKR's lists may put after it was made."""
 
     execution_id: NonEmptyText
     coid: str | None
@@ -412,6 +413,7 @@ class Fill(DomainModel):
     commission: Amount | None
     executed_at: UtcDatetime
     simulated: bool = False
+    recorded_at: UtcDatetime | None = None
 
     @model_validator(mode="after")
     def _priced(self) -> Self:
@@ -532,6 +534,10 @@ class ReconcileStatus(StrEnum):
     GREEN = "green"  # the broker and the store agree
     DRIFT = "drift"  # a finding that freezes new intents
     INCOMPLETE = "incomplete"  # the broker's data was partial or missing: never green
+
+
+#: The finding of a run whose reads the owner accepted as they were: it compared nothing.
+ACCEPTED: Final = "accepted"
 
 
 class ReconcileFinding(DomainModel):

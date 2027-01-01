@@ -11,6 +11,10 @@ fills since it, which is also what reconciliation compares (``execution/reconcil
 counted on today's shares: where a security has split since, the broker holds the new ones
 (``domain/share_change.py``).
 
+IBKR may list a trade minutes after it was made, in its trades and its positions alike. One made
+before the last green reconciliation and listed after it was not in the positions that run read,
+since the run compared them with the fills it knew: it counts as a fill since.
+
 SPDX-License-Identifier: AGPL-3.0-or-later
 """
 
@@ -35,11 +39,16 @@ from .capped_book import book_fills, is_shadow_family
 ZERO = Decimal(0)
 
 
-def came_after(fill: Fill, since: datetime, *, same_second: bool) -> bool:
+def came_after(
+    fill: Fill, since: datetime, *, same_second: bool, compared_at: datetime | None = None
+) -> bool:
     """Whether a fill came after a read at ``since``; ``same_second``: a fill stamped in the
-    read's own second counts as after it (second-resolution stamps cannot order them)."""
+    read's own second counts as after it (second-resolution stamps cannot order them). One the
+    store learned of after the read was compared (``Anchor.compared_at``) was not in it."""
     if fill.simulated:
         return False
+    if compared_at is not None and fill.recorded_at is not None and fill.recorded_at > compared_at:
+        return True
     return fill.executed_at >= since if same_second else fill.executed_at > since
 
 
@@ -50,6 +59,7 @@ def expected_units(
     *,
     since: datetime,
     changed: Changes,
+    compared_at: datetime | None = None,
 ) -> frozenset[Decimal]:
     """What the broker should hold of ``conid``: the positions read at ``since`` plus the fills
     after it, as traded, on the shares ``changed`` leaves. Two values when a fill shares the
@@ -65,7 +75,7 @@ def expected_units(
             (
                 fill.quantity if fill.side is OrderSide.BUY else -fill.quantity
                 for fill in own
-                if came_after(fill, since, same_second=same)
+                if came_after(fill, since, same_second=same, compared_at=compared_at)
             ),
             ZERO,
         )
@@ -105,13 +115,24 @@ def out_of_step(
     anchor = repo.reconciliation_anchor(store)
     if anchor is None:
         return None  # nothing was ever bought: an entry needs a green reconciliation first (D179)
-    read = anchor[0]
-    recent = {fill.conid for fill in fills if came_after(fill, read.observed_at, same_second=True)}
+    read, compared_at = anchor.positions, anchor.compared_at
+    recent = {
+        fill.conid
+        for fill in fills
+        if came_after(fill, read.observed_at, same_second=True, compared_at=compared_at)
+    }
     for conid in sorted(owners.keys() | recent):
         if owners.get(conid) == UNMANAGED:
             continue
         held = positions.quantity(conid)
-        expected = expected_units(read.rows, fills, conid, since=read.observed_at, changed=changed)
+        expected = expected_units(
+            read.rows,
+            fills,
+            conid,
+            since=read.observed_at,
+            changed=changed,
+            compared_at=compared_at,
+        )
         if held not in expected:
             shown = " or ".join(str(value) for value in sorted(expected))
             return f"the broker holds {held} of conid {conid}, the bot's fills say {shown}"

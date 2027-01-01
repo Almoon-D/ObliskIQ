@@ -16,7 +16,7 @@ from typing import Any
 
 import pytest
 import respx
-from capital_rig import capital_parts, make_rebalancer
+from capital_rig import capital_parts, make_rebalancer, store_close
 from fake_broker import FakeBroker
 from order_rig import build_rig, terms
 from service_rig import EMIM, IBGM, IWDA, SERVICE_VENUES, skeleton_market, three_fund_core
@@ -543,6 +543,27 @@ async def test_a_sale_that_cannot_be_priced_waits(rig: Any) -> None:
     actions = await parts.planner.apply(plan)
     assert actions.intents == []
     assert "cannot be priced" in actions.waiting[0]
+
+
+async def test_a_holding_without_a_quote_is_valued_and_not_sold(rig: Any) -> None:
+    await bought(rig, IBGM, "3", "177.50", sleeve=Sleeve.CORE, at=NOW - timedelta(days=90))
+    await bought(rig, EMIM, "100", "40", sleeve=Sleeve.CORE, at=NOW - timedelta(days=200))
+    parts = capital_parts(rig)
+    await parts.tax.catch_up()
+    await rig.store(store_close, EMIM, 46.0, NOW.date() - timedelta(days=1))
+    del rig.broker.quotes[EMIM]
+    await reserve(rig, "5000", NOW.date() + timedelta(days=14))
+    plan = await survey(parts)
+    assert plan.blocked is None
+    (line,) = plan.lines
+    assert [sale.symbol for sale in line.sales] == ["IBGM"]
+    assert "EMIM has no quote now: valued at" in plan.render()
+    assert "it is not sold now" in plan.render()
+    funding = await parts.planner.plan_funding(
+        PAPER, await funding_view(parts), D(1000), minimum=D(100)
+    )
+    assert funding.sales == ()
+    assert "EMIM: it has no quote now" in str(funding.refused)
 
 
 # ── the rebalancer leaves the reservation's sales to the planner ──
