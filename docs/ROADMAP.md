@@ -32,7 +32,7 @@ session in a thread of its own:
    special situations. Built; it asks from the cloud once H19 has finished with the free key and the SEC has posted
    the last quarter's insider trades, about 7 January (docs/RUNBOOK.md, "The exam on companies' filings"). Two
    readings: companies of all sizes from 8 February 2027, small ones alone from 7 July 2027. Its favourites are
-   compared with the world fund a second time, chosen on their day (D242, registered; its code comes before the run).
+   compared with the world fund a second time, chosen on their day (D242).
 8. **Session 20a, the order path's mutants**, when real money is near.
 
 H15's second run waits: by its own power table it cannot see the effect it looks for, its leak control
@@ -160,7 +160,7 @@ Session 4c (D61). Entries before Session 13 are in `docs/archive/ROADMAP_LOG.md`
 
 ## Session log
 
-### H20's favourites, chosen on their day (2027-01-01)
+### H20's favourites, chosen on their day (2027-01-01, v1.30.0)
 
 - **Found by an outside audit, and true:** H20 picks the fifth it compares with the world fund from the whole window, with
   answers of later months. Nobody could have bought that list.
@@ -168,7 +168,9 @@ Session 4c (D61). Entries before Session 13 are in `docs/archive/ROADMAP_LOG.md`
   those known by its day; real money needs this comparison and H20's own. H20 and its lock are untouched.
 - **Expected:** in simulated models the two lists share some 87 picks in 100, and a model at the owner's bar beats the fund
   98 times in 100 by either. No model was asked.
-- No version, no IBKR call, no cost. **Next:** its lock, the code in H20's report and the condition on the live path.
+- **Built (v1.30.0):** its lock, the second comparison in H20's report and the condition on the live path. On the real
+  filings it picks the same as the exploration (2,319 and 1,312, no difference), and later answers change no earlier pick.
+- **Deferred (Follow-ups):** none. **VERIFY-LIVE:** none of its own. No IBKR call, no cost. **Next:** H20's run.
 
 ### Holdings files the iShares UK site refuses (2026-12-31, v1.29.1)
 

@@ -37,6 +37,7 @@ from reading_rig import (
     World,
     another,
     build,
+    small_forward,
     small_front,
     small_spec,
     world,
@@ -46,7 +47,9 @@ from obliskiq.config import ObliskConfig
 from obliskiq.errors import DataSourceError, PreregistrationError, ReplayRefusedError, UpstreamError
 from obliskiq.research.data import Sources
 from obliskiq.research.prereg import FORWARD_KINDS, AnalystReadingPrereg, load_any
+from obliskiq.research.prereg_forward_fund import ForwardFundSpec
 from obliskiq.research.prereg_reading import FACTS, KINDS, RULE_FILES, AnalystReadingSpec
+from obliskiq.research.registry import file_sha256
 from obliskiq.research.replay import read_events, read_panel
 from obliskiq.research.replay.read_events import (
     Company,
@@ -85,7 +88,13 @@ from obliskiq.research.replay.read_text import (
     results_before,
 )
 from obliskiq.research.replay.sources import Loaded
-from obliskiq.scoreboard.rules import RANKING_PATH, READING_PATH, load_locked_reading
+from obliskiq.scoreboard.rules import (
+    RANKING_PATH,
+    READING_FUND_PATH,
+    READING_PATH,
+    load_locked_fund,
+    load_locked_reading,
+)
 from obliskiq.store import Store, open_replay_store
 from obliskiq.store import reading as reading_repo
 from obliskiq.store import stocks as stocks_repo
@@ -234,6 +243,51 @@ def test_another_kind_or_an_unlocked_text_is_refused(repo_root: Path, tmp_path: 
     copied.write_bytes(text + b"\n")
     with pytest.raises(PreregistrationError, match="not the text its lock records"):
         load_locked_reading(copied)
+
+
+# ── the second comparison with the fund (D242) ──
+
+
+def test_the_second_comparison_is_registered_against_this_exam(
+    repo_root: Path, locked: AnalystReadingSpec
+) -> None:
+    prereg = load_locked_fund(repo_root / READING_FUND_PATH)
+    spec = prereg.spec
+    assert isinstance(prereg, FORWARD_KINDS)
+    assert (spec.hypothesis, spec.yardstick_of.preregistration) == (
+        locked.hypothesis,
+        READING_PATH.name,
+    )
+    assert spec.yardstick_of.sha256 == file_sha256(repo_root / READING_PATH)
+    assert spec.rule.cleared_of == locked.statistic.cleared_of[1:]  # all but the month
+    assert spec.outcome.min_picks_graded == locked.outcome.min_graded
+    assert (spec.trials_added, spec.calls_added) == (0, 0)
+
+
+@pytest.mark.parametrize(
+    ("change", "message"),
+    [
+        (_set("rule.cleared_of", ["kind"]), "cleared of the kind, the industry and every fact"),
+        (_set("rule.compared_with", "every_one"), "that_day_included"),
+        (_set("rule.known_on.spin", "filing_date"), "entry"),
+        (_set("rule.least_events", 0), "greater than 0"),
+        (_set("answers.beats", "always"), "mean_above_zero"),
+        (_set("groups", ["all"]), "made of both groups"),
+        (_set("beside", ["picks"]), "the figures given beside it are"),
+        (_set("never", ["capital"] * 9), "what it never touches are"),
+        (_set("real_money_needs", ["this_one"]), "Field required"),
+        (_set("power.beats_at_theta", {"all": "0.28"}), "the power is given for both groups"),
+        (_set("power.beats_at_the_bar", {"all": "0.98"}), "the power is given for both groups"),
+        (_set("trials_added", 1), "should be 0"),
+    ],
+)
+def test_the_second_comparison_refuses_an_incoherent_text(
+    repo_root: Path, change: Callable[[dict[str, Any]], None], message: str
+) -> None:
+    data = small_forward(repo_root, "0" * 64)
+    change(data)
+    with pytest.raises(ValidationError, match=message):
+        ForwardFundSpec.model_validate(data)
 
 
 # ── the events and the prices are the exploration's ──
