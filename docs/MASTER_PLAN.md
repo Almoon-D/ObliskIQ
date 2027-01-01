@@ -828,7 +828,8 @@ decision only when its activation condition holds (§2).
   are neither planned, staged nor cleared, and sells go on (DECISIONS D179). A fill made before a
   green run and listed by IBKR after it counts as one since that run (DECISIONS D247).
   Restart-safe: the
-  `cOID` is looked up before any placement. The cost model is given the listing venue,
+  `cOID` is looked up before any placement. An order still working although its intent ended is
+  cancelled, and drift until it is gone (DECISIONS D252). The cost model is given the listing venue,
   never `SMART`.
 - **Paper guard.** In `paper` mode every broker write is refused unless the account id has
   a paper prefix from config (IBKR paper accounts start with `DU`).
@@ -865,14 +866,17 @@ decision only when its activation condition holds (§2).
   that has not filled is repriced toward the bid in steps, each through the gate, and alerted
   if they do not reach it. A limit deep enough to act
   as a market order is the owner's decision, off by default (DECISIONS D67). A stop the broker
-  never acknowledged protects nothing: it is looked up and sent again (DECISIONS D223).
+  never acknowledged protects nothing: it is looked up and sent again (DECISIONS D223). An exit that
+  never arrived and cannot be sent ends, so the stop cut for it comes back, and a position that reads
+  smaller than its trades account for keeps its stop until a second reading says so (DECISIONS D252).
 - **Kill switch.** Cancels working entry orders and blocks new risk; keeps protective exits.
   `flatten` is a separate, explicit command.
 - **Modes.** `shadow` (simulated fills with the cost model), `paper` (IBKR paper account),
   `live-small` (capital cap), `live`. Downgrades are automatic; upgrades need the promotion
   gate and an owner command. Shadow still keeps the broker's protective stops (DECISIONS D204).
   The two live levels are one book: what one bought the other values, manages and sells, and its
-  open orders that add no risk go on (DECISIONS D243).
+  open orders that add no risk go on (DECISIONS D243). A buy or a conversion at the broker that the
+  mode of now would not send is cancelled (DECISIONS D252).
 - **Each account has a store of its own** (DECISIONS D243, D246). `obliskiq live start` builds the
   live account's from the paper account's, which it only reads: the market's data, the ideas and
   the forward records go; orders, fills, positions, cash, flows, tax lots, runs and modes stay, and

@@ -6,8 +6,9 @@ Each :meth:`Executor.cycle`:
 2. **Settle exits** (I5): stops cut for an exit that ended unfilled are restored
    (``ExitCoordinator.settle``; a ``restore_failed`` one is tried again).
 3. **Expire.** An intent past its ``expires_at`` ends: one not yet sent expires; a working order is
-   cancelled first. A protective stop is left resting: it protects the position, and its intent
-   only governs its modifies.
+   cancelled first, and one whose answer was lost ends only on a list of orders read whole. A
+   protective stop is left resting: it protects the position, and its intent only governs its
+   modifies. An order still working past the grace period although its intent ended is cancelled.
 4. **Follow fills.** A new holding is assigned to the sleeve whose entry filled it, and an entry
    that carries a protective spec gets its stop, resized with each fill
    (``ProtectiveManager.protect``). The stop is placed on the first fill: IBKR's attached orders
@@ -16,8 +17,10 @@ Each :meth:`Executor.cycle`:
    working at the broker, and the conversion that funds one, is cancelled, whatever the mode is
    now; one waiting to fill in shadow ends. What filled before the cancel arrived is kept and
    protected. Buys not sent yet wait, unfunded, until the brake lifts or they expire. A brake
-   that cannot be read holds new buys and cancels nothing. A cancel that fails alerts and is tried
-   again by the next cycle. Sells and stops are never touched (DECISIONS D211).
+   that cannot be read holds new buys and cancels nothing. A buy or a conversion the mode of now
+   would not send (the mode was lowered, or the level of the live account changed) is cancelled
+   likewise. A cancel that fails alerts and is tried again by the next cycle. Sells and stops are
+   never touched (DECISIONS D211, D252).
 6. **Reprice or cancel.** A working entry or exit at a patient limit is repriced toward the touch
    every ``pricing.reprice_interval_minutes``, each a modify the gate clears for its new terms;
    after the last reprice, or when its venue's window ends before the next reprice would, it is
@@ -30,11 +33,13 @@ Each :meth:`Executor.cycle`:
 7. **Place.** Proposed intents that need no approval are approved and approved ones staged (one
    that adds risk waits while reconciliation freezes new risk). Staged buys in a foreign currency
    are funded first (``CurrencyManager.fund``): a buy whose conversion has not filled is not
-   placed. Each is cleared and placed — an exit through ``ExitCoordinator.place_exit`` — or, in
-   shadow mode, checked (``PretradeGate.check(simulated=True)``) and filled by ``ShadowFiller``.
+   placed, and one made for another level is neither funded nor placed. Each is cleared and placed
+   — an exit through ``ExitCoordinator.place_exit`` — or, in shadow mode, checked
+   (``PretradeGate.check(simulated=True)``) and filled by ``ShadowFiller``.
    A refusal that may pass later leaves the intent staged until it expires; any other rejects
    it. A submitted intent whose outcome is unknown is placed again once the grace period has
-   passed, its cOID looked up first.
+   passed, its cOID looked up first. An exit that never arrived and cannot be sent now is ended,
+   so the stop cut for it comes back, and retried at the next window (DECISIONS D252).
 8. **Protect.** The stop check (``ProtectiveManager.verify``) and the gap repricing.
 9. **Repatriate** foreign cash above its buffer.
 10. **Reconcile** (``Reconciler.run``): drift freezes new risk.

@@ -106,7 +106,7 @@ def _collect(loaded: Loaded, out: TextIO) -> int:
     step: str = loaded.args.step
     if step == CANDIDATES:
         return _collect_candidates(loaded, out)
-    refused = _broker_refusal(loaded.env, out)
+    refused = _broker_refusal(loaded, out)
     if refused is not None:
         return refused
     settings = loaded.config.settings
@@ -318,7 +318,7 @@ def _universe_pin(loaded: Loaded, out: TextIO) -> int:
     if args.candidate is not None and not args.thesis:
         print("refused: a candidate is pinned for a thesis (--thesis)", file=out)
         return EXIT_INVALID
-    refused = _broker_refusal(loaded.env, out)
+    refused = _broker_refusal(loaded, out)
     if refused is not None:
         return refused
     settings = loaded.config.settings
@@ -386,7 +386,7 @@ def _universe_contract(loaded: Loaded, out: TextIO) -> int:
     from ..decision.thesis_intake import abroad_candidate, find_listing, listing_candidate
     from .app import _broker_refusal
 
-    refused = _broker_refusal(loaded.env, out)
+    refused = _broker_refusal(loaded, out)
     if refused is not None:
         return refused
     settings = loaded.config.settings

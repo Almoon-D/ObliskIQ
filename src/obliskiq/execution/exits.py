@@ -19,10 +19,9 @@ this order:
    (``execution/protective.py`` repairs the position's cover in the same cycle) or other orders
    have sold what it protected.
 
-A downgrade can come between a cut and its restore (downgrades are automatic and never wait),
-and the write boundary then refuses the restore: the owner is alerted at once and the restore
-waits until a mode can write again. Nothing here runs the exit's executor: Session 5 reprices and
-expires exits and calls :meth:`settle` each cycle.
+A downgrade can come between a cut and its restore (downgrades are automatic and never wait):
+shadow mode still writes the stop (DECISIONS D204). Nothing here decides that an exit will not
+sell: the executor reprices, expires and recalls exits and calls :meth:`settle` each cycle.
 
 SPDX-License-Identifier: AGPL-3.0-or-later
 """

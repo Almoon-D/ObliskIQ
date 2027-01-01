@@ -54,6 +54,49 @@ Read and found guarded, with what the mutation pass says of the module that guar
 | A market-wide halt ignored, or one stock's halt blocking a venue | `calendars/incidents.py`, `calendars/halt_feeds.py` (in the pass) |
 | Integer rounding breaching the cash floor | the gate's cash check counts the whatif's own cost, every open commitment and the floor |
 
+## While an order waits
+
+Session 20a (2027-01-01, DECISIONS D252). An order waits in six places, and five things can change meanwhile. Each cell is
+one case of `tests/unit/test_order_waiting.py`, for a buy (`test_a_buy_waits_while_something_changes[<state>-<change>]`), for a
+sale (`test_a_sale_waits_while_something_changes[…]`) and for the stop that rests beside them
+(`test_a_resting_stop_outlives_every_change[<change>]`). Every case ends with the same check: no buy goes out against the
+change, and what a sale does not sell is under a stop.
+
+**A buy**
+
+| It is | A brake trips | The book's cash runs out | The mode is lowered | The kill switch | The quote expires |
+|---|---|---|---|---|---|
+| planned, staged, or sent without an answer | waits | waits | waits | waits | waits |
+| resting | cancelled | rests (it was paid for when it was cleared) | cancelled | cancelled | rests at its price |
+| filled in part | cancelled; what filled is kept and gets its stop | rests; likewise | cancelled; likewise | cancelled; likewise | rests; its stop waits for a quote |
+| being cancelled | ends, and none follows | ends | ends | ends | ends |
+
+**A sale**
+
+| It is | A brake trips | The book's cash runs out | The mode is lowered | The kill switch | The quote expires |
+|---|---|---|---|---|---|
+| planned or staged | goes out | goes out | waits under the stop | goes out | waits under the stop |
+| sent without an answer | goes out | goes out | ends, and its stop comes back | goes out | **without a stop** until there is a quote; the owner is told |
+| resting or filled in part | is repriced | is repriced | rests | is repriced | rests at its price |
+| being cancelled | its stop comes back once the cancel is final | likewise | likewise | likewise | **without a stop** until there is a quote; the owner is told |
+
+**A resting stop** outlives all five untouched.
+
+The two bare cells are the rule that no order is sent without a fresh quote (§5.11), which holds for a stop too: the alerts
+`RESTORE_FAILED` and `STOP_MISSING` repeat each heartbeat, and the stop goes out with the first quote.
+
+**What the table found.** Each was reproduced by a test that failed on v1.37.0.
+
+| Fault | Guard, and the test that fails without it |
+|---|---|
+| A positions reading in the second of a purchase, or that did not show it yet, held the store's position down for days: its stop and its sale were refused as a short | `execution/exposure.py: store_position`; `test_one_reading_that_misses_a_fill_does_not_leave_it_without_a_stop` |
+| One empty positions reading cancelled every stop | `execution/protective.py`; `test_a_position_that_reads_smaller_keeps_its_stop_until_read_so_again` |
+| A sale whose sending failed and could not be repeated kept its stop cut until it expired | `execution/executor.py`; `test_a_sale_that_never_left_gives_its_stop_back_when_the_window_ends` |
+| An order at the broker whose intent had ended was followed by nobody, and reconciliation stayed green | `execution/executor.py`, `execution/reconcile.py`; `test_an_order_listed_after_its_intent_expired_is_cancelled`, `test_an_order_that_outlives_its_intent_is_drift_and_heard_of` |
+| A buy resting at the broker stayed when the mode was lowered | `execution/executor.py`; the two `mode` cells of a buy |
+| A buy of another live level took this one's money | `execution/executor.py`; `test_no_money_is_converted_for_a_buy_of_another_level` |
+| A buy or a conversion cancelled half done left the book's cash too high until IBKR listed its trades | `execution/pretrade.py`; `tests/unit/test_execution_book_cash.py` |
+
 ## The mutation pass
 
 Run on v0.28.0 with the suite's own coverage telling which tests reach each line. A mutant is

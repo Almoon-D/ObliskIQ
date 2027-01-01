@@ -109,7 +109,7 @@ def _universe_capabilities(loaded: Loaded, out: TextIO) -> int:
         for line in capability_lines(settings):
             print(line, file=out)
         return EXIT_OK
-    refused = _broker_refusal(loaded.env, out)
+    refused = _broker_refusal(loaded, out)
     if refused is not None:
         return refused
 
