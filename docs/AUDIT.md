@@ -4,8 +4,8 @@ Session 20's red-team of the build (2026-11-16, at v0.28.0). A silent failure is
 money or protection without an error, an alert or a red test. The ten most probable are ranked
 by probability times the euros at stake on a small account; each names the test that fails when
 its guard is removed. Three were real and are fixed; seven were guarded, and the guard was proven
-by breaking it. Then a mutation pass over the six money-path packages. Nothing here is evidence
-of returns (DECISIONS D62).
+by breaking it. Session 20a (2027-01-01) crossed every state an order waits in with what can change
+meanwhile, and made the mutation pass of the order path. Nothing here is evidence of returns (DECISIONS D62).
 
 ## Method
 
@@ -15,8 +15,8 @@ of returns (DECISIONS D62).
   guarding line was changed on a copy of the tree and the tests named below were run. Every
   mutant in the table was killed; the tests are the proof, and each can be repeated by hand.
 - **Mutation pass.** One operator changed per mutant (a comparison, `and`/`or`, `not`, `is`,
-  `in`, a sign, `min`/`max`, a boolean) in `decision/`, `execution/`, `capital/`, `tax/`,
-  `jurisdiction/` and `calendars/`, and the tests that cover the mutated line run against it.
+  `in`, a sign, `min`/`max`, a boolean, a value's fallback), and the tests that cover the mutated line run
+  against it: by Session 20 over six packages, by Session 20a over the order path alone.
 
 ## The ten
 
@@ -99,46 +99,61 @@ The two bare cells are the rule that no order is sent without a fresh quote (§5
 
 ## The mutation pass
 
-Run on v0.28.0 with the suite's own coverage telling which tests reach each line. A mutant is
-killed when a covering test fails. The first forty (later twenty) most focused covering tests
-were run for each; a survivor with more covering tests than that is **unconfirmed**: it may be
-killed by a test that was not run.
+Session 20a, second part (2027-01-01): the 22 files that size, check, send, cancel or protect an order, the three that
+turn real money on and off among them, as they stand in v1.37.4. Each small change is made alone, in memory, and the
+tests that reach its line run against it, every one of them if need be. With no change made, all of them pass.
 
-| Package | Mutants | Killed | Survived | Unconfirmed | No covering test |
-|---|---:|---:|---:|---:|---:|
-| `execution/` | 1,547 | 1,150 | 203 | 172 | 22 |
-| `decision/` | 821 | 649 | 91 | 73 | 8 |
-| `capital/` | 416 | 340 | 49 | 26 | 1 |
-| `tax/` | 208 | 152 | 24 | 31 | 0 |
-| `jurisdiction/` | 147 | 122 | 12 | 11 | 1 |
-| `calendars/` | 253 | 216 | 12 | 24 | 1 |
-| all | 3,392 | 2,629 | 391 | 337 | 33 |
+| | |
+|---|---:|
+| Changes tried | 3,018 |
+| A test fails | 2,845 |
+| No test fails, and nothing that matters changes | 173 |
 
-Two more ended in a tool error. No mutant survived in the reply policy or the intent state
-machine.
+On the first pass 243 went unseen, 6 had no test and 181 were doubtful. New tests, 179 of them, close those that touched
+money, a refusal, an exit or what the owner is told; each change was made again and a test fails. The 173 left are of five kinds:
 
-**Closed in this session** (32 survivors, each re-run against its new test and killed; one
-more is equivalent): the option's last session and the first day of the mandatory-close window
-(`execution/pretrade.py`); the retry of a partly filled order, which a sign flip would have
-re-bought in full plus the fills (`execution/executor.py`); what open orders and working
-conversions still commit, and the room a conversion has under the currency cap
-(`execution/currency.py`); a flatten line that failed reading as closing
-(`execution/flatten.py`); the two-month window's first and last day, the dates a conflict
-names, the basis that carries a deferred loss and the tax a trial adds (`tax/lots.py`); which
-vehicles are homogeneous, when a fund switch defers and what may be a swap partner
-(`jurisdiction/tax_es_irpf.py`, `tax_generic.py`).
+- **instant** (47): the exact second of an expiry or a wait, or an amount equal to its limit to the cent. Either side is right.
+- **words** (25): a log line or its level, the wording of a report or an alert.
+- **default** (14): the default of a parameter or field that every caller gives.
+- **never** (32): a case ruled out before it gets there, by the type or an earlier check.
+- **same** (55): both ways end alike: another check refuses it, or the number is the same.
 
-**Left open: 358 survivors and the 337 unconfirmed.** They are not closed and not all read, so
-none is claimed equivalent. By where they are: `decision/thesis_options.py` 42,
-`execution/live_test.py` 40, `capital/planner.py` 38, `execution/executor.py` 20,
-`execution/protective.py` 22, `execution/capability_probe.py` 19, `execution/pretrade.py` 15,
-`decision/rebalance_thesis.py` 16, `execution/paper_test.py` 14, `execution/reconcile.py` 14;
-the unconfirmed are mostly `execution/pretrade.py` (86) and `decision/vehicle_selector.py`
-(47), whose lines many tests cover. Of those read, most change a refusal's wording, a report
-line or a comparison at exact equality; the ones that matter most are in the reservation
-planner (which protected position is cut, the pacing of sales, what a plan counts as covered),
-where sign flips and `and`/`or` swaps survive. These counts are v0.28.0's; Session 20a repeats
-the pass on the order path alone, as it stands before real money (D212).
+| File | Changes | Left | Where, by kind |
+|---|---:|---:|---|
+| `capital/allocation.py` | 75 | 1 | never 1: `unfilled` |
+| `capital/managed.py` | 90 | 5 | instant 1: `compose`; default 1: signatures; never 1: `_marked`; same 2: `compose` 2 |
+| `capital/planner.py` | 386 | 24 | instant 5: `_select`, `_protected_question`, `_raised` 3; words 1: `_schedule`; never 5: `_working`, `_opened`, `_candidates`, `_after_year_end`, `_reserve_holdings`; same 13: `_candidates` 2, `_plan_line` 2, `_pace`, `_schedule` 4, `_later_date_question`, `_raised` 3 |
+| `decision/book_cash.py` | 52 | 1 | instant 1: `pending` |
+| `decision/breakers.py` | 196 | 8 | instant 3: `judge`, `_held`, `_ideas_brake`; words 1: `stored_report`; default 2: signatures 2; never 1: `_reading`; same 1: `read` |
+| `decision/rebalance_thesis.py` | 373 | 14 | instant 2: `_enter`, `_trip`; words 2: `_candidate` 2; never 3: `_home_shares`, `_spend`, `_resolve`; same 7: `__init__`, `_currency` 2, `_in_base`, `_decide`, `_enter`, `_listing` |
+| `execution/book_holdings.py` | 37 | 2 | instant 1: `expected_units`; same 1: `out_of_step` |
+| `execution/boundary.py` | 76 | 6 | words 4: `_move` 4; default 1: signatures; never 1: `_settle_placement` |
+| `execution/brake.py` | 19 | 0 | none |
+| `execution/capped_book.py` | 62 | 1 | instant 1: `_own_part` |
+| `execution/currency.py` | 178 | 15 | instant 6: `_fund_currency`, `repatriate` 3, `_pays_to_come_home`, `_await_fill`; words 3: `_cost_home`, `_limit` 2; default 1: signatures; never 3: `_need`, `_open`, `repatriate`; same 2: `_reference`, `_convert` |
+| `execution/executor.py` | 210 | 15 | instant 4: `_moved_within_grace`, `_follow`, `_closing`, `_retry`; words 6: `_cancel_all` 3, `_place_one` 3; default 1: signatures; same 4: `_work_one`, `_place_one` 3 |
+| `execution/exits.py` | 108 | 3 | instant 1: `_replace`; never 2: `_settle_one`, `_replace` |
+| `execution/exposure.py` | 92 | 3 | instant 2: `_modify_sizes`, `count_sells`; same 1: `count_sells` |
+| `execution/freeze.py` | 9 | 0 | none |
+| `execution/modes.py` | 66 | 2 | same 2: `_release_forced` 2 |
+| `execution/pretrade.py` | 515 | 44 | instant 9: `_unit_mismatch` 2, `_shape`, `_incoming`, `_currency_cap`, `_commitments`, `_caps_check` 2, `_issue`; words 4: `_evaluate`, `_no_short`, `_cash_and_caps`, `_conversion_cash`; default 5: signatures 5; never 10: `_local`, `_calendar_checks`, `_commit`, `_no_short`, `_cash_and_caps`, `_conversion_cash`, `_incoming`, `_currency_cap`, `_unfilled`, `_issue`; same 16: `_unit_mismatch` 2, `_local`, `_calendar_checks`, `_book_rates`, `_read_conversion`, `_no_short`, `_cash_and_caps`, `_conversion_cash`, `_currency_cap`, `_book_check`, `_book_committed`, `_commitments` 3, `_caps_check` |
+| `execution/protective.py` | 237 | 18 | instant 5: `_stop`, `_unanswered`, `_unexplained_drop`, `_gap_step` 2; words 2: `limit_offset`, `_gap_step`; default 3: signatures 3; never 2: `_open`, `verify`; same 6: `_survey`, `_unanswered`, `_cover`, `_cut`, `reprice_gaps`, `_gap_step` |
+| `execution/reconcile.py` | 175 | 10 | instant 6: `_recorded`, `_recent`, `_fresh` 2, `_book_cash`, `_match`; words 2: `_cash` 2; never 2: `_cash`, `_match` |
+| `execution/runtime.py` | 13 | 1 | never 1: `open_order_path` |
+| `store/breakers.py` | 19 | 0 | none |
+| `store/live_store.py` | 30 | 0 | none |
+
+**A real fault came out of it, the eighth of this session.** When the reserve sells to pay for an idea, the sale is enlarged by
+its own costs. The enlargement was added to what was needed, not to what the first count of whole units brought, and tried
+once. When rounding up had covered between a half and the whole of the costs, the second count sold the same units and the
+planner gave up with plenty left in the reserve: the idea waited. In a simulation of one holding this met 1 to 2 % of the sales at
+EUR 110 a unit, 4 to 7 % at EUR 30 and 26 to 43 % at EUR 5. `capital/planner.py: spread_funding` now raises the sale until it pays, or
+says that the whole reserve would not; `test_a_funding_sale_raises_its_need_whenever_the_holdings_can` holds it.
+
+**Session 20's pass** (v0.28.0) took six packages: 3,392 changes, 2,629 seen, 391 unseen (32 of them closed then), 337
+doubtful, 33 without a test, two ended in an error of the tool. What it left open in the files above is closed by this one. The rest is not
+pursued: the owner's tests on paper (`execution/live_test.py`, `capability_probe.py`, `paper_test.py`), option ideas
+(`decision/thesis_options.py`, `vehicle_selector.py`), tax and calendars. None of it is claimed harmless.
 
 ## Observations left as they are
 
