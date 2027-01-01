@@ -14,6 +14,9 @@ what a thesis asks of a tenor (the option is still held on the horizon) and the 
   never more than the thesis book's own capital, which pays the premium.
 * **One block**, in whole contracts: ``option_sleeve.block_share`` of the budget, at least one
   contract, inside the pool and what the book may spend now.
+* **The dated catalyst** is the underlying's own next earnings report before the thesis's horizon,
+  as last read: what a contract near the year's high needs, and what its expiry must clear by
+  ``tenor.catalyst_buffer_days``. A fund reports nothing, so none near its high is bought.
 * **Every gate tested.** A contract with an untested gate is not bought: an option is taken only
   on rules that were applied. Why none qualified is said by gate.
 * **The choice** among the contracts that qualify is the one whose payoff at the thesis's target
@@ -35,6 +38,7 @@ from decimal import Decimal
 from ...calendars.service import Calendars
 from ...capital.budgets import SleeveBudgets
 from ...config.schema import ObliskConfig
+from ...data.events.catalysts import next_report
 from ...data.macro.catalog import MacroCatalog
 from ...decision.gates import (
     Affordability,
@@ -213,9 +217,14 @@ class ThesisLink:
         book = CandidateBook(store, self._settings, self._calendars)
         right = OptionRight.PUT if thesis.falls else OptionRight.CALL
         kind = "put" if thesis.falls else "call"
+        # Not the calendar of central banks and releases: it always holds a date, and the rule
+        # that an entry near the year's high needs a catalyst would ask nothing (DECISIONS D243).
+        catalyst = next_report(store, declared.symbol, after=as_of, through=thesis.horizon)
         candidates = [
             candidate
-            for candidate in book.candidates(as_of=as_of, pool=pool, underlying_conid=conid)
+            for candidate in book.candidates(
+                as_of=as_of, pool=pool, underlying_conid=conid, catalyst_date=catalyst
+            )
             if candidate.row.right is right
         ]
         if not candidates:
