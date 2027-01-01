@@ -406,7 +406,7 @@ async def test_the_currency_cap_counts_the_positions_quoted_in_it(rig: Any) -> N
     rig.broker.cash = {"EUR": (D(5000), None), "USD": (D(0), D("0.86"))}
     rig.broker.marks = {US_ETF: D(100), EUR_ETF: D(100)}
     await rig.hold(US_ETF, "10")  # 1,000 dollars: some 858 euros, and 1,000 more come in
-    await rig.hold(EUR_ETF, "10")  # euros are no exposure
+    await rig.hold(EUR_ETF, "1")  # euros are no exposure
     assert await dollars(rig, "2200") == (Reason.CURRENCY_CAP,)
     assert await dollars(rig, "2400") == ()
 

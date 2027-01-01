@@ -259,6 +259,10 @@ async def test_an_upgrade_must_go_up(fresh: StoreWorker, shipped_settings: Oblis
     modes = Modes(fresh, shipped_settings, profile="paper")
     with pytest.raises(ModeChangeRefusedError):
         await modes.upgrade(ExecutionMode.SHADOW, actor="owner", reason="r")
+    # Nor to the mode it is in: recorded again, its days would count from today.
+    await modes.upgrade(ExecutionMode.PAPER, actor="owner", reason="r")
+    with pytest.raises(ModeChangeRefusedError, match="paper is not above the current paper"):
+        await modes.upgrade(ExecutionMode.PAPER, actor="owner", reason="r")
 
 
 async def test_downgrades_are_automatic_and_audited(

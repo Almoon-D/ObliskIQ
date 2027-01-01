@@ -403,6 +403,36 @@ async def test_an_illiquid_instrument_is_refused_and_an_unmeasured_one_waits(
     assert (only(plan).action, codes(plan)) == ("refuse", ["illiquid"])
 
 
+async def test_an_idea_under_the_smallest_trade_is_not_bought(
+    make: Any, shipped_settings: ObliskConfig
+) -> None:
+    trading = shipped_settings.trading
+    smallest = trading.min_trade.model_copy(update={"absolute_base": D(1300)})
+    settings = shipped_settings.model_copy(
+        update={"trading": trading.model_copy(update={"min_trade": smallest})}
+    )
+    s = await started(make, settings)
+    await idea(s)  # a normal one, of 1,250
+    plan = await surveyed(s)
+    assert (only(plan).action, codes(plan)) == ("wait", ["too_small"]), plan.render()
+
+
+@pytest.mark.parametrize("sigma", ["15%", "60%"])
+async def test_an_entry_s_stop_gives_way_by_how_much_the_share_moves(
+    make: Any, shipped_settings: ObliskConfig, sigma: str
+) -> None:
+    s = await started(make, shipped_settings)
+    s.broker.quote(SPPW, bid="44.98", ask="45.02", last="45", sigma=sigma)
+    await idea(s)
+    thesis_book = book(s)
+    (entry,) = await thesis_book.apply(await thesis_book.survey(ExecutionMode.SHADOW))
+    limits = s.path.settings.execution.protective.limit_offset
+    daily = D(sigma.removesuffix("%")) / 100 / D(252).sqrt()
+    expected = min(max(limits.floor_fraction, limits.sigma_multiple * daily), limits.max_fraction)
+    assert entry.protective is not None
+    assert entry.protective.limit_offset_fraction == pytest.approx(expected)
+
+
 async def test_a_full_book_withholds_the_next_idea_in_order_of_arrival(
     make: Any, shipped_settings: ObliskConfig
 ) -> None:
@@ -594,6 +624,7 @@ async def test_an_idea_of_the_simulation_takes_no_place_of_the_paper_book(
         ("XEON", "enter"),
     ], plan.render()
     assert plan.holds == 0
+    assert list(plan.claims.waiting) == [2]  # the simulation's claims none of this book's money
 
 
 @pytest.mark.parametrize(
@@ -678,8 +709,10 @@ async def test_trusted_ideas_are_offered_by_what_each_is_expected_to_gain_at_its
     await seed_bars(s, XEON, 45.0)
     await idea(s, symbol="FCX", probability=0.4)
     await idea(s, symbol="XEON", probability=0.7)
-    graded = SegmentState("owner", MONDAY - timedelta(days=1), True, 0.5, 0.5, "graded")
-    await s.rig.store(ledger_repo.record_segment, graded, at=EUROPE - timedelta(days=1))
+    # Another source that has not passed takes nothing from the one that has.
+    for segment, passed in (("owner", True), ("analyst:other", False)):
+        graded = SegmentState(segment, MONDAY - timedelta(days=1), passed, 0.5, 0.5, "graded")
+        await s.rig.store(ledger_repo.record_segment, graded, at=EUROPE - timedelta(days=1))
     plan = await book(s).survey(ExecutionMode.SHADOW)
     assert [d.thesis.instrument.symbol for d in plan.decisions] == ["XEON", "FCX"], plan.render()
 
@@ -727,6 +760,7 @@ async def test_a_conid_another_book_or_thesis_holds_is_refused(
         "refuse",
         "held_elsewhere: another thesis already holds a slot on SPPW",
     )
+    assert (first.ledger, twin.ledger) == (True, False)
     assert assigned.reason == (
         "held_elsewhere: XEON is assigned to core, not to the thesis book's sleeve"
     )
@@ -1321,6 +1355,7 @@ async def test_a_share_in_tokyo_is_bought_by_the_lot_with_yen_converted_for_it(
     # 1,250 euros at 170 yen are 236 shares of 900 yen: two lots of a hundred.
     (buy,) = stock_orders(s, TOYOTA_CONID)
     assert (buy["side"], buy["quantity"]) == ("BUY", 200)
+    assert only(plan).live.quantity % 100 == 0  # real money too would buy whole lots
     # What they cost at the limit, 180,000 yen less four cents a share, and the buffer of 100
     # euros in yen, for euros at no less than 169.66.
     (conversion,) = s.conversions()
@@ -1618,6 +1653,25 @@ async def test_a_venue_the_calendars_cannot_judge_withholds_the_entry(
     assert "its venue cannot be judged" in only(plan).reason
 
 
+@pytest.mark.parametrize("fault", ["in doubt", "no value"])
+async def test_a_book_without_ideas_records_no_capital_it_cannot_know(
+    make: Any, shipped_settings: ObliskConfig, fault: str
+) -> None:
+    """The record of what it held is read later as its return: none is better than a wrong one."""
+    s = await started(make, shipped_settings, paper=True)
+    s.broker.positions[SPPW] = (D(10), "EUR")
+    s.broker.marks[SPPW] = D(45)
+    await s.rig.assign(SPPW, Sleeve.CORE)
+    await s.rig.reconciled()
+    thesis_book = book(s)
+    assert (await thesis_book.survey(ExecutionMode.PAPER)).capital is not None
+    if fault == "in doubt":
+        await s.rig.store(open_doubt, jumped(s, SPPW))
+    else:
+        s.broker.nav = None
+    assert (await thesis_book.survey(ExecutionMode.PAPER)).capital is None
+
+
 async def test_the_cycle_s_thesis_step_says_what_it_did(
     make: Any, shipped_settings: ObliskConfig
 ) -> None:
@@ -1853,6 +1907,23 @@ async def test_a_currency_already_held_pays_no_conversion_until_it_is_spoken_for
         "CCJ": "wait",
     }, plan.render()
     assert [f.code.value for f in found["CCJ"].findings] == ["round_trip_cost"]
+
+
+async def test_what_an_idea_spends_of_a_currency_is_counted_in_that_currency(
+    make: Any, shipped_settings: ObliskConfig
+) -> None:
+    """375 dollars: the first idea takes 125 euros of them, 145 dollars. The second's three
+    shares would leave 95, under the balance of 100 euros, and its conversion is too dear."""
+    s = await small_account(make, shipped_settings)
+    s.broker.cash["USD"] = (D(20000), D("0.86"))
+    await s.rig.book_owns("375")
+    quote(s, ALB, "45")
+    await seed_bars(s, ALB, 45.0, volume=LIQUID)
+    for symbol in ("FCX", "ALB"):
+        await idea(s, symbol=symbol)
+    plan = await book(s).survey(ExecutionMode.LIVE)
+    assert [d.action for d in plan.decisions] == ["enter", "wait"], plan.render()
+    assert [f.code.value for f in plan.decisions[1].findings] == ["round_trip_cost"]
 
 
 async def test_dollars_that_would_leave_less_than_the_working_balance_pay_the_conversion(
@@ -2226,6 +2297,22 @@ async def test_a_funded_idea_says_what_it_will_buy_and_what_the_tax_rule_would_d
     deferring = _Reserve(deferred=("VAGT",))
     told = only(await book(s, funding=deferring).survey(ExecutionMode.PAPER))
     assert "the two-month rule would defer the loss on VAGT: real money would wait" in told.reason
+
+
+async def test_dollars_the_book_keeps_pay_for_no_idea_in_euros(
+    make: Any, shipped_settings: ObliskConfig
+) -> None:
+    """Fifty dollars are 43 euros of its cash and stay as they are: the reserve raises as much."""
+    s = await small_account(make, shipped_settings, cap_base=100000)
+    s.broker.cash = {"EUR": (D(2000), None)}
+    s.broker.nav = D(100000)
+    await idea(s)
+    without, beside = _Reserve(), _Reserve()
+    await book(s, funding=without).survey(ExecutionMode.PAPER)
+    s.broker.cash["USD"] = (D(50), D("0.86"))
+    await s.rig.book_owns("50")
+    await book(s, funding=beside).survey(ExecutionMode.PAPER)
+    assert beside.asked == without.asked != []
 
 
 async def test_the_reserve_raises_what_the_conversion_needs_beside_the_idea(
