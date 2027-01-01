@@ -47,6 +47,7 @@ async def heard_of(
 
 async def test_a_day_of_the_service_is_told_in_spanish(make: Any) -> None:
     s = await make(paper=True)
+    s.broker.settle_cash = True
     await run_until(s, BEFORE_EUROPE, BEFORE_EUROPE + timedelta(minutes=20))
     s.fill_working()
     await run_until(s, DIGEST - timedelta(minutes=1), DIGEST + timedelta(minutes=1))

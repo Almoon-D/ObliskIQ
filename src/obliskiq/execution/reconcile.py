@@ -34,9 +34,10 @@ a positions and a cash snapshot) and compares:
   that mend it; the pre-trade gate refuses the book's buys by itself (DECISIONS D211).
 
 A fill in the same second as the anchor's read may or may not be in it: both readings are
-accepted. Any drift freezes new risk: the pre-trade gate refuses orders that add risk until a run
-is green. A read that fails or is partial makes the run incomplete, never green. A run that is not
-green alerts the owner.
+accepted. One made before the anchor and listed after it counts as a fill since
+(``execution/book_holdings.py``). Any drift freezes new risk: the pre-trade gate refuses orders
+that add risk until a run is green. A read that fails or is partial makes the run incomplete, never
+green. A run that is not green alerts the owner.
 
 SPDX-License-Identifier: AGPL-3.0-or-later
 """
@@ -49,6 +50,7 @@ from uuid import UUID
 from ..config.schema import ObliskConfig
 from ..domain.capital import CashFlow, Deposit, Withdrawal
 from ..domain.orders import (
+    ACCEPTED,
     UNMANAGED,
     CashBalance,
     ExecutionMode,
@@ -56,7 +58,6 @@ from ..domain.orders import (
     HoldingAssignment,
     HoldingOwner,
     IntentRole,
-    Position,
     ReconcileFinding,
     ReconcileRun,
     ReconcileStatus,
@@ -68,7 +69,7 @@ from ..ibkr.orders import is_live
 from ..logging_setup import get_logger
 from ..store import capital as capital_repo
 from ..store import orders as repo
-from ..store.orders import AccountRead, StoredIntent
+from ..store.orders import Anchor, StoredIntent
 from ..store.share_changes import changes as share_changes
 from ..store.worker import StoreWorker
 from ..util.timeutil import utc_now
@@ -199,20 +200,24 @@ class Reconciler:
         live, trades, positions, cash = reads
         now = self._now()
         anchor = await self._worker.run(repo.reconciliation_anchor)
-        await self._worker.run(repo.upsert_fills, list(trades))
+        await self._worker.run(repo.upsert_fills, list(trades), at=now)
         await self._boundary.record_orders(list(live.orders))
         findings = await self._orders(live, now)
         findings += await self._fills(live)
         for position in positions.positions:
             if position.quantity != 0:
                 findings += await self.register(position.conid)
-        findings += self._negative(cash, () if anchor is None else anchor[1].rows)
+        findings += self._negative(cash, () if anchor is None else anchor.cash.rows)
         if anchor is not None:
-            since = anchor[0].observed_at
-            fills = await self._worker.run(repo.fills_between, since=since, as_of=now)
-            findings += await self._foreign(fills, since)
-            findings += await self._positions(positions, anchor[0], fills, now)
-            findings += await self._cash(cash, anchor[1], fills, now)
+            fills = await self._worker.run(
+                repo.fills_between,
+                since=anchor.positions.observed_at,
+                as_of=now,
+                learned_after=anchor.compared_at,
+            )
+            findings += await self._foreign(fills, anchor)
+            findings += await self._positions(positions, anchor, fills, now)
+            findings += await self._cash(cash, anchor, fills, now)
         findings += await self._book_cash(cash, now)
         drift = any(finding.freezes for finding in findings)
         settled = not any(finding.kind in SETTLING for finding in findings)
@@ -233,12 +238,12 @@ class Reconciler:
                 ReconcileStatus.INCOMPLETE, [_freeze("broker_unreadable", reads)]
             )
         live, trades, positions, cash = reads
-        await self._worker.run(repo.upsert_fills, list(trades))
+        await self._worker.run(repo.upsert_fills, list(trades), at=self._now())
         await self._boundary.record_orders(list(live.orders))
         reads_taken = await self._snapshot(positions, cash)
         return await self._record(
             ReconcileStatus.GREEN,
-            [_note("accepted", f"the broker's state accepted by {actor}: {reason}")],
+            [_note(ACCEPTED, f"the broker's state accepted by {actor}: {reason}")],
             reads=reads_taken,
             anchor=True,
         )
@@ -350,10 +355,11 @@ class Reconciler:
                 )
         return findings
 
-    async def _foreign(self, fills: Sequence[Fill], since: datetime) -> list[ReconcileFinding]:
+    async def _foreign(self, fills: Sequence[Fill], anchor: Anchor) -> list[ReconcileFinding]:
         findings = []
+        since = anchor.positions.observed_at
         for fill in fills:
-            if not came_after(fill, since, same_second=True):
+            if not came_after(fill, since, same_second=True, compared_at=anchor.compared_at):
                 continue
             known = (
                 None
@@ -374,24 +380,26 @@ class Reconciler:
     async def _positions(
         self,
         positions: PositionsRead,
-        anchor: AccountRead[Position],
+        anchor: Anchor,
         fills: Sequence[Fill],
         now: datetime,
     ) -> list[ReconcileFinding]:
         findings: list[ReconcileFinding] = []
-        since = anchor.observed_at
-        conids = {p.conid for p in positions.positions} | {row.conid for row in anchor.rows}
+        rows, since = anchor.positions.rows, anchor.positions.observed_at
+        conids = {p.conid for p in positions.positions} | {row.conid for row in rows}
         # A fill whose position the broker does not show yet: neither read lists its conid.
         conids |= {fill.conid for fill in fills} - {pair.conid for pair in self._pairs}
         changed = await self._worker.run(share_changes)
         for conid in sorted(conids):
             own = [fill for fill in fills if fill.conid == conid]
-            expected = expected_units(anchor.rows, own, conid, since=since, changed=changed)
+            expected = expected_units(
+                rows, own, conid, since=since, changed=changed, compared_at=anchor.compared_at
+            )
             held = positions.quantity(conid)
             if held in expected:
                 continue
             shown = " or ".join(str(value) for value in sorted(expected))
-            if await self._settling(conid, own, now):
+            if await self._settling(conid, own, since, now):
                 findings.append(
                     _note("position_settling", f"conid {conid}: {held} held, {shown} expected")
                 )
@@ -404,10 +412,23 @@ class Reconciler:
             )
         return findings
 
-    async def _settling(self, conid: int, fills: Sequence[Fill], now: datetime) -> bool:
+    def _fresh(self, fills: Sequence[Fill], since: datetime, now: datetime) -> bool:
+        """Whether one of the fills since the read at ``since`` came within the grace period: by
+        when it was made or, one IBKR listed late, by when the store learned of it."""
+        for fill in fills:
+            at = fill.executed_at
+            if at < since and fill.recorded_at is not None:
+                at = fill.recorded_at
+            if now - at <= self._grace:
+                return True
+        return False
+
+    async def _settling(
+        self, conid: int, fills: Sequence[Fill], since: datetime, now: datetime
+    ) -> bool:
         """Whether a difference may still be IBKR's reporting lag: a fill or an order of the
         instrument moved within the grace period."""
-        if any(now - fill.executed_at <= self._grace for fill in fills):
+        if self._fresh(fills, since, now):
             return True
         intents = await self._worker.run(repo.intents_for_conid, conid)
         for stored in intents:
@@ -512,23 +533,23 @@ class Reconciler:
     async def _cash(
         self,
         cash: CashRead,
-        anchor: AccountRead[CashBalance],
+        anchor: Anchor,
         fills: Sequence[Fill],
         now: datetime,
     ) -> list[ReconcileFinding]:
-        since = anchor.observed_at
-        flows = [self._flows(fills, since, same_second=same) for same in (False, True)]
+        since = anchor.cash.observed_at
+        flows = [self._flows(fills, anchor, same_second=same) for same in (False, True)]
         known = [flow for flow in flows if flow is not None]
         if len(known) != len(flows):
             return [_freeze(CASH_UNPRICED, "a fill since the anchor cannot be priced in cash")]
         ledger = await self._worker.run(capital_repo.cash_flows)
         # A flow stamped in the anchor's own second may or may not be in it: both are accepted.
         recorded = [_recorded(ledger, since, same_second=same) for same in (False, True)]
-        before = {row.currency: row.cash for row in anchor.rows}
+        before = {row.currency: row.cash for row in anchor.cash.rows}
         currencies = set(before) | {line.currency for line in cash.lines}
         currencies |= {currency for flow in known for currency in flow}
         currencies |= {currency for moved in recorded for currency in moved}
-        recent = any(now - fill.executed_at <= self._grace for fill in fills)
+        recent = self._fresh(fills, since, now)
         findings: list[ReconcileFinding] = []
         for currency in sorted(currencies):
             line = cash.line(currency)
@@ -591,13 +612,14 @@ class Reconciler:
         return None
 
     def _flows(
-        self, fills: Sequence[Fill], since: datetime, *, same_second: bool
+        self, fills: Sequence[Fill], anchor: Anchor, *, same_second: bool
     ) -> dict[str, Decimal] | None:
-        """The cash the fills after ``since`` moved, per currency; ``None`` when a fill cannot be
+        """The cash the fills since ``anchor`` moved, per currency; ``None`` when a fill cannot be
         priced (an instrument nobody describes)."""
         flows: dict[str, Decimal] = {}
+        since = anchor.cash.observed_at
         for fill in fills:
-            if not came_after(fill, since, same_second=same_second):
+            if not came_after(fill, since, same_second=same_second, compared_at=anchor.compared_at):
                 continue
             moved = fill_cash(fill, directory=self._directory, pairs=self._pairs, base=self._base)
             if moved is None:

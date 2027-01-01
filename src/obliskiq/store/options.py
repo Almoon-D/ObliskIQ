@@ -24,6 +24,7 @@ from ..domain.options import (
     ShadowEntry,
     ZombieObservation,
 )
+from ..domain.orders import ExecutionMode
 from ..errors import StoreError
 from .db import Store
 from .mappers import (
@@ -43,7 +44,7 @@ POSITION_COLUMNS = (
 LEDGER_COLUMNS = (
     "event_id, event_on, event_type, position_id, conid, amount, penalty_added, "
     "penalty_balance_after, exit_reason, quote_currency, quote_amount, fx_to_base, note, "
-    "recorded_at"
+    "recorded_at, thesis_id"
 )
 SHADOW_COLUMNS = (
     'as_of, underlying_conid, expiry, strike, "right", snapshot_date, option_conid, bid, ask, '
@@ -159,13 +160,31 @@ def get_position(store: Store, position_id: int) -> OptionPosition | None:
     return None if row is None else _position_from_row(row)
 
 
-def open_positions(store: Store, *, as_of: date) -> tuple[OptionPosition, ...]:
-    """The positions open at the end of ``as_of``: opened by then and not closed by then."""
+def _outside(mode: ExecutionMode | None, link: str) -> tuple[str, tuple[str, ...]]:
+    """The condition that leaves out the rows ``link`` ties to a thesis of another book than that
+    of ``mode`` (``None``: no row is left out), and its values. A row no thesis is tied to counts
+    in every book."""
+    if mode is None:
+        return "", ()
+    own = tuple(other.value for other in ExecutionMode if mode.shares_book(other))
+    return (
+        " AND NOT EXISTS (SELECT 1 FROM theses t LEFT JOIN thesis_options o USING (thesis_id) "
+        f"WHERE ({link}) AND t.mode NOT IN ({', '.join('?' * len(own))}))",
+        own,
+    )
+
+
+def open_positions(
+    store: Store, *, as_of: date, mode: ExecutionMode | None = None
+) -> tuple[OptionPosition, ...]:
+    """The positions open at the end of ``as_of``: opened by then and not closed by then; of the
+    book ``mode`` runs alone, when it is given."""
     day = date_text(as_of)
+    outside, own = _outside(mode, "o.position_id = option_positions.position_id")
     rows = store.execute(
         f"SELECT {POSITION_COLUMNS} FROM option_positions WHERE opened_on <= ? "
-        "AND (closed_on IS NULL OR closed_on > ?) ORDER BY position_id",
-        (day, day),
+        f"AND (closed_on IS NULL OR closed_on > ?){outside} ORDER BY position_id",
+        (day, day, *own),
     ).fetchall()
     return tuple(_position_from_row(row) for row in rows)
 
@@ -181,7 +200,7 @@ def append_event(store: Store, event: LedgerEvent) -> LedgerEvent:
     with store.transaction():
         cursor = store.execute(
             f"INSERT INTO option_ledger ({LEDGER_COLUMNS}) VALUES "
-            "(NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "(NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 date_text(event.event_on),
                 event.event_type.value,
@@ -196,6 +215,7 @@ def append_event(store: Store, event: LedgerEvent) -> LedgerEvent:
                 None if conversion is None else str(conversion.fx_to_base),
                 event.note,
                 stamp_text(event.recorded_at),
+                event.thesis_id,
             ),
         )
     number = cursor.lastrowid
@@ -231,17 +251,24 @@ def _event_from_row(row: sqlite3.Row) -> LedgerEvent:
             conversion=conversion,
             note=row["note"],
             recorded_at=read_stamp(row["recorded_at"], table, "recorded_at"),
+            thesis_id=row["thesis_id"],
         )
     except ValueError as error:
         raise StoreError(f"option_ledger row {row['event_id']} cannot be read: {error}") from None
 
 
-def ledger_events(store: Store, *, as_of: date) -> tuple[LedgerEvent, ...]:
-    """Every event dated on or before ``as_of``, in the order they happened."""
+def ledger_events(
+    store: Store, *, as_of: date, mode: ExecutionMode | None = None
+) -> tuple[LedgerEvent, ...]:
+    """Every event dated on or before ``as_of``, in the order they happened; of the book ``mode``
+    runs alone, when it is given."""
+    outside, own = _outside(
+        mode, "t.thesis_id = option_ledger.thesis_id OR o.position_id = option_ledger.position_id"
+    )
     rows = store.execute(
-        f"SELECT {LEDGER_COLUMNS} FROM option_ledger WHERE event_on <= ? "
+        f"SELECT {LEDGER_COLUMNS} FROM option_ledger WHERE event_on <= ?{outside} "
         "ORDER BY event_on, event_id",
-        (date_text(as_of),),
+        (date_text(as_of), *own),
     ).fetchall()
     return tuple(_event_from_row(row) for row in rows)
 

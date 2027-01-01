@@ -6,6 +6,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 """
 
 from bisect import bisect_right
+from dataclasses import dataclass
 from datetime import date, timedelta
 from decimal import Decimal
 
@@ -87,3 +88,31 @@ def store_marks(store: Store, settings: ObliskConfig, *, as_of: date) -> StoreMa
         max_age_days=settings.scoreboard.max_mark_age_days,
         as_of=as_of,
     )
+
+
+@dataclass(frozen=True, slots=True)
+class LastPrice:
+    """The newest price the store holds of one security, in its own currency and by the unit its
+    price is quoted in (its multiplier is not applied)."""
+
+    price: Decimal
+    on: date
+
+
+def last_price(
+    store: Store, settings: ObliskConfig, conid: int, *, as_of: date
+) -> LastPrice | None:
+    """What ``conid`` was last worth: its newest close, or for an option the middle of its newest
+    collected chain; ``None`` when neither is at most ``scoreboard.max_mark_age_days`` old."""
+    oldest = as_of - timedelta(days=settings.scoreboard.max_mark_age_days)
+    bars = repos.bar_series(store, conid, as_of=as_of, since=oldest, limit=1)
+    if bars:
+        return LastPrice(Decimal(str(bars[-1].close)), bars[-1].session_date)
+    option = link_repo.held_terms(store, conid)
+    if option is None:
+        return None
+    for row in repos.chain_rows(store, as_of=as_of, underlying_conid=option.underlying_conid):
+        if row.option_conid == conid and row.snapshot_date >= oldest and row.bid and row.ask:
+            middle = (Decimal(str(row.bid)) + Decimal(str(row.ask))) / 2
+            return LastPrice(middle, row.snapshot_date)
+    return None

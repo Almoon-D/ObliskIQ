@@ -10,8 +10,8 @@ years, or over the record so far while it is shorter, with its length said; and 
 year's, so far. A record shorter than a year is shown as it is and never as a yearly figure, which
 would raise a few days' move to a power (DECISIONS D230). **After tax**: each year's tax on the
 realised gains (the tax lots' ledger, settled or provisional) is taken from the book at that
-year's last close. The shadow book keeps no tax lots (its fills are simulated), so its growth is
-before tax and says so. It is a bar, not a forecast: nothing in the machine raises risk because a
+year's last close. The shadow book owes no tax (its fills are simulated), so its growth is before
+tax and says so. It is a bar, not a forecast: nothing in the machine raises risk because a
 year fell short (D193).
 
 SPDX-License-Identifier: AGPL-3.0-or-later
@@ -170,7 +170,7 @@ def _after_tax(
     """Take each year's tax from ``index`` at its last close in the window, in place; whether it
     could be, and what the reader should know."""
     if book == "shadow":
-        return False, "the shadow book keeps no tax lots"
+        return False, "the shadow book owes no tax"
     if policy is None:
         return False, "no tax policy to price the lots"
     ledger = TaxLedger(policy)

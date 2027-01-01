@@ -64,7 +64,7 @@ def test_the_shadow_book_s_growth_is_before_tax_and_says_its_span(
     assert found.growth is not None
     assert abs(found.growth - D("0.10")) < D("0.001")
     assert (found.span_days, found.after_tax) == (365, False)
-    assert found.note == "the shadow book keeps no tax lots"
+    assert found.note == "the shadow book owes no tax"
     lines = found.lines()
     assert lines[0] == "hunting share 100%: 0.00 in theses, 110000.00 waiting in the reserve"
     assert "the record so far, 365 days (before tax)" in lines[1]

@@ -14,6 +14,7 @@ from typing import Any
 
 import pytest
 from alarm_rig import alarmed, confirmed
+from capital_rig import store_close
 from currency_rig import seed_policy_rates
 from eligibility_double import AllowlistEligibility
 from options_rig import EXPIRIES, SPY, seed_options
@@ -21,6 +22,7 @@ from service_rig import CURRENCY, ServiceRig
 from thesis_rig import draft
 
 from obliskiq.capital.allocation import THESIS_BOOK
+from obliskiq.capital.managed import CapitalView
 from obliskiq.cli import idea as idea_cli
 from obliskiq.cli.app import EXIT_INVALID, EXIT_OK, run
 from obliskiq.config import ObliskConfig
@@ -30,7 +32,7 @@ from obliskiq.domain.enums import OptionRight
 from obliskiq.domain.market import ChainRow
 from obliskiq.domain.options import LedgerEventType
 from obliskiq.domain.orders import ExecutionMode, IntentRole, IntentState, OrderSide, Sleeve
-from obliskiq.domain.share_change import ShareDoubt
+from obliskiq.domain.share_change import ShareChange, ShareDoubt
 from obliskiq.domain.thesis import Expression, Thesis, ThesisSource, ThesisState
 from obliskiq.engines.options_sleeve.penalty import PenaltyLedger
 from obliskiq.orchestration.assemble import build_thesis_book
@@ -199,7 +201,9 @@ def codes(plan: ThesisPlan) -> list[str]:
 async def pool(s: ServiceRig, day: date = MONDAY) -> Any:
     settings = s.path.settings
     return await s.rig.store(
-        lambda store: PenaltyLedger(store, settings).status(budget=D(5000), as_of=day)
+        lambda store: PenaltyLedger(store, settings, mode=ExecutionMode.SHADOW).status(
+            budget=D(5000), as_of=day
+        )
     )
 
 
@@ -374,6 +378,37 @@ async def test_an_option_with_no_quote_at_all_waits(
     await idea(s)
     plan = await surveyed(s)
     assert (only(plan).action, codes(plan)) == ("wait", ["no_quote"])
+
+
+async def test_a_held_option_without_a_quote_does_not_stop_the_book(
+    make: Any, shipped_settings: ObliskConfig
+) -> None:
+    s = await started(make, shipped_settings)
+    chosen = (await entered(s)).option
+    del s.broker.quotes[chosen.option_conid]
+    view = await build_capital(s.path.settings, s.path, now=s.clock.now).capital.read(
+        ExecutionMode.SHADOW
+    )
+    assert isinstance(view, CapitalView), view
+    row = put(s, chosen.strike, chosen.expiry)
+    held = view.holding(chosen.option_conid)
+    assert held is not None
+    assert held.value == held.units * (D(str(row.bid)) + D(str(row.ask))) / 2 * 100 * D("0.86")
+    assert (view.apart, len(view.aged)) == (None, 1)
+    assert "valued at its last stored price, of 2026-10-22" in view.aged[0]
+    plan = await surveyed(s)
+    assert (only(plan).action, plan.blocked, plan.entries_blocked) == ("hold", None, None)
+    # A newer chain that no longer lists it says nothing of it: the book then has no value, so
+    # nothing is bought, and the idea still leaves by its own exits.
+    settings = s.path.settings
+    await s.rig.store(
+        lambda store: seed_options(store, settings, as_of=MONDAY, first_conid=FIRST + 500)
+    )
+    plan = await surveyed(s)
+    assert (only(plan).action, plan.capital) == ("hold", None)
+    assert f"a held position has no price: {chosen.symbol}" in str(plan.entries_blocked)
+    quote_spy(s, "531")
+    assert (only(await surveyed(s))).reason == "invalidation"
 
 
 async def test_a_put_waits_while_its_currency_eats_its_gain_or_nothing_forecasts_it(
@@ -678,6 +713,99 @@ async def test_an_option_is_sold_on_its_mandatory_close_session(
         "mandatory_close",
         D(1),
     )
+
+
+async def expired(s: ServiceRig, close: float | None, *, on: date = FAR) -> Any:
+    """The put held past its expiry, the bot off since before its sell-by session: nothing quotes
+    it, and SPY's last close is ``close`` (``None``: none since October)."""
+    chosen = (await entered(s)).option
+    del s.broker.quotes[chosen.option_conid]
+    if close is not None:
+        await s.rig.store(store_close, SPY, close, on, currency="USD")
+    s.clock.wall.now = datetime(2027, 4, 19, 14, 30, tzinfo=UTC)
+    assert s.clock.now().date() > chosen.expiry == FAR
+    return chosen
+
+
+@pytest.mark.parametrize(("close", "worth"), [(520.0, "0"), (430.5, "44.5")])
+async def test_an_option_held_past_its_expiry_is_settled_at_what_it_was_worth(
+    make: Any, shipped_settings: ObliskConfig, close: float, worth: str
+) -> None:
+    s = await started(make, shipped_settings)
+    chosen = await expired(s, close)
+    assert chosen.strike == 475.0
+    plan = await cycle(s)
+    assert (only(plan).action, only(plan).reason) == ("close", "ended")
+    (graded,) = await s.rig.store(thesis_repo.grades, as_of=date(2027, 4, 19))
+    assert (graded.exit_price, graded.held_as, graded.reached) == (D(worth), "option", False)
+    (told,) = s.notifier.alerts("shares.ended")
+    assert f"it expired on {FAR.isoformat()}, its underlying at {close:g} at the close of" in told
+    assert await s.rig.store(options_repo.open_positions, as_of=date(2027, 4, 19)) == ()
+    (pair,) = await s.rig.store(link_repo.pairs, as_of=date(2027, 4, 19))
+    assert pair.exit_reason == "ended"
+    if worth == "0":  # the whole premium is lost, and its penalty booked
+        assert graded.payoff == -1
+        assert pair.option_pnl == -pair.premium_base
+        assert (await pool(s, date(2027, 4, 19))).penalty_balance == 2 * pair.premium_base
+
+
+async def test_an_expired_option_waits_for_the_close_it_is_settled_on(
+    make: Any, shipped_settings: ObliskConfig
+) -> None:
+    s = await started(make, shipped_settings)
+    # Its underlying's closes stop four days before the expiry: that session's may still come.
+    chosen = await expired(s, 430.5, on=FAR - timedelta(days=4))
+    s.clock.wall.now = datetime(FAR.year, FAR.month, FAR.day, 14, 30, tzinfo=UTC)
+    assert only(await cycle(s)).action != "close"  # its last session is not over
+    s.clock.wall.now += timedelta(days=3)
+    assert only(await cycle(s)).action != "close"
+    # A week later it is not coming: the last one before the expiry counts.
+    s.clock.wall.now += timedelta(days=5)
+    assert (only(await cycle(s))).reason == "ended"
+    (graded,) = await s.rig.store(thesis_repo.grades, as_of=s.clock.now().date())
+    assert graded.exit_price == D(str(chosen.strike)) - D("430.5")
+
+
+async def test_an_expired_option_is_settled_on_the_shares_it_was_written_on(
+    make: Any, shipped_settings: ObliskConfig
+) -> None:
+    """Two for one before the expiry: SPY closes at 215.25, which is 430.50 of its old shares. A
+    split before the option was bought is in its strike already."""
+    s = await started(make, shipped_settings)
+    chosen = await expired(s, 215.25)
+    split = datetime(2027, 1, 15, 23, 0, tzinfo=UTC)
+    for at, new in ((datetime(2026, 9, 1, 23, 0, tzinfo=UTC), 5), (split, 2)):
+        await s.rig.store(
+            change_repo.insert_change,
+            ShareChange(
+                conid=SPY, new_shares=new, old_shares=1, last_session=at.date(), effective_at=at,
+                recorded_at=at, price_after=D(250), recorded_by="test", detail="a split",
+            ),
+        )  # fmt: skip
+    doubt = ShareDoubt(
+        conid=SPY, kind="jump", opened_at=split, session=split.date(), close=D(250), detail="x"
+    )
+    await s.rig.store(change_repo.open_doubt, doubt)
+    assert only(await cycle(s)).action != "close"  # not while it may have split again
+    await s.rig.store(change_repo.close_doubt, SPY, at=split, outcome="a price", kind="jump")
+    assert only(await cycle(s)).reason == "ended"
+    (graded,) = await s.rig.store(thesis_repo.grades, as_of=date(2027, 4, 19))
+    assert graded.exit_price == D(str(chosen.strike)) - D("430.5")
+
+
+async def test_an_expired_option_with_no_close_up_to_its_expiry_waits(
+    make: Any, shipped_settings: ObliskConfig
+) -> None:
+    """Its underlying's stored closes all came after it expired: none says what it was worth."""
+    s = await started(make, shipped_settings)
+    await expired(s, 430.5, on=FAR + timedelta(days=1))
+    await s.rig.store(
+        lambda store: store.execute(
+            "DELETE FROM bars WHERE conid = ? AND session_date <= ?", (SPY, FAR.isoformat())
+        )
+    )
+    assert only(await cycle(s)).action != "close"
+    assert s.notifier.alerts("shares.ended") == []
 
 
 async def test_the_scaled_exit_sells_half_a_block_once_and_one_contract_runs_whole(

@@ -21,3 +21,7 @@ share_changes:
   others: ["3:2", "4:3", "5:4", "6:5", "5:2", "5:3", "11:10", "21:20"]
   # How many days after a split was recorded the owner is told of it, where the bot was off.
   tell_days: 7
+  # A share held in the simulated book is sold at its last close when its contract is gone: it has no
+  # quote, IBKR says it has no such contract, and this many sessions of its venue closed without one
+  # of its closes. One alone may be a holiday of the collection, or a halt.
+  ended_sessions: 2

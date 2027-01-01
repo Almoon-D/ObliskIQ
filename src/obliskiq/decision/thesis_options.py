@@ -34,14 +34,16 @@ from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import replace
 from datetime import date, datetime
 from decimal import ROUND_FLOOR, Decimal
+from functools import partial
 
 from ..calendars.service import Calendars
 from ..capital.allocation import Claims, unfilled
 from ..capital.managed import CapitalReader
+from ..capital.marks import store_marks
 from ..config.schema import ObliskConfig
 from ..domain.instrument import TradedInstrument
 from ..domain.options import Conversion, OptionPosition, ThesisOption
-from ..domain.orders import Fill, OrderSide
+from ..domain.orders import ExecutionMode, Fill, OrderSide
 from ..domain.thesis import Expression, Thesis, ThesisGrade, ThesisState
 from ..engines.options_sleeve.penalty import PenaltyLedger
 from ..engines.options_sleeve.thesis_link import Chosen, ThesisLink
@@ -58,6 +60,7 @@ from ..engines.thesis.exits import (
     exit_due,
 )
 from ..engines.thesis.gate import Finding, GateFacts, Reason, ThesisGate, describe
+from ..engines.thesis.grading import DayRate, base_payoff, payoff_words
 from ..errors import CalendarError
 from ..execution.instruments import UniverseDirectory, prohibited_reasons
 from ..jurisdiction.eligibility import EligibilityPolicy
@@ -89,10 +92,16 @@ def average(fills: list[Fill]) -> tuple[Decimal, Decimal]:
 
 
 def grade_option(
-    thesis: Thesis, chosen: ThesisOption, fills: list[Fill], *, exit_reason: str, at: datetime
+    thesis: Thesis,
+    chosen: ThesisOption,
+    fills: list[Fill],
+    *,
+    exit_reason: str,
+    at: datetime,
+    rate: DayRate,
 ) -> ThesisGrade:
     """The grade of a thesis held as an option: the return on the premium paid, beside the one
-    its target stated (the intrinsic value there over the premium)."""
+    its target stated (the intrinsic value there over the premium); ``rate`` as in ``grade``."""
     buys = [fill for fill in fills if fill.side is OrderSide.BUY]
     sells = [fill for fill in fills if fill.side is OrderSide.SELL]
     if not buys or not sells or thesis.mode is None or thesis.opened_at is None:
@@ -116,6 +125,7 @@ def grade_option(
         exit_price=received,
         reached=exit_reason == TARGET,
         payoff=received / premium - 1,
+        payoff_base=base_payoff(fills, rate),
         stated_payoff=intrinsic / premium - 1,
         days_held=max(0, (last_sale.date() - thesis.opened_at.date()).days),
         horizon_days=max(0, (thesis.horizon - thesis.opened_at.date()).days),
@@ -277,6 +287,7 @@ class ThesisOptions:
         chosen = await self._worker.run(
             self._link.choose,
             thesis,
+            mode=plan.mode,
             as_of=read.today,
             investable=read.view.investable,
             book_capital=read.capital,
@@ -436,6 +447,7 @@ class ThesisOptions:
         found += self._gate.room(thesis.size_base or ZERO, facts)
         status = await self._worker.run(
             self._link.status,
+            mode=plan.mode,
             as_of=read.today,
             investable=read.view.investable,
             book_capital=read.capital,
@@ -491,7 +503,9 @@ class ThesisOptions:
             reading = await self._worker.run(self._link.review, position, as_of=read.today)
             if isinstance(reading, OptionRisk):
                 review = reading
-                assessed = await self._worker.run(self._assess, position, reading, False)
+                assessed = await self._worker.run(
+                    self._assess, position, reading, thesis.mode, False
+                )
                 if assessed.fires:
                     return replace(base, action=EXIT, reason=ZOMBIE, quantity=held, review=review)
         if not scaled and live.unit is not None and unit_paid is not None:
@@ -503,11 +517,21 @@ class ThesisOptions:
         )
 
     def _assess(
-        self, store: Store, position: OptionPosition, risk: OptionRisk, record: bool
+        self,
+        store: Store,
+        position: OptionPosition,
+        risk: OptionRisk,
+        mode: ExecutionMode | None,
+        record: bool,
     ) -> ZombieAssessment:
-        return ZombieTest(store, self._settings, now=self._now).review(
+        ledger = self._ledger(store, mode)
+        return ZombieTest(store, self._settings, penalty=ledger, now=self._now).review(
             position, risk, record=record
         )
+
+    def _ledger(self, store: Store, mode: ExecutionMode | None) -> PenaltyLedger:
+        """The penalty ledger of the book a thesis is held in."""
+        return PenaltyLedger(store, self._settings, mode=mode, now=self._now)
 
     # ── the twins ──
 
@@ -585,9 +609,10 @@ class ThesisOptions:
                     position = self._open(store, decision.thesis, chosen, buys, rate, today)
                 if position.position_id is None or not position.is_open:
                     return
-                ledger = PenaltyLedger(store, self._settings, now=self._now)
+                mode = decision.thesis.mode
+                ledger = self._ledger(store, mode)
                 if decision.review is not None:
-                    self._assess(store, position, decision.review, True)
+                    self._assess(store, position, decision.review, mode, True)
                 booked = ledger.booked_loss_penalty(position.position_id)
                 if decision.detected_loss is not None and booked <= ZERO:
                     ledger.book_loss_detected(
@@ -639,7 +664,7 @@ class ThesisOptions:
         )
         assert position.position_id is not None  # the store numbered it
         link_repo.set_position(store, thesis.thesis_id, position.position_id)
-        PenaltyLedger(store, self._settings, now=self._now).book_premium_committed(
+        self._ledger(store, thesis.mode).book_premium_committed(
             position_id=position.position_id,
             premium=position.premium_base,
             on=today,
@@ -661,12 +686,20 @@ class ThesisOptions:
         at = self._now()
         today = at.date()
         rate = decision.rate
-        graded = grade_option(thesis, chosen, fills, exit_reason=decision.reason, at=at)
         sold = sum(
             (f.quantity * f.price for f in fills if f.side is OrderSide.SELL), ZERO
         ) * Decimal(repr(chosen.multiplier))
 
         def write(store: Store) -> None:
+            marks = store_marks(store, self._settings, as_of=today)
+            graded = grade_option(
+                thesis,
+                chosen,
+                fills,
+                exit_reason=decision.reason,
+                at=at,
+                rate=partial(marks.rate, chosen.currency),
+            )
             with store.transaction():
                 current = link_repo.get(store, thesis.thesis_id)
                 position = (
@@ -675,7 +708,7 @@ class ThesisOptions:
                     else options_repo.get_position(store, current.position_id)
                 )
                 if position is not None and position.position_id is not None and rate is not None:
-                    ledger = PenaltyLedger(store, self._settings, now=self._now)
+                    ledger = self._ledger(store, thesis.mode)
                     result = sold * rate - position.premium_base
                     booked = ledger.booked_loss_penalty(position.position_id)
                     if result < ZERO or booked > ZERO:
@@ -698,7 +731,8 @@ class ThesisOptions:
                     at=at,
                     actor=ACTOR,
                     detail=(
-                        f"closed by {decision.reason}: the option returned {graded.payoff:.2%} "
+                        f"closed by {decision.reason}: the option returned "
+                        f"{payoff_words(graded, self._settings.account.base_currency)} "
                         f"on its premium against the {graded.stated_payoff:.2%} its target "
                         f"stated, {graded.days_held} of {graded.horizon_days} days"
                     ),
@@ -743,10 +777,14 @@ class ThesisOptions:
         today = self._now().date()
 
         def write(store: Store) -> None:
-            ledger = PenaltyLedger(store, self._settings, now=self._now)
+            ledger = self._ledger(store, decision.thesis.mode)
             if ledger.balance(as_of=today) > ZERO:
                 ledger.book_qualifying_gain(
-                    conid=conid, realised_gain=gain, exit_reason=decision.reason, on=today
+                    conid=conid,
+                    realised_gain=gain,
+                    exit_reason=decision.reason,
+                    on=today,
+                    thesis_id=decision.thesis.thesis_id,
                 )
 
         await self._worker.run(write)

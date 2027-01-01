@@ -108,6 +108,15 @@ def every(store: Store) -> list[ThesisOption]:
     return [_from_row(row) for row in rows]
 
 
+def by_contract(store: Store, option_conid: int) -> ThesisOption | None:
+    """The newest option of this contract a thesis was approved as."""
+    row = store.execute(
+        f"SELECT {_COLUMNS} FROM {_TABLE} WHERE option_conid = ? ORDER BY thesis_id DESC LIMIT 1",
+        (option_conid,),
+    ).fetchone()
+    return None if row is None else _from_row(row)
+
+
 def set_position(store: Store, thesis_id: int, position_id: int) -> None:
     """Name the sleeve position the block's fills opened."""
     with store.transaction():

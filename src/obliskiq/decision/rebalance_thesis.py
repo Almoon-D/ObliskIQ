@@ -72,6 +72,7 @@ from ..capital.allocation import (
 )
 from ..capital.entry import ExamSource, analyst_entry, missing
 from ..capital.managed import CapitalReader
+from ..capital.marks import store_marks
 from ..capital.planner import ReservationPlanner
 from ..capital.viability import IdeaSize, Viability
 from ..config.schema import ObliskConfig
@@ -95,6 +96,7 @@ from ..domain.thesis import (
     Expression,
     LogKind,
     Thesis,
+    ThesisGrade,
     ThesisSource,
     ThesisState,
 )
@@ -112,7 +114,7 @@ from ..engines.thesis.gate import (
     describe,
     highest_entry,
 )
-from ..engines.thesis.grading import grade
+from ..engines.thesis.grading import grade, payoff_words
 from ..errors import CalendarError, ObliskError
 from ..execution.account import CashRead, QuoteRead
 from ..execution.capped_book import book_fills
@@ -194,6 +196,7 @@ class ThesisRebalancer:
         now: Callable[[], datetime] = utc_now,
     ) -> None:
         self._settings = settings
+        self._base = settings.account.base_currency
         self._event_kinds = tuple(settings.sources.filings.kinds())
         self._in_new_york = frozenset(settings.sources.stocks.listings.ibkr_exchanges.values())
         self._funding = funding
@@ -258,6 +261,7 @@ class ThesisRebalancer:
         if isinstance(view, str):
             plan.blocked = view
             return plan
+        plan.aged = view.aged
         room = await self._cash.room(mode, view, cash)
         if isinstance(room, str):
             plan.blocked = room
@@ -693,7 +697,8 @@ class ThesisRebalancer:
         due = exit_due(thesis, reference, read.today)
         if due is not None:
             return decided(EXIT, due, held)
-        # A held position is always priced here: the capital view refuses the survey otherwise.
+        if reference is None:
+            return decided(HOLD, "it has no quote now, so its levels cannot be judged")
         return decided(HOLD, f"at {reference} inside its levels")
 
     def _enter(
@@ -1169,9 +1174,17 @@ class ThesisRebalancer:
     async def _close(self, thesis: Thesis, decision: ThesisDecision) -> None:
         """A thesis whose position is gone: closed for the reason of its last sale, and graded."""
         at = self._now()
-        graded = grade(thesis, decision.fills, exit_reason=decision.reason, at=at)
+        currency = self._currency(thesis)
 
-        def write(store: Store) -> None:
+        def write(store: Store) -> ThesisGrade:
+            marks = store_marks(store, self._settings, as_of=at.date())
+            graded = grade(
+                thesis,
+                decision.fills,
+                exit_reason=decision.reason,
+                at=at,
+                rate=lambda on: None if currency is None else marks.rate(currency, on),
+            )
             with store.transaction():
                 thesis_repo.move(
                     store,
@@ -1180,15 +1193,16 @@ class ThesisRebalancer:
                     at=at,
                     actor=ACTOR,
                     detail=(
-                        f"closed by {decision.reason}: payoff {graded.payoff:.2%} against the "
-                        f"{graded.stated_payoff:.2%} stated, {graded.days_held} of "
+                        f"closed by {decision.reason}: payoff {payoff_words(graded, self._base)} "
+                        f"against the {graded.stated_payoff:.2%} stated, {graded.days_held} of "
                         f"{graded.horizon_days} days"
                     ),
                     exit_reason=decision.reason,
                 )
                 thesis_repo.record_grade(store, graded)
+            return graded
 
-        await self._worker.run(write)
+        graded = await self._worker.run(write)
         if decision.rate is not None:
             gain = (graded.exit_price - graded.entry_price) * graded.quantity * decision.rate
             await self._options.repay(decision, gain)

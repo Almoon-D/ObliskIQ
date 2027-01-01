@@ -181,6 +181,7 @@ class RebalancePlan:
                 f"{c.nav:.2f}; reserved {c.reserved:.2f}; unmanaged {c.unmanaged:.2f}; "
                 f"investable {c.investable:.2f}"
             )
+            lines += [f"  {line}" for line in c.aged]
         if self.core_capital is not None:
             lines.append(f"  the core's budget {self.core_capital:.2f}")
         if self.spendable is not None:
@@ -273,11 +274,12 @@ async def confirm_vehicles(
 @dataclass(frozen=True, slots=True)
 class _Priced:
     """A vehicle the plan may trade: what describes it, its unit in the base currency and the
-    rate behind it."""
+    rate behind it. ``basis``: what the unit is when there is no quote now; it is not traded."""
 
     instrument: TradedInstrument
     unit: Decimal
     rate: Decimal
+    basis: str | None = None
 
 
 class CoreRebalancer:
@@ -352,9 +354,9 @@ class CoreRebalancer:
         busy, _ = await self._cash.pending(mode)
         return {intent.conid for intent in busy}
 
-    async def _hooks(self) -> TaxHooks | None:
+    async def _hooks(self, mode: ExecutionMode) -> TaxHooks | None:
         try:
-            return await self._tax.hooks()
+            return await self._tax.hooks(mode)
         except TaxError as exc:
             log.warning("the tax lots cannot be read", extra={"error": str(exc)})
             return None
@@ -413,8 +415,8 @@ class CoreRebalancer:
         self, conids: Iterable[int], held: Mapping[int, BookHolding], cash: CashRead
     ) -> tuple[dict[int, _Priced], dict[int, str]]:
         """One unit of each vehicle in the base currency: a held one at the capital view's
-        value, any other from a fresh quote; and why a vehicle has none (it is not traded this
-        cycle)."""
+        value, any other from a fresh quote; and why a vehicle is not traded this cycle (no
+        price, no venue, or a held one valued without a quote)."""
         priced: dict[int, _Priced] = {}
         missing: dict[int, str] = {}
         for conid in conids:
@@ -431,8 +433,10 @@ class CoreRebalancer:
                 missing[conid] = "no price"
                 continue
             # A held vehicle is always valued (the capital view priced it); one whose listing
-            # maps to no venue is not bought.
-            priced[conid] = _Priced(value.instrument, value.unit, value.rate)
+            # maps to no venue, or that has no quote now, weighs in the book and is not bought.
+            priced[conid] = _Priced(value.instrument, value.unit, value.rate, value.basis)
+            if value.basis is not None:
+                missing[conid] = f"no quote now: valued at {value.basis}"
             if self._venue(value.instrument) is None:
                 missing[conid] = (
                     f"its listing exchange {value.instrument.listing_exchange} maps to no venue"
@@ -562,7 +566,7 @@ class CoreRebalancer:
 
             return leg
 
-        hooks = await self._hooks()
+        hooks = await self._hooks(mode)
         state = BookState(
             units={conid: h.units for conid, h in held.items()},
             prices={conid: p.unit for conid, p in priced.items()},
@@ -844,6 +848,8 @@ class CoreRebalancer:
             )
         if found is None:
             return f"{side}: no instrument describes the conid or it has no price"
+        if found.basis is not None:
+            return f"{side}: it has no quote now (valued at {found.basis})"
         if trade.conid in self._refused:
             return f"not confirmed: {self._refused[trade.conid]}"
         if trade.conid in busy:

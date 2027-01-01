@@ -464,6 +464,53 @@ def test_022_keeps_the_analyst_s_earlier_calls_and_their_drafts(
         )
 
 
+def test_037_keeps_the_grades_and_takes_an_exit_at_nothing(
+    connection: sqlite3.Connection, tmp_path: Path
+) -> None:
+    directory = tmp_path / "shipped"
+    directory.mkdir()
+    shipped = available_migrations()
+    wider = next(path for path in shipped if path.name.endswith("_ended_and_grades.sql"))
+    for path in shipped:
+        if path.name < wider.name:
+            (directory / path.name).write_bytes(path.read_bytes())
+    migrate(connection, directory)
+    stamp = "2026-12-24T18:21:20Z"
+    for thesis_id in (1, 2):
+        connection.execute(
+            "INSERT INTO theses (thesis_id, source, conviction, view, symbol, asset_class, "
+            "description, defensive, expectation, target, invalidation, horizon, enter_by, state, "
+            "created_at, expression) VALUES (?, 'owner', 'normal', 'bullish', 'X', 'stock', 'X', "
+            "0, 'e', '60', '40', "
+            "'2027-04-30', '2026-11-15', 'candidate', ?, 'shares')",
+            (thesis_id, stamp),
+        )
+    columns = (
+        "thesis_id, graded_at, mode, source, conviction, exit_reason, quantity, entry_price, "
+        "exit_price, reached, payoff, stated_payoff, days_held, horizon_days, held_as"
+    )
+    insert = f"INSERT INTO thesis_grades ({columns}) VALUES ({', '.join('?' * 15)})"
+    grade = (
+        1, stamp, "paper", "owner", "high", "target", "2", "45", "60", 1, "0.33", "0.3", 30, 90,
+        "option",
+    )  # fmt: skip
+    connection.execute(insert, grade)
+    worthless = (2, stamp, "shadow", "owner", "normal", "ended", "1", "4", "0", 0, "-1", "2", 9, 9,
+                 "option")  # fmt: skip
+    with pytest.raises(sqlite3.IntegrityError):
+        connection.execute(insert, worthless)
+    (directory / wider.name).write_bytes(wider.read_bytes())
+    assert migrate(connection, directory) == [wider.name]
+    kept = connection.execute(f"SELECT {columns}, payoff_base FROM thesis_grades").fetchall()
+    assert kept == [(*grade, None)]
+    connection.execute(insert, worthless)
+    assert connection.execute("PRAGMA foreign_key_check").fetchall() == []
+    with pytest.raises(sqlite3.IntegrityError, match="written once"):
+        connection.execute("UPDATE thesis_grades SET reached = 0")
+    with pytest.raises(sqlite3.IntegrityError, match="never deleted"):
+        connection.execute("DELETE FROM thesis_grades")
+
+
 def test_028_keeps_the_fills_the_tax_book_took(
     connection: sqlite3.Connection, tmp_path: Path
 ) -> None:

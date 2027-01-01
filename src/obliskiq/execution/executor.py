@@ -250,7 +250,7 @@ class Executor:
                 self._raise(intent.intent_id, f"the lookup by cOID failed: {exc}")
                 continue
             if lookup.found:
-                await self._worker.run(repo.upsert_fills, list(lookup.fills))
+                await self._worker.run(repo.upsert_fills, list(lookup.fills), at=self._now())
                 await self._boundary.record_orders(list(lookup.orders))
                 state = (await self._book.get(intent.intent_id)).intent.state
                 steps.append(Step(intent.intent_id, "found", f"at the broker, {state.value}"))
@@ -294,7 +294,7 @@ class Executor:
         except ObliskError as exc:
             log.warning("the cycle's sync read failed", extra={"error": str(exc)})
             return
-        await self._worker.run(repo.upsert_fills, list(trades))
+        await self._worker.run(repo.upsert_fills, list(trades), at=self._now())
         await self._boundary.record_orders(list(live.orders))
 
     # ── expiry ──

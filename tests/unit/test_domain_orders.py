@@ -18,6 +18,7 @@ from obliskiq.domain.orders import (
     UNMANAGED,
     ClearanceAction,
     ExecutionMode,
+    Fill,
     HoldingAssignment,
     IntentRole,
     LimitPrice,
@@ -49,6 +50,19 @@ def _intent(**overrides: Any) -> OrderIntent:
     }
     fields.update(overrides)
     return OrderIntent(**fields)
+
+
+def test_only_a_simulated_sale_is_at_nothing() -> None:
+    worthless = Fill(
+        execution_id="ended-1", coid=None, conid=1, side=OrderSide.SELL, quantity=Decimal(1),
+        price=Decimal(0), commission=Decimal(0), executed_at=NOW, simulated=True,
+    )  # fmt: skip
+    assert worthless.price == 0
+    for change in ({"simulated": False}, {"side": OrderSide.BUY}):
+        with pytest.raises(ValidationError, match="only a simulated sale can be at nothing"):
+            Fill(**{**worthless.model_dump(), **change})
+    with pytest.raises(ValidationError, match="a finite amount, zero or more"):
+        Fill(**{**worthless.model_dump(), "price": Decimal(-1)})
 
 
 def _clearance(**overrides: Any) -> PretradeClearance:

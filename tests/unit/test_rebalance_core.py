@@ -388,9 +388,37 @@ async def test_an_aged_reconciliation_stops_the_plan_and_a_dry_run_still_shows_i
 async def test_a_held_role_without_a_price_stops_the_plan(rig: Any) -> None:
     await hold(rig, IBGM, "3", "EUR")
     del rig.broker.quotes[IBGM]
+    del rig.broker.marks[IBGM]
     plan = await rebalancer(rig).survey(ExecutionMode.PAPER)
-    assert plan.blocked == f"a held position has no price: conid {IBGM}"
+    assert plan.blocked == "a held position has no price: IBGM"
     assert "nothing trades" in plan.render()
+
+
+async def test_a_held_role_without_a_quote_weighs_in_the_book_and_is_not_traded(rig: Any) -> None:
+    await hold(rig, IBGM, "3", "EUR")
+    del rig.broker.quotes[IBGM]
+    plan = await rebalancer(rig).survey(ExecutionMode.PAPER)
+    assert plan.blocked is None
+    (held,) = [d for d in plan.decisions if d.conid == IBGM]
+    assert held.value is not None
+    assert held.value > 0
+    assert held.action not in ("buy", "sell")
+    aged = "IBGM has no quote now: valued at IBKR's mark of the position"
+    assert aged in plan.render()
+    assert any(d.action == "buy" for d in plan.decisions if d.conid != IBGM)
+
+
+async def test_what_it_holds_too_much_of_is_not_sold_without_a_quote(rig: Any) -> None:
+    await hold(rig, IBGM, "5", "EUR")
+    quoted = await rebalancer(rig).survey(ExecutionMode.PAPER)
+    assert [d.action for d in quoted.decisions if d.conid == IBGM] == ["sell"]
+    del rig.broker.quotes[IBGM]
+    plan = await rebalancer(rig).survey(ExecutionMode.PAPER)
+    (held,) = [d for d in plan.decisions if d.conid == IBGM]
+    assert (held.action, held.reason) == (
+        "skip",
+        "sell: it has no quote now (valued at IBKR's mark of the position)",
+    )
 
 
 async def test_an_open_buy_that_cannot_be_valued_stops_the_plan(rig: Any) -> None:
@@ -515,7 +543,7 @@ async def test_without_readable_lots_buys_proceed_unchecked_by_the_two_month_rul
 ) -> None:
     survey = rebalancer(rig)
 
-    async def unreadable() -> Any:
+    async def unreadable(mode: ExecutionMode) -> Any:
         raise TaxError("the lots are corrupt")
 
     monkeypatch.setattr(survey._tax, "hooks", unreadable)
@@ -549,7 +577,7 @@ async def test_a_buy_inside_an_open_loss_window_is_withheld(
 ) -> None:
     survey = rebalancer(rig)
 
-    async def hooks() -> Any:
+    async def hooks(mode: ExecutionMode) -> Any:
         return DefersLosses({EMIM})
 
     monkeypatch.setattr(survey._tax, "hooks", hooks)

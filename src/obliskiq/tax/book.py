@@ -33,6 +33,9 @@ the rest are recorded ``outside`` and move nothing.
   sale of units it holds no lots for (an unmanaged holding) — is recorded ``incomplete`` with why,
   and the security's lots are then incomplete: the hooks report it rather than answer from them.
 
+**The simulated book** (shadow) has lots too, so that its sales answer to the same rules as the
+broker's: worked out from its own fills each time they are asked for, and saved nowhere.
+
 :meth:`TaxBook.rebuild` works a paper account's whole record out again from its fills, for the
 owner. A real account's is worked out again for nothing but a split learned late.
 
@@ -53,7 +56,7 @@ from typing import Final
 from ..config.schema import ObliskConfig
 from ..config.schema_universe import UniverseConfig
 from ..domain.enums import AssetClass
-from ..domain.orders import Fill, OrderSide
+from ..domain.orders import ExecutionMode, Fill, OrderSide
 from ..domain.share_change import ShareChange, fill_since, whole
 from ..domain.tax import (
     ProposedTrade,
@@ -199,7 +202,7 @@ class Rebuild:
 
 
 class TaxHooks:
-    """The decision hooks over a copy of the live lots: nothing asked here changes them."""
+    """The decision hooks over a copy of a book's lots: nothing asked here changes them."""
 
     def __init__(self, engine: LotEngine, incomplete: frozenset[str]) -> None:
         self._engine = engine
@@ -338,8 +341,11 @@ class TaxBook:
         await self._read_pinned_shares()
         return self._engine_from(await self._worker.run(lots_repo.load_tax_state))
 
-    async def hooks(self) -> TaxHooks:
-        """The decision hooks over the saved lots."""
+    async def hooks(self, mode: ExecutionMode) -> TaxHooks:
+        """The decision hooks over the lots of ``mode``'s book: the saved ones, or in shadow those
+        its simulated fills make."""
+        if mode is ExecutionMode.SHADOW:
+            return await self._simulated_hooks()
         engine = await self.engine()
         taken = await self._worker.run(lots_repo.taken_fills)
         fills = {f.execution_id: f for f in await self._worker.run(_all_fills)}
@@ -349,6 +355,23 @@ class TaxBook:
             if t.outcome == "incomplete" and e in fills
         )
         return TaxHooks(engine, incomplete)
+
+    async def _simulated_hooks(self) -> TaxHooks:
+        await self._read_pinned_shares()
+        engine = LotEngine(self._policy, ())
+        incomplete: set[str] = set()
+        fills = [fill for fill in await self._worker.run(_all_fills) if fill.simulated]
+        for event in _in_order(fills, await self._worker.run(_all_changes)):
+            if isinstance(event, ShareChange):
+                engine = self._split(engine, event)
+                continue
+            made = await self._take(engine, event, None)
+            if isinstance(made, str) or made.engine is None:  # one that waits is asked again
+                incomplete.add(security_key(event.conid))
+            else:
+                engine = made.engine
+        self._settle(engine)
+        return TaxHooks(engine, frozenset(incomplete))
 
     def _state(self, engine: LotEngine) -> TaxState:
         return TaxState(
@@ -636,7 +659,7 @@ class TaxBook:
         share = max(proceeds, ZERO) * used / amount
         return list(engine.dispose(identity.key, on=on, quantity=used, proceeds=share))
 
-    async def _settle_due(self, engine: LotEngine) -> list[int]:
+    def _settle(self, engine: LotEngine) -> list[int]:
         """Settle every year that is over and that no open loss window can still change."""
         today = self._now().date()
         settled: list[int] = []
@@ -647,6 +670,11 @@ class TaxBook:
                 break
             engine.ledger.settle(year)
             settled.append(year)
+        return settled
+
+    async def _settle_due(self, engine: LotEngine) -> list[int]:
+        """:meth:`_settle`, saved."""
+        settled = self._settle(engine)
         if settled:
             await self._worker.run(
                 lots_repo.save_tax_state, self._state(engine), saved_at=self._now()

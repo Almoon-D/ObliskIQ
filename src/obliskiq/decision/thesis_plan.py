@@ -117,6 +117,8 @@ class ThesisPlan:
     #: The securities no thesis enters now, by conid, and why (the off-hours alarm, a split that
     #: may have come).
     held: Mapping[int, str] = field(default_factory=dict)
+    #: The holdings of the book valued without a quote now, each with the price taken instead.
+    aged: tuple[str, ...] = ()
     #: Why new theses are entered below their size (the loss brake), when they are.
     entries_reduced: str | None = None
     #: The twins of option theses that reached one of their thesis's exits this cycle.
@@ -183,6 +185,7 @@ class ThesisPlan:
         lines = [f"thesis book ({self.mode.value}) at {self.at.isoformat()}"]
         if self.capital is not None:
             lines.append(f"  the book's capital {self.capital:.2f}")
+        lines += [f"  {line}" for line in self.aged]
         if self.blocked is not None:
             lines.append(f"  nothing is decided: {self.blocked}")
         if self.entries_blocked is not None:

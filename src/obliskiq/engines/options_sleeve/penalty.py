@@ -17,6 +17,10 @@ The rule the sleeve turns on: a loss costs its premium **multiplied by**
   exit in ``option_sleeve.qualifying_exit_reasons`` counts: an ``override`` gain never does, nor
   a win inside the sleeve itself, which is what is being earned back.
 
+* **Each book answers for itself.** Given the ``mode`` a thesis is held in, the ledger reads that
+  book's positions and events alone: what shadow lost or still holds takes nothing from the pool
+  of the paper or the live book, and their gains repay nothing of it. Without one it reads all.
+
 Every amount is in the base currency. The balance is replayed from the events on every read;
 ``penalty_balance_after`` is written on each event as the audit trail and :meth:`verify` checks
 the two against each other.
@@ -31,6 +35,7 @@ from decimal import Decimal
 
 from ...config.schema import ObliskConfig
 from ...domain.options import Conversion, LedgerEvent, LedgerEventType
+from ...domain.orders import ExecutionMode
 from ...errors import ObliskError
 from ...store import options as options_repo
 from ...store.db import Store
@@ -97,9 +102,15 @@ class PenaltyLedger:
     """Reads and writes the penalty ledger, and derives the sleeve's pool."""
 
     def __init__(
-        self, store: Store, settings: ObliskConfig, *, now: Callable[[], datetime] = utc_now
+        self,
+        store: Store,
+        settings: ObliskConfig,
+        *,
+        mode: ExecutionMode | None = None,
+        now: Callable[[], datetime] = utc_now,
     ) -> None:
         self._store = store
+        self._mode = mode
         sleeve = settings.option_sleeve
         self._multiple = sleeve.loss_penalty_multiple
         self._qualifying = tuple(sleeve.qualifying_exit_reasons)
@@ -114,19 +125,22 @@ class PenaltyLedger:
 
     def balance(self, *, as_of: date) -> Decimal:
         """The outstanding penalty after every event dated on or before ``as_of``."""
-        return replay(options_repo.ledger_events(self._store, as_of=as_of))
+        return replay(self._events(as_of))
+
+    def _events(self, as_of: date) -> tuple[LedgerEvent, ...]:
+        return options_repo.ledger_events(self._store, as_of=as_of, mode=self._mode)
 
     def committed_premium(self, *, as_of: date) -> Decimal:
         """Premium tied up on ``as_of`` by positions open at its end: each commitment dated by then
         whose position had not closed by then."""
         open_ids = {
             position.position_id
-            for position in options_repo.open_positions(self._store, as_of=as_of)
+            for position in options_repo.open_positions(self._store, as_of=as_of, mode=self._mode)
         }
         return sum(
             (
                 event.amount
-                for event in options_repo.ledger_events(self._store, as_of=as_of)
+                for event in self._events(as_of)
                 if event.event_type is LedgerEventType.PREMIUM_COMMITTED
                 and event.position_id in open_ids
             ),
@@ -165,7 +179,7 @@ class PenaltyLedger:
         ledger is consistent. Findings are reported, never quietly reconciled."""
         running = ZERO
         problems: list[str] = []
-        for event in options_repo.ledger_events(self._store, as_of=as_of):
+        for event in self._events(as_of):
             running = max(ZERO, running + event.penalty_added)
             if event.penalty_balance_after != running:
                 problems.append(
@@ -256,9 +270,11 @@ class PenaltyLedger:
         on: date,
         conversion: Conversion | None = None,
         note: str | None = None,
+        thesis_id: int | None = None,
     ) -> LedgerEvent:
         """Reduce the penalty one for one with a non-option position's realised gain, on an exit
-        in ``option_sleeve.qualifying_exit_reasons`` only."""
+        in ``option_sleeve.qualifying_exit_reasons`` only. ``thesis_id``: the thesis that made it,
+        whose book it repays."""
         if exit_reason not in self._qualifying:
             raise PenaltyError(
                 f"exit reason {exit_reason!r} does not qualify: recovery counts gains from exits "
@@ -277,6 +293,7 @@ class PenaltyLedger:
             exit_reason=exit_reason,
             conversion=conversion,
             note=note or f"qualifying realised gain ({exit_reason}, {self._recovery_basis})",
+            thesis_id=thesis_id,
         )
 
     def record_option_gain(
@@ -316,6 +333,7 @@ class PenaltyLedger:
         conid: int | None = None,
         exit_reason: str | None = None,
         conversion: Conversion | None = None,
+        thesis_id: int | None = None,
     ) -> LedgerEvent:
         with self._store.transaction():
             if (
@@ -323,11 +341,7 @@ class PenaltyLedger:
                 and options_repo.get_position(self._store, position_id) is None
             ):
                 raise PenaltyError(f"option position {position_id} does not exist")
-            later = [
-                event
-                for event in options_repo.ledger_events(self._store, as_of=date.max)
-                if event.event_on > on
-            ]
+            later = [event for event in self._events(date.max) if event.event_on > on]
             if later:
                 raise PenaltyError(
                     f"the ledger already holds an event dated {later[0].event_on}, after {on}: "
@@ -347,5 +361,6 @@ class PenaltyLedger:
                 conversion=conversion,
                 note=note,
                 recorded_at=self._now(),
+                thesis_id=thesis_id,
             )
             return options_repo.append_event(self._store, event)

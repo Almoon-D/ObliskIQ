@@ -53,6 +53,7 @@ from ..config.changes import settings_fingerprint
 from ..config.schema import ObliskConfig
 from ..data.health import source_health
 from ..decision.breakers import BREAKER_ACTOR, UNREADABLE, BreakerReport
+from ..decision.ended_contracts import EndedContracts
 from ..decision.rebalance_core import CoreRebalancer, RebalancePlan
 from ..decision.rebalance_thesis import ThesisPlan, ThesisRebalancer
 from ..domain.capital import OwnerQuestion, WithdrawalReservation
@@ -145,11 +146,13 @@ class Jobs:
         scoreboard: ScoreboardJobs | None = None,
         alarm: AlarmRound | None = None,
         shares: ShareRound,
+        ended: EndedContracts,
     ) -> None:
         self._settings = settings
         self._scoreboard = scoreboard
         self._alarm = alarm
         self._shares = shares
+        self._ended = ended
         self._path = path
         self._rebalancer = rebalancer
         self._thesis = thesis
@@ -204,6 +207,7 @@ class Jobs:
             if not dry_run:
                 await self._shares.run()
                 await self._reconcile()
+                await self._let_go(mode)
                 if self._alarm is not None:
                     await self._alarm.run()
             watched = await record.step(
@@ -282,6 +286,29 @@ class Jobs:
             await self._path.reconciler.run()
         except Exception:
             log.exception("the reconciliation before the cycle failed")
+
+    async def _let_go(self, mode: ExecutionMode) -> None:
+        """The simulated book's holdings whose contract no longer exists, sold before the book is
+        valued (``decision/ended_contracts.py``). A failure is logged: they stay as they are."""
+        try:
+            found = await self._ended.settle(mode)
+        except Exception:
+            log.exception("the ended contracts could not be looked at")
+            return
+        for ended in found:
+            self._reporter.push(
+                Alert(
+                    "shares.ended",
+                    f"shares.ended:{ended.conid}",
+                    f"the simulated book let go of {ended.units} {ended.symbol} at "
+                    f"{ended.price}: {ended.why}",
+                    Severity.INFO,
+                    self._now(),
+                    condition=False,
+                    conid=ended.conid,
+                ),
+                CYCLE,
+            )
 
     async def _read_nav(self, dry_run: bool) -> NavOutcome:
         """Today's NAV row and, from the same ledger read, the day's exchange rates (the rates a

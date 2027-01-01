@@ -412,7 +412,7 @@ class ExecutionTest:
                 trades = await path.reader.trades()
                 if LAG_READS[1] not in seen and any(f.coid == coid for f in trades):
                     seen[LAG_READS[1]] = (now - filled_at).total_seconds()
-                    await path.worker.run(repo.upsert_fills, list(trades))
+                    await path.worker.run(repo.upsert_fills, list(trades), at=now)
                 positions = await path.reader.positions()
                 if LAG_READS[2] not in seen and positions.quantity(self._conid) != held_before:
                     seen[LAG_READS[2]] = (now - filled_at).total_seconds()

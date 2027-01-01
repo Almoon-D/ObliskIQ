@@ -5,6 +5,22 @@ All notable changes to ObliskIQ are recorded here. The format follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Every version below 1.0.0 is a
 pre-release; the release workflow publishes each version's section as its release notes.
 
+## [1.33.0] - 2027-01-01
+
+Faults of the book that were written down and still open (D247). Nothing was removed. Migration 037 adds two columns and
+copies the grades; no stored figure changes.
+
+### Fixed
+
+- A holding without a quote (a suspended share, an option nobody quotes) no longer stops every decision: it is valued at
+  its last known price, named in the plans, and not traded.
+- The simulated book lets go of a share whose company was replaced, at its last close, and of an option that expired, at
+  what it was worth that day. Alert `shares.ended`.
+- The simulated reserve sells when the trend brake asks it to. It had no tax lots, so every such sale was held.
+- A closed idea is graded in euros as well as in its own currency, and the averages use euros.
+- Options held or lost in the simulated book no longer take money from the paper or the live book's options.
+- A trade IBKR lists after a green check of the account is no longer reported as a mismatch.
+
 ## [1.32.0] - 2027-01-01
 
 The live account gets a store of its own, started from the paper account's (D246). Nothing here turns on real money.

@@ -171,7 +171,8 @@ class Digest:
 
 @dataclass(frozen=True, slots=True)
 class OptionBook:
-    """The option side of the thesis book on a day, in the base currency."""
+    """The option side of the thesis book on a day, in the base currency: the positions and the
+    penalty of the book the bot runs, and every option's comparison with its twin."""
 
     positions: int
     premium_at_risk: Decimal
@@ -179,10 +180,12 @@ class OptionBook:
     pairs: tuple[PairRecord, ...]
 
 
-def _option_book(store: Store, settings: ObliskConfig, day: date) -> OptionBook:
-    ledger = PenaltyLedger(store, settings)
+def _option_book(
+    store: Store, settings: ObliskConfig, day: date, mode: ExecutionMode | None
+) -> OptionBook:
+    ledger = PenaltyLedger(store, settings, mode=mode)
     return OptionBook(
-        positions=len(options_repo.open_positions(store, as_of=day)),
+        positions=len(options_repo.open_positions(store, as_of=day, mode=mode)),
         premium_at_risk=ledger.committed_premium(as_of=day),
         penalty_balance=ledger.balance(as_of=day),
         pairs=tuple(pair_record(link_repo.pairs(store, as_of=day))),
@@ -248,7 +251,7 @@ async def gather_digest(
     digest.ended = await worker.run(_ended_today, day, start)
     grades = await worker.run(thesis_repo.grades, as_of=day)
     digest.record = record(grades, await worker.run(analyst_repo.thesis_segments))
-    digest.options = await worker.run(_option_book, settings, day)
+    digest.options = await worker.run(_option_book, settings, day, digest.mode)
     given = await worker.run(analyst_repo.opinions, as_of=day)
     digest.opinion_scores = opinion_record(given, grades)
     digest.opinions = await worker.run(_open_opinions, given, day)
@@ -513,6 +516,7 @@ def thesis_lines(digest: Digest, rows: int) -> list[str]:
     lines += [
         f"  record, {group.group}: {group.closed} closed, {group.reached} reached their target, "
         f"mean payoff {group.mean_payoff:.2%} against {group.mean_stated_payoff:.2%} stated"
+        f"{group.basis}"
         for group in digest.record
     ]
     lines += _option_lines(digest.options)

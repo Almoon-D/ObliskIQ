@@ -10,8 +10,9 @@ the thesis's target, the entry's place in its range, the theta budget to the hor
 what a thesis asks of a tenor (the option is still held on the horizon) and the friction gate.
 
 * **The pool** is the sleeve's (``penalty.py``): the budget less the penalty balance and the
-  open commitments. The budget is ``capital.budgets.option_premium`` of investable capital, and
-  never more than the thesis book's own capital, which pays the premium.
+  open commitments of the book the thesis is held in. The budget is
+  ``capital.budgets.option_premium`` of investable capital, and never more than the thesis book's
+  own capital, which pays the premium.
 * **One block**, in whole contracts: ``option_sleeve.block_share`` of the budget, at least one
   contract, inside the pool and what the book may spend now.
 * **The dated catalyst** is the underlying's own next earnings report before the thesis's horizon,
@@ -50,7 +51,7 @@ from ...decision.gates import (
 )
 from ...domain.enums import OptionRight
 from ...domain.options import OptionPosition
-from ...domain.orders import Sleeve
+from ...domain.orders import ExecutionMode, Sleeve
 from ...domain.thesis import Thesis
 from ...grid.frames import ChainSmile, MacroReader
 from ...grid.option_surface import underlying_spot
@@ -141,14 +142,16 @@ class ThesisLink:
         self,
         store: Store,
         *,
+        mode: ExecutionMode,
         as_of: date,
         investable: Decimal,
         book_capital: Decimal,
         pending: Sequence[Decimal] = (),
     ) -> SleeveStatus:
-        """The pool on ``as_of``: the budget, the penalty balance, the commitments, what is
-        left. ``pending``: the premium of each option chosen whose position is not open yet."""
-        return PenaltyLedger(store, self._settings).status(
+        """The pool of ``mode``'s book on ``as_of``: the budget, the penalty balance, the
+        commitments, what is left. ``pending``: the premium of each option chosen whose position
+        is not open yet."""
+        return PenaltyLedger(store, self._settings, mode=mode).status(
             budget=self.budget(investable=investable, book_capital=book_capital),
             as_of=as_of,
             pending=sum(pending, ZERO),
@@ -161,13 +164,15 @@ class ThesisLink:
         store: Store,
         thesis: Thesis,
         *,
+        mode: ExecutionMode,
         as_of: date,
         investable: Decimal,
         book_capital: Decimal,
         spendable: Decimal,
         pending: Sequence[Decimal] = (),
     ) -> Chosen | list[Finding]:
-        """The contract ``thesis`` is held as on ``as_of``, or why none is bought. A permanent
+        """The contract ``thesis`` is held as in ``mode``'s book on ``as_of``, or why none is
+        bought. A permanent
         finding says the instrument has no options to buy at all. ``pending``: the premium of
         each option already chosen whose position is not open yet, this cycle's among them: each
         takes its part of the pool and of the positions the sleeve may hold (DECISIONS D243)."""
@@ -185,6 +190,7 @@ class ThesisLink:
             ]
         status = self.status(
             store,
+            mode=mode,
             as_of=as_of,
             investable=investable,
             book_capital=book_capital,
@@ -211,7 +217,8 @@ class ThesisLink:
         pool = Pool(
             affordability=affordability,
             affordability_gap=None,
-            open_positions=len(options_repo.open_positions(store, as_of=as_of)) + len(pending),
+            open_positions=len(options_repo.open_positions(store, as_of=as_of, mode=mode))
+            + len(pending),
             open_positions_gap=None,
         )
         book = CandidateBook(store, self._settings, self._calendars)

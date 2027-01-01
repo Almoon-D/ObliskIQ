@@ -639,7 +639,8 @@ class CurrencyManager:
                 state = (await self._book.get(intent_id)).intent.state
                 if state is IntentState.FILLED:
                     try:
-                        await self._worker.run(repo.upsert_fills, list(await self._reader.trades()))
+                        trades = await self._reader.trades()
+                        await self._worker.run(repo.upsert_fills, list(trades), at=self._now())
                     except ObliskError as exc:
                         log.warning(
                             "the conversion's trades cannot be read", extra={"error": str(exc)}

@@ -492,7 +492,13 @@ def test_the_holdings_registry(store: Store) -> None:
 
 
 def test_a_reconciliation_anchor_reads_back_its_reads_by_kind(store: Store) -> None:
-    from obliskiq.domain.orders import CashBalance, ReconcileRun, ReconcileStatus
+    from obliskiq.domain.orders import (
+        ACCEPTED,
+        CashBalance,
+        ReconcileFinding,
+        ReconcileRun,
+        ReconcileStatus,
+    )
 
     at = datetime(2026, 10, 13, 14, 0, tzinfo=UTC)
     assert repo.reconciliation_anchor(store) is None
@@ -504,9 +510,26 @@ def test_a_reconciliation_anchor_reads_back_its_reads_by_kind(store: Store) -> N
     positions = repo.record_positions(store, [], observed_at=at)
     green = ReconcileRun(at=at, status=ReconcileStatus.GREEN, findings=())
     repo.record_reconciliation(store, green, positions_read=positions, cash_read=cash, anchor=True)
-    read_positions, read_cash = repo.reconciliation_anchor(store) or ((), ())
-    assert read_positions.rows == ()
-    assert [row.currency for row in read_cash.rows] == ["EUR"]
+    anchor = repo.reconciliation_anchor(store)
+    assert anchor is not None
+    assert anchor.positions.rows == ()
+    assert [row.currency for row in anchor.cash.rows] == ["EUR"]
+    assert anchor.compared_at is None  # the first run has nothing to compare its reads with
+    repo.record_reconciliation(store, green, positions_read=positions, cash_read=cash, anchor=True)
+    anchor = repo.reconciliation_anchor(store)
+    assert anchor is not None
+    assert anchor.compared_at == at
+    accepted = green.model_copy(
+        update={
+            "findings": (ReconcileFinding(kind=ACCEPTED, detail="by the owner", freezes=False),)
+        }
+    )
+    repo.record_reconciliation(
+        store, accepted, positions_read=positions, cash_read=cash, anchor=True
+    )
+    anchor = repo.reconciliation_anchor(store)
+    assert anchor is not None
+    assert anchor.compared_at is None  # the owner's word, compared with nothing
     # Reads of the wrong kind cannot anchor a run.
     repo.record_reconciliation(store, green, positions_read=cash, cash_read=cash, anchor=True)
     with pytest.raises(StoreError, match="no positions read"):

@@ -71,7 +71,8 @@ SHAPE = {
     ),
     "fills": (
         "execution_id:TEXT*, intent_id:TEXT, coid:TEXT, conid:INTEGER!, side:TEXT!, "
-        "quantity:TEXT!, price:TEXT!, commission:TEXT, executed_at:TEXT!, simulated:INTEGER!"
+        "quantity:TEXT!, price:TEXT!, commission:TEXT, executed_at:TEXT!, simulated:INTEGER!, "
+        "recorded_at:TEXT"
     ),
     "holding_assignments": (
         "assignment_id:INTEGER*, conid:INTEGER!, owner:TEXT!, assigned_by:TEXT!, "
@@ -281,7 +282,7 @@ SHAPE = {
         "event_id:INTEGER*, event_on:TEXT!, event_type:TEXT!, position_id:INTEGER, "
         "conid:INTEGER, amount:TEXT!, penalty_added:TEXT!, penalty_balance_after:TEXT!, "
         "exit_reason:TEXT, quote_currency:TEXT, quote_amount:TEXT, fx_to_base:TEXT, note:TEXT!, "
-        "recorded_at:TEXT!"
+        "recorded_at:TEXT!, thesis_id:INTEGER"
     ),
     "zombie_observations": (
         "position_id:INTEGER!*, observed_on:TEXT!*, all_conditions_met:INTEGER!, delta:REAL, "
@@ -294,7 +295,7 @@ SHAPE = {
         "delta:REAL, multiplier:REAL, currency:TEXT!, premium_base:TEXT, iv_percentile:REAL, "
         "market_data_status:TEXT, untested:TEXT!, activation:TEXT!, computed_at:TEXT!"
     ),
-    # 013_theses, rebuilt by 016_thesis_options
+    # 013_theses, rebuilt by 016_thesis_options; its grades by 037_ended_and_grades
     "theses": (
         "thesis_id:INTEGER*, source:TEXT!, conviction:TEXT!, view:TEXT!, expression:TEXT!, "
         "symbol:TEXT!, "
@@ -311,7 +312,7 @@ SHAPE = {
         "thesis_id:INTEGER*, graded_at:TEXT!, mode:TEXT!, source:TEXT!, conviction:TEXT!, "
         "exit_reason:TEXT!, quantity:TEXT!, entry_price:TEXT!, exit_price:TEXT!, "
         "reached:INTEGER!, payoff:TEXT!, stated_payoff:TEXT!, days_held:INTEGER!, "
-        "horizon_days:INTEGER!, held_as:TEXT!='shares'"
+        "horizon_days:INTEGER!, held_as:TEXT!='shares', payoff_base:TEXT"
     ),
     # 016_thesis_options
     "thesis_options": (

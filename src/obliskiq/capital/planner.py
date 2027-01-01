@@ -203,6 +203,7 @@ class ReservationPlan:
                 f"  managed {c.managed:.2f}, reserved {c.reserved:.2f}, investable "
                 f"{c.investable:.2f}, the book's cash {c.book_cash:.2f}"
             )
+            lines += [f"  {line}: it is not sold now" for line in c.aged]
         for line in self.lines:
             r = line.reservation
             lines.append(
@@ -448,7 +449,7 @@ class ReservationPlanner:
             return plan
         plan.capital = view
         try:
-            hooks: TaxHooks | None = await self._tax.hooks()
+            hooks: TaxHooks | None = await self._tax.hooks(mode)
         except TaxError as exc:
             log.warning("the tax lots cannot be read", extra={"error": str(exc)})
             hooks = None
@@ -533,6 +534,8 @@ class ReservationPlanner:
         for holding in view.holdings:
             unit, instrument = holding.unit.unit, holding.unit.instrument
             if holding.conid in busy or unit is None or instrument is None or holding.units <= 0:
+                continue
+            if holding.unit.basis is not None:  # no quote now, so no price to sell it at
                 continue
             try:
                 venue = self._calendars.venue_for_ibkr(instrument.listing_exchange)
@@ -1181,7 +1184,7 @@ class ReservationPlanner:
         left_out: list[str] = []
         held = self._reserve_holdings(view, busy, left_out)
         try:
-            hooks: TaxHooks | None = await self._tax.hooks()
+            hooks: TaxHooks | None = await self._tax.hooks(mode)
         except TaxError as exc:
             hooks = None
             left_out.append(f"the tax lots cannot be read ({exc}): the two-month rule is unchecked")
@@ -1236,6 +1239,9 @@ class ReservationPlanner:
             if unit is None or instrument is None or holding.unit.rate is None:
                 left_out.append(f"{name}: it is not valued now")
                 continue
+            if holding.unit.basis is not None:
+                left_out.append(f"{name}: it has no quote now")
+                continue
             try:
                 venue = self._calendars.venue_for_ibkr(instrument.listing_exchange)
             except CalendarError:
@@ -1248,9 +1254,9 @@ class ReservationPlanner:
     def _lots_read(
         held: _Held, mode: ExecutionMode, hooks: TaxHooks | None, left_out: list[str]
     ) -> bool:
-        """Whether the two-month rule can be read for ``held``. The shadow book keeps no tax
-        lots, so there the rule is not read; elsewhere lots that do not account for the holding
-        leave it out (fail closed)."""
+        """Whether the two-month rule can be read for ``held``: lots that do not account for the
+        holding leave it out (fail closed). In shadow no funding sale waits for the rule: nothing
+        is owed on it, and the ideas it pays for are the record being kept."""
         if mode is ExecutionMode.SHADOW:
             return True
         if hooks is None or not hooks.complete(held.conid, held.units):
@@ -1269,7 +1275,7 @@ class ReservationPlanner:
     ) -> set[int]:
         """The holdings whose sale, at its size, the two-month rule bars: a sale that would
         defer a loss is not made, and lots that cannot price it bar it (fail closed). None in
-        shadow, which keeps no tax lots."""
+        shadow (:meth:`_lots_read`)."""
         if mode is ExecutionMode.SHADOW or hooks is None:
             return set()
         unit = {held.conid: held.unit for held in chosen}

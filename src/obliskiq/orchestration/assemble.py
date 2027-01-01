@@ -31,6 +31,7 @@ from ..data.market.daily import MarketCollector
 from ..data.market.targets import collection_venues
 from ..data.runner import HEARTBEAT_SOURCES, SourceRunner, client_for
 from ..decision.core_vehicles import CoreVehicleChooser, CorrelationSource
+from ..decision.ended_contracts import EndedContracts
 from ..decision.market_alarm import MarketAlarm
 from ..decision.rebalance_core import CoreRebalancer
 from ..decision.rebalance_thesis import ThesisRebalancer
@@ -320,6 +321,15 @@ def build_service(
             ),
             worker=path.worker,
             reporter=reporter,
+            now=clock.now,
+        ),
+        ended=EndedContracts(
+            settings,
+            capital=parts.capital,
+            secdef=path.client.secdef,
+            calendars=path.calendars,
+            directory=path.directory,
+            worker=path.worker,
             now=clock.now,
         ),
     )

@@ -10,17 +10,19 @@ from typing import Any
 
 import pytest
 from fake_broker import EURUSD
-from order_rig import EUR_ETF, STOCK
+from order_rig import EUR_ETF, OPEN, STOCK
 
 from obliskiq.capital.flows import CashLedger
 from obliskiq.domain.capital import AdjustmentKind, Deposit, Withdrawal
 from obliskiq.domain.orders import (
     UNMANAGED,
+    ExecutionMode,
     IntentState,
     PretradeClearance,
     ReconcileStatus,
     Sleeve,
 )
+from obliskiq.execution.book_holdings import out_of_step
 from obliskiq.execution.boundary import OrderAlertKind
 from obliskiq.execution.pretrade import PretradeRefusal, Reason
 from obliskiq.ibkr.orders import PlacementStatus
@@ -461,6 +463,99 @@ async def test_a_first_buy_whose_position_never_appears_is_drift(rig: Any) -> No
     run = await rig.reconciler.run()
     assert run.status is ReconcileStatus.DRIFT
     assert "position_mismatch" in kinds(run)
+
+
+async def filled_unseen(rig: Any) -> tuple[Any, Any]:
+    """A buy of five shares filled minutes before a green run that anchors, while neither the
+    trades, the positions, the cash nor the order showed it: what IBKR lists later (its trade, its
+    position)."""
+    rig.broker.settle_cash = True
+    assert (await rig.reconciler.run()).status is ReconcileStatus.GREEN
+    rig.clock.advance(1)
+    _, order_id = await placed(rig, quantity="5")
+    cash = dict(rig.broker.cash)
+    rig.broker.fill(order_id)
+    order = rig.broker.orders[order_id]
+    shown = (rig.broker.trades.pop(), rig.broker.positions.pop(STOCK), rig.broker.cash, order)
+    rig.broker.cash, order.status, order.filled = cash, "Submitted", Decimal(0)
+    rig.clock.advance(rig.settings.execution.reconcile.grace_seconds + 1)
+    before = await rig.store(repo.reconciliation_anchor)
+    assert (await rig.reconciler.run()).status is ReconcileStatus.GREEN
+    after = await rig.store(repo.reconciliation_anchor)
+    assert after != before
+    assert after.compared_at == rig.clock()
+    rig.clock.advance(rig.settings.execution.reconcile.grace_seconds + 1)
+    return after, shown
+
+
+def show(rig: Any, shown: Any, *, position: bool = True) -> None:
+    trade, held, cash, order = shown
+    if trade not in rig.broker.trades:
+        rig.broker.trades.append(trade)
+    order.status, order.filled = "Filled", Decimal(5)
+    rig.broker.cash = cash
+    if position:
+        rig.broker.positions[STOCK] = held
+
+
+async def valued(rig: Any) -> str | None:
+    """Why the book could not be valued on the broker's positions of now."""
+    said: str | None = await rig.store(
+        out_of_step, ExecutionMode.PAPER, await rig.reader.positions(), pairs=frozenset()
+    )
+    return said
+
+
+async def test_a_fill_the_broker_lists_after_a_green_run_is_no_mismatch(rig: Any) -> None:
+    anchor, shown = await filled_unseen(rig)
+    show(rig, shown)
+    run = await rig.reconciler.run()
+    assert run.status is ReconcileStatus.GREEN, run.findings
+    assert kinds(run) == ["holding_registered"]
+    (fill,) = await rig.store(repo.fills_for_conid, STOCK, since=OPEN, as_of=rig.clock())
+    assert fill.executed_at < anchor.positions.observed_at < fill.recorded_at
+    assert await valued(rig) is None
+    # The next one starts from the shares: the fill is not counted twice.
+    rig.clock.advance(rig.settings.execution.reconcile.grace_seconds + 1)
+    later = await rig.reconciler.run()
+    assert (later.status, later.findings) == (ReconcileStatus.GREEN, ())
+    assert await valued(rig) is None
+
+
+async def test_a_late_trade_whose_position_never_comes_is_drift_after_the_grace(rig: Any) -> None:
+    anchor, shown = await filled_unseen(rig)
+    show(rig, shown, position=False)
+    run = await rig.reconciler.run()
+    assert run.status is ReconcileStatus.GREEN, run.findings
+    assert "position_settling" in kinds(run)  # the grace runs from when the trade was listed
+    assert await rig.store(repo.reconciliation_anchor) == anchor
+    rig.clock.advance(rig.settings.execution.reconcile.grace_seconds + 1)
+    run = await rig.reconciler.run()
+    assert run.status is ReconcileStatus.DRIFT
+    assert "position_mismatch" in kinds(run)
+    show(rig, shown)
+    assert (await rig.reconciler.run()).status is ReconcileStatus.GREEN
+
+
+async def test_a_trade_made_by_hand_and_listed_late_is_still_not_the_bots(rig: Any) -> None:
+    _, shown = await filled_unseen(rig)
+    shown[0]["order_ref"] = None
+    show(rig, shown)
+    run = await rig.reconciler.run()
+    assert run.status is ReconcileStatus.DRIFT
+    assert "foreign_fill" in kinds(run)
+
+
+async def test_what_the_owner_accepted_may_hold_a_fill_listed_later(rig: Any) -> None:
+    """Nothing compared those reads, so a late trade is taken to be in them, as it was."""
+    _, shown = await filled_unseen(rig)
+    rig.broker.positions[STOCK] = shown[1]  # the shares show before their trade
+    rig.broker.cash = shown[2]
+    await rig.reconciler.accept(actor="owner", reason="they are mine")
+    rig.clock.advance(rig.settings.execution.reconcile.grace_seconds + 1)
+    show(rig, shown)
+    run = await rig.reconciler.run()
+    assert run.status is ReconcileStatus.GREEN, run.findings
 
 
 async def test_shares_shown_before_their_trade_wait_for_it_and_are_never_unmanaged(

@@ -102,7 +102,8 @@ class LedgerEventType(StrEnum):
 
 class LedgerEvent(DomainModel):
     """One event of the penalty ledger. ``amount`` is its magnitude; ``penalty_added`` its signed
-    move of the balance; ``penalty_balance_after`` the running balance (the audit trail)."""
+    move of the balance; ``penalty_balance_after`` the running balance (the audit trail);
+    ``thesis_id`` the thesis whose gain repaid it."""
 
     event_id: PositiveInt | None
     event_on: date
@@ -116,6 +117,7 @@ class LedgerEvent(DomainModel):
     conversion: Conversion | None
     note: NonEmptyText
     recorded_at: UtcDatetime
+    thesis_id: PositiveInt | None = None
 
     @model_validator(mode="after")
     def _shape(self) -> Self:

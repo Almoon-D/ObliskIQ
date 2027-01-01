@@ -203,13 +203,32 @@ async def test_while_the_market_trends_down_three_quarters_wait_in_the_money_fun
     assert held["XEON"] == pytest.approx(D("0.75"), abs=D("0.005"))
 
 
+async def test_a_market_that_turns_down_sells_the_shares_the_simulated_book_holds(
+    rig: Any, shipped_settings: ObliskConfig
+) -> None:
+    """Its own fills are its tax lots: without them every reduction was held as one whose tax is
+    unknown, and the simulated reserve stayed in shares through the fall."""
+    book = await risk_balance(rig, shipped_settings, "100000")
+    move = make_rebalancer(rig, sized(shipped_settings, "D50", "100000"))
+    for _ in range(3):
+        await book.cycle(move)
+    before = book.held()
+    assert set(before) == {"SPPW"}
+    await month_end_closes(rig, {"SPPW": -0.01, "XDWD": -0.01})
+    plan, trades = await book.cycle(move)
+    assert "the tax exceeds the benefit" not in plan.render()
+    assert sold(trades)["SPPW"] / before["SPPW"] == pytest.approx(D("0.75"), abs=D("0.01"))
+    _, later = await book.cycle(move)
+    assert set({**bought(trades), **bought(later)}) == {"XEON"}
+
+
 class Lots:
     """A tax record under which buying any of ``barred`` would undo a loss already taken."""
 
     def __init__(self, *barred: str) -> None:
         self.barred = {CONID[symbol] for symbol in barred}
 
-    async def hooks(self) -> Any:
+    async def hooks(self, mode: ExecutionMode) -> Any:
         return self
 
     def complete(self, conid: int, units: Decimal) -> bool:

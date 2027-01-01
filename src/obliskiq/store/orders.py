@@ -23,6 +23,7 @@ from typing import Final
 from uuid import UUID
 
 from ..domain.orders import (
+    ACCEPTED,
     TERMINAL_STATES,
     UNMANAGED,
     ApprovalDecision,
@@ -54,7 +55,7 @@ from ..domain.orders import (
 from ..domain.share_change import SHARE_PLACES, ShareChange, whole
 from ..errors import StoreError
 from .db import Store
-from .mappers import read_stamp, stamp_text
+from .mappers import optional_stamp_text, read_optional_stamp, read_stamp, stamp_text
 from .share_changes import Changes
 from .share_changes import changes as share_changes
 
@@ -582,16 +583,17 @@ def broker_orders_for_intent(store: Store, intent_id: UUID) -> list[BrokerOrder]
     return [_broker_order_from_row(row) for row in rows]
 
 
-def upsert_fills(store: Store, fills: Sequence[Fill]) -> int:
-    """Record executions; one already recorded (by execution id) is left as it is."""
+def upsert_fills(store: Store, fills: Sequence[Fill], *, at: datetime | None = None) -> int:
+    """Record executions as learned of ``at``; one already recorded (by execution id) is left as
+    it is."""
     inserted = 0
     with store.transaction():
         for fill in fills:
             inserted += store.execute(
                 "INSERT OR IGNORE INTO fills (execution_id, intent_id, coid, conid, side, "
-                "quantity, price, commission, executed_at, simulated) "
+                "quantity, price, commission, executed_at, simulated, recorded_at) "
                 "VALUES (?, (SELECT intent_id FROM intents WHERE coid = ?), "
-                "?, ?, ?, ?, ?, ?, ?, ?)",
+                "?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     fill.execution_id,
                     fill.coid,
@@ -603,6 +605,7 @@ def upsert_fills(store: Store, fills: Sequence[Fill]) -> int:
                     _text(fill.commission),
                     stamp_text(fill.executed_at),
                     int(fill.simulated),
+                    optional_stamp_text(at),
                 ),
             ).rowcount
     return inserted
@@ -630,6 +633,7 @@ def _fill_from_row(row: sqlite3.Row) -> Fill:
             commission=_decimal(row["commission"], table, "commission"),
             executed_at=read_stamp(row["executed_at"], table, "executed_at"),
             simulated=bool(row["simulated"]),
+            recorded_at=read_optional_stamp(row["recorded_at"], table, "recorded_at"),
         ),
     )
 
@@ -669,12 +673,15 @@ def fills_for_conid(store: Store, conid: int, *, since: datetime, as_of: datetim
     return [_fill_from_row(row) for row in rows]
 
 
-def fills_between(store: Store, *, since: datetime, as_of: datetime) -> list[Fill]:
-    """Every fill executed at or after ``since`` and at or before ``as_of``."""
+def fills_between(
+    store: Store, *, since: datetime, as_of: datetime, learned_after: datetime | None = None
+) -> list[Fill]:
+    """Every fill executed at or after ``since`` and at or before ``as_of``, and each one the store
+    learned of after ``learned_after``, whenever it was made."""
     rows = store.execute(
-        "SELECT * FROM fills WHERE executed_at >= ? AND executed_at <= ? "
+        "SELECT * FROM fills WHERE (executed_at >= ? OR recorded_at > ?) AND executed_at <= ? "
         "ORDER BY executed_at, execution_id",
-        (stamp_text(since), stamp_text(as_of)),
+        (stamp_text(since), optional_stamp_text(learned_after), stamp_text(as_of)),
     ).fetchall()
     return [_fill_from_row(row) for row in rows]
 
@@ -1303,19 +1310,34 @@ def _read_by_id[T](
     return AccountRead(observed_at=observed, rows=tuple(make(row, observed) for row in rows))
 
 
-def reconciliation_anchor(
-    store: Store,
-) -> tuple[AccountRead[Position], AccountRead[CashBalance]] | None:
-    """The positions and cash reads of the latest anchoring run (green and settled), which
-    later runs compare the broker against; ``None`` before the first."""
+@dataclass(frozen=True, slots=True)
+class Anchor:
+    """The reads later runs compare the broker against. ``compared_at``: when the run that made
+    them found them equal to what the store expected, so no fill it had not learned of by then is
+    in them; ``None`` for the first run and for reads the owner accepted, which may hold one."""
+
+    positions: AccountRead[Position]
+    cash: AccountRead[CashBalance]
+    compared_at: datetime | None
+
+
+def reconciliation_anchor(store: Store) -> Anchor | None:
+    """The reads of the latest anchoring run (green and settled); ``None`` before the first."""
     with store.read():
         row = store.execute(
-            "SELECT positions_read, cash_read FROM reconciliations WHERE anchor = 1 "
-            "ORDER BY run_id DESC LIMIT 1"
+            "SELECT at, findings, positions_read, cash_read, EXISTS (SELECT 1 FROM "
+            "reconciliations e WHERE e.anchor = 1 AND e.run_id < r.run_id) AS compared "
+            "FROM reconciliations r WHERE anchor = 1 ORDER BY run_id DESC LIMIT 1"
         ).fetchone()
         if row is None:
             return None
-        return (
-            _read_by_id(store, row["positions_read"], "positions", _position_from_row),
-            _read_by_id(store, row["cash_read"], "cash", _cash_from_row),
+        accepted = any(finding["kind"] == ACCEPTED for finding in json.loads(row["findings"]))
+        return Anchor(
+            positions=_read_by_id(store, row["positions_read"], "positions", _position_from_row),
+            cash=_read_by_id(store, row["cash_read"], "cash", _cash_from_row),
+            compared_at=(
+                read_stamp(row["at"], "reconciliations", "at")
+                if row["compared"] and not accepted
+                else None
+            ),
         )

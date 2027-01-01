@@ -25,6 +25,8 @@ OVERRIDE: Final = "override"
 ZOMBIE: Final = "zombie"
 MANDATORY_CLOSE: Final = "mandatory_close"
 SCALED_EXIT: Final = "scaled_exit"
+#: The simulated book lets go of a contract that no longer exists (``decision/ended_contracts.py``).
+ENDED: Final = "ended"
 #: The exits that are the thesis's own: its twin in the underlying leaves by these alone.
 THESIS_EXITS: Final = frozenset({TARGET, INVALIDATION, TIME_WINDOW})
 

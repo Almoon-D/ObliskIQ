@@ -949,9 +949,9 @@ class PretradeGate:
         if positions is None or live is None:  # pragma: no cover - stage 2 refused
             raise ObliskError("the broker reads are missing")
         with store.transaction():
-            repo.upsert_fills(store, found.trades)
-            repo.record_positions(store, positions.positions, observed_at=positions.observed_at)
             now = self._now()
+            repo.upsert_fills(store, found.trades, at=now)
+            repo.record_positions(store, positions.positions, observed_at=positions.observed_at)
             clearances = repo.open_clearances(store)
             if found.leg is not None:
                 failures, amount, amount_base = self._conversion_cash(

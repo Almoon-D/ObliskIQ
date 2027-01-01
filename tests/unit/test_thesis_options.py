@@ -146,6 +146,63 @@ def approved_put(store: Store) -> None:
     link_repo.record(store, chosen())
 
 
+def test_each_book_answers_for_its_own_options(
+    store: Store, shipped_settings: ObliskConfig, nyse: Calendars
+) -> None:
+    """What the simulated book holds and lost takes nothing from the paper book's pool, and the
+    two levels of the live account share theirs."""
+    day, modes = date(2026, 10, 1), (ExecutionMode.SHADOW, ExecutionMode.PAPER, ExecutionMode.LIVE)
+    ledgers = {
+        mode: PenaltyLedger(store, shipped_settings, mode=mode, now=lambda: NOW)
+        for mode in ExecutionMode
+    }
+    for thesis_id, mode in enumerate(modes, start=1):
+        thesis_repo.insert_thesis(
+            store, thesis(expression="option", instrument=instrument(conid=SPY), **FALL), actor="o"
+        )
+        thesis_repo.approve(
+            store, thesis_id, mode=mode, size_base=D(300), at=NOW, actor="b", detail="approved",
+            held_as=Expression.OPTION,
+        )  # fmt: skip
+        link_repo.record(store, chosen(thesis_id=thesis_id))
+        held = options_repo.open_position(store, position(opened_on=day)).position_id
+        assert held is not None
+        link_repo.set_position(store, thesis_id, held)
+        ledgers[mode].book_premium_committed(position_id=held, premium=D(100 * thesis_id), on=day)
+        ledgers[mode].book_loss_detected(position_id=held, expected_loss=D(10 * thesis_id), on=day)
+    each = shipped_settings.option_sleeve.loss_penalty_multiple * 10
+
+    def read(ledger: PenaltyLedger) -> tuple[Decimal, Decimal]:
+        status = ledger.status(budget=D(1000), as_of=day)
+        return status.committed_premium, status.penalty_balance
+
+    assert read(ledgers[ExecutionMode.SHADOW]) == (100, each)
+    assert read(ledgers[ExecutionMode.PAPER]) == (200, 2 * each)
+    assert read(ledgers[ExecutionMode.LIVE]) == (300, 3 * each)
+    assert read(ledgers[ExecutionMode.LIVE_SMALL]) == (300, 3 * each)
+    whole = PenaltyLedger(store, shipped_settings, now=lambda: NOW)
+    assert read(whole) == (600, 6 * each)
+    for mode, ledger in ledgers.items():
+        assert len(options_repo.open_positions(store, as_of=day, mode=mode)) == 1
+        assert ledger.verify(as_of=day) == []
+    link = ThesisLink(shipped_settings, nyse)
+    capital = {"investable": D(100000), "book_capital": D(10000)}
+    pool = link.status(store, mode=ExecutionMode.PAPER, as_of=day, **capital)
+    assert (pool.committed_premium, pool.penalty_balance) == (200, 2 * each)
+    # A gain repays the book whose thesis made it; one that names none repays them all.
+    reason = shipped_settings.option_sleeve.qualifying_exit_reasons[0]
+    shadow = ledgers[ExecutionMode.SHADOW]
+    gain = shadow.book_qualifying_gain(
+        conid=SPY, realised_gain=D(7), exit_reason=reason, on=day, thesis_id=1
+    )
+    assert (gain.thesis_id, gain.penalty_balance_after) == (1, each - 7)
+    assert shadow.balance(as_of=day) == each - 7
+    assert ledgers[ExecutionMode.PAPER].balance(as_of=day) == 2 * each
+    whole.book_qualifying_gain(conid=SPY, realised_gain=D(1), exit_reason=reason, on=day)
+    assert shadow.balance(as_of=day) == each - 8
+    assert ledgers[ExecutionMode.PAPER].balance(as_of=day) == 2 * each - 1
+
+
 def test_a_thesiss_option_is_fixed_its_position_set_once_and_its_twin_closed_once(
     store: Store,
 ) -> None:
@@ -196,7 +253,14 @@ def test_an_option_without_a_closed_position_is_not_graded() -> None:
     from obliskiq.decision.thesis_options import grade_option
 
     with pytest.raises(ValueError, match="no closed option position"):
-        grade_option(thesis(expression="option", **FALL), chosen(), [], exit_reason="t", at=NOW)
+        grade_option(
+            thesis(expression="option", **FALL),
+            chosen(),
+            [],
+            exit_reason="t",
+            at=NOW,
+            rate=lambda _: D(1),
+        )
 
 
 def test_the_pairs_are_read_from_the_sleeves_ledger(
@@ -347,7 +411,10 @@ def falling(**changes: Any) -> Any:
 
 
 def choose(link: ThesisLink, store: Store, held: Any, **changes: Any) -> Any:
-    amounts = {"investable": D(100000), "book_capital": D(10000), "spendable": D(10000)}
+    amounts = {
+        "mode": ExecutionMode.SHADOW, "investable": D(100000), "book_capital": D(10000),
+        "spendable": D(10000),
+    }  # fmt: skip
     return link.choose(store, held, as_of=AS_OF, **{**amounts, **changes})
 
 
@@ -516,8 +583,9 @@ def test_an_expiry_inside_its_mandatory_close_window_is_not_opened(
         created_at=datetime(day.year, day.month, day.day, tzinfo=UTC),
     )
     found = ThesisLink(settings, nyse).choose(
-        store, late, as_of=day, investable=D(100000), book_capital=D(10000), spendable=D(10000)
-    )
+        store, late, mode=ExecutionMode.SHADOW, as_of=day, investable=D(100000),
+        book_capital=D(10000), spendable=D(10000),
+    )  # fmt: skip
     assert codes(found) == ["option_gates"]
     assert "mandatory_close 4" in found[0].reason
 
