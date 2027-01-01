@@ -135,14 +135,13 @@ class CappedBook:
             for currency, change in moved.items()
         }
 
-    async def usable(
+    async def own(
         self, worker: StoreWorker, mode: ExecutionMode, cash: CashRead, *, as_of: date
     ) -> dict[str, Decimal] | str:
-        """What the trades of ``mode`` may use of each currency the account holds without a
-        conversion: under the cap no more than the book holds itself, and nothing where it owes.
-        The shadow book converts nothing (DECISIONS D52), so it goes by the account's cash."""
+        """What the account holds of each currency that is the book's: under the cap no more than
+        the book holds itself, and nothing where it owes."""
         held = {line.currency: line.cash for line in cash.lines}
-        if not self.applies or is_shadow_family(mode):
+        if not self.applies:
             return held
         own = await worker.run(self.cash, mode, as_of=as_of)
         if isinstance(own, str):
@@ -151,6 +150,16 @@ class CappedBook:
             currency: min(amount, max(ZERO, own.get(currency, ZERO)))
             for currency, amount in held.items()
         }
+
+    async def usable(
+        self, worker: StoreWorker, mode: ExecutionMode, cash: CashRead, *, as_of: date
+    ) -> dict[str, Decimal] | str:
+        """What the trades of ``mode`` may use of each currency the account holds without a
+        conversion: the book's own (:meth:`own`). The shadow book converts nothing (DECISIONS
+        D52), so it goes by the account's cash."""
+        if is_shadow_family(mode):
+            return {line.currency: line.cash for line in cash.lines}
+        return await self.own(worker, mode, cash, as_of=as_of)
 
     def _moved_by(self, conid: int) -> Collection[str]:
         """The currencies a fill of ``conid`` moves; none for a contract nobody describes."""

@@ -176,12 +176,11 @@ class BookCash:
     async def free_currency(
         self, mode: ExecutionMode, buys: Sequence[OrderIntent], cash: CashRead
     ) -> dict[str, Decimal]:
-        """Each currency's cash less what the open buys in it commit: what a trade may use
-        without a conversion, as the currency manager counts it (``execution/currency.py``),
-        so a capped book's own cash and not the account's. Empty while an open buy or the
-        book's cash cannot be valued: then nothing is known to be free."""
+        """Each currency's cash less what the open buys in it commit: a capped book's own and not
+        the account's, the simulated book's too. Empty while an open buy or the book's cash
+        cannot be valued: then nothing is known to be free."""
         open_buys = await self._open_buys(buys)
-        held = await self._book.usable(self._worker, mode, cash, as_of=self._now().date())
+        held = await self._book.own(self._worker, mode, cash, as_of=self._now().date())
         if open_buys is None or isinstance(held, str):
             return {}
         free = dict(held)

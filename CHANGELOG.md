@@ -5,7 +5,7 @@ All notable changes to ObliskIQ are recorded here. The format follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Every version below 1.0.0 is a
 pre-release; the release workflow publishes each version's section as its release notes.
 
-## [1.37.1] - 2027-01-01
+## [1.37.2] - 2027-01-01
 
 Faults in how an order waits, found by crossing each state it can wait in with each thing that can change meanwhile
 (D252). Real money stays off. No migration.
@@ -25,6 +25,15 @@ Faults in how an order waits, found by crossing each state it can wait in with e
 
 - With real money the bot refuses to start from a folder synced to the cloud (OneDrive, Dropbox) or on a Windows or
   network drive; on paper it warns. RUNBOOK "Where the bot lives" says how to move it.
+
+## [1.37.1] - 2027-01-01
+
+Found by rehearsing the laptop's upgrade from v1.29.0 to v1.37.0 (D253). No migration.
+
+### Fixed
+
+- In shadow, the currencies left in the account no longer keep back money of the simulated book. An idea of 124 EUR had made
+  the reserve sell 438 EUR and buy it back the same afternoon.
 
 ## [1.37.0] - 2027-01-01
 

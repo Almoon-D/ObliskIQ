@@ -5200,3 +5200,18 @@ Rejected: the matrix's numbers as they are stored (a dump); one section a versio
 - **Live never starts from a folder synced to the cloud or a Windows or network drive;** paper warns (PR 111).
 
 Rejected: cancelling a stray at once (its cancel and its listing cross for seconds); trusting the latest position read.
+
+## The versions of 1 January read together (2027-01-01)
+
+### D253 · The simulated book goes by its own currencies when it counts what is free for an idea (§5.5; amends D220, D240)
+
+- **The fault:** in shadow, what is free in each currency was the whole account's cash. Each currency the account held
+  then kept back up to `execution.currency.buffer_base` of the simulated book's money, though that book never held it.
+  With the currencies the paper tests leave, an idea of 124 EUR made the reserve sell 438 EUR and buy it back that day.
+- **The rule:** under the cap, what is free for an idea is the book's own cash in each currency, simulated or real. What
+  a trade may use without a conversion stays as D52 has it in shadow: the account's cash, since nothing is converted.
+- **Found by a rehearsal,** not by reading: a store made with v1.29.0, upgraded, accepted, its brakes reset and run a
+  week. Nothing else in the eight versions failed against each other there. The simulated broker never failed a call,
+  so the rehearsal says nothing of IBKR's refusals.
+
+Rejected: leaving it until after the installation, since each round trip on Monday adds a currency to the account.

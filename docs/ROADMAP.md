@@ -34,7 +34,7 @@ session in a thread of its own:
    readings: companies of all sizes from 8 February 2027, small ones alone from 7 July 2027. Its favourites are
    compared with the world fund a second time, chosen on their day (D242).
 8. **Session 20a, the order path's mutants**: under way since 1 January (D252). Its first part, the waiting states, is
-   in v1.37.1; the mutation pass follows.
+   in v1.37.2; the mutation pass follows.
 
 H15's second run waits: by its own power table it cannot see the effect it looks for, its leak control
 cannot be read as registered (D213), and it gives Gemini 3.8 Flash a cutoff fourteen months too early
@@ -120,7 +120,7 @@ fees without borrowing.
 | 18a | Scoreboard, the remainder | H13's after-tax monthly record and its looks, the weekly forecast panel's producer, the broker session's re-logins in the store | done (on fixtures; no thesis has a record yet; the panel waits on the analyst's key; no IBKR call) | v0.27.0 |
 | 19 | Cockpit, settings and deployment | MCP cockpit, Telegram, settings flow, dashboard, Docker, machine, backups, updates | done (image built and run in the session; the machine's deployment and the full preflight are the owner's list in docs/DEPLOY.md; no IBKR call) | v0.28.0 |
 | 20 | Red-team and cleanup | failure-mode audit, mutation tests, `legacy/` deleted, docs truth pass, 1.0.0 | done (three silent failures fixed, docs/AUDIT.md; no IBKR call; the owner's checklist below is what remains) | v1.0.0 |
-| 20a | The order path's mutants, before real money | the files that size, check, send, cancel or protect an order; every waiting state against every change meanwhile | first part done (D252: the waiting states, seven faults fixed, live's refusal of a synced folder); the mutation pass is next | v1.37.1 |
+| 20a | The order path's mutants, before real money | the files that size, check, send, cancel or protect an order; every waiting state against every change meanwhile | first part done (D252: the waiting states, seven faults fixed, live's refusal of a synced folder); the mutation pass is next | v1.37.2 |
 | 30 | Stock screen for the thesis book | free US listings, SEC fundamentals and prices collected forward and kept; an untested screen on the analyst's fact sheet, its theses a segment of their own | done (fixtures recorded live from the SEC and Yahoo; ranks after the first pass since v1.2.0, D190; the analyst cannot yet name a screen stock, D183; no IBKR call) | v1.1.0, v1.2.0 |
 | 31 | Any listed stock, and the reserve's funding sale | a screen stock as a thesis through a contract and ISIN route; the hunting share in config; the reserve sells to fund an approved thesis | done (paper and live wait for an owner-given ISIN; live keeps its ceilings) | v1.4.0 |
 | 32 | Idea ledger | H14 pre-registered first; every idea graded forward whether or not it trades; calibration; the rank that may order the slots | done (H14 locked; no verdict before about two years a segment) | v1.5.0 |
@@ -161,7 +161,7 @@ Session 4c (D61). Entries before Session 13 are in `docs/archive/ROADMAP_LOG.md`
 
 ## Session log
 
-### Session 20a, first part — What can change while an order waits (2027-01-01, v1.37.1)
+### Session 20a, first part — What can change while an order waits (2027-01-01, v1.37.2)
 
 - **Why now:** it waited for real money to be near (D212); the owner asked to use the days until Monday for what is missing.
   The coordinator added `execution/modes.py`, `execution/runtime.py` and `store/live_store.py` to its files.
@@ -173,6 +173,20 @@ Session 4c (D61). Entries before Session 13 are in `docs/archive/ROADMAP_LOG.md`
 - **PR 111's refusal ported:** live does not start from a synced folder or a Windows drive; paper warns. The PR stays open.
 - **Left to the second part:** the mutation pass on the order path, with the rest of `docs/AUDIT.md`.
 - **H19 and H20 are untouched.** No IBKR call was made.
+
+### The versions of 1 January rehearsed together (2027-01-01, v1.37.1)
+
+- **Asked by the owner:** use the days until Monday to finish what is missing. The eight versions v1.31.0 to v1.37.0 go onto
+  the laptop together, so they were read together and run on a store made with the laptop's version (v1.29.0), with its
+  holdings, latched brakes, open ideas, drift and days without running.
+- **Fixed (D253):** the currencies left in the account kept back money of the simulated book, which sold more of its reserve
+  than an idea needed.
+- **Held:** migrations 035 to 039 lose no row; the acceptance, the brakes' reset, two test conversions, three round trips
+  (two in pence and agorot) and a week of paper, green every day, each new stop placed at the next heartbeat.
+- **Going back** needs the store's backup: an older version refuses a store with newer migrations.
+- **For the order of the tests:** `preflight --round-trip` needs mode paper and a green reconciliation, so it comes after
+  the acceptance, and its commissions are charged to the managed book.
+- **Not shown:** anything IBKR refuses, and the free sources on the laptop.
 
 ### The matrix reaches the analyst (2027-01-01, v1.37.0)
 
