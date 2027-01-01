@@ -5016,7 +5016,22 @@ brake that buys is no brake); bills and short bonds (0.2 points more, less their
 Rejected: a second screen beside the first; ranking all markets in one pool (cheap markets would fill it); IBKR's
 fundamentals (none in the Web API); London, Hong Kong, Israel and the Nordics until their unit, lots or venue are built.
 
-## Faults found by an outside audit (2027-01-01)
+## The second outside audit (2027-01-01)
+
+### D242 · H20's favourites meet the world fund a second time, chosen each day with what was known by then (§5.5; with D235)
+
+- **The fault is real:** H20 draws its favourite fifth from the whole window at the end, so a later answer decides
+  whether an earlier filing was on the list. Sound for its question; not a list anybody could have bought.
+- **The remedy is a registration of its own,** `analyst-reads-events-forward.md`, merged before H20 asks anything.
+  H20's file, its reading and its own comparison stay as they are.
+- **It can only hold money back:** real money needs both comparisons. So no trial is counted and no threshold moves.
+- **The rule:** each filing against those known by its day, at least 100, ranked and cleared among themselves; the
+  top fifth is picked. If the model goes to paper, it chooses by this rule.
+- **The difference is small:** in simulated models H20's list flatters by 0.2 points a pick at θ and 0.5 at the
+  owner's bar, where a model beats the fund 98 times in 100 by either.
+
+Rejected: editing H20; replacing its comparison; asking for a lower bound above zero (H20's own does not, and "go on"
+already rules out a model with no edge); a simulated book of eight (its luck would hide the answer).
 
 ### D243 · The caps, the capital and the mode hold at every step of an order's life (§5.4–§5.6, §5.11, §5.12, §5.14; amends D185, D211; with D167, D222)
 
