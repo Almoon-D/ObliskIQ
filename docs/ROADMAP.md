@@ -160,7 +160,6 @@ Session 4c (D61). Entries before Session 13 are in `docs/archive/ROADMAP_LOG.md`
 
 ## Session log
 
-<<<<<<< HEAD
 ### Session 20a, second part — What no test would have noticed (2027-01-01, v1.37.4)
 
 - **Landed (`docs/AUDIT.md`, "The mutation pass"):** 3,018 small changes to the 22 files of the order path, each made alone and
@@ -175,8 +174,6 @@ Session 4c (D61). Entries before Session 13 are in `docs/archive/ROADMAP_LOG.md`
 - **Follow-up:** an idea to be held as an option never reaches the idea ledger (`rebalance_thesis.py: _decide` returns before
   it), though MASTER_PLAN §5.5 has every draft that passes its checks graded. No money depends on it; seen, not changed.
 
-=======
->>>>>>> origin/main
 ### The price steps of a share in pence (2027-01-01, v1.37.3)
 
 - **Fault of v1.36.0, fixed (D254):** the rules' price steps were divided by 100 like the quote, and they come in the
