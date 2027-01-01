@@ -19,6 +19,10 @@ least (D242). Migration 035 (a new table; nothing held changes).
   home share cannot be bought.
 - Hong Kong's list of lots and ISINs, read once a week: an idea there needs no ISIN by hand.
 
+### Changed
+
+- The analyst's ideas start a new group in the forward record, since what they choose from is wider.
+
 ### Fixed
 
 - Hong Kong's stamp duty is charged on every share of its exchange, also on a Chinese company's.

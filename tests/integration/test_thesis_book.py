@@ -596,12 +596,14 @@ async def test_an_idea_waits_while_nothing_says_what_its_currency_may_lose(
 # ── the premium of a line in New York over its share at home (D242) ──
 
 
-def in_seoul(settings: ObliskConfig) -> ObliskConfig:
-    """FCX as the line in New York of a share in Seoul, ten units to the share."""
+def in_seoul(settings: ObliskConfig, *symbols: str) -> ObliskConfig:
+    """``symbols`` (FCX alone) as lines in New York of a share in Seoul, ten units to the share."""
     sources = settings.sources
     held = sources.stocks.receipts
     line = ReceiptConfig(home="000660.KS", shares=D("0.1"))
-    korea = held.countries["KR"].model_copy(update={"lines": {"FCX": line}})
+    korea = held.countries["KR"].model_copy(
+        update={"lines": dict.fromkeys(symbols or ("FCX",), line)}
+    )
     stocks = sources.stocks.model_copy(
         update={"receipts": held.model_copy(update={"countries": {"KR": korea}})}
     )
@@ -651,6 +653,38 @@ async def test_a_target_far_enough_pays_the_premium_and_its_order_is_capped_lowe
     assert entry.price_cap is not None
     # 0.857 x (90 + 2 x 40) / 3 and 0.5 % for the spread; 56.95 were the premium to last.
     assert entry.price_cap.quantize(D("0.01")) == D("48.81")
+
+
+async def test_another_exchange_s_share_of_the_same_ticker_has_no_premium(
+    make: Any, shipped_settings: ObliskConfig
+) -> None:
+    """SPPW trades on Xetra: a line of that name in New York is another company."""
+    settings = in_seoul(shipped_settings, "SPPW")
+    s = await started(make, settings)
+    await idea(s)
+    assert only(await surveyed(s)).action == "enter"
+
+
+async def test_one_company_takes_one_slot_whichever_of_its_lines_an_idea_names(
+    make: Any, shipped_settings: ObliskConfig
+) -> None:
+    s = await started(make, in_seoul(shipped_settings, "FCX", "ALB"))
+    await at_home(s, 450000.0)
+    await idea(s, symbol="ALB")
+    s.clock.wall.now = NEW_YORK
+    await idea(s, symbol="FCX")
+    other, first = (await surveyed(s)).decisions
+    assert other.action == "wait"  # nothing is measured of ALB here
+    assert first.action == "enter"
+    quote(s, ALB, "45")
+    await seed_bars(s, ALB, 45.0)
+    await book(s).apply(await surveyed(s))
+    other = next(d for d in (await surveyed(s)).decisions if d.thesis.thesis_id == 1)
+    assert (other.action, other.reason) == (
+        "refuse",
+        "held_elsewhere: another thesis already holds a slot on ALB's other line "
+        "(000660.KS at home)",
+    )
 
 
 async def test_an_idea_waits_while_its_premium_cannot_be_read(

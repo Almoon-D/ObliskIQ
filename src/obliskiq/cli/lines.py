@@ -20,12 +20,12 @@ from typing import TYPE_CHECKING, Final, TextIO
 from ..config.schema import ObliskConfig
 from ..data.stocks.abroad import shares_abroad
 from ..data.stocks.receipts import Receipt, receipt, receipts
-from ..domain.stocks import StockBar
 from ..grid.stock_lines import LineCost, LinePricer, StockLine
 from ..grid.stock_screen import USD
 from ..store import open_store
 from ..store import stocks as stocks_repo
 from ..store.db import Store
+from ..store.stocks import HeldBar
 from ..util.timeutil import utc_now
 
 if TYPE_CHECKING:
@@ -99,7 +99,7 @@ class _Lines:
             )
         return found
 
-    def _bars(self, symbol: str) -> list[StockBar]:
+    def _bars(self, symbol: str) -> Sequence[HeldBar]:
         sessions = self._settings.thesis.liquidity.sessions
         return stocks_repo.bars_of(self._store, symbol, as_of=self._as_of)[-sessions:]
 
@@ -145,7 +145,7 @@ class _Lines:
         return _Priced(symbol, line, self.pricer.cost(line, self._usd * rate), "")
 
 
-def daily_value(bars: Sequence[StockBar]) -> Decimal | None:
+def daily_value(bars: Sequence[HeldBar]) -> Decimal | None:
     """The average these sessions traded, in the share's currency; ``None`` without a volume."""
     traded = [bar.close * bar.volume for bar in bars if bar.volume is not None]
     return Decimal(repr(sum(traded) / len(traded))) if traded else None

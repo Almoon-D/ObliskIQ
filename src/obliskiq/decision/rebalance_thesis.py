@@ -75,6 +75,7 @@ from ..capital.planner import ReservationPlanner
 from ..capital.viability import IdeaSize, Viability
 from ..config.schema import ObliskConfig
 from ..data.candidates import resolve_candidate
+from ..data.stocks.receipts import receipt
 from ..domain.filings import event_tags
 from ..domain.instrument import TradedInstrument
 from ..domain.orders import (
@@ -193,6 +194,7 @@ class ThesisRebalancer:
     ) -> None:
         self._settings = settings
         self._event_kinds = tuple(settings.sources.filings.kinds())
+        self._in_new_york = frozenset(settings.sources.stocks.listings.ibkr_exchanges.values())
         self._funding = funding
         self._capital = capital
         self._directory = directory
@@ -323,6 +325,7 @@ class ThesisRebalancer:
         )
         plan.outlooks = await self._worker.run(self._outlooks, theses, today)
         plan.premiums = await self._worker.run(self._premiums, theses, today)
+        plan.home_shares = self._home_shares(theses)
         slots = {t.thesis_id: _slot(t) for t in theses if t.state in SLOT_STATES}
         spent = ZERO
         for thesis in await self._offer_order(theses, read, plan):
@@ -359,11 +362,27 @@ class ThesisRebalancer:
         traded = {t.instrument.currency for t in theses if t.instrument.currency is not None}
         return {currency: found.outlook(currency) for currency in sorted(traded)}
 
-    def _premiums(self, store: Store, theses: Sequence[Thesis], today: date) -> dict[str, Kept]:
-        """What each line in New York among the theses' instruments keeps of its price."""
+    def _premiums(self, store: Store, theses: Sequence[Thesis], today: date) -> dict[int, Kept]:
+        """What each thesis on a line in New York keeps of its price. Another exchange may use the
+        same ticker: ``LI`` is Li Auto there and Klépierre in Paris."""
         found = Premiums(store, self._settings, as_of=today)
-        named = {t.instrument.symbol for t in theses if t.instrument.abroad_symbol is None}
-        return {symbol: found.kept(symbol) for symbol in sorted(named)}
+        return {
+            t.thesis_id: found.kept(t.instrument.symbol)
+            for t in theses
+            if t.instrument.listing_exchange in self._in_new_york
+        }
+
+    def _home_shares(self, theses: Sequence[Thesis]) -> dict[int, str]:
+        """The home share each pinned conid is, or is a line in New York of, by Yahoo's symbol."""
+        found = {}
+        for instrument in (t.instrument for t in theses):
+            home = instrument.abroad_symbol
+            if instrument.listing_exchange in self._in_new_york:
+                line = receipt(self._settings, instrument.symbol)
+                home = None if line is None else line.home
+            if instrument.conid is not None and home is not None:
+                found[instrument.conid] = home
+        return found
 
     async def _rates(self, theses: Sequence[Thesis], cash: CashRead) -> dict[str, Decimal]:
         """What one unit of each currency a round trip is priced with is worth in the base; one
@@ -833,7 +852,7 @@ class ThesisRebalancer:
             base_currency=self._settings.account.base_currency,
             prohibited=tuple(prohibited_reasons(described, None, self._settings)),
             ineligible=None if verdict.eligible else verdict.reason,
-            held_elsewhere=self._held_elsewhere(thesis, read, slots),
+            held_elsewhere=self._held_elsewhere(thesis, read, slots, plan.home_shares),
             reference=reference,
             rate=rate,
             kept=plan.kept(thesis.instrument.currency, thesis.horizon),
@@ -917,13 +936,17 @@ class ThesisRebalancer:
         )
 
     def _held_elsewhere(
-        self, thesis: Thesis, read: BookRead, slots: tuple[Slot, ...]
+        self, thesis: Thesis, read: BookRead, slots: tuple[Slot, ...], homes: Mapping[int, str]
     ) -> str | None:
-        """Who else holds or claims the thesis's conid: another book, the owner, another thesis."""
+        """Who else holds or claims the thesis's conid: another book, the owner, another thesis,
+        also on the other line of the same company."""
         conid = thesis.instrument.conid
         symbol = thesis.instrument.symbol
         if any(slot.conid == conid for slot in slots):
             return f"another thesis already holds a slot on {symbol}"
+        home = None if conid is None else homes.get(conid)
+        if home is not None and any(homes.get(slot.conid) == home for slot in slots):
+            return f"another thesis already holds a slot on {symbol}'s other line ({home} at home)"
         holding = next((h for h in read.view.holdings if h.conid == conid), None)
         if holding is not None and holding.sleeve is not self._sleeve:
             return f"the {holding.sleeve.value} book holds {symbol}"
