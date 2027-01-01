@@ -39,7 +39,7 @@ Tag: `[BOE ✓ 2026-10-16]` = read in the consolidated text on the BOE's site on
 | Savings base | LIRPF art. 46 | capital income (dividends, interest) and gains from transfers form the savings base | the ledger keeps the two components per year |
 | Offsets and carry-forward | LIRPF art. 49 | each component nets within itself; a negative balance offsets up to 25 % of the other's positive balance in the same year; what remains negative is offset in the four following years in the same order, at the maximum each year allows | the 25 % allowance is shared by the year's own and the carried negatives (the conservative reading); a balance older than four years expires |
 | Savings scale | LIRPF art. 66.1 (state) and art. 76 (regional), as amended by Ley 7/2024 disp. final 7 from 1 January 2025 | 9.5 + 9.5 % to EUR 6,000; 10.5 + 10.5 % to 50,000; 11.5 + 11.5 % to 200,000; 13.5 + 13.5 % to 300,000; 15 + 15 % above | the combined scale 19 / 21 / 23 / 27 / 30 %, recorded for tax years 2025–2026 and verified 2026-10-16; the personal and family minimum is not applied (the tax errs high); a year outside the table's years is labelled |
-| Foreign-tax credit | LIRPF art. 80 | the lesser of the tax paid abroad and the average effective rate (two decimals) on the income taxed abroad | applied to the year's foreign income |
+| Foreign-tax credit | LIRPF art. 80 | the lesser of the tax paid abroad and the average effective rate (two decimals) on the income taxed abroad | applied to the year's foreign income. On the live path the tax withheld on a dividend counts up to the treaty's rate (`withholding_at_source`), as the tax agency reads it; the High Court of Madrid has allowed all that was withheld (appeal 456/2023, tax year 2020), and a 2026 ruling of it on the same point was not read `[secondary ✓ 2027-01-01]`: [fiscal-impuestos.com](https://www.fiscal-impuestos.com/irpf-deduccion-doble-imposicion-internacional-dividendos-convenio). Of two readings the record takes the one that owes more |
 | Payment | LIRPF art. 97; Orden HAC/277/2026 art. 7.1 | the 2025 return is filed and its tax paid from 8 April to 30 June 2026; a 60 / 40 split defers 40 % to 5 November | a year's tax is paid in full on 30 June of the following year (the split is not used, so the payment is never later than the law allows) |
 | Fund switches | LIRPF art. 94.1.a | a switch between investment funds defers the gain, except for listed funds (ETFs) and when the proceeds are made available to the taxpayer | ETF switches are sales; a switch between unlisted funds is deferred only when `fund_switch_deferral_at_broker` is true, false until verified at IBKR |
 | A fund's income | LIRPF art. 94.1.a and b, 94.2.a | a member of a collective investment (an EU UCITS registered with the CNMV, art. 94.2.a) is taxed on the results the fund distributes, when distributed, and on the gain or loss when the units are transferred or redeemed | `retained_income.deferred: true`: income an accumulating class retains is taxed only within the gain on sale, so the vehicle selector's tax criterion prefers an accumulating class to a distributing one of the same exposure `[BOE ✓ 2026-10-22]` |
@@ -85,9 +85,9 @@ cloud, and BOE-A-2026-20823 is to be read before anyone acts on this.
 
 ## What is not modelled
 
-- Dividends, interest and withholding on the live path: the live lots take fills; income enters
-  the ledger once Session 7's cash classification feeds it (a follow-up).
-- Currency held before the bot's first fill and positions bought before it (no opening lots yet).
+- Tax kept abroad on interest, and on dividends of a country without a row above: the income counts
+  and nothing is credited.
+- Fees paid in a foreign currency, which leave its balance without closing a lot of it.
 - The personal and family minimum, regional deductions, and the part of the savings base that a
   negative general base could change.
 - Spanish withholding on account (19 %) on Spanish-paid income: IBKR is not a Spanish payer.

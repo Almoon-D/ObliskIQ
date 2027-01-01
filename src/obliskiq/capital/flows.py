@@ -8,7 +8,9 @@ classification of a broker cash change nothing explains (MASTER_PLAN §5.15).
   reservation planner raises the cash before the due date.
 * **A withdrawal** closes a reservation when the owner takes the money.
 * **A classification** explains a pending cash event (a dividend, interest, a fee, a deposit the
-  owner did not announce): reconciliation then counts it and lifts the freeze on new buys.
+  owner did not announce): reconciliation then counts it and lifts the freeze on new buys. Of a
+  dividend or of interest the owner may also say the day it was paid, the income before tax and the
+  tax its source kept (:meth:`CashLedger.terms`), which the tax record counts (``tax/entries.py``).
 
 Records are kept, never deleted: a flow the broker has not shown may be cancelled, one it shows
 reclassified (cancelled and replaced by the same amount under another kind), an open reservation
@@ -35,8 +37,10 @@ from ..domain.capital import (
     Withdrawal,
     WithdrawalReservation,
 )
+from ..domain.tax import IncomeTerms
 from ..errors import ObliskError, StoreError
 from ..store import capital as repo
+from ..store import tax_entries as entry_repo
 from ..store.db import Store
 from ..store.worker import StoreWorker
 from ..util.timeutil import utc_now
@@ -45,6 +49,9 @@ ZERO = Decimal(0)
 
 type RecordKind = Literal["reservation", "flow", "event"]
 type Classification = AdjustmentKind | Literal["deposit", "withdrawal"]
+
+#: What may carry the terms of an income: its day, its amount before tax and the tax kept of it.
+_INCOME = (AdjustmentKind.DIVIDEND, AdjustmentKind.INTEREST)
 
 #: The letter before each kind of record's number.
 PREFIXES: dict[str, RecordKind] = {"R": "reservation", "F": "flow", "E": "event"}
@@ -304,12 +311,13 @@ class CashLedger:
         actor: str,
         in_book: bool | None,
         note: str | None,
+        restated: bool = False,
     ) -> CashFlow:
-        """The flow that replaces ``flow`` under another classification or book (nothing is
-        written): the same amount, currency, day and broker match, recorded now. ``in_book``
-        ``None`` keeps the flow's book."""
+        """The flow that replaces ``flow`` under another classification or book, or the same with
+        other terms (``restated``); nothing is written. It keeps the amount, currency, day and
+        broker match and is recorded now. ``in_book`` ``None`` keeps the flow's book."""
         book = flow.in_book if in_book is None else in_book
-        if _classification_of(flow) == kind and book == flow.in_book:
+        if _classification_of(flow) == kind and book == flow.in_book and not restated:
             where = "in" if book else "outside"
             raise LedgerRefusal(f"flow F{flow.flow_id} is already a {kind} {where} the book")
         replaces = f"replaces F{flow.flow_id} ({_classification_of(flow)})"
@@ -325,26 +333,111 @@ class CashLedger:
         event_id = flow.event_id if isinstance(flow, Adjustment) else None
         return _explaining(flow.signed, kind, common, label=f"F{flow.flow_id}", event_id=event_id)
 
-    async def reclassify(self, flow: CashFlow, replacement: CashFlow) -> CashFlow:
-        """Cancel ``flow`` and record ``replacement``, together."""
-        if flow.flow_id is None:  # a stored flow always has one
-            raise LedgerRefusal("the flow has no id")
-        try:
-            return await self._worker.run(
-                repo.reclassify_flow, flow.flow_id, replacement, at=self._now()
+    def terms(
+        self,
+        flow: CashFlow,
+        *,
+        on: date | None,
+        gross: Decimal | None,
+        withheld: Decimal | None,
+        country: str | None,
+        seen: date,
+        known: IncomeTerms | None = None,
+    ) -> IncomeTerms | None:
+        """What the owner says of the income ``flow`` shows; ``None`` when they said nothing. What
+        they leave out is as in ``known``, what they said before, else worked out from the amount
+        the cash showed on ``seen``: that amount is what arrived after the tax, or the whole income
+        when the tax left the account on its own."""
+        said = any(one is not None for one in (on, gross, withheld, country))
+        income = isinstance(flow, Adjustment) and flow.category in _INCOME and flow.signed > ZERO
+        if not income:
+            if said:
+                raise LedgerRefusal(
+                    "a day, an amount before tax and a tax withheld are said of a dividend or of "
+                    "interest received"
+                )
+            return None
+        if not said:
+            return known
+        arrived = flow.signed
+        if gross is None and withheld is None and known is not None:
+            gross, withheld = known.gross, known.withheld
+        if gross is None:
+            gross = arrived + (withheld or ZERO)
+        elif withheld is None:
+            withheld = gross - arrived
+        kept = withheld or ZERO
+        source = country or (None if known is None else known.source_country)
+        if kept < ZERO or arrived not in (gross - kept, gross):
+            raise LedgerRefusal(
+                f"{gross} before tax less {kept} withheld is not the {arrived} {flow.currency} the "
+                "cash showed, and neither is the whole of it"
             )
+        if kept > ZERO and source is None:
+            raise LedgerRefusal("say which country kept the tax (--country, two letters: US)")
+        if on is not None and on > self._now().date():
+            raise LedgerRefusal("income is recorded once it is paid, not before")
+        try:
+            return IncomeTerms(
+                received_on=on or (seen if known is None else known.received_on),
+                gross=gross,
+                withheld=kept,
+                source_country=source,
+            )
+        except ValueError as exc:
+            raise LedgerRefusal(str(exc)) from None
+
+    async def known_terms(self, flow: CashFlow) -> IncomeTerms | None:
+        """What the owner said before of the income ``flow`` shows."""
+        said = await self._worker.run(entry_repo.income_terms)
+        return None if flow.flow_id is None else said.get(flow.flow_id)
+
+    async def seen_on(self, flow: CashFlow) -> date:
+        """The day the broker's cash first showed ``flow``, else its own day."""
+        event_id = flow.event_id if isinstance(flow, Adjustment) else None
+        event = None if event_id is None else await self._worker.run(repo.get_cash_event, event_id)
+        return flow.on if event is None else event.detected_at.date()
+
+    async def _write(
+        self, record: Callable[[Store], CashFlow], terms: IncomeTerms | None
+    ) -> CashFlow:
+        """Record a flow with its terms, together."""
+
+        def write(store: Store) -> CashFlow:
+            with store.transaction():
+                made = record(store)
+                if terms is not None:
+                    assert made.flow_id is not None  # the store has just given it one
+                    entry_repo.record_terms(store, made.flow_id, terms)
+                return made
+
+        try:
+            return await self._worker.run(write)
         except StoreError as exc:
             raise LedgerRefusal(str(exc)) from None
 
-    async def classify(self, event: CashEvent, flow: CashFlow, *, actor: str) -> CashFlow:
-        if event.event_id is None:  # a stored event always has one
+    async def reclassify(
+        self, flow: CashFlow, replacement: CashFlow, terms: IncomeTerms | None = None
+    ) -> CashFlow:
+        """Cancel ``flow`` and record ``replacement``, together."""
+        flow_id = flow.flow_id
+        if flow_id is None:  # a stored flow always has one
+            raise LedgerRefusal("the flow has no id")
+        at = self._now()
+        return await self._write(
+            lambda store: repo.reclassify_flow(store, flow_id, replacement, at=at), terms
+        )
+
+    async def classify(
+        self, event: CashEvent, flow: CashFlow, *, actor: str, terms: IncomeTerms | None = None
+    ) -> CashFlow:
+        event_id = event.event_id
+        if event_id is None:  # a stored event always has one
             raise LedgerRefusal("the cash event has no id")
-        try:
-            return await self._worker.run(
-                repo.classify_event, event.event_id, flow, at=self._now(), actor=actor
-            )
-        except StoreError as exc:
-            raise LedgerRefusal(str(exc)) from None
+        at = self._now()
+        return await self._write(
+            lambda store: repo.classify_event(store, event_id, flow, at=at, actor=actor), terms
+        )
 
     async def snapshot(self) -> LedgerSnapshot:
         return LedgerSnapshot(

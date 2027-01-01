@@ -1016,6 +1016,12 @@ engine and tax ledger that call them.
 - **The simulated book's lots** are worked out from its own fills whenever a decision asks, and saved
   nowhere: nothing is owed on them, but its trend brake, its withdrawals and its purchases then
   answer to the same rules as the broker's book (DECISIONS D247).
+- **What the account held before, and its income** (DECISIONS D249). On a real account the owner
+  enters what it held before the first trade (units, cost, day bought) and each stands as the
+  purchase it was. Dividends and interest count, before tax, in the year they were paid, and what
+  arrives in a foreign currency is a lot of it. Tax withheld on a dividend is credited up to the
+  rate the profile states for its country; without one nothing is credited, and the report says so.
+  Each entry works the record out again; a settled year whose tax changes is told to the owner.
 - **A split is no sale.** The lots go on the new shares with their dates and costs, and so do the
   windows of a loss that waits for its two months. The fraction of a share a reverse split leaves
   stays in the lots: the broker pays it in cash, and that is not among its trades (D233).

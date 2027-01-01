@@ -5132,3 +5132,20 @@ record to keep in step); taking a late fill as in or out of an accepted read (no
   a reserve just bought blocked every idea. Real money leaves it out, as D196 says.
 
 Rejected: tickers to CUSIPs through the SEC's fails-to-deliver files (US only); matching company names (noise words).
+
+## The live tax record before real money (2027-01-01)
+
+### D249 · The live tax record takes what the account held before and what it is paid (§5.16; closes the rest of D110)
+
+- **Entered by the owner, not read from IBKR.** The Web API gives a position's average cost, not its purchases, and
+  how it lists dividends was never observed. A wrong lot would move every sale after it, so nothing is guessed.
+- **One way in:** an opening lot or income, entered or cancelled, works the whole record out again, in its place among the
+  trades. Most are learned days late, and a second way for those on time would have to give the same answer.
+- **A real record is not worked out again if a trade it counted would stop counting;** a return may rest on it. A settled
+  year that changes is settled again and the owner told.
+- **Tax withheld is credited up to the treaty's rate, and only where the profile states one.** The tax agency reads it
+  so and a court has not (docs/knowledge/tax-es.md): the record takes the reading that owes more.
+- **Money out lowers nothing.** Margin interest is not deductible, and the bot pays none.
+
+Rejected: reading the lots from IBKR's average cost (one lot with no date breaks the order of sale and the two months);
+refusing what falls in a settled year (December's dividends are classified in January).

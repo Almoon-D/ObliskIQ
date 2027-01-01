@@ -160,6 +160,18 @@ Session 4c (D61). Entries before Session 13 are in `docs/archive/ROADMAP_LOG.md`
 
 ## Session log
 
+### The live tax record before real money (2027-01-01, v1.35.0)
+
+- **Landed (D249, migration 039):** opening lots for what the real account held before the bot's first trade, and dividends
+  and interest in the year they were paid, with the tax withheld abroad. Both are the owner's entries; each works the
+  record out again in its place among the trades.
+- **On paper** only the managed book's income counts, and opening lots are refused. The laptop's record is worked out
+  again once, at its first heartbeat, with the interest already classified there.
+- **Errs high by choice:** tax kept abroad is credited up to the rate the profile states (the United States' 15 % on
+  dividends) and not at all elsewhere.
+- **Deferred:** a fund held both by a capped book and by its owner in the same account, and the other treaties (Follow-ups).
+- **VERIFY-LIVE:** the first dividend and the first interest on the real account (the queue).
+
 ### Session 38 — An analyst's share reaches paper unaided (2027-01-01, v1.34.0)
 
 - **Measured:** the SEC's N-PORT set of 2026 Q3 states the ISIN of 92.4 % of the US names the screen ranks, 88.4 % of those
@@ -1538,6 +1550,7 @@ settles it.
 | The reserve's move from A to D50 on the machine: A's bond, inflation and emerging-market funds sold once and whole, the world fund kept, nothing bought before the owner resets the breakers, and the plan's `trend as of` instead of `untilted` (`VERIFY-LIVE(the reserve's move to D50)`, D234) | 40 | the first cycles after the update |
 | The morning of a split: when IBKR restates the daily history and moves the position, whether the quote before the open is of the new shares, that the GTC stop was cancelled, and whether the paper account goes through it at all (`VERIFY-LIVE(the quote and the daily history on the morning of a split)`, `VERIFY-LIVE(a protective stop on the morning of a split)`, D233) | 2026-12-25 | the first split of a share the bot holds; until then, `splits list` after a split of a collected one |
 | IBKR's daily history after a split of a collected instrument: the closes served again are on the new shares (IBKR's article says so for its trade history; unread on the Web API), the run says `restated` and the whole history is replaced (D231) | the data audit | the first split of a collected instrument |
+| The first dividend and the first interest on the real account: whether the cash shows them net of the tax withheld and on the day IBKR says it paid them, and that the year's report agrees with IBKR's own (`VERIFY-LIVE(the first income on the live account)`, D249) | the live tax record | the first income once the live account runs |
 | The live account's store in shadow: that its OAuth session records a re-login at each daily reset (the gate counts them), that reconciliation is green on an account with the owner's own positions, and that no order is sent (`VERIFY-LIVE(the live account in shadow)`, D246) | the live store | the owner's order to prepare the live account |
 
 ## Follow-ups
@@ -1631,8 +1644,7 @@ settles it.
   migration and an owner-facing choice.
 - **What a test costs the book (D220):** the shares the owner's round trips buy and sell count in it: about
   EUR 12 of commissions on 2026-12-07.
-- **Dividends and prices in pence (D230):** the live tax ledger takes fills only, so dividends and interest are
-  not in its year; and a London line quoted in pence would be read as pounds (none is pinned).
+- **Prices in pence (D230):** a London line quoted in pence would be read as pounds (none is pinned).
 - **Retired sessions (D212):** a line below that names Session 15, 16, 24 or 26 waits for nothing;
   it is read only if a new hypothesis brings that work back.
 - **The sale's spread (D224):** the gate prices the sale with the spread read at the purchase, and one
@@ -1787,10 +1799,12 @@ settles it.
   prices them now (D97). A change applies only to pre-registrations written after it.
 - Tax: apply the personal and family minimum to the savings base if the owner's general base
   leaves part of it unused (the engine errs high without it). No session holds it yet.
-- Tax on the live path (D110): dividends, interest and withholding enter the tax ledger from the
-  cash-flow ledger's classified adjustments; opening lots for holdings and currency the account
-  held before the bot's first fill (entered by hand with their cost and date), so the hooks
-  answer for them; a session before the live account (Session 18 at the latest).
+- Tax on the live path (D249): with a capped book on an account that already holds the same fund, the
+  lots are more than the book's units and the hooks do not answer for it (they fail closed: its tax is
+  unknown, not wrong). To answer, `TaxHooks.basis` takes the units asked about, first bought first.
+- Withholding (D249): the profile states one country's rate, the United States'. Each other treaty is
+  read in the BOE before its row is added; until then the tax kept there is not credited and the
+  estimate errs high.
 - Session 15: `StrategyValue` for the satellite (probes, pending catalysts, exits it makes
   anyway); Session 17 for the decision layer (D108). The core's is D146.
 - When IBKR's pacing binds (the first weeks of `serve` show it): the gate reads the live orders and

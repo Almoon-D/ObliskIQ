@@ -573,6 +573,21 @@ class Jobs:
                 ),
                 HEARTBEAT,
             )
+        for year in outcome.changed_years:
+            self._reporter.push(
+                Alert(
+                    "tax.year_changed",
+                    f"tax.year_changed:{year.tax_year}",
+                    f"the tax of {year.tax_year}, already settled, was worked out again with what "
+                    f"was learned since: {year.before:.2f} before, {year.after:.2f} now "
+                    f"(`obliskiq tax report --year {year.tax_year}`)",
+                    Severity.WARNING,
+                    at,
+                    condition=False,
+                    facts={"year": str(year.tax_year)},
+                ),
+                HEARTBEAT,
+            )
         if outcome.waiting is not None:
             self._reporter.push(
                 Alert(

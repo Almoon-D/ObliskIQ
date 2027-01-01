@@ -30,6 +30,7 @@ from ..domain.tax import (
 from ..errors import StoreError
 from .db import Store
 from .mappers import date_text, read_date, read_stamp, stamp_text
+from .tax_entries import TakenEntry, replace_entries
 
 type FillOutcome = Literal["applied", "held", "incomplete", "outside"]
 
@@ -234,13 +235,15 @@ def record_tax_rebuild(
     fills: Sequence[tuple[TakenFill, Sequence[Realisation]]],
     *,
     changes: Sequence[int],
+    entries: Sequence[TakenEntry],
     state: TaxState,
     at: datetime,
     actor: str,
     reason: str,
 ) -> None:
     """Replace the whole record with one worked out again: the state, what became of every fill,
-    the realisations they made and the ``changes`` of shares it took, in one transaction."""
+    the realisations they made, the ``changes`` of shares and the opening lots and income it took,
+    in one transaction."""
     with store.transaction():
         store.execute(
             "INSERT INTO tax_rebuilds (at, actor, reason, realisations_through) "
@@ -253,6 +256,7 @@ def record_tax_rebuild(
         store.execute("DELETE FROM tax_share_changes")
         for change_id in changes:
             _insert_taken_change(store, change_id, at)
+        replace_entries(store, entries)
         _save_state(store, state, saved_at=at)
 
 

@@ -45,6 +45,7 @@ from obliskiq.store import capital as capital_repo
 from obliskiq.store import lots as lots_repo
 from obliskiq.store import open_store
 from obliskiq.store import orders as orders_repo
+from obliskiq.store import tax_entries as entry_repo
 
 D = Decimal
 IBGM = "43614383"
@@ -602,3 +603,165 @@ def test_a_report_over_lots_no_tax_facts_describe_cannot_be_made(
     assert status == EXIT_INVALID
     assert "the report cannot be made" in out
     assert "no tax facts describe" in out
+
+
+# ── income for the tax record ──
+
+
+def _shown(store: Any, currency: str, amount: str) -> None:
+    capital_repo.note_unexplained(store, currency, D(amount), at=datetime.now(UTC))
+
+
+def test_a_dividend_says_its_tax_and_the_report_shows_it(data_dir: Path, store: Any) -> None:
+    _shown(store, "EUR", "85")
+    day = _today() - timedelta(days=3)
+    classify = (
+        "cash", "classify", "E1", "dividend", "--in-book", "--paid-on", day.isoformat(),
+        "--withheld", "15", "--country", "US",
+    )  # fmt: skip
+    status, out = _run(*classify)
+    assert status == EXIT_INVALID
+    said = f"for the tax record: 100 EUR before tax, of which US kept 15, paid on {day.isoformat()}"
+    assert said in out
+    assert entry_repo.income_terms(store) == {}
+    assert _run(*classify, "--confirm")[0] == EXIT_OK
+    assert entry_repo.income_terms(store)[1].gross == D(100)
+    status, out = _run("tax", "report", "--year", str(day.year))
+    assert status == EXIT_OK
+    assert out.splitlines()[1] == (
+        f"income_not_counted,F1 dividend (EUR),,,{day.isoformat()},,,,,,,,"
+        "the next heartbeat counts it"
+    )
+    income = entry_repo.CountedIncome(day, D(100), D(15), D(15), "US")
+    taken = entry_repo.TakenEntry("flow", 1, "applied", "counted", datetime.now(UTC), income)
+    entry_repo.replace_entries(store, [taken])
+    row = _run("tax", "report", "--year", str(day.year))[1].splitlines()[1]
+    assert row == (
+        f"income,F1 dividend (EUR),,,{day.isoformat()},,,100,,,,100,"
+        '"withheld 15, credited 15; counted"'
+    )
+    # Another year's report does not list it.
+    assert len(_run("tax", "report", "--year", str(day.year - 2))[1].splitlines()) == 2
+
+
+def test_the_terms_of_an_income_are_corrected_and_kept(data_dir: Path, store: Any) -> None:
+    _shown(store, "USD", "85")
+    assert _run("cash", "classify", "E1", "dividend", "--in-book", "--confirm")[0] == EXIT_OK
+    assert entry_repo.income_terms(store) == {}
+    corrected = ("cash", "reclassify", "F1", "dividend", "--gross", "100", "--country", "US")
+    assert _run(*corrected, "--confirm")[0] == EXIT_OK
+    said = entry_repo.income_terms(store)[2]
+    assert (said.gross, said.withheld, said.source_country) == (D(100), D(15), "US")
+    assert said.received_on == _today()
+    # The day alone is corrected, and the rest stays; so it does when only the book changes.
+    day = _today() - timedelta(days=2)
+    again = ("cash", "reclassify", "F2", "dividend", "--paid-on", day.isoformat(), "--confirm")
+    assert _run(*again)[0] == EXIT_OK
+    assert _run("cash", "reclassify", "F3", "dividend", "--outside-book", "--confirm")[0] == EXIT_OK
+    terms = entry_repo.income_terms(store)
+    assert terms[4] == terms[3] == said.model_copy(update={"received_on": day})
+    # A flow that is no longer income keeps none.
+    assert _run("cash", "reclassify", "F4", "deposit", "--confirm")[0] == EXIT_OK
+    assert sorted(entry_repo.income_terms(store)) == [2, 3, 4]
+
+
+@pytest.mark.parametrize(
+    ("kind", "amount", "said", "why"),
+    [
+        ("fee", "-2", ("--gross", "3"), "are said of a dividend or of interest received"),
+        ("interest", "-2", ("--gross", "3"), "are said of a dividend or of interest received"),
+        ("deposit", "85", ("--country", "US"), "are said of a dividend or of interest received"),
+        ("dividend", "85", ("--gross", "80"), "80 before tax less -5 withheld is not the 85"),
+        ("dividend", "85", ("--gross", "100", "--withheld", "10"), "neither is the whole of it"),
+        ("dividend", "85", ("--withheld", "15"), "say which country kept the tax"),
+        ("dividend", "85", ("--withheld", "15", "--country", "usa"), "country"),
+        ("dividend", "85", ("--paid-on", "2999-01-01"), "once it is paid, not before"),
+        ("dividend", "85", ("--gross", "a lot"), "is not an amount"),
+    ],
+)
+def test_terms_that_do_not_square_with_the_cash_are_refused(
+    data_dir: Path, store: Any, kind: str, amount: str, said: tuple[str, ...], why: str
+) -> None:
+    _shown(store, "EUR", amount)
+    status, out = _run("cash", "classify", "E1", kind, "--in-book", *said, "--confirm")
+    assert (status, out.startswith("refused: "), why in out) == (EXIT_INVALID, True, True), out
+    assert capital_repo.cash_flows(store) == []
+
+
+# ── opening lots ──
+
+OPENING = (
+    "tax", "opening", "add", "--conid", IBGM, "--quantity", "20", "--cost", "1800", "--bought",
+    "2024-06-03", "--note", "statement of 2024",
+)  # fmt: skip
+
+
+def test_an_opening_lot_is_shown_then_recorded_listed_and_cancelled(
+    data_dir: Path, store: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("OBLISK_IBKR_PROFILE", "live")
+    _fill(store, "x1", at=datetime(2026, 6, 1, tzinfo=UTC))
+    status, out = _run(*OPENING)
+    assert status == EXIT_INVALID
+    lines = out.splitlines()
+    assert lines[0] == (f"L (new) {IBGM}: 20 bought 2024-06-03 for 1800.00 (statement of 2024)")
+    assert "  gains of 2026: 0.00 -> 149.00" in lines  # 2 sold at 165 less 1, bought at 90
+    assert f"  lot made: {IBGM}: 18 bought 2024-06-03 for 1620.00" in lines
+    assert entry_repo.openings(store) == []
+    status, out = _run(*OPENING, "--confirm")
+    assert (status, out.splitlines()[-1]) == (
+        EXIT_OK, "recorded as L1; the next heartbeat counts it",
+    )  # fmt: skip
+    status, out = _run("tax", "opening", "list")
+    assert out.splitlines() == [
+        "opening lots (1):",
+        f"  L1 {IBGM}: 20 bought 2024-06-03 for 1800.00 (statement of 2024)",
+    ]
+    status, out = _run("tax", "opening", "cancel", "1")
+    assert (status, "cancel L1" in out) == (EXIT_INVALID, True)
+    assert _run("tax", "opening", "cancel", "1", "--confirm")[0] == EXIT_OK
+    status, out = _run("tax", "opening", "list")
+    assert out.splitlines()[0] == "opening lots (0):"
+    assert out.splitlines()[1].endswith(", cancelled")
+    status, out = _run("tax", "opening", "cancel", "1", "--confirm")
+    assert (status, "no opening lot L1, or it is cancelled" in out) == (EXIT_INVALID, True)
+
+
+@pytest.mark.parametrize(
+    ("profile", "changed", "why"),
+    [
+        ("paper", {}, "opening lots are the real account's"),
+        ("live", {"--conid": "999999"}, "which no tax facts describe"),
+        ("live", {"--quantity": "0"}, "greater than 0"),
+        ("live", {"--quantity": "some"}, "is not an amount"),
+        ("live", {"--bought": "2999-01-01"}, "bought before it is entered"),
+    ],
+)
+def test_an_opening_lot_that_cannot_be_counted_is_refused(
+    data_dir: Path,
+    store: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    profile: str,
+    changed: dict[str, str],
+    why: str,
+) -> None:
+    monkeypatch.setenv("OBLISK_IBKR_PROFILE", profile)
+    argv = list(OPENING)
+    for option, value in changed.items():
+        argv[argv.index(option) + 1] = value
+    status, out = _run(*argv, "--confirm")
+    assert (status, "refused: " in out, why in out) == (EXIT_INVALID, True, True), out
+    assert entry_repo.openings(store) == []
+
+
+def test_dollars_are_an_opening_lot_and_euros_are_not(
+    data_dir: Path, store: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("OBLISK_IBKR_PROFILE", "live")
+    dollars = list(OPENING)
+    dollars[3:5] = ["--currency", "USD"]
+    assert _run(*dollars, "--confirm")[0] == EXIT_OK
+    assert [one.security for one in entry_repo.openings(store)] == ["CCY:USD"]
+    dollars[4] = "EUR"
+    status, out = _run(*dollars, "--confirm")
+    assert (status, "EUR is the account's own currency" in out) == (EXIT_INVALID, True)

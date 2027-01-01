@@ -152,6 +152,21 @@ uv run obliskiq --env-file live.env promotion status         # what real money s
 uv run obliskiq live evidence --to ~/obliskiq-live           # on the paper account's settings: read its record again
 ```
 
+**What the account already holds.** Before its first trade, enter each purchase of a fund, share or
+foreign currency the bot may also trade, or the tax record will not know what it cost. The figures are in
+IBKR's statement: units as the account shows them today, what they cost in euros with fees, the day:
+
+```
+uv run obliskiq --env-file live.env tax opening add --conid 78999785 --quantity 20 --cost 1800 \
+    --bought 2024-06-03 --note "statement of 2024"           # without --confirm it only shows the effect
+uv run obliskiq --env-file live.env tax opening add --currency USD --quantity 500 --cost 460 \
+    --bought 2025-02-03 --note "statement of 2025" --confirm
+uv run obliskiq --env-file live.env tax opening list         # and `tax opening cancel <number>`
+```
+
+To correct one, enter the right one and then cancel the wrong one: once something was sold, the record
+refuses to be left without what was sold.
+
 Real money needs the paper account's record passed and read in the last 30 days, five clean trading
 days of shadow on the live account and a named capital that opens one normal idea. An upgrade to
 live-small or live is refused unless `promotion status` passes for that level and the profile is
@@ -290,6 +305,7 @@ uv run obliskiq questions list                          # what the bot needs you
 uv run obliskiq questions answer 3 postpone             # by its deadline, or the default applies
 uv run obliskiq holdings external add --broker DEGIRO --symbol VWCE --quantity 10 \
     --currency EUR --value 1100                         # a holding at a broker with no API
+uv run obliskiq cash classify E4 dividend --in-book --withheld 1.50 --country US   # with the tax kept at source
 uv run obliskiq tax report --year 2026 --out tax-2026.csv   # not tax advice
 uv run obliskiq tax rebuild --reason "trades of a test"  # a paper account's record, worked out again
 ```
@@ -298,6 +314,13 @@ The tax record of a real account counts every trade in it, yours included, becau
 does not see what you hold at other brokers. That of a paper account counts the bot's trades alone.
 `tax rebuild` works a paper record out again from the recorded trades and shows what would change; it
 refuses a real one.
+
+Dividends and interest count in the tax record once classified. Without more, the amount that arrived is
+the income and its day the one the cash showed it. If the source kept tax, say how much (`--withheld`, or
+`--gross` for the amount before tax) and which country (`--country US`); if it was paid another day,
+`--paid-on 2026-12-30`. IBKR's activity statement has all three. `cash reclassify` with the same words
+corrects one already recorded. Interest you pay, and tax kept in a charge of its own, lower nothing: the
+report lists them as not counted.
 
 `cash classify` asks whose money it is when the bot manages a capped book. `--outside-book`:
 interest on the account's own cash, or a dividend or fee of something the bot does not hold.

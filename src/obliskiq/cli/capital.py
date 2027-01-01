@@ -1,15 +1,17 @@
-"""``obliskiq cash``, ``questions``, ``holdings external``, ``tax report``, ``tax rebuild`` and
-``capital viability`` (``cli/viability.py``).
+"""``obliskiq cash``, ``questions``, ``holdings external``, ``tax report``, ``tax rebuild``, ``tax
+opening`` and ``capital viability`` (``cli/viability.py``).
 
 The owner's cash flows (MASTER_PLAN §5.15): ``cash deposit`` records money added, ``cash reserve``
 a dated withdrawal (investable capital drops at once and the reservation planner raises the
 cash), ``cash withdrawn`` the money taken, ``cash cancel`` a reservation or a flow the broker has
-not shown, ``cash classify`` a broker cash change nothing explains, ``cash list`` all of them.
+not shown, ``cash classify`` a broker cash change nothing explains (of a dividend or interest, also
+the day, the amount before tax and the tax withheld), ``cash list`` all of them.
 Every command that records something first echoes what it would do and records nothing without
 ``--confirm``. ``questions list|answer`` are the owner questions the planner asks; ``holdings
 external add|list|remove`` the holdings kept at brokers with no readable API (lite's
 external_positions); ``tax report`` the year's realised results and deferred losses as CSV; ``tax
-rebuild`` works a paper account's tax record out again. None opens a brokerage session, so all are
+rebuild`` works a paper account's tax record out again; ``tax opening add|cancel|list`` what a real
+account held before the bot's first trade. None opens a brokerage session, so all are
 safe beside a running service but ``tax rebuild --confirm``, which needs it stopped.
 
 SPDX-License-Identifier: AGPL-3.0-or-later
@@ -37,7 +39,7 @@ from ..domain.capital import (
     QuestionState,
     ReservationState,
 )
-from ..domain.tax import TaxLot
+from ..domain.tax import IncomeTerms, OpeningLot, TaxLot
 from ..errors import ObliskError
 from ..execution.instruments import UniverseDirectory, describe_pinned
 from ..jurisdiction import TAX_POLICIES
@@ -45,10 +47,13 @@ from ..orchestration.lock import ServiceLock
 from ..store import capital as capital_repo
 from ..store import lots as lots_repo
 from ..store import open_store
+from ..store import tax_entries as entry_repo
 from ..store import theses as thesis_repo
+from ..store.db import Store
 from ..store.worker import StoreWorker
 from ..tax.book import Rebuild, TaxBook, universe_tax_facts
-from ..tax.report import annual_csv, year_bounds
+from ..tax.report import IncomeRow, annual_csv, year_bounds
+from ..util.timeutil import utc_now
 from .viability import add_viability_command
 
 if TYPE_CHECKING:
@@ -240,6 +245,44 @@ def _whose_cash(event: CashEvent) -> str:
     )
 
 
+def _says_terms(args: argparse.Namespace) -> bool:
+    said = (args.paid_on, args.gross, args.withheld, args.country)
+    return any(one is not None for one in said)
+
+
+def _terms(
+    ledger: CashLedger,
+    flow: CashFlow,
+    args: argparse.Namespace,
+    *,
+    seen: date,
+    known: IncomeTerms | None = None,
+) -> IncomeTerms | None:
+    """What the command says of the income ``flow`` shows, for the tax record."""
+    return ledger.terms(
+        flow,
+        on=args.paid_on,
+        gross=None if args.gross is None else _amount(args.gross),
+        withheld=None if args.withheld is None else _amount(args.withheld),
+        country=args.country,
+        seen=seen,
+        known=known,
+    )
+
+
+def _print_terms(flow: CashFlow, terms: IncomeTerms | None, out: TextIO) -> None:
+    if terms is None:
+        return
+    kept = (
+        f", of which {terms.source_country} kept {terms.withheld}" if terms.withheld > ZERO else ""
+    )
+    print(
+        f"for the tax record: {terms.gross} {flow.currency} before tax{kept}, paid on "
+        f"{terms.received_on.isoformat()}",
+        file=out,
+    )
+
+
 def _cash_classify(loaded: Loaded, out: TextIO) -> int:
     args = loaded.args
 
@@ -258,6 +301,7 @@ def _cash_classify(loaded: Loaded, out: TextIO) -> int:
         flow = ledger.classification(
             event, classification, actor=OWNER_ACTOR, in_book=not args.outside_book, note=args.note
         )
+        terms = _terms(ledger, flow, args, seen=event.detected_at.date())
         effect = (
             f"; the managed book's cash changes by {flow.signed:+} {flow.currency}"
             if capped and flow.in_book
@@ -269,9 +313,10 @@ def _cash_classify(loaded: Loaded, out: TextIO) -> int:
             "buys at the next reconciliation",
             file=out,
         )
+        _print_terms(flow, terms, out)
         if not args.confirm:
             return _unconfirmed(out)
-        made = await ledger.classify(event, flow, actor=OWNER_ACTOR)
+        made = await ledger.classify(event, flow, actor=OWNER_ACTOR, terms=terms)
         print(f"recorded F{made.flow_id}; E{number} is classified", file=out)
         return EXIT_OK
 
@@ -296,15 +341,24 @@ def _cash_reclassify(loaded: Loaded, out: TextIO) -> int:
             actor=OWNER_ACTOR,
             in_book=False if args.outside_book else True if args.in_book else None,
             note=args.note,
+            restated=_says_terms(args),
+        )
+        terms = _terms(
+            ledger,
+            replacement,
+            args,
+            seen=await ledger.seen_on(flow),
+            known=await ledger.known_terms(flow),
         )
         print(
             f"reclassify {_describe_flow(flow)} as a {args.kind}: it is cancelled and replaced "
             f"by {_describe_flow(replacement)}",
             file=out,
         )
+        _print_terms(replacement, terms, out)
         if not args.confirm:
             return _unconfirmed(out)
-        made = await ledger.reclassify(flow, replacement)
+        made = await ledger.reclassify(flow, replacement, terms)
         print(f"F{number} cancelled; recorded F{made.flow_id}", file=out)
         return EXIT_OK
 
@@ -490,6 +544,21 @@ async def _tax_book(loaded: Loaded, worker: StoreWorker) -> TaxBook:
     )
 
 
+def _income_rows(store: Store, year: int) -> list[IncomeRow]:
+    """The income of ``year`` the cash showed, each with what the saved record made of it."""
+    taken = {one.entry_id: one for one in entry_repo.taken_entries(store) if one.entry == "flow"}
+    return [
+        IncomeRow(
+            label=f"F{item.flow_id} {item.flow.category.value} ({item.flow.currency})",
+            received_on=item.received_on,
+            income=None if (one := taken.get(item.flow_id)) is None else one.income,
+            detail="the next heartbeat counts it" if one is None else one.detail,
+        )
+        for item in entry_repo.income_flows(store)
+        if item.received_on.year == year
+    ]
+
+
 def _tax_report(loaded: Loaded, out: TextIO) -> int:
     settings = loaded.config.settings
     year: int = loaded.args.year
@@ -519,6 +588,7 @@ def _tax_report(loaded: Loaded, out: TextIO) -> int:
             summary=summary,
             settled=year in settled,
             identities=identities,
+            income=await worker.run(_income_rows, year),
         )
 
     try:
@@ -545,14 +615,20 @@ def _lot_line(lot: TaxLot) -> str:
 
 def _rebuild_lines(made: Rebuild) -> list[str]:
     """What the record says now and what it would say, where the two differ."""
-    lines = ["the tax record worked out again from every recorded fill, now -> after:"]
+    lines = ["the tax record worked out again from everything recorded, now -> after:"]
     for outcome in sorted({*made.outcomes_before, *made.outcomes_after}):
         now, after = made.outcomes_before.get(outcome, 0), made.outcomes_after.get(outcome, 0)
         lines.append(f"  fills {outcome}: {now} -> {after}")
-    gains = [{y.tax_year: y.gains for y in s.ledger.years} for s in (made.before, made.after)]
-    for year in sorted({*gains[0], *gains[1]}):
-        was, would = (found.get(year, ZERO) for found in gains)
-        lines.append(f"  gains of {year}: {was:.2f} -> {would:.2f}")
+    years = [
+        {y.tax_year: (y.gains, y.income) for y in s.ledger.years} for s in (made.before, made.after)
+    ]
+    for year in sorted({*years[0], *years[1]}):
+        was, would = (found.get(year, (ZERO, ZERO)) for found in years)
+        lines += [
+            f"  {what} of {year}: {now:.2f} -> {after:.2f}"
+            for what, now, after in zip(("gains", "income"), was, would, strict=True)
+            if what == "gains" or now or after
+        ]
     held = [Counter(map(_lot_line, state.lots)) for state in (made.before, made.after)]
     lines += [f"  lot dropped: {line}" for line in (held[0] - held[1]).elements()]
     lines += [f"  lot made: {line}" for line in (held[1] - held[0]).elements()]
@@ -586,6 +662,100 @@ def _tax_rebuild(loaded: Loaded, out: TextIO) -> int:
         return EXIT_INVALID
 
 
+# ── what the account held before the bot ──
+
+
+def _opening_line(lot: OpeningLot) -> str:
+    return (
+        f"L{lot.opening_id or ' (new)'} {lot.security}: {lot.quantity:f} bought "
+        f"{lot.acquired_on.isoformat()} for {lot.cost:.2f} ({lot.note})"
+    )
+
+
+def _openings_changed(
+    loaded: Loaded,
+    out: TextIO,
+    change: Callable[[list[OpeningLot]], tuple[list[OpeningLot], str]],
+    write: Callable[[Store], str],
+) -> int:
+    """Show what ``change`` to the opening lots makes of the record; with ``--confirm``,
+    ``write`` it. The next heartbeat works the record out with it."""
+
+    async def work(worker: StoreWorker) -> int:
+        book = await _tax_book(loaded, worker)
+        entered = await worker.run(entry_repo.openings)
+        after, described = change([one for one in entered if one.cancelled_at is None])
+        print(described, file=out)
+        print("\n".join(_rebuild_lines(await book.with_openings(after))), file=out)
+        if not loaded.args.confirm:
+            return _unconfirmed(out)
+        print(await worker.run(write), file=out)
+        return EXIT_OK
+
+    try:
+        return _run(loaded, work)
+    except (ObliskError, ValueError) as exc:
+        print(f"refused: {exc}", file=out)
+        return EXIT_INVALID
+
+
+def _opening_add(loaded: Loaded, out: TextIO) -> int:
+    args = loaded.args
+    base = loaded.config.settings.account.base_currency
+    if args.currency == base:
+        print(f"refused: {base} is the account's own currency: it has no lots", file=out)
+        return EXIT_INVALID
+    try:
+        opening = OpeningLot(
+            security=str(args.conid) if args.currency is None else f"CCY:{args.currency}",
+            acquired_on=args.bought,
+            quantity=_amount(args.quantity),
+            cost=_amount(args.cost),
+            entered_at=utc_now(),
+            entered_by=OWNER_ACTOR,
+            note=args.note,
+        )
+    except (LedgerRefusal, ValueError) as exc:
+        print(f"refused: {exc}", file=out)
+        return EXIT_INVALID
+
+    def write(store: Store) -> str:
+        made = entry_repo.add_opening(store, opening)
+        return f"recorded as L{made.opening_id}; the next heartbeat counts it"
+
+    return _openings_changed(
+        loaded, out, lambda held: ([*held, opening], _opening_line(opening)), write
+    )
+
+
+def _opening_cancel(loaded: Loaded, out: TextIO) -> int:
+    number: int = loaded.args.number
+
+    def without(held: list[OpeningLot]) -> tuple[list[OpeningLot], str]:
+        found = next((one for one in held if one.opening_id == number), None)
+        if found is None:
+            raise LedgerRefusal(f"there is no opening lot L{number}, or it is cancelled")
+        return [one for one in held if one is not found], f"cancel {_opening_line(found)}"
+
+    def write(store: Store) -> str:
+        entry_repo.cancel_opening(store, number, at=utc_now())
+        return f"L{number} cancelled; the next heartbeat leaves it out"
+
+    return _openings_changed(loaded, out, without, write)
+
+
+def _opening_list(loaded: Loaded, out: TextIO) -> int:
+    async def work(worker: StoreWorker) -> int:
+        entered = await worker.run(entry_repo.openings)
+        print(f"opening lots ({sum(one.cancelled_at is None for one in entered)}):", file=out)
+        for one in entered:
+            state = "" if one.cancelled_at is None else ", cancelled"
+            print(f"  {_opening_line(one)}{state}", file=out)
+        return EXIT_OK
+
+    return _run(loaded, work)
+
+
 # ── the parser ──
 
 
@@ -598,6 +768,17 @@ def add_capital_commands(commands: argparse._SubParsersAction[argparse.ArgumentP
         parser.add_argument(
             "--confirm", action="store_true", help="record it: without it nothing is recorded"
         )
+
+    def income(parser: argparse.ArgumentParser) -> None:
+        """What a dividend or interest may say beyond its amount, for the tax record."""
+        parser.add_argument(
+            "--paid-on",
+            type=date.fromisoformat,
+            help="a dividend or interest: the day it was paid (default: when the cash showed it)",
+        )
+        parser.add_argument("--gross", help="a dividend or interest: the amount before tax")
+        parser.add_argument("--withheld", help="a dividend or interest: the tax kept at source")
+        parser.add_argument("--country", help="the country that kept it, two letters such as US")
 
     deposit = actions.add_parser("deposit", help="money you added to the account")
     deposit.add_argument("amount", help="the amount, such as 1237.57")
@@ -643,6 +824,7 @@ def add_capital_commands(commands: argparse._SubParsersAction[argparse.ArgumentP
         help="it belongs to the managed book (a dividend of something the bot holds); a capped "
         "book needs one of the two",
     )
+    income(classify)
     classify.add_argument("--note", help="anything worth recording")
     confirm(classify)
     classify.set_defaults(handler=_cash_classify)
@@ -657,6 +839,7 @@ def add_capital_commands(commands: argparse._SubParsersAction[argparse.ArgumentP
         "--outside-book", action="store_true", help="it does not belong to the managed book"
     )
     book.add_argument("--in-book", action="store_true", help="it belongs to the managed book")
+    income(reclassify)
     reclassify.add_argument("--note", help="anything worth recording")
     confirm(reclassify)
     reclassify.set_defaults(handler=_cash_reclassify)
@@ -690,6 +873,35 @@ def add_capital_commands(commands: argparse._SubParsersAction[argparse.ArgumentP
     rebuild.add_argument("--reason", required=True, help="why, for the record")
     confirm(rebuild)
     rebuild.set_defaults(handler=_tax_rebuild)
+    opening = tax_actions.add_parser(
+        "opening", help="what the real account held before the bot's first trade"
+    )
+    opening_actions = opening.add_subparsers(dest="opening_action", required=True, metavar="ACTION")
+    add = opening_actions.add_parser("add", help="enter one purchase of what the account held")
+    what = add.add_mutually_exclusive_group(required=True)
+    what.add_argument("--conid", type=int, help="the security, by IBKR's contract number")
+    what.add_argument("--currency", help="or a foreign currency, such as USD")
+    add.add_argument("--quantity", required=True, help="units, as the account shows them today")
+    add.add_argument(
+        "--cost", required=True, help="what they cost in all, in the base currency, fees included"
+    )
+    add.add_argument(
+        "--bought", type=date.fromisoformat, required=True, help="the day they were bought"
+    )
+    add.add_argument("--note", required=True, help="where the figures come from, for the record")
+    confirm(add)
+    add.set_defaults(handler=_opening_add)
+    drop = opening_actions.add_parser(
+        "cancel",
+        help="take back an entry made by mistake (enter the right one first when a sale the record "
+        "counts rests on it)",
+    )
+    drop.add_argument("number", type=int, help="its number (`tax opening list`)")
+    confirm(drop)
+    drop.set_defaults(handler=_opening_cancel)
+    opening_actions.add_parser("list", help="every entry, the cancelled ones marked").set_defaults(
+        handler=_opening_list
+    )
 
 
 def add_external_commands(

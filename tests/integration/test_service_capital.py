@@ -37,6 +37,7 @@ from obliskiq.store import capital as capital_repo
 from obliskiq.store import lots as lots_repo
 from obliskiq.store import orders as repo
 from obliskiq.store import runs as run_repo
+from obliskiq.tax.book import CatchUp, TaxBook, YearChange
 
 D = Decimal
 #: The satellite's stand-in thesis: iShares STOXX Europe 600 Banks on Xetra, in euros.
@@ -233,6 +234,27 @@ async def test_many_fills_it_cannot_account_for_are_one_message(make: Any) -> No
     s.clock.wall.now = at + timedelta(minutes=10)
     await s.service.jobs.heartbeat()
     assert len(s.notifier.alerts("tax.incomplete")) == 1
+
+
+async def test_a_settled_year_whose_tax_changed_is_told_once(
+    make: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    s = await make(paper=True)
+    passes = [CatchUp(changed_years=[YearChange(2025, D(19), D("28.5"))]), CatchUp()]
+
+    async def catch_up(_: TaxBook) -> CatchUp:
+        return passes.pop(0)
+
+    monkeypatch.setattr(TaxBook, "catch_up", catch_up)
+    for minutes in (5, 10):
+        s.clock.wall.now = EUROPE_CYCLE + timedelta(minutes=minutes)
+        await s.service.jobs.heartbeat()
+    (alert,) = s.notifier.alerts("tax.year_changed")
+    assert "19.00 before, 28.50 now" in alert
+    (told,) = s.notifier.heard("ObliskIQ alert: tax.year_changed")
+    assert told is not None
+    assert told.subject == "⚠️ Cambian tus impuestos de 2025"
+    assert "obliskiq tax report --year 2025" in told.body
 
 
 async def test_trades_the_bot_did_not_make_stay_out_of_its_paper_record(make: Any) -> None:

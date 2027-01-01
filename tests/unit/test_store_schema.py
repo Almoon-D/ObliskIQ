@@ -445,6 +445,18 @@ SHAPE = {
     "filed_isins": (
         "data_set:TEXT!*, ticker:TEXT!*, currency:TEXT!*, isin:TEXT!*, filers:INTEGER!"
     ),
+    # 039_tax_entries
+    "tax_openings": (
+        "opening_id:INTEGER*, security:TEXT!, acquired_on:TEXT!, quantity:TEXT!, cost:TEXT!, "
+        "entered_at:TEXT!, entered_by:TEXT!, note:TEXT!, cancelled_at:TEXT"
+    ),
+    "flow_income": (
+        "flow_id:INTEGER*, received_on:TEXT!, gross:TEXT!, withheld:TEXT!, source_country:TEXT"
+    ),
+    "tax_entries": (
+        "entry:TEXT!*, entry_id:INTEGER!*, outcome:TEXT!, detail:TEXT!, received_on:TEXT, "
+        "gross:TEXT, withheld:TEXT, credited:TEXT, source_country:TEXT, taken_at:TEXT!"
+    ),
     # 020_stock_incorporations
     "stock_incorporations": "cik:INTEGER*, code:TEXT, known_at:TEXT!",
     # 021_idea_ledger
