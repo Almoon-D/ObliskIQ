@@ -239,6 +239,20 @@ async def test_failed_cycles_stand_the_mode_down_through_the_file_when_the_store
         await s.service._after_cycle("error")
     assert len(s.notifier.alerts("service.downgraded")) == 1
 
+    # The heartbeats go on trying: the audit gets its row once the store takes it, and only one.
+    before = len(await s.rig.store(orders_repo.mode_changes))
+    monkeypatch.setattr(s.path.modes, "record_forced", refused)
+    await s.service._beat()
+    assert len(await s.rig.store(orders_repo.mode_changes)) == before
+    monkeypatch.undo()
+    for _ in range(2):
+        await s.service._beat()
+    changes = await s.rig.store(orders_repo.mode_changes)
+    assert len(changes) == before + 1
+    assert changes[-1].to_mode is ExecutionMode.SHADOW
+    assert "recorded late" in changes[-1].reason
+    assert forced_shadow_on(s.rig.data_dir)
+
 
 async def test_the_digest_says_when_the_breakers_cannot_be_read(
     make: Any, shipped_settings: ObliskConfig, monkeypatch: pytest.MonkeyPatch

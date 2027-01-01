@@ -616,6 +616,11 @@ class Service:
             await self._read_halts()
         except Exception:  # the halt feed never stops the heartbeat; its last state stays
             log.exception("the halt feed could not be read")
+        try:
+            if (late := await self._path.modes.record_forced(actor="service")) is not None:
+                log.warning("recorded a stand-down late", extra={"reason": late.reason})
+        except Exception:  # the store still cannot take it: the file goes on holding the mode
+            log.exception("a stand-down is not recorded yet")
         self._hooks.source = "heartbeat"
         try:
             await self._jobs.heartbeat()

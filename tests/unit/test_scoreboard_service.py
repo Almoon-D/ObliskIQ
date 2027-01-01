@@ -38,7 +38,7 @@ from obliskiq.scoreboard.performance import IndexPoint, Series, SleevePnl
 from obliskiq.scoreboard.promotion import Criterion, Verdict
 from obliskiq.scoreboard.rules import H13_PATH, RULES_PATH, load_locked
 from obliskiq.scoreboard.run import BookView, Changes, GradeBook, PerformanceView
-from obliskiq.scoreboard.service import NEXT_LEVEL, Scoreboard, previous_month
+from obliskiq.scoreboard.service import Scoreboard, previous_month
 from obliskiq.scoreboard.tca import analyse
 from obliskiq.store import runs as run_repo
 from obliskiq.store import scoreboard as repo
@@ -566,10 +566,10 @@ async def test_the_daily_and_monthly_runs_and_their_alerts(
     grades = await board.grades(NOW.date())
     assert isinstance(grades, GradeBook)
     assert "signal" in grades.records
-    assert NEXT_LEVEL[ExecutionMode.SHADOW] is ExecutionMode.PAPER
     assert await board.verdict(ExecutionMode.LIVE) is None
     verdict = await board.verdict(await modes.current())
     assert verdict is not None
+    assert verdict.target is ExecutionMode.PAPER
     assert not verdict.passed
     assert len(board.sessions(date(2026, 11, 2), date(2026, 11, 8))) == 5
     assert previous_month(date(2026, 1, 15)) == "2025-12"

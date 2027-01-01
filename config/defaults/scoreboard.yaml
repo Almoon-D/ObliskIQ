@@ -30,9 +30,19 @@ promotion:
   # L2 live-small: this many weeks of paper with no rail violation, the order success rate and
   # slippage below, and a passed breaker, kill and cash-flow drill.
   paper_weeks: 8
+  # On the live account's own store: the paper account's record counts while its last reading is
+  # at most this many days old (`obliskiq live evidence` reads it again), and the live account
+  # first runs this many clean trading days in shadow, which sends it no order. Judgements: a
+  # month, and one week of sessions, resets and re-logins on an account never used before.
+  paper_evidence_days: 30
+  live_shadow_days: 5
   # L3 live: this many months of live-small, a monthly scoreboard report among them, and the
   # owner's command.
   live_small_months: 3
+  # The way back to live-small or live after a stand-down to shadow (the hard breaker, failed
+  # cycles): this many clean whole trading days in shadow, and the owner's command. A judgement:
+  # enough to see the fault gone, short enough not to leave the book unattended.
+  return_days: 1
   # The share of the paper intents placed that filled, at least, over at least min_orders of
   # them. A judgement: one order in ten may expire unfilled at a patient limit.
   order_success_min: "0.90"

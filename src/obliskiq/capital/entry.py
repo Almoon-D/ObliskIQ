@@ -9,7 +9,9 @@ let it in, so nothing missing or unreadable ever does:
    DECISIONS D235), its favourites beat the world fund. "Cannot tell" decides nothing: it is no
    pass, and an earlier one stands;
 2. **the weeks of paper**: ``promotion.paper_weeks`` of days, not necessarily running, on which the
-   account was in paper and held an idea of that model bought there;
+   account was in paper and held an idea of that model bought there. The live account's own store
+   holds no paper trade: it has those days as the paper account's store counted them
+   (``store/live_store.py``, DECISIONS D246);
 3. **what a trade costs at this size**: a normal idea opens in one of the configured examples with
    its round trip within ``thesis.analyst_max_round_trip_cost`` (``capital/viability.py``).
 
@@ -34,6 +36,7 @@ from ..errors import ObliskError
 from ..store import analyst as analyst_repo
 from ..store import orders as order_repo
 from ..store.db import Store
+from ..store.live_store import latest_evidence
 from .allocation import first_live_shares, recorded_shares
 from .ideas import idea_trades
 from .marks import store_marks
@@ -108,10 +111,15 @@ def _paper_periods(store: Store, now: datetime) -> list[tuple[date, date]]:
     ]
 
 
-def _days_on_paper(
-    store: Store, settings: ObliskConfig, models: dict[int, str], *, now: datetime
-) -> dict[str, set[date]]:
-    """By model, the days on which the account was in paper and held one of its ideas."""
+def days_on_paper(
+    store: Store, settings: ObliskConfig, *, now: datetime
+) -> dict[str, frozenset[date]]:
+    """By model, the days on which the account was in paper and held one of its ideas: counted
+    from the trades in this store, or as the paper account's store counted them."""
+    carried = latest_evidence(store)
+    if carried is not None:
+        return dict(carried.idea_days)
+    models = analyst_repo.thesis_models(store)
     today = now.date()
     periods = _paper_periods(store, now)
     trades = idea_trades(store, "paper", store_marks(store, settings, as_of=today), until=today)
@@ -127,10 +135,10 @@ def _days_on_paper(
             days.setdefault(model, set()).update(
                 start + timedelta(days=n) for n in range((end - start).days + 1)
             )
-    return days
+    return {model: frozenset(held) for model, held in days.items()}
 
 
-def _paper(days: set[date], weeks_needed: int) -> Criterion:
+def _paper(days: Collection[date], weeks_needed: int) -> Criterion:
     weeks = len(days) // DAYS_PER_WEEK
     return Criterion(
         f"{weeks_needed} weeks of its ideas on paper",
@@ -172,12 +180,12 @@ def analyst_entry(
         readings: Sequence[ExamReading] | str = exams()
     except ObliskError as exc:
         readings = str(exc)
-    days = _days_on_paper(store, settings, analyst_repo.thesis_models(store), now=now)
+    days = days_on_paper(store, settings, now=now)
     cost = _cost(store, settings, capital, now.date())
     return {
         model: (
             _exam(model, readings),
-            _paper(days.get(model, set()), settings.promotion.paper_weeks),
+            _paper(days.get(model, frozenset()), settings.promotion.paper_weeks),
             cost,
         )
         for model in model_ids

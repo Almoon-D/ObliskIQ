@@ -56,6 +56,7 @@ from ..store import open_store
 from ..store import orders as repo
 from ..store import runs as run_repo
 from ..store import sources as source_repo
+from ..store.live_store import recorded_mode
 from .capital import add_external_commands
 
 if TYPE_CHECKING:
@@ -215,7 +216,6 @@ def _status(loaded: Loaded, out: TextIO) -> int:
     now = datetime.now(UTC)
     since = now.date() - timedelta(days=settings.runtime.status_report_days)
     with open_store(settings, data_dir) as store:
-        change = repo.latest_mode_change(store)
         kill = repo.latest_kill_switch(store)
         latest = repo.latest_reconciliation(store)
         runs = run_repo.runs_since(store, since=since)
@@ -223,7 +223,7 @@ def _status(loaded: Loaded, out: TextIO) -> int:
         open_states = [state for state in IntentState if state not in TERMINAL_STATES]
         open_intents = repo.intents_in_states(store, open_states)
         source_runs = source_repo.source_runs(store)
-        mode = settings.execution.modes.initial if change is None else change.to_mode
+        mode = recorded_mode(store, settings.execution.modes.initial)
         forced = forced_shadow_on(data_dir)
         if forced:
             mode = ExecutionMode.SHADOW

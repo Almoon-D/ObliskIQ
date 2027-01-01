@@ -15,7 +15,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 import hashlib
 import json
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from decimal import Decimal
 from enum import StrEnum
 from typing import Annotated, Final, Literal, Self
@@ -454,6 +454,15 @@ class ModeChange(DomainModel):
         if (self.to_mode.rank > self.from_mode.rank) != (self.direction == "upgrade"):
             raise ValueError("an upgrade raises the mode and a downgrade lowers it")
         return self
+
+
+def fallen_from(changes: Sequence[ModeChange]) -> ExecutionMode | None:
+    """The level of real money the account stands down from, by the mode audit: the one its last
+    change left for shadow. ``None`` when it is not in shadow or came to it from test money."""
+    if not changes or changes[-1].to_mode is not ExecutionMode.SHADOW:
+        return None
+    left = changes[-1].from_mode
+    return left if left.real_money else None
 
 
 class ApprovalDecision(DomainModel):

@@ -77,6 +77,7 @@ from .collect import add_collect_commands
 from .compute import add_compute_commands
 from .currencies import add_currencies_command
 from .idea import add_idea_commands
+from .live import add_live_commands
 from .llm import add_llm_commands
 from .research import add_research_commands
 from .scoreboard import add_scoreboard_commands, promotion_verdict
@@ -481,6 +482,7 @@ def _mode_set(loaded: Loaded, out: TextIO) -> int:
             if target is current:
                 return f"execution mode is already {current.value}"
             if target.rank > current.rank:
+                await modes.record_forced(actor=OWNER_ACTOR)  # the gate reads the audit
                 verdict = await promotion_verdict(loaded, worker, current, target)
                 await modes.upgrade(target, actor=OWNER_ACTOR, reason=reason, promotion=verdict)
             else:
@@ -649,6 +651,7 @@ def build_parser() -> argparse.ArgumentParser:
     add_sources_commands(commands)
     add_llm_commands(commands)
     add_scoreboard_commands(commands)
+    add_live_commands(commands)
     return parser
 
 

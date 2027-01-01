@@ -129,6 +129,45 @@ async def test_the_live_account_is_not_opened_on_a_store_of_the_paper_account(
     assert fake_transport.closed == 0
 
 
+@pytest.mark.parametrize(
+    ("values", "started", "words"),
+    [
+        (
+            {"OBLISK_IBKR_PROFILE": "live", "OBLISK_IBKR_ACCOUNT_ID": "U_LIVE_TEST"},
+            False,
+            "not_a_live_store",
+        ),
+        ({}, True, "live_store: this store was started for the live account"),
+    ],
+    ids=["live_on_any_store", "paper_on_the_live_store"],
+)
+async def test_each_account_is_opened_on_its_own_store_only(
+    monkeypatch: pytest.MonkeyPatch,
+    shipped_settings: Any,
+    fake_transport: Any,
+    tmp_path: Path,
+    repo_root: Path,
+    values: dict[str, str],
+    started: bool,
+    words: str,
+) -> None:
+    """DECISIONS D246: refused before anything is asked of IBKR."""
+    if started:
+        with open_store(shipped_settings, tmp_path) as store:
+            store.execute(
+                "INSERT INTO live_store (singleton, started_at, started_by, version) "
+                "VALUES (1, '2027-01-04T18:00:00Z', 'owner', '1')"
+            )
+    env = environment(monkeypatch, **values)
+    profile = load_profile(repo_root / "config", "es")
+    with pytest.raises(ExecutionError, match=words):
+        async with open_order_path(
+            env, shipped_settings, profile, data_dir=tmp_path, transport=fake_transport
+        ):
+            pass  # pragma: no cover - refused before it opens
+    assert fake_transport.closed == 0
+
+
 async def test_the_order_path_builds_the_transport_the_environment_selects(
     monkeypatch: pytest.MonkeyPatch,
     shipped_settings: Any,

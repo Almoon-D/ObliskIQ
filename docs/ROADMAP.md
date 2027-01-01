@@ -160,6 +160,20 @@ Session 4c (D61). Entries before Session 13 are in `docs/archive/ROADMAP_LOG.md`
 
 ## Session log
 
+### The live account's own store (2027-01-01, v1.32.0)
+
+- **Found:** real money could not be reached at all: it refuses the paper account's store, and a clean one had no step from
+  shadow but paper. On paper a single failed run since the first day also kept the level closed for good.
+- **Landed (D246, migration 036):** `live start` builds the live account's store from the paper one, which it only reads;
+  `live evidence` reads the paper record into it again. Every table is named as going or staying, and a test fails on one
+  that is not. Each profile refuses the other's store.
+- **The ladder on that store:** shadow, live-small, live. From shadow it asks for the paper record (30 days old at most), five
+  clean trading days on the live account and the capital. After a stand-down, one clean trading day back to the same level.
+- **What must be clean** is the latest stretch of the level's length, so a fault restarts the count instead of ending it.
+- **The earliest date:** eight clean weeks in a row with a run every trading day. Counted from 4 January 2027, 1 March.
+- **Nothing of this turns on real money,** asks IBKR anything or runs by itself.
+- **VERIFY-LIVE:** the first days of the live account's store in shadow (the queue).
+
 ### Two readings that never arrived (2027-01-01, v1.31.2)
 
 - **Found** by the thread that joins the matrix and the analyst, on public data. The Taiwan dollar added with D244 was
@@ -1496,14 +1510,10 @@ settles it.
 | The reserve's move from A to D50 on the machine: A's bond, inflation and emerging-market funds sold once and whole, the world fund kept, nothing bought before the owner resets the breakers, and the plan's `trend as of` instead of `untilted` (`VERIFY-LIVE(the reserve's move to D50)`, D234) | 40 | the first cycles after the update |
 | The morning of a split: when IBKR restates the daily history and moves the position, whether the quote before the open is of the new shares, that the GTC stop was cancelled, and whether the paper account goes through it at all (`VERIFY-LIVE(the quote and the daily history on the morning of a split)`, `VERIFY-LIVE(a protective stop on the morning of a split)`, D233) | 2026-12-25 | the first split of a share the bot holds; until then, `splits list` after a split of a collected one |
 | IBKR's daily history after a split of a collected instrument: the closes served again are on the new shares (IBKR's article says so for its trade history; unread on the Web API), the run says `restated` and the whole history is replaced (D231) | the data audit | the first split of a collected instrument |
+| The live account's store in shadow: that its OAuth session records a re-login at each daily reset (the gate counts them), that reconciliation is green on an account with the owner's own positions, and that no order is sent (`VERIFY-LIVE(the live account in shadow)`, D246) | the live store | the owner's order to prepare the live account |
 
 ## Follow-ups
 
-- **A clean store for real money** (D243), before live-small: the promotion ladder reads its evidence (shadow days, paper
-  weeks, the analyst's weeks on paper, the exam's verdict) from the store it runs on, and a store with paper orders is
-  refused. To build: a command that starts the live store with that evidence and none of the paper account's orders,
-  fills, lots or flows. After a forced stand-down to shadow the live store has no way back up either: paper needs the
-  paper profile.
 - **Funds near their yearly high are refused as options** (D243): the rule asks for a dated catalyst and a fund has no
   report. Which macro date would count for which fund is a rule of its own, to be settled with the options' forward record.
 - **An idea of the analyst on a share of Asia** waits for the next day's Asian cycle, which starts before the night's data

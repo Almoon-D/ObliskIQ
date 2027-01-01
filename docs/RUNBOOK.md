@@ -124,9 +124,44 @@ each passed in paper. L2 also needs `capital.cap_base`, the capital you name for
 open one normal idea: `capital viability` says how much that takes. Below the next level, `promotion
 status` lists what an idea of the AI needs before real money buys it, each `met`, `NOT MET` or `UNTESTED`:
 an exam its model passed, eight weeks of its ideas on paper, and a normal idea that costs 1 % or less to buy
-and sell at your account's size. Until all three are met it waits; your own ideas ask for none. An upgrade to live-small or live is refused unless `promotion status`
-passes for that level and the profile is `live` (OAuth, never from a cloud session); it is still
-your command (`obliskiq mode set live-small --reason ...`).
+and sell at your account's size. Until all three are met it waits; your own ideas ask for none.
+
+What must be clean is the latest stretch in a row: eight weeks for real money. One failed run, one
+check of the account that does not square or one trading day without a run starts it again.
+
+## Prepare real money
+
+Nothing here trades: the live account's store starts in shadow, which sends no order. Real money has
+a store of its own, started from the paper account's (DECISIONS D246). The paper bot goes on as it is,
+and its store is only read.
+
+```
+uv run obliskiq live start --to ~/obliskiq-live              # what would go and what stays
+uv run obliskiq live start --to ~/obliskiq-live --confirm    # create it
+```
+
+Then write a settings file for the live account (`live.env`, never in the repository) with
+`OBLISK_DATA_DIR` on that directory, `OBLISK_IBKR_PROFILE=live`, the live account's id and OAuth keys,
+its own `OBLISK_OWNER_FILE` (where `capital.cap_base` is the money you name) and a Telegram bot of its
+own, so that each message says by its chat which account it is about. The kill switch and the pause are
+each bot's own too. The commands on the live account take that file with `--env-file live.env`:
+
+```
+uv run obliskiq --env-file live.env serve                    # in shadow, beside the paper bot
+uv run obliskiq --env-file live.env promotion status         # what real money still lacks
+uv run obliskiq live evidence --to ~/obliskiq-live           # on the paper account's settings: read its record again
+```
+
+Real money needs the paper account's record passed and read in the last 30 days, five clean trading
+days of shadow on the live account and a named capital that opens one normal idea. An upgrade to
+live-small or live is refused unless `promotion status` passes for that level and the profile is
+`live` (OAuth, never from a cloud session); it is still your command
+(`obliskiq mode set live-small --reason ...`).
+
+**After a stand-down to shadow** (the hard breaker, three failed cycles) the bot sells nothing and
+keeps the stops. Look at why, reset the breaker if it tripped (`obliskiq breakers reset`), and after one
+clean whole trading day `mode set` takes you back to the level you were in. The three months of
+live-small start again.
 
 ## The off-hours alarm (owner, on the machine; off until you turn it on)
 

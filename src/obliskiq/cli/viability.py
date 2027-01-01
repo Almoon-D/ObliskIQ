@@ -31,8 +31,8 @@ from ..engines.fx.rates import BaseRates
 from ..engines.thesis.gate import Reason
 from ..store import breakers as breaker_repo
 from ..store import open_store
-from ..store import orders as order_repo
 from ..store.db import Store
+from ..store.live_store import recorded_mode
 from .spreads import add_spreads_command
 
 if TYPE_CHECKING:
@@ -63,8 +63,7 @@ def _positive(text: str) -> Decimal:
 
 def _managed(store: Store, settings: ObliskConfig, today: date) -> tuple[Decimal | None, str]:
     """The managed book's size: its last close, or the size it starts at."""
-    change = order_repo.latest_mode_change(store)
-    mode = settings.execution.modes.initial if change is None else change.to_mode
+    mode = recorded_mode(store, settings.execution.modes.initial)
     closes = restated(
         store,
         settings,
