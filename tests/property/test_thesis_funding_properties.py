@@ -59,11 +59,13 @@ amounts = st.decimals(min_value="0", max_value="200000", places=2)
     st.decimals(min_value="0", max_value="20", places=2),
     st.decimals(min_value="0", max_value="50", places=1),
 )
-def test_a_funding_sale_raises_its_need_or_sells_nothing(
+def test_a_funding_sale_raises_its_need_whenever_the_holdings_can(
     held: list[Held], need: Decimal, commission: Decimal, bps: Decimal
 ) -> None:
-    sales = spread_funding(held, need, cost(commission, bps))
-    if isinstance(sales, str):
+    priced = cost(commission, bps)
+    sales = spread_funding(held, need, priced)
+    if isinstance(sales, str):  # selling everything would not raise it either
+        assert need <= 0 or sum((h.units * h.unit - priced(h, h.units) for h in held), ZERO) < need
         return
     by_conid = {h.conid: h for h in held}
     for sale in sales:

@@ -362,14 +362,14 @@ def spread_funding[H: Sellable](
 ) -> list[FundingSale] | str:
     """``need`` spread over ``chosen`` in proportion to their values, in whole units rounded
     up, grossed up for the sales' own costs (``cost``: a sale's, in the base; ``None`` when it
-    cannot be priced); why not, when the holdings cannot raise it net of those costs."""
+    cannot be priced); why not, when the holdings cannot raise it net of those costs: then the
+    whole of them would not either."""
     total = sum((held.units * held.unit for held in chosen), ZERO)
     if need <= ZERO or total <= ZERO:
         return "nothing to raise" if need <= ZERO else "the reserve holds nothing to sell"
     gross = need
-    sales: list[FundingSale] = []
-    for _ in range(2):
-        sales = []
+    while True:
+        sales: list[FundingSale] = []
         for held in chosen:
             units = min(held.units, _whole(held.units * gross / total, ROUND_CEILING))
             priced = cost(held, units)
@@ -378,13 +378,14 @@ def spread_funding[H: Sellable](
             sales.append(
                 FundingSale(held.conid, held.symbol, held.venue, units, units * held.unit, priced)
             )
-        raised = sum((sale.proceeds - sale.cost for sale in sales), ZERO)
+        costs = sum((sale.cost for sale in sales), ZERO)
+        raised = sum((sale.proceeds for sale in sales), ZERO) - costs
         if raised >= need:
             return sales
-        gross += need - raised
-        if gross > total:
-            break
-    return f"the reserve's sales raise {sum((s.proceeds - s.cost for s in sales), ZERO):.2f}"
+        if need + costs > total:
+            return f"the reserve's sales raise {raised:.2f}"
+        # More than these sales bring, so the next ones sell at least one unit more: it ends.
+        gross = need + costs
 
 
 class ReservationPlanner:

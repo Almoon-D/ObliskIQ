@@ -189,6 +189,24 @@ async def test_the_whole_account_counts_unmanaged_holdings_but_never_invests_the
     assert reserved.investable == D(100000) - D(4642) - D(1000)
 
 
+async def test_what_is_in_dollars_is_counted_at_what_a_dollar_is_worth(rig: Any) -> None:
+    """The owner's own shares, and the withdrawals promised, one of them not being raised yet."""
+    whole = settings_with(rig.settings, mode="whole_account", cap_base=None)
+    rig.broker.cash["USD"] = (D(0), D("0.80"))
+    rig.broker.hold(IWDA, "10", "USD")
+    rig.broker.marks[IWDA] = D(150)
+    for amount, days in ((1000, 5), (500, 60)):
+        promised = WithdrawalReservation(
+            amount=D(amount), currency="USD", due_date=NOW.date() + timedelta(days=days),
+            reason="r", created_at=NOW, created_by="o", updated_at=NOW,
+        )  # fmt: skip
+        await rig.store(capital_repo.record_reservation, promised)
+    view = await read(rig, settings=whole)
+    assert isinstance(view, CapitalView)
+    assert (view.unmanaged, view.reserved, view.waiting) == (D(1200), D(1200), D(400))
+    assert view.investable == D(100000) - D(1200) - D(1200)
+
+
 # ── what stops it ──
 
 
@@ -239,6 +257,21 @@ async def test_a_holding_without_a_quote_is_valued_at_ibkrs_mark_and_named(rig: 
     assert isinstance(view, CapitalView)
     assert (view.apart, view.book_value, view.managed) == (None, D(528), D(1017))
     assert view.aged == ("IBGM has no quote now: valued at IBKR's mark of the position",)
+
+
+async def test_a_mark_is_its_own_position_s_and_in_its_own_currency(rig: Any) -> None:
+    """Listed after another holding, and in dollars worth 0.80 euros."""
+    rig.broker.hold(EMIM, "100", "EUR")
+    rig.broker.marks[EMIM] = D(46)
+    await rig.assign(EMIM, UNMANAGED)
+    await bought(rig, IWDA, "2", "150", mode=PAPER)
+    rig.broker.hold(IWDA, "2", "USD")
+    rig.broker.marks[IWDA] = D(150)
+    rig.broker.cash["USD"] = (D(0), D("0.80"))
+    del rig.broker.quotes[IWDA]
+    view = await read(rig)
+    assert isinstance(view, CapitalView)
+    assert [(h.conid, h.value) for h in view.holdings] == [(IWDA, D(240))]
 
 
 async def test_the_last_stored_close_values_it_where_ibkr_marks_nothing(rig: Any) -> None:

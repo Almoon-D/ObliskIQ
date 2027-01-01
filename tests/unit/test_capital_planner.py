@@ -23,7 +23,14 @@ from service_rig import EMIM, IBGM, IWDA, SERVICE_VENUES, skeleton_market, three
 
 from obliskiq.calendars.service import Calendars
 from obliskiq.capital.allocation import LIVE_MODES
-from obliskiq.capital.planner import Category, Pace, ReservationPlan
+from obliskiq.capital.planner import (
+    Category,
+    FundingPlan,
+    FundingSale,
+    Pace,
+    ReservationPlan,
+    spread_funding,
+)
 from obliskiq.capital.strategy import ExpectedReturn, PositionFacts, Protected, Protection
 from obliskiq.config import ObliskConfig
 from obliskiq.domain.capital import (
@@ -206,6 +213,7 @@ async def test_the_planner_sells_a_core_line_and_spares_a_fresh_thesis(rig: Any)
     assert sale.pace is Pace.TRANCHES
     assert sale.today_units == D(2)
     assert line.status == "planned"
+    assert plan.problems == []  # a reservation that is met is none
     actions = await parts.planner.apply(plan)
     (intent,) = actions.intents
     assert (intent.conid, intent.side, intent.terms.quantity) == (IBGM, OrderSide.SELL, D(2))
@@ -218,6 +226,41 @@ async def test_the_planner_sells_a_core_line_and_spares_a_fresh_thesis(rig: Any)
     again = await survey(parts)
     assert again.lines[0].sales == []
     assert again.lines[0].status.startswith("funded")
+
+
+async def test_the_cash_line_is_counted_once_and_in_the_base_currency(rig: Any) -> None:
+    """300 dollars at 0.80 take 240 of the 1,000; the later reservation finds the other 760."""
+    rig.broker.cash["USD"] = (D(0), D("0.80"))
+    await reserve(rig, "300", NOW.date() + timedelta(days=10), currency="USD")
+    await reserve(rig, "900", NOW.date() + timedelta(days=12))
+    first, second = (await survey(capital_parts(rig))).lines
+    assert (first.amount_base, first.from_cash, first.shortfall) == (D(240), D(240), D(0))
+    assert (second.from_cash, second.shortfall) == (D(760), D(140))
+
+
+async def test_a_thesis_bought_again_is_spared_from_its_last_purchase(rig: Any) -> None:
+    """Sold whole in between: its entry window runs from two days ago, not from sixty."""
+    await bought(rig, EXV1, "40", "20", sleeve=Sleeve.SATELLITE, at=NOW - timedelta(days=60))
+    left = await rig.intent(
+        terms(conid=EXV1, side=OrderSide.SELL, quantity="40", limit="20"),
+        role=IntentRole.EXIT,
+        sleeve=Sleeve.SATELLITE,
+        reason="target",
+        state=IntentState.SUBMITTED,
+    )
+    sale = Fill(
+        execution_id="left", coid=left.coid, conid=EXV1, side=OrderSide.SELL, quantity=D(40),
+        price=D(20), commission=D(0), executed_at=NOW - timedelta(days=30),
+    )  # fmt: skip
+    await rig.store(repo.upsert_fills, [sale])
+    await rig.book.advance(left.intent.intent_id, IntentState.FILLED, "test")
+    rig.broker.positions.pop(EXV1)
+    await bought(rig, EXV1, "40", "20", sleeve=Sleeve.SATELLITE, at=NOW - timedelta(days=2))
+    await reserve(rig, "500", NOW.date() + timedelta(days=10))
+    plan = await survey(capital_parts(rig))
+    assert plan.lines[0].sales == []
+    (question,) = plan.to_ask
+    assert question.kind is QuestionKind.PROTECTED_CUT
 
 
 async def test_losses_are_sold_before_gains(rig: Any) -> None:
@@ -279,6 +322,56 @@ async def test_a_question_when_only_a_protected_thesis_is_left_and_postpone_move
     (sale,) = later.lines[0].sales
     assert sale.symbol == "EXV1"
     assert sale.start > NOW.date() + timedelta(days=17)
+
+
+async def test_a_question_already_asked_is_waited_for_and_one_answered_is_not(rig: Any) -> None:
+    """Put off once and as short on the new date, it is asked again: nobody would answer the
+    first a second time, and the withdrawal would wait for ever."""
+    await bought(rig, EXV1, "40", "20", sleeve=Sleeve.SATELLITE, at=NOW - timedelta(days=2))
+    parts = capital_parts(rig, strategy=Stance(guarded=frozenset({EXV1})))
+    await reserve(rig, "500", NOW.date() + timedelta(days=10))
+    (asked,) = (await parts.planner.apply(await survey(parts))).asked
+    waits = await survey(parts)
+    assert waits.to_ask == []
+    assert waits.lines[0].status == f"waiting for the owner's answer (Q{asked.question_id})"
+    await parts.questions.answer(asked.question_id, "postpone", actor="owner")
+    again = await survey(parts)
+    assert [q.kind for q in again.to_ask] == [QuestionKind.PROTECTED_CUT]
+    assert again.lines[0].sales == []
+
+
+async def test_keeping_the_date_of_one_sale_is_no_leave_to_cut_a_protected_one(rig: Any) -> None:
+    """Two questions of one withdrawal: the answer to one never stands for the other."""
+    await bought(rig, IBGM, "2", "177.50", sleeve=Sleeve.CORE, at=NOW - timedelta(days=90))
+    await bought(rig, EXV1, "20", "20", sleeve=Sleeve.SATELLITE, at=NOW - timedelta(days=2))
+
+    class Both(Stance):
+        def expected_return(self, position: PositionFacts, *, today: date) -> ExpectedReturn | None:
+            strong = ExpectedReturn(D("0.30"), "sufficient", "a test layer")
+            return strong if position.conid == IBGM else None
+
+    parts = capital_parts(rig, strategy=Both(guarded=frozenset({EXV1})))
+    await reserve(rig, "900", NOW.date() + timedelta(days=10))  # 245 of cash and 355 of IBGM
+    asked = {q.kind: q for q in (await parts.planner.apply(await survey(parts))).asked}
+    assert set(asked) == {QuestionKind.LATER_DATE, QuestionKind.PROTECTED_CUT}
+    later = asked[QuestionKind.LATER_DATE]
+    await parts.questions.answer(later.question_id, "proceed", actor="owner")
+    (line,) = (await survey(parts)).lines
+    assert [sale.symbol for sale in line.sales] == ["IBGM"]
+    assert line.status.startswith("waiting for the owner's answer")
+
+
+async def test_a_protection_that_ends_by_the_last_safe_day_needs_no_answer(rig: Any) -> None:
+    await bought(rig, EXV1, "40", "20", sleeve=Sleeve.SATELLITE, at=NOW - timedelta(days=2))
+    await reserve(rig, "500", NOW.date() + timedelta(days=14))
+    last = date(2026, 10, 29)  # settled by the 2nd of November, two days before the date
+    free = Stance(guarded=frozenset({EXV1}), until=last)
+    plan = await survey(capital_parts(rig, strategy=free))
+    (sale,) = plan.lines[0].sales
+    assert (plan.to_ask, sale.start, sale.last_safe) == ([], last, last)
+    still = Stance(guarded=frozenset({EXV1}), until=last + timedelta(days=1))
+    plan = await survey(capital_parts(rig, strategy=still))
+    assert (len(plan.to_ask), plan.lines[0].sales) == (1, [])
 
 
 async def test_without_an_answer_by_the_deadline_the_withdrawal_wins(rig: Any) -> None:
@@ -359,6 +452,28 @@ async def test_the_year_end_option_is_offered_only_when_the_date_allows(rig: Any
     assert sale.today_units == 0
 
 
+async def test_sold_in_the_next_tax_year_holds_for_every_sale_of_the_plan(rig: Any) -> None:
+    """The ordinary holding too, which would otherwise be sold in tranches from today."""
+    rig.clock.now = datetime(2026, 12, 28, 9, 0, tzinfo=UTC)
+    now = rig.clock.now
+    await bought(rig, IBGM, "2", "150", sleeve=Sleeve.CORE, at=now - timedelta(days=90))
+    await bought(rig, EXV1, "30", "15", sleeve=Sleeve.SATELLITE, at=now - timedelta(days=3))
+    parts = capital_parts(rig, long_window(rig.settings))
+    await parts.tax.catch_up()
+    await reserve(rig, "1000", date(2027, 1, 8))
+    before = await survey(parts)
+    assert [(s.symbol, s.start) for s in before.lines[0].sales] == [("IBGM", date(2026, 12, 28))]
+    asked = await parts.questions.ask(before.to_ask[0], actor="test")
+    assert asked is not None
+    await parts.questions.answer(asked.question_id, "after_year_end", actor="owner")
+    after = (await survey(parts)).lines[0].sales
+    assert [(s.symbol, s.start) for s in after] == [
+        ("IBGM", date(2027, 1, 4)),
+        ("EXV1", date(2027, 1, 4)),
+    ]
+    assert [s.today_units for s in after] == [0, 0]
+
+
 async def test_no_year_end_option_without_a_tax_this_year(rig: Any) -> None:
     rig.clock.now = datetime(2026, 12, 15, 9, 0, tzinfo=UTC)
     await bought(
@@ -431,6 +546,41 @@ async def test_an_overweight_is_sold_at_once(rig: Any) -> None:
     (sale, *_) = (await survey(parts)).lines[0].sales
     assert (sale.category, sale.pace) == (Category.OVERWEIGHT, Pace.NOW)
     assert sale.strategy == 0
+
+
+async def test_only_the_part_above_its_target_is_sold_as_overweight(rig: Any) -> None:
+    """The target is a share of what the ideas leave the reserve: 68 % of 890, less than four of
+    the five units. One goes as overweight, the other four as an ordinary holding, and no more."""
+    await bought(rig, IBGM, "5", "177.50", sleeve=Sleeve.CORE, at=NOW - timedelta(days=90))
+    await bought(rig, EXV1, "5", "20", sleeve=Sleeve.SATELLITE, at=NOW - timedelta(days=2))
+    parts = capital_parts(rig)
+    await make_rebalancer(rig, value=parts.value).survey(PAPER)
+    await reserve(rig, "990", NOW.date() + timedelta(days=14))
+    (line,) = (await survey(parts)).lines
+    assert [(s.symbol, s.units, s.category) for s in line.sales] == [
+        ("IBGM", D(1), Category.OVERWEIGHT),
+        ("IBGM", D(4), Category.ORDINARY),
+    ]
+
+
+@pytest.mark.parametrize("unknown", ["_tax_of", "_trading_of"])
+async def test_a_sale_whose_cost_nobody_knows_goes_after_the_known_ones(
+    rig: Any, monkeypatch: pytest.MonkeyPatch, unknown: str
+) -> None:
+    """Counted at nothing, it would look the cheapest."""
+    await bought(rig, IBGM, "3", "150", sleeve=Sleeve.CORE, at=NOW - timedelta(days=90))
+    await bought(rig, EMIM, "4", "40", sleeve=Sleeve.CORE, at=NOW - timedelta(days=90))
+    parts = capital_parts(rig)
+    await parts.tax.catch_up()
+    await reserve(rig, "1000", NOW.date() + timedelta(days=14))
+    known = getattr(parts.planner, unknown)
+
+    def only_ibgm(candidate: Any, *args: Any) -> Any:
+        return None if candidate.conid == EMIM else known(candidate, *args)
+
+    monkeypatch.setattr(parts.planner, unknown, only_ibgm)
+    sales = (await survey(parts)).lines[0].sales
+    assert [s.symbol for s in sales] == ["IBGM", "EMIM"]
 
 
 async def test_a_core_holding_below_its_target_is_an_ordinary_one(rig: Any) -> None:
@@ -801,6 +951,22 @@ async def test_a_position_with_a_working_sale_is_left_to_it(rig: Any) -> None:
     assert sale.category is Category.EXIT_ANYWAY
 
 
+async def test_a_position_an_order_works_on_is_not_sold_twice_however_short_the_plan(
+    rig: Any,
+) -> None:
+    await bought(rig, IBGM, "3", "177.50", sleeve=Sleeve.CORE, at=NOW - timedelta(days=90))
+    await rig.intent(
+        terms(conid=IBGM, side=OrderSide.SELL, quantity="2", limit="177.50"),
+        role=IntentRole.EXIT,
+        reason="rebalance",
+        state=IntentState.SUBMITTED,
+    )
+    await reserve(rig, "900", NOW.date() + timedelta(days=14))
+    plan = await survey(capital_parts(rig))
+    assert plan.lines[0].sales == []
+    assert plan.problems[0].startswith("R1: short by")
+
+
 async def test_unexplained_cash_alone_never_stops_a_withdrawal(rig: Any) -> None:
     await bought(rig, IBGM, "3", "177.50", sleeve=Sleeve.CORE, at=NOW - timedelta(days=90))
     parts = capital_parts(rig)
@@ -864,6 +1030,59 @@ async def test_a_funding_sale_is_pro_rata_net_of_its_costs_and_counts_while_it_w
     assert again.sales == ()
     assert again.refused is not None
     assert "an order works on it" in again.refused
+
+
+async def test_a_funding_sale_brings_only_what_it_has_not_sold_yet(rig: Any) -> None:
+    await bought(rig, IBGM, "10", "177.50", sleeve=Sleeve.CORE, at=NOW - timedelta(days=90))
+    working = await rig.intent(
+        terms(conid=IBGM, side=OrderSide.SELL, quantity="4", limit="177.50"),
+        role=IntentRole.EXIT,
+        reason="funding",
+        state=IntentState.SUBMITTED,
+    )
+    part = Fill(
+        execution_id="part", coid=working.coid, conid=IBGM, side=OrderSide.SELL, quantity=D(1),
+        price=D("177.50"), commission=D(0), executed_at=NOW,
+    )  # fmt: skip
+    await rig.store(repo.upsert_fills, [part])
+    parts = capital_parts(rig)
+    pending = await parts.planner.funding_pending(PAPER, await funding_view(parts))
+    assert pending == 3 * D("177.50")
+
+
+@dataclass(frozen=True)
+class Lot:
+    """A holding of ``units`` worth ``unit`` each."""
+
+    units: Decimal
+    unit: Decimal
+    conid: int = 1
+    symbol: str = "ONE"
+    venue: str = "XETR"
+
+
+@pytest.mark.parametrize(
+    ("need", "units"),
+    [
+        ("500", "51"),  # fifty bring 490 after the cost of ten: one more brings exactly 500
+        ("990", "100"),  # the whole holding, to the cent
+        ("485", "50"),  # 49, rounded up from 48.5, bring 480: five of the ten it costs are missing
+    ],
+)
+def test_a_sale_raises_what_is_asked_once_its_cost_is_paid(need: str, units: str) -> None:
+    sales = spread_funding([Lot(D(100), D(10))], D(need), lambda _held, _units: D(10))
+    assert [sale.units for sale in sales if isinstance(sale, FundingSale)] == [D(units)]
+    plan = FundingPlan(D(need), tuple(s for s in sales if isinstance(s, FundingSale)))
+    assert plan.raised == D(units) * 10 - 10 >= D(need)
+
+
+def test_holdings_that_cannot_raise_the_need_say_what_they_bring() -> None:
+    def cost(_held: Any, _units: Decimal) -> Decimal:
+        return D(10)
+
+    assert spread_funding([Lot(D(100), D(10))], D(995), cost) == "the reserve's sales raise 990.00"
+    assert spread_funding([Lot(D(100), D(10))], D(0), cost) == "nothing to raise"
+    assert spread_funding([], D(5), cost) == "the reserve holds nothing to sell"
 
 
 async def test_the_two_month_rule_keeps_a_holding_out_of_the_funding_sale(rig: Any) -> None:

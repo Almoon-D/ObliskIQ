@@ -107,8 +107,10 @@ def test_no_share_without_a_sufficient_outcome_and_its_activation(
     changes: dict[str, object], reason: str
 ) -> None:
     decision = step_share(D("0.50"), rule(), evidence(**changes))
-    assert decision.share == D(0)
+    assert (decision.share, decision.changed) == (D(0), True)
     assert reason in decision.reason
+    # A layer that held none is not taken any: nothing to record.
+    assert not step_share(D(0), rule(), evidence(**changes)).changed
 
 
 def test_a_budget_step_at_a_look_with_every_condition() -> None:
@@ -138,6 +140,20 @@ def test_a_budget_step_is_impossible_before_its_minimums(
     assert decision.share == D("0.50")
     assert not decision.changed
     assert reason in decision.reason
+
+
+def test_the_first_step_and_the_later_ones_each_count_their_own_months_and_closes() -> None:
+    """The first asks a year on the account, the later ones three months since the last."""
+    own = replace(rule(), every_months=3, min_months_between=3)
+    young = {"live_months": 6, "months_since_step": 6}
+    assert not step_share(D("0.50"), own, evidence(**young)).changed
+    assert step_share(D("0.60"), own, evidence(steps_taken=1, **young)).share == D("0.70")
+    # Exactly the closed positions asked for are enough, and one less is not.
+    for steps, closed, needed in ((0, "closed", 30), (1, "closed_since_step", 15)):
+        enough = evidence(steps_taken=steps, **{closed: needed})
+        assert step_share(D("0.50"), rule(), enough).changed
+        short = evidence(steps_taken=steps, **{closed: needed - 1})
+        assert not step_share(D("0.50"), rule(), short).changed
 
 
 def test_no_step_beyond_the_ceiling() -> None:
