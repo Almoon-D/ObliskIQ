@@ -316,8 +316,9 @@ async def test_a_question_when_only_a_protected_thesis_is_left_and_postpone_move
     postpone = question.option("postpone")
     assert postpone is not None
     assert postpone.due_date is not None
-    # The entry window ends 18 days from now; settled two sessions later, plus the buffer.
-    assert postpone.due_date > NOW.date() + timedelta(days=18)
+    # The entry window ends on Sunday 8 November: sold on Monday, settled on Wednesday the 11th,
+    # and the two days of the buffer.
+    assert postpone.due_date == date(2026, 11, 13)
     actions = await parts.planner.apply(plan)
     (asked,) = actions.asked
     assert asked.question_id is not None
@@ -487,13 +488,14 @@ async def test_sold_in_the_next_tax_year_holds_for_every_sale_of_the_plan(rig: A
     assert [s.today_units for s in after] == [0, 0]
 
 
-async def test_no_year_end_option_without_a_tax_this_year(rig: Any) -> None:
+@pytest.mark.parametrize("paid", ["25", "20"], ids=["a loss", "what it is worth"])
+async def test_no_year_end_option_without_a_tax_this_year(rig: Any, paid: str) -> None:
     rig.clock.now = datetime(2026, 12, 15, 9, 0, tzinfo=UTC)
     await bought(
-        rig, EXV1, "40", "25", sleeve=Sleeve.SATELLITE, at=rig.clock.now - timedelta(days=3)
+        rig, EXV1, "40", paid, sleeve=Sleeve.SATELLITE, at=rig.clock.now - timedelta(days=3)
     )
     parts = capital_parts(rig, long_window(rig.settings))
-    await parts.tax.catch_up()  # bought at 25, worth 20: a loss
+    await parts.tax.catch_up()
     await reserve(rig, "500", date(2027, 1, 20))
     (question,) = (await survey(parts)).to_ask
     assert question.option("after_year_end") is None
@@ -529,6 +531,9 @@ async def test_a_weak_position_goes_at_once_and_a_strong_one_waits_for_the_last_
     assert postpone is not None
     assert postpone.due_date is not None
     assert postpone.due_date > due
+    assert "EMIM" in later.context
+    assert "IBGM" not in later.context  # it is sold at once whatever the date
+    assert later.deadline == datetime(2026, 11, 6, 8, 0, tzinfo=UTC)  # Amsterdam opens
     # Its first held session sells half (rounded up); the last safe one all that is left.
     rig.clock.now = datetime(2026, 11, 6, 9, 0, tzinfo=UTC)
     assert (await survey(parts)).lines[0].sales[1].today_units == D(1)
@@ -536,6 +541,29 @@ async def test_a_weak_position_goes_at_once_and_a_strong_one_waits_for_the_last_
     final = (await survey(parts)).lines[0].sales
     assert final[1].today_units == final[1].units  # never past the last safe day
     assert (await survey(parts)).to_ask  # still unanswered: offered until it is
+
+
+async def test_a_later_date_is_offered_once_and_before_the_first_of_its_sales(
+    rig: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await bought(rig, EMIM, "2", "46.42", sleeve=Sleeve.CORE, at=NOW - timedelta(days=90))
+    await bought(rig, EXV1, "5", "20", sleeve=Sleeve.CORE, at=NOW - timedelta(days=90))
+    parts = capital_parts(rig, strategy=Expects({EMIM: D("0.30"), EXV1: D("0.30")}))
+    await reserve(rig, "1000", date(2026, 11, 4))
+
+    def last(venue: str, _by: date, *, from_day: date) -> date:
+        return date(2026, 10, 29 if venue == "XETR" else 27)
+
+    monkeypatch.setattr(rig.calendars, "last_safe_session", last)
+    plan = await survey(parts)
+    assert {s.symbol: s.start for s in plan.lines[0].sales} == {
+        "EMIM": date(2026, 10, 26),
+        "EXV1": date(2026, 10, 28),
+    }
+    (later,) = plan.to_ask
+    assert later.deadline.date() == date(2026, 10, 26)
+    assert len((await parts.planner.apply(plan)).asked) == 1
+    assert (await survey(parts)).to_ask == []
 
 
 @pytest.mark.parametrize(
@@ -977,6 +1005,42 @@ async def test_a_question_on_two_positions_is_due_for_the_one_that_sells_first(
     assert question.deadline.date() == date(2026, 10, 26)
 
 
+async def test_a_withdrawal_is_put_off_until_the_last_of_its_positions_is_free(rig: Any) -> None:
+    """One is free on 31 October and the other on 8 November: put off to the first, the second
+    would be asked about again."""
+    await bought(rig, EMIM, "5", "46.42", sleeve=Sleeve.SATELLITE, at=NOW - timedelta(days=10))
+    await bought(rig, EXV1, "20", "20", sleeve=Sleeve.SATELLITE, at=NOW - timedelta(days=2))
+    await reserve(rig, "1000", NOW.date() + timedelta(days=10))
+    (question,) = (await survey(capital_parts(rig))).to_ask
+    postpone = question.option("postpone")
+    assert postpone is not None
+    assert postpone.due_date == date(2026, 11, 13)
+
+
+async def test_a_total_with_an_unknown_tax_in_it_is_unknown(
+    rig: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await bought(rig, IBGM, "2", "150", sleeve=Sleeve.CORE, at=NOW - timedelta(days=90))
+    await bought(rig, EXV1, "30", "15", sleeve=Sleeve.SATELLITE, at=NOW - timedelta(days=2))
+    parts = capital_parts(rig)
+    await parts.tax.catch_up()
+    await reserve(rig, "1000", NOW.date() + timedelta(days=10))
+    known = parts.planner._tax_of
+    monkeypatch.setattr(
+        parts.planner,
+        "_tax_of",
+        lambda candidate, *args: None if candidate.conid == IBGM else known(candidate, *args),
+    )
+    plan = await survey(parts)
+    assert [s.symbol for s in plan.lines[0].sales] == ["IBGM"]
+    (question,) = plan.to_ask
+    assert {option.key: option.tax_cost for option in question.options} == {
+        "proceed": None,
+        "postpone": None,
+        "reduce": None,
+    }
+
+
 async def test_what_each_answer_costs_and_takes_is_worked_out_from_the_plan(rig: Any) -> None:
     """A withdrawal of 1,000 dollars, 800 euros: 245 of cash, 355 of an ordinary holding and the
     rest of a protected one."""
@@ -1288,6 +1352,19 @@ async def test_a_funding_sale_is_all_or_nothing_and_respects_the_minimum(rig: An
     assert small.sales == ()
     assert small.refused is not None
     assert "not in sales of at least 100.00 each" in small.refused
+
+
+async def test_a_funding_sale_too_small_to_spread_is_made_from_the_largest_holding(
+    rig: Any,
+) -> None:
+    """Spread, the small one's part would be under the minimum; alone, it could not pay."""
+    await bought(rig, EMIM, "10", "40", sleeve=Sleeve.CORE, at=NOW - timedelta(days=200))
+    await bought(rig, IBGM, "30", "150", sleeve=Sleeve.CORE, at=NOW - timedelta(days=200))
+    parts = capital_parts(rig)
+    await parts.tax.catch_up()
+    view = await funding_view(parts)
+    funding = await parts.planner.plan_funding(PAPER, view, D(500), minimum=D(100))
+    assert [(sale.symbol, sale.units) for sale in funding.sales] == [("IBGM", D(3))]
 
 
 async def test_unreadable_tax_lots_leave_paper_holdings_out_of_the_funding_sale(
