@@ -238,6 +238,19 @@ async def test_the_cash_line_is_counted_once_and_in_the_base_currency(rig: Any) 
     assert (second.from_cash, second.shortfall) == (D(760), D(140))
 
 
+async def test_what_one_withdrawal_sells_is_not_there_for_the_next(rig: Any) -> None:
+    """Five units, one of them above its target: three pay the first, and two are left."""
+    await bought(rig, IBGM, "5", "177.50", sleeve=Sleeve.CORE, at=NOW - timedelta(days=90))
+    parts = capital_parts(rig)
+    await make_rebalancer(rig, value=parts.value).survey(PAPER)
+    await reserve(rig, "600", NOW.date() + timedelta(days=12))  # 112.50 of it is cash
+    await reserve(rig, "390", NOW.date() + timedelta(days=14))
+    first, second = (await survey(parts)).lines
+    assert [s.units for s in first.sales] == [D(1), D(2)]
+    assert [s.units for s in second.sales] == [D(2)]
+    assert (first.shortfall, second.shortfall) == (D(0), D(35))
+
+
 async def test_a_thesis_bought_again_is_spared_from_its_last_purchase(rig: Any) -> None:
     """Sold whole in between: its entry window runs from two days ago, not from sixty."""
     await bought(rig, EXV1, "40", "20", sleeve=Sleeve.SATELLITE, at=NOW - timedelta(days=60))
@@ -525,6 +538,18 @@ async def test_a_weak_position_goes_at_once_and_a_strong_one_waits_for_the_last_
     assert (await survey(parts)).to_ask  # still unanswered: offered until it is
 
 
+@pytest.mark.parametrize(
+    ("at", "pace"), [("strong_above", Pace.HOLD), ("weak_below", Pace.TRANCHES)]
+)
+async def test_a_return_exactly_at_a_limit_of_the_pacing(rig: Any, at: str, pace: Pace) -> None:
+    await bought(rig, EMIM, "2", "46.42", sleeve=Sleeve.CORE, at=NOW - timedelta(days=90))
+    limit = getattr(rig.settings.capital.pacing, at)
+    parts = capital_parts(rig, strategy=Expects({EMIM: D(limit)}))
+    await reserve(rig, "950", date(2026, 11, 13))
+    (sale,) = (await survey(parts)).lines[0].sales
+    assert sale.pace is pace
+
+
 async def test_an_expected_return_counts_only_when_its_evidence_is_sufficient(rig: Any) -> None:
     await bought(rig, EMIM, "2", "46.42", sleeve=Sleeve.CORE, at=NOW - timedelta(days=90))
     parts = capital_parts(rig, strategy=Expects({EMIM: D("0.30")}, evidence="inconclusive"))
@@ -561,6 +586,66 @@ async def test_only_the_part_above_its_target_is_sold_as_overweight(rig: Any) ->
         ("IBGM", D(1), Category.OVERWEIGHT),
         ("IBGM", D(4), Category.ORDINARY),
     ]
+
+
+@pytest.mark.parametrize("cost", ["_tax_of", "_trading_of"])
+@pytest.mark.parametrize("cheap", [IBGM, EMIM])
+async def test_the_sale_that_costs_less_goes_first(
+    rig: Any, monkeypatch: pytest.MonkeyPatch, cost: str, cheap: int
+) -> None:
+    """One costs nothing and the other half a thousandth, in its tax or in its trading alone."""
+    await bought(rig, IBGM, "3", "150", sleeve=Sleeve.CORE, at=NOW - timedelta(days=90))
+    await bought(rig, EMIM, "4", "40", sleeve=Sleeve.CORE, at=NOW - timedelta(days=90))
+    parts = capital_parts(rig)
+    await reserve(rig, "1000", NOW.date() + timedelta(days=14))
+
+    def costs(candidate: Any, units: Decimal, *_args: Any) -> Decimal:
+        return D(0) if candidate.conid == cheap else units * candidate.unit / 2000
+
+    for name in ("_tax_of", "_trading_of"):
+        monkeypatch.setattr(parts.planner, name, costs if name == cost else lambda *_args: D(0))
+    sales = (await survey(parts)).lines[0].sales
+    assert (sales[0].conid, len(sales)) == (cheap, 2)
+
+
+@pytest.mark.parametrize("paid", ["60", "40"], ids=["a loss and a gain", "two gains"])
+async def test_each_sale_s_tax_is_what_it_adds_to_the_sales_before_it(rig: Any, paid: str) -> None:
+    await bought(rig, IBGM, "3", "150", sleeve=Sleeve.CORE, at=NOW - timedelta(days=200))
+    await bought(rig, EMIM, "4", paid, sleeve=Sleeve.CORE, at=NOW - timedelta(days=200))
+    parts = capital_parts(rig)
+    await parts.tax.catch_up()
+    await reserve(rig, "1000", NOW.date() + timedelta(days=14))
+    sales = (await survey(parts)).lines[0].sales
+    assert {s.conid for s in sales} == {IBGM, EMIM}
+    hooks = await parts.tax.hooks(PAPER)
+    whole = hooks.trial_tax(
+        [(s.conid, s.units, s.proceeds / s.units) for s in sales], on=NOW.date()
+    )
+    assert sum(s.tax for s in sales if s.tax is not None) == whole != 0
+
+
+async def test_a_sale_in_dollars_is_priced_in_dollars_and_costs_euros(
+    rig: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    rig.broker.cash["USD"] = (D(0), D("0.80"))
+    rig.broker.quote(IWDA, bid="149.99", ask="150.01", last="150", sigma="12%")
+    await bought(rig, IWDA, "5", "150", sleeve=Sleeve.CORE, at=NOW - timedelta(days=90))
+    rig.broker.hold(IWDA, "5", "USD")
+    parts = capital_parts(rig)
+    asked: list[Any] = []
+    leg_cost = parts.planner._costs.leg_cost
+
+    def noted(asks: Any, **kw: Any) -> Any:
+        asked.append((asks, leg_cost(asks, **kw)))
+        return asked[-1][1]
+
+    monkeypatch.setattr(parts.planner._costs, "leg_cost", noted)
+    await reserve(rig, "1200", NOW.date() + timedelta(days=14))
+    (sale,) = (await survey(parts)).lines[0].sales
+    (order, leg) = asked[0]
+    assert (order.currency, order.price, order.quantity) == ("USD", D(150), sale.units)
+    assert sale.proceeds == sale.units * D(120)
+    assert sale.trading == leg.total * D("0.80")
 
 
 @pytest.mark.parametrize("unknown", ["_tax_of", "_trading_of"])
@@ -846,6 +931,68 @@ async def test_a_question_on_the_last_safe_day_is_due_at_its_open(rig: Any) -> N
     await reserve(rig, "500", date(2026, 10, 25))  # settled by the 23rd: today is the last day
     (question,) = (await survey(parts)).to_ask
     assert question.deadline == NOW  # the session is open: no later deadline leaves time to sell
+
+
+@pytest.mark.parametrize(
+    ("due", "now", "deadline"),
+    [
+        # Settled by the 2nd of November, sold on the 28th and 29th: due when the first opens.
+        (date(2026, 11, 4), NOW, datetime(2026, 10, 28, 8, 0, tzinfo=UTC)),
+        # Its two days are today, which is open, and tomorrow: due now.
+        (date(2026, 10, 28), NOW, NOW),
+        # Today is its only day left and has not opened: the owner has until it does.
+        (
+            date(2026, 10, 25),
+            datetime(2026, 10, 21, 5, 0, tzinfo=UTC),
+            datetime(2026, 10, 21, 7, 0, tzinfo=UTC),
+        ),
+    ],
+)
+async def test_a_question_is_due_when_the_first_day_it_may_sell_on_opens(
+    rig: Any, due: date, now: datetime, deadline: datetime
+) -> None:
+    await bought(rig, EXV1, "40", "20", sleeve=Sleeve.SATELLITE, at=NOW - timedelta(days=2))
+    rig.clock.now = now
+    parts = capital_parts(rig, strategy=Stance(guarded=frozenset({EXV1})))
+    await reserve(rig, "500", due)
+    (question,) = (await survey(parts)).to_ask
+    assert question.deadline == deadline
+
+
+async def test_a_question_on_two_positions_is_due_for_the_one_that_sells_first(
+    rig: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await bought(rig, EXV1, "20", "20", sleeve=Sleeve.SATELLITE, at=NOW - timedelta(days=2))
+    await bought(rig, EMIM, "5", "46.42", sleeve=Sleeve.SATELLITE, at=NOW - timedelta(days=2))
+    parts = capital_parts(rig, strategy=Stance(guarded=frozenset({EXV1, EMIM})))
+    await reserve(rig, "1000", date(2026, 11, 4))
+
+    def last(venue: str, _by: date, *, from_day: date) -> date:
+        return date(2026, 10, 29 if venue == "XETR" else 27)
+
+    monkeypatch.setattr(rig.calendars, "last_safe_session", last)
+    (question,) = (await survey(parts)).to_ask
+    assert "EXV1" in question.context
+    assert "EMIM" in question.context
+    assert question.deadline.date() == date(2026, 10, 26)
+
+
+async def test_what_each_answer_costs_and_takes_is_worked_out_from_the_plan(rig: Any) -> None:
+    """A withdrawal of 1,000 dollars, 800 euros: 245 of cash, 355 of an ordinary holding and the
+    rest of a protected one."""
+    rig.broker.cash["USD"] = (D(0), D("0.80"))
+    await bought(rig, IBGM, "2", "177.50", sleeve=Sleeve.CORE, at=NOW - timedelta(days=90))
+    await bought(rig, EXV1, "20", "20", sleeve=Sleeve.SATELLITE, at=NOW - timedelta(days=2))
+    parts = capital_parts(rig)
+    await reserve(rig, "1000", NOW.date() + timedelta(days=10), currency="USD")
+    (question,) = (await survey(parts)).to_ask
+    costs = rig.settings.capital.planner.strategy_cost
+    ordinary, guarded = D(355) * costs.ordinary, D(200) * costs.protected
+    by = {option.key: option for option in question.options}
+    assert by["proceed"].strategy_cost == ordinary + guarded
+    assert by["postpone"].strategy_cost == ordinary + D(200) * costs.ordinary
+    assert by["reduce"].strategy_cost == ordinary
+    assert by["reduce"].amount == D(750)  # 245 and 355 euros, in dollars
 
 
 async def test_without_readable_lots_or_costs_the_plan_says_unknown(
