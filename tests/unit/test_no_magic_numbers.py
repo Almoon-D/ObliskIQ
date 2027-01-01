@@ -155,8 +155,10 @@ PROTOCOL_CONSTANTS: dict[str, dict[str, str]] = {
         "CONVERSIONS_PER_ROUND_TRIP": "a round trip converts in to buy and back to sell (two)",
         "MONTHS_PER_YEAR": "months in a year (a unit)",
     },
-    "execution/pretrade.py": {
+    "execution/pretrade.py": {"ZERO": "the zero amount"},
+    "execution/caps.py": {
         "ZERO": "the zero amount",
+        "ONE": "a price taken as it is (a unit)",
         "CAP_WINDOW": "one day, the period 'per day' names (a unit)",
     },
     "execution/exposure.py": {"ZERO": "the zero amount"},

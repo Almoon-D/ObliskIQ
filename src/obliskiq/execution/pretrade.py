@@ -123,6 +123,7 @@ from .account import AccountReader, CashRead, PositionsRead, QuoteRead
 from .boundary import OrderAlert, OrderAlertHook, OrderAlertKind, raise_alert
 from .brake import BuyBrake, held_by
 from .capped_book import CappedBook, is_shadow_family
+from .caps import CAP_WINDOW, cleared_in_a_day
 from .exposure import SellRequest, UnreadableOrdersError, count_sells, store_position
 from .freeze import new_risk_frozen
 from .fx import ConversionLeg, conversion_leg
@@ -136,9 +137,6 @@ log = get_logger("execution.pretrade")
 
 ZERO = Decimal(0)
 
-
-#: The window the daily caps add up: the last 24 hours, not a calendar day.
-CAP_WINDOW = timedelta(days=1)
 
 #: What blocks a venue that is only closed, or outside its order window: nothing is wrong.
 _BETWEEN_WINDOWS = frozenset({BlockReason.OUTSIDE_WINDOW, BlockReason.NOT_A_SESSION})
@@ -1592,28 +1590,15 @@ class PretradeGate:
                 )
             )
         own = request.intent.intent_id
-        window = repo.clearances_issued(store, since=now - CAP_WINDOW, as_of=now)
-        per_intent: dict[UUID, Decimal] = {}
-        placed: set[UUID] = set()
-        for entry in window:
-            clearance = entry.clearance
-            if clearance.effect is not RiskEffect.ADDS or clearance.terms.conversion:
-                continue  # a conversion funds a trade the caps already count
-            if entry.used_at is None and clearance.expires_at <= now:
-                continue
-            amount = clearance.notional_base
-            if amount is None:
-                failures.append(
-                    PretradeFailure(
-                        Reason.DAILY_NOTIONAL_CAP,
-                        f"clearance {clearance.clearance_id} carries no notional: the day's "
-                        "total cannot be known",
-                    )
-                )
-                continue
-            per_intent[clearance.intent_id] = max(per_intent.get(clearance.intent_id, ZERO), amount)
-            if clearance.action is ClearanceAction.PLACE:
-                placed.add(clearance.intent_id)
+        cleared = cleared_in_a_day(store, now=now)
+        failures += [
+            PretradeFailure(
+                Reason.DAILY_NOTIONAL_CAP,
+                f"clearance {clearance_id} carries no notional: the day's total cannot be known",
+            )
+            for clearance_id in cleared.unvalued
+        ]
+        per_intent, placed = dict(cleared.per_intent), set(cleared.placed)
         per_intent[own] = max(per_intent.get(own, ZERO), notional_base)
         if request.action is ClearanceAction.PLACE:
             placed.add(own)
