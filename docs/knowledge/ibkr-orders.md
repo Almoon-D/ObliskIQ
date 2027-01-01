@@ -184,7 +184,15 @@ London quotes many shares in pence and Tel Aviv in agorot. IBKR uses both units,
 | `priceMagnifier` in the contract's rules | 100 | 100 |
 | Snapshot's bid and ask, the order's limit, the order status's `average_price` | 127.40 (pence) | 13,350 (agorot) |
 | The trade's `price` and `net_amount`, the cash that moves | 1.274 (GBP) | 133.50 (ILS) |
-| The rules' `increment` | 0.0001 | 0.1 |
+| The rules' `increment` | 0.0001 (GBP) | 0.1 (ILS) |
+
+**The price increments are in the currency**, edges and steps alike, though the limit they bind is in the
+fraction. IBKR's own gateway tells: on 2026-12-01 it took limits on Diageo (rule 1918) of 1800.0, 1800.5, 1999.5 and
+2001.0 pence and refused 1800.2, 1800.3, 2000.4 and 2000.5 with error 110, which fits steps of 0.005 from GBP 10 and
+0.01 from GBP 20 and no reading in pence [rust-ibapi's wire-facts, its pull request 1417; TWS API, paper]. Below
+GBP 10 both readings give the same steps, so Vodafone cannot tell them apart. Teva agrees: its quotes of 24 December
+stood 10 agorot apart, 0.1 ILS. The Client Portal route's own table is not seen whole:
+VERIFY-LIVE(the price increments of a share in pence).
 
 An instrument quoted in its own currency has no magnifier (IGLN, in USD; and London lists shares in pounds,
 euros and dollars too), so the exchange does not tell the unit: the contract does.
@@ -195,8 +203,8 @@ seen: VERIFY-LIVE(the unit of London's and Tel Aviv's bars on this route). Nor i
 `amount`, or of a position's `mktPrice` and `mktValue`, for such a share.
 
 What ObliskIQ does (`ibkr/units.py`, DECISIONS D250): it reads the magnifier in the rules of every contract in
-a currency of `ibkr.price_units.fractions`, divides the quote and the tick, multiplies the limit as the order is
-built, and sends nothing for a contract whose magnifier it could not read or is not the one declared. The unit
+a currency of `ibkr.price_units.fractions`, divides the quote, takes the increments as they come, multiplies the
+limit as the order is built, and sends nothing for a contract whose magnifier it could not read or is not the one declared. The unit
 of the daily bars is measured against a quote, never assumed; between the two it refuses. `BrokerOrder.average_price`
 stays as IBKR states it, in its own unit: nothing prices with it, trades do.
 
