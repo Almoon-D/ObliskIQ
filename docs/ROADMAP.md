@@ -32,7 +32,7 @@ session in a thread of its own:
    special situations. Built; it asks from the cloud once H19 has finished with the free key and the SEC has posted
    the last quarter's insider trades, about 7 January (docs/RUNBOOK.md, "The exam on companies' filings"). Two
    readings: companies of all sizes from 8 February 2027, small ones alone from 7 July 2027. Its favourites are
-   compared with the world fund a second time, chosen on their day (D242, registered; its code comes before the run).
+   compared with the world fund a second time, chosen on their day (D242).
 8. **Session 20a, the order path's mutants**, when real money is near.
 
 H15's second run waits: by its own power table it cannot see the effect it looks for, its leak control
@@ -160,7 +160,7 @@ Session 4c (D61). Entries before Session 13 are in `docs/archive/ROADMAP_LOG.md`
 
 ## Session log
 
-### Faults found by an outside audit (2027-01-01, v1.29.2)
+### Faults found by an outside audit (2027-01-01, v1.31.1)
 
 - **Found:** an audit by another AI, checked line by line in its own thread; ten faults confirmed. None showed on paper,
   whose account of a million hides the first.
@@ -175,7 +175,7 @@ Session 4c (D61). Entries before Session 13 are in `docs/archive/ROADMAP_LOG.md`
 - **Deferred:** a clean live store that keeps the paper evidence; funds near their high as options (Follow-ups).
 - **VERIFY-LIVE:** the analyst's first night on the machine (the queue).
 
-### H20's favourites, chosen on their day (2027-01-01)
+### H20's favourites, chosen on their day (2027-01-01, v1.30.0)
 
 - **Found by an outside audit, and true:** H20 picks the fifth it compares with the world fund from the whole window, with
   answers of later months. Nobody could have bought that list.
@@ -183,7 +183,9 @@ Session 4c (D61). Entries before Session 13 are in `docs/archive/ROADMAP_LOG.md`
   those known by its day; real money needs this comparison and H20's own. H20 and its lock are untouched.
 - **Expected:** in simulated models the two lists share some 87 picks in 100, and a model at the owner's bar beats the fund
   98 times in 100 by either. No model was asked.
-- No version, no IBKR call, no cost. **Next:** its lock, the code in H20's report and the condition on the live path.
+- **Built (v1.30.0):** its lock, the second comparison in H20's report and the condition on the live path. On the real
+  filings it picks the same as the exploration (2,319 and 1,312, no difference), and later answers change no earlier pick.
+- **Deferred (Follow-ups):** none. **VERIFY-LIVE:** none of its own. No IBKR call, no cost. **Next:** H20's run.
 
 ### Holdings files the iShares UK site refuses (2026-12-31, v1.29.1)
 
@@ -1338,7 +1340,7 @@ settles it.
 
 | Item | Added | Settled by |
 |---|---|---|
-| The analyst runs about 04:30 in Madrid on a night the machine is on, after the prices, the accounts and the filings, and its sheet carries that night's prices; if the machine was off it runs late in the morning, clear of the cycles (D243) | 2027-01-01 | the second morning with v1.29.2: `sources health`, `llm status` |
+| The analyst runs about 04:30 in Madrid on a night the machine is on, after the prices, the accounts and the filings, and its sheet carries that night's prices; if the machine was off it runs late in the morning, clear of the cycles (D243) | 2027-01-01 | the second morning with v1.31.1: `sources health`, `llm status` |
 | The day's report says the cash the book holds and what each part waits for, and the parts match the account; a withdrawal announced a month ahead sells nothing until 14 days before it and is in cash on its date (D240) | 2026-12-28 | the first digest with v1.27.0; the first dated withdrawal on paper |
 | The BIS's API answers again and serves `WS_LONG_CPI/M.<area>.771` as its bulk file does: 22 series of prices and 13 of policy rates collected, the 13 new ECB rates too, and `obliskiq currencies` leaves no currency unread (`VERIFY-LIVE(the BIS's consumer prices)`, D239) | 2026-12-28 | the first collection on the machine with v1.26.0 |
 | A protective stop sent between the order window's end and the close, the closing auction included, is accepted and rests, in New York and on Xetra (`VERIFY-LIVE(a stop placed in the last minutes of a session)`, D228) | 2026-12-25 | the first entry that fills in its window's last minutes on paper |

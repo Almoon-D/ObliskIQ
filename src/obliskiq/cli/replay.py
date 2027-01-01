@@ -36,6 +36,7 @@ from ..config.schema import ObliskConfig
 from ..env import repository_root, secret_reader
 from ..errors import ObliskError, ReplayRefusedError
 from ..research.data import Sources, http_fetch, yfinance_history
+from ..research.prereg_forward_fund import ForwardFundSpec
 from ..research.prereg_reading import AnalystReadingSpec
 from ..research.prereg_replay import AnalystReplaySpec
 from ..research.registry import Git
@@ -58,8 +59,10 @@ from ..research.replay.run import Plan, Replayer, RunReport, plan_of
 from ..research.replay.sources import ReplaySources, Span, http_download, span_of, universe_at
 from ..scoreboard.rules import (
     RANKING_PATH,
+    READING_FUND_PATH,
     READING_PATH,
     REPLAY_PATH,
+    load_locked_fund,
     load_locked_ranking,
     load_locked_reading,
     load_locked_replay,
@@ -387,13 +390,15 @@ def _read(loaded: Loaded, out: TextIO) -> int:
 
     try:
         prereg = load_locked_reading(args.prereg)
+        # Registered before the exam asks anything (D242): without it nothing is asked or read.
+        forward = load_locked_fund(args.prereg.with_name(READING_FUND_PATH.name)).spec
         check_reading_words(prereg.body)
         model_of(prereg.spec, settings)
         data_dir = loaded.env.require_data_dir()
         if args.load:
             return _read_load(loaded, prereg.spec, data_dir, tell)
         if args.report:
-            return _read_report(loaded, prereg.spec, data_dir, out)
+            return _read_report(loaded, prereg.spec, forward, data_dir, out)
         others_done(repository_root())
         return _read_ask(loaded, prereg.spec, data_dir, tell)
     except ObliskError as exc:
@@ -488,7 +493,13 @@ def _read_ask(
     return EXIT_OK
 
 
-def _read_report(loaded: Loaded, spec: AnalystReadingSpec, data_dir: Path, out: TextIO) -> int:
+def _read_report(
+    loaded: Loaded,
+    spec: AnalystReadingSpec,
+    forward: ForwardFundSpec,
+    data_dir: Path,
+    out: TextIO,
+) -> int:
     """Make the reading due, once, and write every one made so far."""
     settings = loaded.config.settings
     files = Files(data_dir / settings.llm.replay.reading.files_dir)
@@ -501,7 +512,7 @@ def _read_report(loaded: Loaded, spec: AnalystReadingSpec, data_dir: Path, out: 
 
     with open_replay_store(settings, data_dir) as store:
         try:
-            made = make_reading(store, settings, spec, files=files, today=today)
+            made = make_reading(store, settings, spec, forward, files=files, today=today)
         except ReplayRefusedError:
             write(store)  # what was read before stands, and is written again
             raise

@@ -11,7 +11,9 @@ than without them, times M / (M - 1), and its interval is Student's with M - 1 d
 **The reading** (:func:`read`) follows the registration's order. "Go on" needs an interval above
 zero that reaches θ and, on the events filed since the model's weights were public, half of θ. It
 does not say that the model beats an index fund: the second yardstick does, the fifth of the events
-it likes best, in euros and after a round trip, less the fund over the same sessions.
+it likes best, in euros and after a round trip, less the fund over the same sessions. That fifth is
+drawn from the whole window at once; :class:`KnownThen` makes the comparison again on the filings
+picked with what was known on their day (:mod:`.read_forward`), and real money needs both.
 
 **Each reading is made once** (:func:`make_reading`), after its day, once every one of its events
 has been asked and every outcome is over. The first one says nothing by size. Nothing here applies
@@ -22,14 +24,14 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 import bisect
 import math
-from collections.abc import Callable, Mapping, Sequence
+from collections import defaultdict
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
 from typing import Final, Literal
 
 import numpy as np
-import numpy.typing as npt
 
 from ...config.schema import ObliskConfig
 from ...errors import ReplayRefusedError
@@ -39,10 +41,13 @@ from ...store import reading as reading_repo
 from ...store.db import Store
 from ...store.reading import Part, ReadingCall, ReadingEvent, Setting
 from ..decide import Outcome
-from ..prereg_reading import FACTS, AnalystReadingSpec, EventKind, Group
+from ..prereg_forward_fund import ForwardFundSpec
+from ..prereg_reading import AnalystReadingSpec, EventKind, Group
 from .grade import StockCosts
 from .prices import History
 from .probe import QuarterRecall, quarter_of, score
+from .read_forward import Answered, picked
+from .read_measure import FIFTH, SINGULAR, Mask, basis_of, cleared
 from .read_panel import MONTHS_A_YEAR, HorizonPath, Priced, Prices, Share
 from .read_run import ExamState, due_group, exam_state, unfinished
 from .read_sheet import chosen
@@ -59,16 +64,7 @@ type Why = Literal[
     "all_alike",
     "not_evaluable",
 ]
-type Floats = npt.NDArray[np.float64]
-type Mask = npt.NDArray[np.bool_]
 
-#: An industry is two digits of its code, with this many events.
-SIC_SCALE: Final = 100
-INDUSTRY_EVENTS: Final = 10
-#: Below this share of the largest, a direction of the cleared columns is rounding.
-SINGULAR: Final = 1e-8
-#: One of this many of the events, those the model likes best.
-FIFTH: Final = 5
 #: A kind of event with fewer is given as a count alone.
 FEW: Final = 30
 #: The registration's prose: what a pick needs on this scale for 50 % a year, by group, and the
@@ -80,13 +76,6 @@ MAX_AGE_DAYS: Final = 7
 
 
 # ── the measure ──
-
-
-def average_ranks(values: Floats) -> Floats:
-    """Ranks from 1, equal values sharing the mean of theirs."""
-    _, place, times = np.unique(values, return_inverse=True, return_counts=True)
-    last = np.cumsum(times)
-    return np.asarray((last - (times - 1) / 2)[place], dtype=np.float64)
 
 
 @dataclass(frozen=True, slots=True)
@@ -120,35 +109,9 @@ class Statistic:
         filed = [row.event.filed for row in rows]
         month = np.array([day.year * MONTHS_A_YEAR + day.month for day in filed])
         self._months: list[Mask] = [month == m for m in np.unique(month)]
-        self._basis = self._cleared_of()
-        self._outcome = self._cleared(np.array([row.path.own for row in rows]))
-        self._answer = self._cleared(np.array([row.p for row in rows]))
-
-    def _cleared_of(self) -> Floats:
-        columns = [mask.astype(float) for mask in self._months]
-        kinds = np.array([row.event.kind for row in self.rows])
-        columns += [(kinds == kind).astype(float) for kind in np.unique(kinds)[1:]]
-        sic = np.array([int(row.event.sic or 0) // SIC_SCALE for row in self.rows])
-        for code, count in zip(*np.unique(sic, return_counts=True), strict=True):
-            if count >= INDUSTRY_EVENTS:
-                columns.append((sic == code).astype(float))
-        for fact in FACTS:
-            value = np.array([row.event.facts.get(fact, np.nan) for row in self.rows], float)
-            known = np.isfinite(value)
-            rank = np.zeros(self._n)
-            for mask in self._months:
-                here = mask & known
-                rank[here] = average_ranks(value[here]) / (here.sum() + 1) - 0.5
-            columns += [rank] if known.all() else [rank, (~known).astype(float)]
-        left, sizes, _ = np.linalg.svd(np.array(columns).T, full_matrices=False)
-        return np.asarray(left[:, sizes > SINGULAR * sizes[0]], dtype=np.float64)
-
-    def _cleared(self, values: Floats) -> Floats:
-        rank = np.zeros(self._n)
-        for mask in self._months:
-            many = int(mask.sum())
-            rank[mask] = (average_ranks(values[mask]) - (many + 1) / 2) / (many + 1)
-        return np.asarray(rank - self._basis @ (rank @ self._basis), dtype=np.float64)
+        basis = basis_of([row.event for row in rows], self._months)
+        self._outcome = cleared(np.array([row.path.own for row in rows]), self._months, basis)
+        self._answer = cleared(np.array([row.p for row in rows]), self._months, basis)
 
     def figure(self) -> Figure | None:
         """The estimate and its interval; ``None`` with one month, or when nothing is left."""
@@ -275,6 +238,34 @@ class FundYardstick:
         return self.net > 0
 
 
+@dataclass(frozen=True, slots=True)
+class KnownThen:
+    """The filings picked with what was known on their day against the fund (DECISIONS D242)."""
+
+    #: The picks that count, those of them with an outcome, and those in the exam's own fifth.
+    picks: int
+    graded: int
+    shared: int
+    #: A pick less the fund, before costs and after the registered round trip.
+    gross: float
+    net: float
+    #: After it too: each month given the same money, and the picks filed since the weights were
+    #: public, with their number.
+    by_month: float
+    since_release: tuple[float | None, int]
+    by_size: tuple[tuple[Decimal, float | None, int], ...]
+    #: Whether enough of the picks have an outcome.
+    enough: bool
+
+    @property
+    def beats(self) -> bool:
+        return self.enough and self.net > 0
+
+
+def mean(values: Sequence[float]) -> float | None:
+    return sum(values) / len(values) if values else None
+
+
 def history_of(share: Share, sessions: Sequence[date]) -> History:
     """A share's sessions as the cost model reads them."""
     known = [int(n) for n in np.flatnonzero(np.isfinite(share.close))]
@@ -322,6 +313,8 @@ class GroupResult:
     kinds: tuple[KindFigure, ...] = ()
     beside: Mapping[int, Figure | None] = field(default_factory=dict)
     fund: FundYardstick | None = None
+    #: The same on the filings picked on their day; ``None``: none of them has an outcome.
+    known_then: KnownThen | None = None
     asked_on: tuple[date, date] | None = None
 
 
@@ -337,6 +330,7 @@ class Grader:
         store: Store,
         settings: ObliskConfig,
         spec: AnalystReadingSpec,
+        forward: ForwardFundSpec,
         *,
         files: Files,
         priced: Mapping[int, Priced],
@@ -345,6 +339,7 @@ class Grader:
         self._store = store
         self._settings = settings
         self._spec = spec
+        self._forward = forward
         self._priced = priced
         self._prices = prices
         fund = spec.yardsticks.fund
@@ -437,8 +432,23 @@ class Grader:
             kinds=tuple(kinds),
             beside=beside,
             fund=self._against_fund(statistic) if statistic is not None else None,
+            known_then=self._known_then(
+                [
+                    Answered(event, state.answers[event.event_id], self._entry(event))
+                    for event in events
+                    if event.event_id in state.answers
+                ],
+                {row.event.event_id: row for row in every},
+                trimmed=trimmed,
+                fifth=set()
+                if statistic is None
+                else {kept[n].event.event_id for n in statistic.liked_best()},
+            ),
             asked_on=asked_on,
         )
+
+    def _entry(self, event: ReadingEvent) -> date | None:
+        return self._priced[event.event_id].entry
 
     def _against_fund(self, statistic: Statistic) -> FundYardstick | None:
         rows, best = statistic.rows, statistic.liked_best()
@@ -446,36 +456,80 @@ class Grader:
             return None
         gaps = [less_fund(row, self._fund, self._euro) for row in rows]
         gross = sum(gaps[n] for n in best) / len(best)
-        shares = {n: self._share(rows[n]) for n in best}
+        return FundYardstick(
+            every_event=sum(gaps) / len(gaps),
+            gross=gross,
+            net=gross - self._round_trip,
+            picks=len(best),
+            by_size=self._by_size([(rows[n], gaps[n]) for n in best]),
+        )
+
+    def _known_then(
+        self,
+        answered: Sequence[Answered],
+        graded: Mapping[int, Graded],
+        *,
+        trimmed: Sequence[str],
+        fifth: Collection[int],
+    ) -> KnownThen | None:
+        """The registered comparison on the filings picked on their day; its choice sees neither
+        an outcome nor a quarter's trimming."""
+        picks = [
+            answered[n].event
+            for n in picked(answered, self._forward.rule)
+            if quarter_of(answered[n].event.filed) not in trimmed
+        ]
+        rows = [graded[event.event_id] for event in picks if event.event_id in graded]
+        if not rows:
+            return None
+        gaps = [less_fund(row, self._fund, self._euro) for row in rows]
+        gross = sum(gaps) / len(gaps)
+        months: dict[tuple[int, int], list[float]] = defaultdict(list)
+        for row, gap in zip(rows, gaps, strict=True):
+            months[row.event.filed.year, row.event.filed.month].append(gap - self._round_trip)
+        release = self._spec.model.weights_public_from
+        since = [
+            gap - self._round_trip
+            for row, gap in zip(rows, gaps, strict=True)
+            if row.event.filed >= release
+        ]
+        return KnownThen(
+            picks=len(picks),
+            graded=len(rows),
+            shared=sum(1 for event in picks if event.event_id in fifth),
+            gross=gross,
+            net=gross - self._round_trip,
+            by_month=sum(sum(month) / len(month) for month in months.values()) / len(months),
+            since_release=(mean(since), len(since)),
+            by_size=self._by_size(list(zip(rows, gaps, strict=True))),
+            enough=len(rows) >= float(self._forward.outcome.min_picks_graded) * len(picks),
+        )
+
+    @property
+    def _round_trip(self) -> float:
+        return float(self._spec.yardsticks.fund.round_trip_cost)
+
+    def _by_size(
+        self, held: Sequence[tuple[Graded, float]]
+    ) -> tuple[tuple[Decimal, float | None, int], ...]:
+        """The mean of the gaps after the cost model's round trip, by the size of the idea, and the
+        picks it can price."""
+        priced = [(share, row, gap) for row, gap in held if (share := self._share(row)) is not None]
         costs = StockCosts(
             self._store,
             self._settings,
-            {
-                share.symbol: history_of(share, self._prices.sessions)
-                for share in shares.values()
-                if share is not None
-            },
+            {share.symbol: history_of(share, self._prices.sessions) for share, _, _ in priced},
             max_age_days=MAX_AGE_DAYS,
         )
         by_size = []
         for value in TRADE_VALUES:
             net = []
-            for n, share in shares.items():
-                if share is None:
-                    continue
-                cost = costs.round_trip(
-                    share.symbol, rows[n].entry, rows[n].path.end, trade_value=value
-                )
+            for share, row, gap in priced:
+                cost = costs.round_trip(share.symbol, row.entry, row.path.end, trade_value=value)
                 if not isinstance(cost, str):
-                    net.append(gaps[n] - cost)
-            by_size.append((value, sum(net) / len(net) if net else None, len(net)))
-        return FundYardstick(
-            every_event=sum(gaps) / len(gaps),
-            gross=gross,
-            net=gross - float(self._spec.yardsticks.fund.round_trip_cost),
-            picks=len(best),
-            by_size=tuple(by_size),
-        )
+                    net.append(gap - cost)
+            by_size.append((value, mean(net), len(net)))
+        return tuple(by_size)
 
     def _share(self, row: Graded) -> Share | None:
         """The share the event was priced on, if Yahoo still serves it."""
@@ -540,6 +594,7 @@ def make_reading(
     store: Store,
     settings: ObliskConfig,
     spec: AnalystReadingSpec,
+    forward: ForwardFundSpec,
     *,
     files: Files,
     today: date,
@@ -566,7 +621,7 @@ def make_reading(
         list({e.event_id: e for one in groups for e in asked[one]}.values()),
     )
     _over(prices, spec, group)
-    grader = Grader(store, settings, spec, files=files, priced=priced, prices=prices)
+    grader = Grader(store, settings, spec, forward, files=files, priced=priced, prices=prices)
     calls = [c for c in reading_repo.calls(store, spec.id) if c.model_id == model_id]
     answers = [a for a in ranking_repo.probes(store, spec.id) if a.model_id == model_id]
     recalls = score(answers)

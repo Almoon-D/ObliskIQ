@@ -30,11 +30,12 @@ import yaml
 
 from obliskiq.config import ObliskConfig
 from obliskiq.research.prereg import load_any
+from obliskiq.research.prereg_forward_fund import ForwardFundSpec
 from obliskiq.research.prereg_reading import AnalystReadingSpec
 from obliskiq.research.replay.read_events import PHRASES, Announced
 from obliskiq.research.replay.read_panel import CLOCK, Priced
 from obliskiq.research.replay.read_sources import Files, asked_events, fix_parts
-from obliskiq.scoreboard.rules import READING_PATH
+from obliskiq.scoreboard.rules import READING_FUND_PATH, READING_PATH
 from obliskiq.store import Store, open_replay_store
 from obliskiq.store.reading import ReadingEvent, save_text
 from obliskiq.store.sources import record_target
@@ -80,18 +81,40 @@ def small_spec(repo_root: Path, **changes: Any) -> AnalystReadingSpec:
 
 
 def write_registration(repo_root: Path, target: Path) -> Path:
-    """The small registration, with the locked one's prose, locked as it is written."""
-    body = load_any(repo_root / READING_PATH).body
+    """The small registration, with the locked one's prose, locked as it is written, and the second
+    comparison with the fund beside it."""
+    _locked(target, small_front(repo_root), load_any(repo_root / READING_PATH).body)
+    _locked(
+        target.with_name(READING_FUND_PATH.name),
+        small_forward(repo_root, hashlib.sha256(target.read_bytes()).hexdigest()),
+        load_any(repo_root / READING_FUND_PATH).body,
+    )
+    return target
+
+
+def _locked(target: Path, front: dict[str, Any], body: str) -> None:
     target.parent.mkdir(parents=True, exist_ok=True)
-    front = yaml.safe_dump(small_front(repo_root), sort_keys=False, allow_unicode=True)
-    target.write_text(f"---\n{front}---\n{body}\n", encoding="utf-8")
+    text = yaml.safe_dump(front, sort_keys=False, allow_unicode=True)
+    target.write_text(f"---\n{text}---\n{body}\n", encoding="utf-8")
     lock = {
         "file": target.name,
         "sha256": hashlib.sha256(target.read_bytes()).hexdigest(),
         "merge_commit": "0" * 40,
     }
     target.with_suffix(".lock").write_text(json.dumps(lock), encoding="utf-8")
-    return target
+
+
+def small_forward(repo_root: Path, exam_sha256: str) -> dict[str, Any]:
+    """The second comparison with the fund, for a window of few events."""
+    text = (repo_root / READING_FUND_PATH).read_text(encoding="utf-8")
+    data = yaml.safe_load(text.split("---\n")[1])
+    data["yardstick_of"]["sha256"] = exam_sha256
+    data["rule"]["least_events"] = 20
+    return data
+
+
+def forward_spec(repo_root: Path) -> ForwardFundSpec:
+    return ForwardFundSpec.model_validate(small_forward(repo_root, "0" * 64))
 
 
 # ── the companies ──

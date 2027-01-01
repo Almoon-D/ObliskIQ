@@ -22,6 +22,7 @@ from ..research.prereg import (
     AnalystReadingPrereg,
     AnalystReplayPrereg,
     ForwardBookPrereg,
+    ForwardFundPrereg,
     IdeaLedgerPrereg,
     ScoreboardPrereg,
     ScoreboardSpec,
@@ -41,6 +42,8 @@ REPLAY_PATH: Final = Path("research") / "preregistrations" / "analyst-replay.md"
 RANKING_PATH: Final = Path("research") / "preregistrations" / "analyst-adds-recent.md"
 #: What a model reads in companies' filings (H20), relative to the repository root.
 READING_PATH: Final = Path("research") / "preregistrations" / "analyst-reads-events.md"
+#: Its favourites against the world fund, chosen on their day, relative to the repository root.
+READING_FUND_PATH: Final = READING_PATH.with_name("analyst-reads-events-forward.md")
 DAYS_PER_WEEK: Final = 7
 
 
@@ -111,6 +114,21 @@ def load_locked_reading(path: Path) -> AnalystReadingPrereg:
     if not isinstance(prereg, AnalystReadingPrereg):
         raise PreregistrationError(
             f"{path.name} is not the pre-registration of the exam on companies' filings"
+        )
+    return prereg
+
+
+def load_locked_fund(path: Path) -> ForwardFundPrereg:
+    """H20's second yardstick of the fund at ``path`` when its lock records exactly this text, and
+    the exam it names, beside it, is the text it was registered against."""
+    check_lock(path)
+    prereg = load_any(path)
+    if not isinstance(prereg, ForwardFundPrereg):
+        raise PreregistrationError(f"{path.name} is not a yardstick of the world fund")
+    exam = prereg.spec.yardstick_of
+    if file_sha256(path.with_name(exam.preregistration)) != exam.sha256:
+        raise PreregistrationError(
+            f"{exam.preregistration} is not the text {path.name} was registered against"
         )
     return prereg
 

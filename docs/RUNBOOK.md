@@ -551,13 +551,15 @@ with its closes, and touches neither the forward record, the broker nor a gate. 
 Keep the replay's store between the two readings: the fixed events, the answers and the closes of shares that Yahoo
 drops meanwhile live only there. The files under `reading/` can be read again.
 
-The report gives each reading (go on, stop or cannot tell), what it does not say, and how the fifth of the filings
-the model likes best did against the world fund, in euros and after costs. It proposes and never changes anything.
+The report gives each reading (go on, stop or cannot tell), what it does not say, and how the filings the model
+likes best did against the world fund, in euros and after costs, twice: the best fifth of the whole window, as H20
+registered it, and those picked with only what was known on their day, a list that could have been bought
+(`research/preregistrations/analyst-reads-events-forward.md`, DECISIONS D242). It proposes and never changes anything.
 
 **Recording it.** As with H19, the session that merges the report writes the reading in the exam's entry of
-`research/pattern_registry.yaml`, by group and with the comparison with the fund. "Go on" opens nothing for real
-money unless `beats_fund` is `true`; without that line the entry cannot be read, which counts as no exam. The figures
-here are only an example:
+`research/pattern_registry.yaml`, by group and with both comparisons with the fund. "Go on" opens nothing for real
+money unless `beats_fund` (H20's own) and `beats_fund_known_then` (chosen on their day) are both `true`; without the
+two the entry cannot be read, which counts as no exam. The figures here are only an example:
 
 ```yaml
     outcome:
@@ -565,7 +567,8 @@ here are only an example:
         all:
           read_on: 2027-02-08
           models:
-            gemma-4-31b-it: {reading: go_on, estimate: 0.12, beats_fund: false}
+            gemma-4-31b-it:
+              {reading: go_on, estimate: 0.12, beats_fund: true, beats_fund_known_then: false}
 ```
 
 ## A listed stock's ISIN (owner, once, after the paper login works)

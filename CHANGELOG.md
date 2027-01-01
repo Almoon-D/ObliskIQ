@@ -5,7 +5,7 @@ All notable changes to ObliskIQ are recorded here. The format follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Every version below 1.0.0 is a
 pre-release; the release workflow publishes each version's section as its release notes.
 
-## [1.29.2] - 2027-01-01
+## [1.31.1] - 2027-01-01
 
 Faults found by an outside audit and confirmed one by one (D243). Nothing was removed; no migration.
 
@@ -21,6 +21,18 @@ Faults found by an outside audit and confirmed one by one (D243). Nothing was re
 - Real money refuses to start on a data store that holds orders of the paper account.
 - The analyst runs after the night's prices, accounts and filings (about 04:30 in Madrid), not hours before them.
 - The README no longer states an old version.
+
+## [1.30.0] - 2027-01-01
+
+The exam on companies' filings compares its favourites with a world fund a second time, on a list that could have been
+bought (D242). Nothing changes in what the bot trades.
+
+### Added
+
+- The report of each reading picks every filing again with only what was known on its day, and gives what those picks
+  made against the world fund in euros and after costs, beside the exam's own comparison.
+- Real money for that model's ideas needs both comparisons. A record with only one of them cannot be read.
+- `obliskiq research replay read` refuses to load, ask or report unless the second comparison is registered and locked.
 
 ## [1.29.1] - 2026-12-31
 

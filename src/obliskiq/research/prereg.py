@@ -83,6 +83,7 @@ from ..domain.tax import Isin, SecurityKind
 from ..domain.thesis import Conviction, ThesisSource
 from ..errors import PreregistrationError
 from ..quant.covariance import EstimatorRule
+from .prereg_forward_fund import ForwardFundSpec
 from .prereg_ranking import AnalystRankingSpec
 from .prereg_reading import AnalystReadingSpec
 from .prereg_replay import AnalystReplaySpec
@@ -1527,6 +1528,14 @@ class AnalystReadingPrereg:
     body: str
 
 
+@dataclass(frozen=True, slots=True)
+class ForwardFundPrereg:
+    path: Path
+    sha256: str
+    spec: ForwardFundSpec
+    body: str
+
+
 type AnyPrereg = (
     Prereg
     | CrossSectionPrereg
@@ -1537,6 +1546,7 @@ type AnyPrereg = (
     | AnalystReplayPrereg
     | AnalystRankingPrereg
     | AnalystReadingPrereg
+    | ForwardFundPrereg
 )
 #: The kinds the harness commands that read history refuse: evidence produced live, and the
 #: analyst's replay and its models' exams (``obliskiq research replay``).
@@ -1548,6 +1558,7 @@ FORWARD_KINDS = (
     AnalystReplayPrereg,
     AnalystRankingPrereg,
     AnalystReadingPrereg,
+    ForwardFundPrereg,
 )
 
 
@@ -1621,6 +1632,9 @@ def load_any(path: Path) -> AnyPrereg:
     if isinstance(data, dict) and data.get("kind") == "analyst_reading":
         reading = _validate(AnalystReadingSpec, data, path)
         return AnalystReadingPrereg(path=path, sha256=file_sha256(path), spec=reading, body=body)
+    if isinstance(data, dict) and data.get("kind") == "forward_fund_yardstick":
+        ahead = _validate(ForwardFundSpec, data, path)
+        return ForwardFundPrereg(path=path, sha256=file_sha256(path), spec=ahead, body=body)
     return Prereg(
         path=path, sha256=file_sha256(path), spec=_validate(PreregSpec, data, path), body=body
     )
