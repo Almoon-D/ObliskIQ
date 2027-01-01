@@ -5,6 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 """
 
 from decimal import Decimal
+from uuid import uuid4
 
 import pytest
 
@@ -59,5 +60,5 @@ def test_cash_below_the_floor_buys_nothing_and_the_floor_is_raised_with_the_entr
     [("1000", "600", 250), ("300", "600", 50), ("1000", "200", 0)],
 )
 def test_the_book_spends_what_no_claim_takes(account: str, book: str, spendable: int) -> None:
-    found = CashRoom(D(account), D(book), D(100), ZERO, D(225), D(25))
+    found = CashRoom(D(account), D(book), D(100), ZERO, {uuid4(): D(225)}, D(25))
     assert found.spendable == spendable

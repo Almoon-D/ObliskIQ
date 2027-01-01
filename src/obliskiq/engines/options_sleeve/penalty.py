@@ -143,11 +143,12 @@ class PenaltyLedger:
             ZERO,
         )
 
-    def status(self, *, budget: Decimal, as_of: date) -> SleeveStatus:
+    def status(self, *, budget: Decimal, as_of: date, pending: Decimal = ZERO) -> SleeveStatus:
         """The pool on ``as_of`` against the sleeve's gross ``budget`` (the share of investable
-        capital ``capital.budgets.option_premium`` gives it on that day)."""
+        capital ``capital.budgets.option_premium`` gives it on that day). ``pending``: the premium
+        of entries chosen and not filled yet, which the ledger does not hold."""
         balance = self.balance(as_of=as_of)
-        committed = self.committed_premium(as_of=as_of)
+        committed = self.committed_premium(as_of=as_of) + pending
         return SleeveStatus(
             as_of=as_of,
             budget=budget,

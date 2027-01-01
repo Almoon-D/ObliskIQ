@@ -14,6 +14,9 @@ what a thesis asks of a tenor (the option is still held on the horizon) and the 
   never more than the thesis book's own capital, which pays the premium.
 * **One block**, in whole contracts: ``option_sleeve.block_share`` of the budget, at least one
   contract, inside the pool and what the book may spend now.
+* **The dated catalyst** is the underlying's own next earnings report before the thesis's horizon,
+  as last read: what a contract near the year's high needs, and what its expiry must clear by
+  ``tenor.catalyst_buffer_days``. A fund reports nothing, so none near its high is bought.
 * **Every gate tested.** A contract with an untested gate is not bought: an option is taken only
   on rules that were applied. Why none qualified is said by gate.
 * **The choice** among the contracts that qualify is the one whose payoff at the thesis's target
@@ -27,6 +30,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 """
 
 from collections import Counter
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
@@ -34,6 +38,7 @@ from decimal import Decimal
 from ...calendars.service import Calendars
 from ...capital.budgets import SleeveBudgets
 from ...config.schema import ObliskConfig
+from ...data.events.catalysts import next_report
 from ...data.macro.catalog import MacroCatalog
 from ...decision.gates import (
     Affordability,
@@ -133,12 +138,20 @@ class ThesisLink:
         return min(investable * self._budget_share, book_capital)
 
     def status(
-        self, store: Store, *, as_of: date, investable: Decimal, book_capital: Decimal
+        self,
+        store: Store,
+        *,
+        as_of: date,
+        investable: Decimal,
+        book_capital: Decimal,
+        pending: Sequence[Decimal] = (),
     ) -> SleeveStatus:
         """The pool on ``as_of``: the budget, the penalty balance, the commitments, what is
-        left."""
+        left. ``pending``: the premium of each option chosen whose position is not open yet."""
         return PenaltyLedger(store, self._settings).status(
-            budget=self.budget(investable=investable, book_capital=book_capital), as_of=as_of
+            budget=self.budget(investable=investable, book_capital=book_capital),
+            as_of=as_of,
+            pending=sum(pending, ZERO),
         )
 
     # ── the choice ──
@@ -152,9 +165,12 @@ class ThesisLink:
         investable: Decimal,
         book_capital: Decimal,
         spendable: Decimal,
+        pending: Sequence[Decimal] = (),
     ) -> Chosen | list[Finding]:
         """The contract ``thesis`` is held as on ``as_of``, or why none is bought. A permanent
-        finding says the instrument has no options to buy at all."""
+        finding says the instrument has no options to buy at all. ``pending``: the premium of
+        each option already chosen whose position is not open yet, this cycle's among them: each
+        takes its part of the pool and of the positions the sleeve may hold (DECISIONS D243)."""
         conid = thesis.instrument.conid
         symbol = thesis.instrument.symbol
         declared = None if conid is None else self._settings.universe.pinned(conid)
@@ -167,7 +183,13 @@ class ThesisLink:
                     permanent=True,
                 )
             ]
-        status = self.status(store, as_of=as_of, investable=investable, book_capital=book_capital)
+        status = self.status(
+            store,
+            as_of=as_of,
+            investable=investable,
+            book_capital=book_capital,
+            pending=pending,
+        )
         activation = thesis_activation(
             book_capital=book_capital, available=status.available if book_capital > ZERO else None
         )
@@ -189,15 +211,20 @@ class ThesisLink:
         pool = Pool(
             affordability=affordability,
             affordability_gap=None,
-            open_positions=len(options_repo.open_positions(store, as_of=as_of)),
+            open_positions=len(options_repo.open_positions(store, as_of=as_of)) + len(pending),
             open_positions_gap=None,
         )
         book = CandidateBook(store, self._settings, self._calendars)
         right = OptionRight.PUT if thesis.falls else OptionRight.CALL
         kind = "put" if thesis.falls else "call"
+        # Not the calendar of central banks and releases: it always holds a date, and the rule
+        # that an entry near the year's high needs a catalyst would ask nothing (DECISIONS D243).
+        catalyst = next_report(store, declared.symbol, after=as_of, through=thesis.horizon)
         candidates = [
             candidate
-            for candidate in book.candidates(as_of=as_of, pool=pool, underlying_conid=conid)
+            for candidate in book.candidates(
+                as_of=as_of, pool=pool, underlying_conid=conid, catalyst_date=catalyst
+            )
             if candidate.row.right is right
         ]
         if not candidates:

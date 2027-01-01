@@ -9,6 +9,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime
 from decimal import Decimal
 
+from ..capital.allocation import Claims
 from ..capital.managed import CapitalView
 from ..capital.planner import FundingPlan
 from ..capital.viability import IdeaSize
@@ -126,6 +127,12 @@ class ThesisPlan:
     funded: bool = False
     #: What this survey's entries take of each currency, in that currency.
     spent: dict[str, Decimal] = field(default_factory=dict)
+    #: What the book holds at today's value, what its approved ideas will still take of its
+    #: capital, and the premiums of those held as options whose position is not open yet, which
+    #: the option pool does not count (DECISIONS D243). This survey's entries join both.
+    holds: Decimal = ZERO
+    claims: Claims = field(default_factory=lambda: Claims({}))
+    option_premiums: Claims = field(default_factory=lambda: Claims({}))
     #: What each currency of the open theses is expected to lose against the base.
     outlooks: Mapping[str, CurrencyOutlook] = field(default_factory=dict)
     #: What each open thesis on a line in New York keeps of its price once the premium over the
@@ -141,6 +148,17 @@ class ThesisPlan:
         if outlook is None:
             return Kept(None, f"no outlook was read for its currency ({currency or 'not known'})")
         return outlook.kept((until - self.at.date()).days)
+
+    def committed_beside(self, thesis: Thesis) -> Decimal:
+        """What the book's other ideas hold and will take of its capital before ``thesis``."""
+        return self.holds + sum(self.claims.ahead(thesis.thesis_id), ZERO)
+
+    def enters(self, decision: ThesisDecision) -> None:
+        """Count an entry this survey makes against the ideas judged after it."""
+        assert decision.size_base is not None  # an entry carries its size
+        self.claims.waiting[decision.thesis.thesis_id] = decision.size_base
+        if decision.option is not None:
+            self.option_premiums.waiting[decision.thesis.thesis_id] = decision.size_base
 
     def premium(self, thesis: Thesis) -> Kept:
         """What the thesis's instrument keeps of its price once its premium goes as expected. A

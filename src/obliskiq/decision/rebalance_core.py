@@ -27,7 +27,9 @@ withdrawals whose window has not opened (``capital/allocation.py``). At each dec
    a sale), a sale while nothing may be bought unless it is a trend reduction (its proceeds would
    sit in cash that earns nothing, DECISIONS D240), and a trade below the minimum trade
    (``trading.min_trade``) or its own commission. Buys are made within what the book may spend
-   now (``decision/book_cash.py``), scaled by one factor as the engine scales them; cash meant for
+   now (``decision/book_cash.py``), scaled by one factor as the engine scales them, and in parts
+   when one is larger than an order or a day may commit (``execution/caps.py``): the next cycles
+   buy the rest; cash meant for
    a withdrawal whose window has not opened is invested only when what it would earn until then
    pays a purchase and a sale (``capital/idle.py``). A band's buys that wait for its sales'
    proceeds are bought from that cash at a later cycle.
@@ -54,7 +56,12 @@ from datetime import date, datetime, timedelta
 from decimal import ROUND_CEILING, Decimal
 
 from ..calendars.service import Calendars
-from ..capital.allocation import approved_now, approved_unfilled, reserve_budget
+from ..capital.allocation import (
+    allocation_now,
+    approved_now,
+    approved_unfilled,
+    reserve_budget,
+)
 from ..capital.core_value import CoreStrategyValue
 from ..capital.idle import IdleCash, IdleReason, WaitingYield, split_idle, waiting_yield
 from ..capital.managed import BookHolding, CapitalReader, CapitalView
@@ -81,6 +88,7 @@ from ..engines.core.trades import affordable
 from ..engines.core.variants import Variant, build_variant
 from ..errors import CalendarError, CoreError, ObliskError, TaxError
 from ..execution.account import CashRead
+from ..execution.caps import BuyRoom
 from ..execution.freeze import new_risk_frozen
 from ..execution.instruments import InstrumentDirectory
 from ..execution.intent_maker import IntentMaker
@@ -116,6 +124,9 @@ REASON = "rebalance"
 
 #: Actions a role's decision may take.
 HOLD, BUY, SELL, SKIP = "hold", "buy", "sell", "skip"
+
+#: The caps of the pre-trade gate, as a decision names them.
+CAPS = "the caps of one order and of 24 hours"
 
 #: What a correlation reads when no research history was handed in.
 NO_RESEARCH = "no research history was handed to the rebalancer"
@@ -506,7 +517,8 @@ class CoreRebalancer:
             plan.blocked = view if isinstance(view, str) else view.apart
             return plan
         plan.capital = view
-        budget = await reserve_budget(self._worker, self._settings, view, mode, today=today)
+        allocation = await allocation_now(self._worker, self._settings, view.investable, mode)
+        budget = await reserve_budget(self._worker, allocation, view, mode, today=today)
         plan.core_capital = budget
         room = await self._cash.room(mode, view, cash)
         if isinstance(room, str):
@@ -571,7 +583,7 @@ class CoreRebalancer:
         if self._value is not None:
             self._value.note(portfolio)
         busy = await self._pending(mode)
-        plan.decisions = self._decide(
+        plan.decisions, over_caps = self._decide(
             portfolio,
             priced,
             venues,
@@ -583,8 +595,11 @@ class CoreRebalancer:
             sells_paused=view.unfunded > ZERO,
             hooks=hooks,
             report=plan.breakers,
+            caps=await self._cash.caps(room, view.nav),
         )
-        plan.idle = await self._idle(plan, view, room, kept, busy, today)
+        plan.idle = await self._idle(
+            plan, view, room, kept, over_caps, allocation.thesis_book, busy, today
+        )
         return plan
 
     async def _kept_for_withdrawals(
@@ -647,10 +662,13 @@ class CoreRebalancer:
         view: CapitalView,
         room: CashRoom,
         kept: Decimal,
+        over_caps: Decimal,
+        ideas: Decimal,
         busy: set[int],
         today: date,
     ) -> IdleCash:
-        """What each part of the book's cash waits for once the plan's buys are made."""
+        """What each part of the book's cash waits for once the plan's buys are made (``ideas``:
+        the capital of the thesis book)."""
         approved = [
             thesis
             for thesis in await approved_now(self._worker, plan.mode, today=today)
@@ -665,7 +683,8 @@ class CoreRebalancer:
                 (IdleReason.WITHDRAWAL, room.due + kept),
                 (IdleReason.DEPOSIT, room.held_back),
                 (IdleReason.BUYS, room.committed + buys),
-                (IdleReason.IDEAS, approved_unfilled(view, approved)),
+                (IdleReason.CAPS, over_caps),
+                (IdleReason.IDEAS, approved_unfilled(view, approved, ideas)),
                 (IdleReason.FLOOR, max(floor, room.floor)),
                 (IdleReason.FROZEN, view.book_cash if frozen else ZERO),
             ],
@@ -685,7 +704,9 @@ class CoreRebalancer:
         sells_paused: bool,
         hooks: TaxHooks | None,
         report: BreakerReport,
-    ) -> list[RoleDecision]:
+        caps: BuyRoom,
+    ) -> tuple[list[RoleDecision], Decimal]:
+        """Every vehicle's decision, and what the order caps leave for a later cycle."""
         trades = {trade.conid: trade for trade in portfolio.trades}
         reduced = {role.role for role in portfolio.roles if role.scale < ONE}
         rows: dict[int, RoleDecision] = {}
@@ -723,7 +744,8 @@ class CoreRebalancer:
             else:
                 buys.append((vehicle, trade))
         # Buys: within what the book may spend now, scaled by one factor as the engine scales
-        # them; a band's buys beyond it wait for its sales' proceeds.
+        # them; a band's buys beyond it wait for its sales' proceeds. Each is one order the caps
+        # let through: the rest is bought by later cycles (``execution/caps.py``).
         prices = {str(trade.conid): priced[trade.conid].unit for _, trade in buys}
 
         def buy_cost(key: str, quantity: Decimal) -> Decimal:
@@ -739,10 +761,11 @@ class CoreRebalancer:
                 whole_units=True,
             )
         )
+        over_caps = ZERO
         for vehicle, trade in buys:
             found = priced[trade.conid]
-            count = now.get(str(trade.conid), ZERO)
-            if count <= ZERO:
+            paid = now.get(str(trade.conid), ZERO)
+            if paid <= ZERO:
                 wait = (
                     "waits for its sales' proceeds"
                     if portfolio.trigger is Trigger.BAND
@@ -752,19 +775,31 @@ class CoreRebalancer:
                     portfolio, vehicle, found, SKIP, f"buy of {trade.quantity}: {wait}"
                 )
                 continue
-            sized = trade.model_copy(update={"quantity": count, "notional": count * found.unit})
-            made = self._sized(portfolio, vehicle, found, sized, venues, least)
-            if made.action == BUY and count < trade.quantity:
-                made = replace(
-                    made, reason=f"{made.reason}; {trade.quantity - count} wait for cash"
-                )
+            count = min(paid, caps.units(found.unit))
+            if count > ZERO:
+                sized = trade.model_copy(update={"quantity": count, "notional": count * found.unit})
+                made = self._sized(portfolio, vehicle, found, sized, venues, least)
+            else:
+                made = _row(portfolio, vehicle, found, SKIP, CAPS)
+            if made.action == BUY:
+                caps = caps.less(made.notional)
+                notes = [made.reason]
+                if paid < trade.quantity:
+                    notes.append(f"{trade.quantity - paid} wait for cash")
+                if count < paid:
+                    notes.append(f"{paid - count} wait for {CAPS}")
+                made = replace(made, reason="; ".join(notes))
+            elif count < paid:
+                made = replace(made, reason=f"buy of {paid}: {CAPS} leave too little for it now")
+            if count < paid:
+                over_caps += paid * found.unit - made.notional
             rows[vehicle.conid] = made
         out = [rows[v.conid] for v in portfolio.vehicles]
         named = {v.role for v in portfolio.vehicles}
         out += [
             self._role_row(portfolio, role) for role in portfolio.roles if role.role not in named
         ]
-        return out
+        return out, over_caps
 
     def _role_row(self, portfolio: TargetPortfolio, role: RoleTarget) -> RoleDecision:
         """A role no vehicle row reports (none priced, confirmed or proposable): skipped, why."""

@@ -16,6 +16,15 @@ from ...store import sources as source_repo
 EARNINGS = "earnings"
 
 
+def next_report(store: Store, symbol: str, *, after: date, through: date) -> date | None:
+    """The first day later than ``after``, up to ``through``, on which ``symbol`` reports its
+    earnings, as known on ``after``; ``None`` for what reports none (a fund) or has no date read."""
+    days = (
+        listed.report_at.date() for listed in source_repo.earnings_dates(store, symbol, as_of=after)
+    )
+    return min((day for day in days if after < day <= through), default=None)
+
+
 def catalyst_calendar(
     store: Store, settings: ObliskConfig, *, as_of: date, through: date
 ) -> list[Catalyst]:

@@ -22,6 +22,7 @@ from obliskiq.domain.orders import (
     ExecutionMode,
     IntentRole,
     IntentState,
+    ModeChange,
     OrderSide,
     RiskEffect,
 )
@@ -405,6 +406,69 @@ async def test_a_profile_mismatch_between_the_guard_and_the_modes_refuses(order_
     clearance = await order_rig.clear(stored.intent)
     object.__setattr__(order_rig.guard, "profile", "live")
     assert await _refused(order_rig, stored, clearance) == "profile_mismatch"
+
+
+async def _real_money(rig: Any, mode: ExecutionMode) -> None:
+    """The account is the live one, at ``mode``."""
+    object.__setattr__(rig.guard, "profile", "live")
+    rig.modes._profile = "live"
+    change = ModeChange(
+        at=rig.clock(),
+        from_mode=ExecutionMode.PAPER,
+        to_mode=mode,
+        direction="upgrade",
+        actor="test",
+        reason="test",
+    )
+    await rig.store(repo.record_mode_change, change)
+
+
+@pytest.mark.parametrize(
+    ("made", "now"),
+    [
+        (ExecutionMode.LIVE_SMALL, ExecutionMode.LIVE),
+        (ExecutionMode.LIVE, ExecutionMode.LIVE_SMALL),
+    ],
+)
+async def test_a_stop_made_at_one_level_of_real_money_is_changed_at_the_other(
+    order_rig: Any, made: ExecutionMode, now: ExecutionMode
+) -> None:
+    """A change of level froze the stops of what was held (DECISIONS D243)."""
+    await _real_money(order_rig, made)
+    stop = await order_rig.intent(
+        terms(side=OrderSide.SELL, stop="95", limit="93"),
+        role=IntentRole.PROTECTIVE,
+        reason="stop",
+        mode=made,
+    )
+    placed = await order_rig.boundary.place(
+        stop.intent.intent_id, await order_rig.clear(stop.intent, effect=RiskEffect.REDUCES)
+    )
+    leaving = await order_rig.intent(
+        terms(side=OrderSide.SELL), role=IntentRole.EXIT, reason="target", mode=made
+    )
+    buy = await order_rig.intent(mode=made)
+    await _real_money(order_rig, now)
+    moved = terms(side=OrderSide.SELL, stop="95", limit="93", quantity="5")
+    result = await order_rig.boundary.modify(
+        stop.intent.intent_id,
+        order_id=placed.order_id,
+        terms=moved,
+        clearance=await order_rig.clear(
+            stop.intent,
+            effect=RiskEffect.REDUCES,
+            action=ClearanceAction.MODIFY,
+            order_id=placed.order_id,
+            order_terms=moved,
+        ),
+    )
+    assert result.status is PlacementStatus.PLACED
+    sold = await order_rig.boundary.place(
+        leaving.intent.intent_id, await order_rig.clear(leaving.intent, effect=RiskEffect.REDUCES)
+    )
+    assert sold.status is PlacementStatus.PLACED
+    # A buy sized for the other level is not sent at this one.
+    assert await _refused(order_rig, buy, await order_rig.clear(buy.intent)) == "intent_mode"
 
 
 # ── outcomes ──

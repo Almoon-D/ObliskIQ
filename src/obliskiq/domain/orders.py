@@ -97,6 +97,16 @@ class ExecutionMode(StrEnum):
     def rank(self) -> int:
         return list(ExecutionMode).index(self)
 
+    @property
+    def real_money(self) -> bool:
+        """Whether its orders go to the live account."""
+        return self in (ExecutionMode.LIVE_SMALL, ExecutionMode.LIVE)
+
+    def shares_book(self, other: ExecutionMode | None) -> bool:
+        """Whether both modes run one book: the two levels of the live account do, so what one
+        opened the other goes on managing (DECISIONS D243)."""
+        return other is not None and (self is other or (self.real_money and other.real_money))
+
 
 class Sleeve(StrEnum):
     """The part of the book an intent or a holding belongs to."""
@@ -333,6 +343,9 @@ class PretradeClearance(DomainModel):
     expires_at: UtcDatetime
     #: Whether the intent is of mode ``paper``: its quotes answer to the paper quote policy.
     paper: bool = False
+    #: Whether it is a connectivity test the owner runs by hand on paper, which neither the loss
+    #: brake nor a freeze holds.
+    owner_test: bool = False
     #: What the order commits at its limit, in ``currency`` (the instrument's), and in the base
     #: currency: the cash check and the daily caps add up the clearances that are still open.
     currency: CurrencyCode | None = None

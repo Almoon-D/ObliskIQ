@@ -19,8 +19,10 @@ from obliskiq.calendars.service import Calendars
 from obliskiq.config import ObliskConfig
 from obliskiq.decision.gates import CandidateGates, Gate
 from obliskiq.domain.enums import OptionRight
+from obliskiq.domain.market import Bar
 from obliskiq.domain.options import PairGrade, ThesisOption
 from obliskiq.domain.orders import ExecutionMode
+from obliskiq.domain.sources import EarningsDate
 from obliskiq.domain.thesis import Expression, View
 from obliskiq.engines.options_sleeve.activation import thesis_activation
 from obliskiq.engines.options_sleeve.penalty import PenaltyLedger
@@ -29,8 +31,9 @@ from obliskiq.engines.thesis.exits import exit_due
 from obliskiq.engines.thesis.gate import ThesisGate, gain_to_loss, screen, view_findings
 from obliskiq.engines.thesis.grading import pair_record
 from obliskiq.errors import StoreError
-from obliskiq.store import Store, migrations
+from obliskiq.store import Store, migrations, repos
 from obliskiq.store import options as options_repo
+from obliskiq.store import sources as source_repo
 from obliskiq.store import theses as thesis_repo
 from obliskiq.store import thesis_options as link_repo
 
@@ -398,6 +401,103 @@ def test_the_link_says_why_no_option_is_bought(
     assert "untested: " in bare[0].reason
     assert "entry_range_catalyst 8" in bare[0].reason
     assert "theta_budget 8" in bare[0].reason
+
+
+FCX = 7089
+
+
+def near_the_high(store: Store, settings: ObliskConfig, high: float) -> Any:
+    """FCX at 500 in a year between 410 and ``high``, its chain SPY's, and a rising idea on it."""
+    seed_options(
+        store, settings, first_conid=900001, history=260, risk_free=4.0, underlying=(FCX, "FCX")
+    )
+    closes = [(0, 500.0), (1, 410.0), (2, high), *((back, 500.0) for back in range(3, 260))]
+    repos.upsert_bars(
+        store,
+        [
+            Bar(conid=FCX, session_date=AS_OF - timedelta(days=back), open=None, high=None,
+                low=None, close=close, volume=1e6, source="fixture")
+            for back, close in closes
+        ],
+    )  # fmt: skip
+    return falling(
+        instrument=instrument(conid=FCX, symbol="FCX", currency="USD", listing_exchange="NYSE"),
+        target=D(620),
+        invalidation=D(470),
+        view="bullish",
+        horizon=date(2027, 3, 25),
+    )
+
+
+def reports_on(store: Store, symbol: str, *days: date, read_on: date = AS_OF) -> None:
+    source_repo.save_earnings_dates(
+        store,
+        [
+            EarningsDate(
+                symbol=symbol,
+                collected_on=read_on,
+                report_at=datetime(day.year, day.month, day.day, 21, 0, tzinfo=UTC),
+                source="yahoo",
+                grade="research",
+            )
+            for day in days
+        ],
+    )
+
+
+#: FCX's high of the year that puts 500 at 0.90 of its range, and at 0.89 of it.
+AT_THE_TOP, BELOW_THE_TOP = 510.0, 410 + 90 / 0.89
+
+
+def test_a_share_near_its_high_is_bought_as_an_option_only_with_a_report_ahead(
+    store: Store, shipped_settings: ObliskConfig, nyse: Calendars
+) -> None:
+    """DECISIONS D243: no date reached the rule, so it refused every one."""
+    link = ThesisLink(shipped_settings, nyse)
+    rising = near_the_high(store, shipped_settings, AT_THE_TOP)
+    bare = choose(link, store, rising)
+    assert codes(bare) == ["option_gates"]
+    assert "entry_range_catalyst 10" in bare[0].reason
+    # A report already out, one after the horizon and another company's are no catalyst.
+    reports_on(store, "FCX", AS_OF, rising.horizon + timedelta(days=1))
+    reports_on(store, "ALB", AS_OF + timedelta(days=30))
+    assert "entry_range_catalyst 10" in choose(link, store, rising)[0].reason
+    # Nor is one read after the day asked.
+    ahead = AS_OF + timedelta(days=30)
+    reports_on(store, "FCX", ahead, read_on=AS_OF + timedelta(days=1))
+    assert "entry_range_catalyst 10" in choose(link, store, rising)[0].reason
+    reports_on(store, "FCX", ahead)
+    picked = choose(link, store, rising)
+    assert isinstance(picked, Chosen), picked
+    assert picked.candidate.catalyst_date == ahead
+    assert picked.result.fully_tested
+
+
+def test_a_share_below_the_top_of_its_range_needs_no_report(
+    store: Store, shipped_settings: ObliskConfig, nyse: Calendars
+) -> None:
+    rising = near_the_high(store, shipped_settings, BELOW_THE_TOP)
+    picked = choose(ThesisLink(shipped_settings, nyse), store, rising)
+    assert isinstance(picked, Chosen), picked
+    assert picked.candidate.catalyst_date is None
+
+
+def test_the_expiry_clears_the_report_by_the_buffer(
+    store: Store, shipped_settings: ObliskConfig, nyse: Calendars
+) -> None:
+    link = ThesisLink(shipped_settings, nyse)
+    rising = near_the_high(store, shipped_settings, AT_THE_TOP)
+    last = FAR - timedelta(days=shipped_settings.tenor.catalyst_buffer_days)
+    reports_on(store, "FCX", last)
+    picked = choose(link, store, rising)
+    assert isinstance(picked, Chosen), picked
+    assert picked.candidate.row.expiry == FAR
+    later = near_the_high(store, shipped_settings, AT_THE_TOP)
+    store.execute("DELETE FROM earnings_dates")
+    reports_on(store, "FCX", last + timedelta(days=1))
+    found = choose(link, store, later)
+    assert codes(found) == ["option_gates"]
+    assert "catalyst_buffer 10" in found[0].reason
 
 
 def test_an_expiry_inside_its_mandatory_close_window_is_not_opened(

@@ -13,7 +13,8 @@ Every idea, whoever wrote it, passes the same two stages:
    verdicts, from the existing policies), an instrument another book holds, the levels against
    the price, the liquidity floor, the position, sector, country and currency caps, the minimum
    gain-to-loss ratio (in the instrument's currency and again in the base, after what the
-   currency is expected to lose by the horizon: DECISIONS D239), a free slot, and a size worth
+   currency is expected to lose by the horizon: DECISIONS D239), a free slot, what the book's
+   capital has left beside its other ideas (DECISIONS D243), and a size worth
    trading (:meth:`ThesisGate.worth`): a whole unit, the minimum trade and, with real money, a
    round trip whose cost is at most ``thesis.max_round_trip_cost`` of the position (DECISIONS
    D216). One nothing can price is refused with it: an unknown cost never passes.
@@ -80,6 +81,7 @@ class Reason(StrEnum):
     LOT_UNKNOWN = "lot_unknown"
     ABOVE_ENTRY_MAX = "above_entry_max"
     BOOK_FULL = "book_full"
+    BOOK_CAPITAL = "book_capital"
     SECTOR_CAP = "sector_cap"
     COUNTRY_CAP = "country_cap"
     CURRENCY_CAP = "currency_cap"
@@ -241,11 +243,14 @@ class GateFacts:
     sessions: int
     slots: tuple[Slot, ...]
     minimum: Decimal
-    #: The conviction an unapproved thesis is sized at when it is not its own (``normal`` while
-    #: H13 holds its level back); ``None``: its own.
+    #: What the book's other ideas hold and will still take, in the base currency: together with
+    #: this one, never more than ``capital``.
+    committed: Decimal = ZERO
+    #: The conviction a thesis is sized at when it is not its own (``normal`` while H13 holds its
+    #: level back); ``None``: its own.
     sized_as: Conviction | None = None
-    #: The share of its size an unapproved thesis is entered at: below one while the loss brake
-    #: is on (``decision/breakers.py``; DECISIONS D193).
+    #: The share of its size a thesis is entered at: below one while the loss brake is on
+    #: (``decision/breakers.py``; DECISIONS D193).
     entry_size: Decimal = ONE
     trip: Trip | None = None
     lot: Decimal | None = ONE
@@ -432,27 +437,51 @@ class ThesisGate:
         ]
 
     def slot(self, thesis: Thesis, size: Decimal, facts: GateFacts) -> list[Finding]:
-        """A free slot and the caps for a position of ``size``, whatever it is held as."""
-        found: list[Finding] = []
+        """A free slot, the capital left and the caps for a position of ``size``, whatever it is
+        held as."""
+        found = self.room(size, facts)
         self._book(found, thesis.instrument, size, facts)
         return found
 
+    def room(self, size: Decimal, facts: GateFacts) -> list[Finding]:
+        """Whether the book's capital has ``size`` left beside its other ideas."""
+        left = max(ZERO, facts.capital - facts.committed)
+        if size <= left:
+            return []
+        return [
+            Finding(
+                Reason.BOOK_CAPITAL,
+                f"its size {size:.2f} is above the {left:.2f} the book's ideas leave of its "
+                f"capital of {facts.capital:.2f}",
+            )
+        ]
+
+    def _size(self, thesis: Thesis, facts: GateFacts) -> Decimal:
+        """What the thesis is bought at now: its size by the book's rule, for an approved one no
+        more than it was approved at, cut to what the book's other ideas leave of its capital
+        when that is at least ``thesis.min_entry_share`` of it."""
+        size = facts.entry_size * position_size(
+            facts.capital, facts.sized_as or thesis.conviction, self._thesis
+        )
+        if thesis.size_base is not None:
+            size = min(size, thesis.size_base)
+        left = facts.capital - facts.committed
+        return left if self._thesis.min_entry_share * size <= left < size else size
+
     def evaluate(self, thesis: Thesis, facts: GateFacts) -> Verdict:
         """Judge ``thesis``, held as its instrument, on ``facts``. An approved thesis keeps its
-        slot and its size: only what moves with the market is asked again."""
+        slot; what moves with the market and with the book's capital is asked again."""
         found = self.market(thesis, facts)
         instrument = thesis.instrument
         symbol = instrument.symbol
         price = facts.reference
-        size = thesis.size_base
-        if size is None:
-            if facts.capital <= ZERO:
-                found.append(Finding(Reason.NO_CAPITAL, "the book has no capital in this mode"))
-                return Verdict(tuple(found))
-            size = facts.entry_size * position_size(
-                facts.capital, facts.sized_as or thesis.conviction, self._thesis
-            )
-            self._book(found, instrument, size, facts)
+        if facts.capital <= ZERO:
+            found.append(Finding(Reason.NO_CAPITAL, "the book has no capital in this mode"))
+            return Verdict(tuple(found))
+        size = self._size(thesis, facts)
+        found += (
+            self.slot(thesis, size, facts) if thesis.size_base is None else self.room(size, facts)
+        )
         if facts.rate is None:
             found.append(Finding(Reason.NO_QUOTE, f"{instrument.currency} has no rate to the base"))
             return Verdict(tuple(found))

@@ -106,6 +106,8 @@ class IdleReason(StrEnum):
     DEPOSIT = "deposit"
     #: Buys working at the broker or planned now.
     BUYS = "buys"
+    #: Buys left for a later cycle by the caps of one order or of 24 hours.
+    CAPS = "caps"
     #: Ideas approved whose order is not placed yet.
     IDEAS = "ideas"
     #: The cash floor, for fees and a day's price moves.

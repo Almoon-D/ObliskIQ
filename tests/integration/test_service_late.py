@@ -26,6 +26,8 @@ MONDAY, TUESDAY = date(2026, 10, 26), date(2026, 10, 27)
 #: Tuesday 09:00 in Madrid: an hour before the European cycle, Monday's night jobs all missed.
 MORNING = datetime(2026, 10, 27, 8, 0, tzinfo=UTC)
 EUROPE_CYCLE = datetime(2026, 10, 27, 9, 0, tzinfo=UTC)
+#: Monday's analyst, 6 h 30 min after New York's close, 16:00 of New York (20:00 UTC).
+ANALYST_RUN = datetime(2026, 10, 27, 2, 30, tzinfo=UTC)
 
 
 @dataclass
@@ -136,6 +138,16 @@ async def test_what_the_night_missed_is_read_in_the_morning_once_and_in_order(
     night.ran.clear()
     await night.until(MORNING + timedelta(minutes=10), MORNING + timedelta(minutes=12))
     assert not set(before) & set(night.commands())
+
+
+async def test_the_analyst_reads_what_the_night_brought_after_midnight(night: Night) -> None:
+    """On time as late, its facts are those of the day it runs: a read bounded by the session's
+    day would leave out the prices and filings collected after midnight UTC (DECISIONS D243)."""
+    await night.until(ANALYST_RUN - timedelta(minutes=20), ANALYST_RUN + timedelta(minutes=5))
+    commands = night.commands()
+    assert commands.index("compute") < commands.index("analyst")
+    assert night.what("compute") == MONDAY
+    assert night.what("analyst") == TUESDAY
 
 
 async def test_a_late_run_waits_for_the_cycle_that_is_near(night: Night) -> None:

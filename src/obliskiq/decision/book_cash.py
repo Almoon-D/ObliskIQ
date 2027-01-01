@@ -13,6 +13,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
+from uuid import UUID
 
 from ..capital.deploy import held_back
 from ..capital.managed import CapitalReader, CapitalView
@@ -20,6 +21,7 @@ from ..config.schema import ObliskConfig
 from ..domain.orders import TERMINAL_STATES, ExecutionMode, IntentState, OrderIntent, OrderSide
 from ..execution.account import CashRead
 from ..execution.capped_book import CappedBook
+from ..execution.caps import BuyRoom, buy_room, cleared_in_a_day
 from ..execution.instruments import InstrumentDirectory
 from ..store import capital as capital_repo
 from ..store import orders as repo
@@ -37,8 +39,14 @@ class CashRoom:
     book: Decimal
     due: Decimal
     held_back: Decimal
-    committed: Decimal
+    #: What each open buy still commits, by intent.
+    waiting: Mapping[UUID, Decimal]
     floor: Decimal
+
+    @property
+    def committed(self) -> Decimal:
+        """What the open buys still commit."""
+        return sum(self.waiting.values(), ZERO)
 
     @property
     def spendable(self) -> Decimal:
@@ -112,29 +120,35 @@ class BookCash:
         self._book = CappedBook(settings, directory=directory)
 
     async def pending(self, mode: ExecutionMode) -> tuple[list[OrderIntent], list[OrderIntent]]:
-        """The intents of this mode that still work on an instrument (a cancelled one waiting to
-        be retried at the next window included), and every open buy of this mode."""
+        """The intents of this mode's book that still work on an instrument (a cancelled one
+        waiting to be retried at the next window included), and every open buy of it."""
         now = self._now()
         busy: list[OrderIntent] = []
         buys: list[OrderIntent] = []
         open_states = [state for state in IntentState if state not in TERMINAL_STATES]
         for stored in await self._worker.run(repo.intents_in_states, open_states):
             intent = stored.intent
-            if intent.mode is not mode:
+            if not mode.shares_book(intent.mode):
                 continue
             busy.append(intent)
             if intent.side is OrderSide.BUY and not intent.terms.conversion:
                 buys.append(intent)
         for stored in await self._worker.run(repo.intents_in_states, [IntentState.CANCELLED]):
             intent = stored.intent
-            if intent.mode is mode and intent.expires_at > now and not intent.terms.conversion:
+            if (
+                mode.shares_book(intent.mode)
+                and intent.expires_at > now
+                and not intent.terms.conversion
+            ):
                 busy.append(intent)
         return busy, buys
 
-    async def _open_buys(self, buys: Sequence[OrderIntent]) -> list[tuple[str, Decimal]] | None:
+    async def _open_buys(
+        self, buys: Sequence[OrderIntent]
+    ) -> list[tuple[UUID, str, Decimal]] | None:
         """What each open buy still commits at its limit, with its currency (``None``: one
         cannot be valued)."""
-        found: list[tuple[str, Decimal]] = []
+        found: list[tuple[UUID, str, Decimal]] = []
         for intent in buys:
             instrument = self._directory.describe(intent.conid)
             quantity = intent.terms.quantity
@@ -143,19 +157,21 @@ class BookCash:
             fills = await self._worker.run(repo.fills_for_intent, intent.intent_id)
             left = max(ZERO, quantity - sum((fill.quantity for fill in fills), ZERO))
             amount = left * intent.terms.price.limit * instrument.multiplier
-            found.append((instrument.currency, amount))
+            found.append((intent.intent_id, instrument.currency, amount))
         return found
 
-    async def _committed(self, buys: Sequence[OrderIntent], cash: CashRead) -> Decimal | None:
-        """What the open buys still commit, in the base currency (``None``: one is unvalued)."""
-        total = ZERO
+    async def _committed(
+        self, buys: Sequence[OrderIntent], cash: CashRead
+    ) -> dict[UUID, Decimal] | None:
+        """What each open buy still commits, in the base currency (``None``: one is unvalued)."""
+        found: dict[UUID, Decimal] = {}
         open_buys = await self._open_buys(buys)
-        for currency, amount in open_buys or ():
+        for intent_id, currency, amount in open_buys or ():
             rate = await self._capital.valuer.rate(currency, cash)
             if rate is None:
                 return None
-            total += amount * rate
-        return None if open_buys is None else total
+            found[intent_id] = amount * rate
+        return None if open_buys is None else found
 
     async def free_currency(
         self, mode: ExecutionMode, buys: Sequence[OrderIntent], cash: CashRead
@@ -169,7 +185,7 @@ class BookCash:
         if open_buys is None or isinstance(held, str):
             return {}
         free = dict(held)
-        for currency, amount in open_buys:
+        for _, currency, amount in open_buys:
             free[currency] = free.get(currency, ZERO) - amount
         return free
 
@@ -199,6 +215,11 @@ class BookCash:
             book=view.book_cash,
             due=view.due,
             held_back=held_back_now,
-            committed=committed,
+            waiting=committed,
             floor=self._floor,
         )
+
+    async def caps(self, room: CashRoom, nav: Decimal) -> BuyRoom:
+        """What the order caps leave for more buys now, the open ones counted."""
+        cleared = await self._worker.run(cleared_in_a_day, now=self._now())
+        return buy_room(self._settings, nav, cleared, room.waiting)

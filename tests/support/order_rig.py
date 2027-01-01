@@ -641,11 +641,13 @@ async def build_rig(
     replies = ReplyPolicy(settings)
     alerts: list[OrderAlert] = []
     boundary = WriteBoundary(
+        settings,
         client=client,
         book=book,
         worker=worker,
         modes=modes,
         kill_switch=kill,
+        brake=StoredBrake(settings, worker=worker, now=clock),
         guard=guard,
         replies=replies,
         alert=alerts.append,

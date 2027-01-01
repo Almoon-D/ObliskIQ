@@ -133,6 +133,25 @@ def test_max_conviction_never_passes_the_position_cap(shipped_settings: ObliskCo
     assert judged.quantity * D(45) <= cap
 
 
+@pytest.mark.parametrize("idea", [thesis(), approved()], ids=["new", "approved"])
+def test_the_ideas_together_never_take_more_than_the_book_s_capital(
+    gate: ThesisGate, idea: Any
+) -> None:
+    """DECISIONS D243: the last idea is cut to what the capital has left, down to half its size."""
+
+    def judged(committed: str) -> Any:
+        return gate.evaluate(idea, facts(committed=D(committed), minimum=D(40)))
+
+    assert judged("875").size_base == D(125)  # exactly what is left
+    assert judged("900").size_base == D(100)
+    assert judged("937.5").size_base == D("62.5")  # half of it, the least it is bought at
+    below = judged("937.6")
+    assert (codes(below.findings), below.permanent) == (["book_capital"], ())
+    assert (below.size_base, below.quantity) == (None, None)
+    assert "62.40" in below.findings[0].reason
+    assert codes(judged("1200").findings) == ["book_capital"]
+
+
 # ── the gate ──
 
 
@@ -154,14 +173,13 @@ def test_an_idea_in_tokyo_is_sized_by_the_hundred(gate: ThesisGate) -> None:
     assert "less than one lot of 100" in finding.reason
 
 
-def test_a_braked_entry_is_sized_at_the_brake_s_share_and_an_approved_one_keeps_its_size(
-    gate: ThesisGate,
-) -> None:
+def test_the_brake_s_share_sizes_a_new_entry_and_one_approved_before_it(gate: ThesisGate) -> None:
     braked = gate.evaluate(thesis(conviction=Conviction.MAX), facts(entry_size=D("0.5")))
     assert (braked.size_base, braked.quantity) == (D(125), D(2))  # half of 250, two units at 45
     small = gate.evaluate(thesis(), facts(entry_size=D("0.5"), minimum=D(100)))
     assert [(f.code.value, f.permanent) for f in small.findings] == [("too_small", False)]
-    assert gate.evaluate(approved(), facts(entry_size=D("0.5"))).size_base == D(125)
+    waiting = gate.evaluate(approved(), facts(entry_size=D("0.5"), minimum=D(40)))
+    assert (waiting.size_base, waiting.quantity) == (D("62.5"), D(1))
 
 
 @pytest.mark.parametrize(
@@ -290,12 +308,21 @@ def test_the_caps_keep_the_book_from_being_one_bet(gate: ThesisGate) -> None:
     assert gate.evaluate(plain, facts(slots=held)).passed
 
 
-def test_an_approved_thesis_keeps_its_slot_and_its_size(gate: ThesisGate) -> None:
+def test_an_approved_thesis_keeps_its_slot_and_is_sized_again_before_it_is_bought(
+    gate: ThesisGate,
+) -> None:
     full = tuple(Slot(n, D(125), None, None, "EUR") for n in range(2, 10))
     held = approved()
-    judged = gate.evaluate(held, facts(slots=full, capital=D(0)))
+    judged = gate.evaluate(held, facts(slots=full))
     assert judged.passed
     assert judged.size_base == D(125)
+    # The book lost its capital since: the size it was approved at buys nothing.
+    gone = gate.evaluate(held, facts(slots=full, capital=D(0)))
+    assert (codes(gone.findings), gone.permanent, gone.size_base) == (["no_capital"], (), None)
+    # The book shrank: the idea is bought at what the rule gives now; it never grows past the
+    # size it was approved at.
+    assert gate.evaluate(held, facts(slots=full, capital=D(800))).size_base == D(100)
+    assert gate.evaluate(held, facts(slots=full, capital=D(4000))).size_base == D(125)
     # What moves with the market is asked again: thin liquidity now withholds, it does not refuse.
     thin = gate.evaluate(held, facts(daily_value=D(1000)))
     assert codes(thin.findings) == ["illiquid"]

@@ -996,6 +996,14 @@ def mode_changes(store: Store) -> list[ModeChange]:
     return [_mode_change(row) for row in rows]
 
 
+def paper_account_orders(store: Store) -> int:
+    """How many of the store's intents were made for a paper account."""
+    row = store.execute(
+        "SELECT COUNT(*) FROM intents WHERE mode = ?", (ExecutionMode.PAPER.value,)
+    ).fetchone()
+    return int(row[0])
+
+
 def fills_without_clearance(
     store: Store, mode: ExecutionMode, *, since: datetime, as_of: datetime
 ) -> int:

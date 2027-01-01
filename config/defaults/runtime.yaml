@@ -20,11 +20,13 @@ runtime:
     - {name: us_late, venue: XNYS, anchor: close, offset_minutes: -60}
   # The daily digest, after the day's last cycle. A judgement.
   digest: {venue: XNYS, anchor: close, offset_minutes: 30}
-  # The measurement store's compute step (`obliskiq compute all`) once a day, after New York's
-  # collection; then the LLM analyst on the views it refreshed. A job that comes due while
-  # another runs waits for it. Judgements.
-  compute: {venue: XNYS, anchor: close, offset_minutes: 60}
-  analyst: {venue: XNYS, anchor: close, offset_minutes: 90}
+  # The measurement store's compute step (`obliskiq compute all`) once a day, then the LLM analyst
+  # on the views it refreshed: both after the last source of the night they read (config/
+  # sources.yaml: prices, accounts, filings, macro, news, insiders; a test holds the order), and
+  # hours before Europe's cycle. A job that comes due while another runs waits for it.
+  # Judgements (DECISIONS D243).
+  compute: {venue: XNYS, anchor: close, offset_minutes: 375}
+  analyst: {venue: XNYS, anchor: close, offset_minutes: 390}
   # A job whose moment passed while the service was down, with no finished run in the run log,
   # runs when the service starts if it is at most this late; an older cycle or digest is recorded
   # as missed. A judgement: inside the same session's order window for the cycles above.

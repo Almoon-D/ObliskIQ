@@ -21,6 +21,10 @@
   and removes the file. Its name is fixed in code, as the kill switch's is.
 * An upgrade is refused while the broker book's hard breaker is latched (``store/breakers.py``):
   the owner resets it first (``obliskiq breakers reset``).
+* **Real money never runs on a store that holds a paper account's orders** (:func:`paper_store`,
+  DECISIONS D243): its positions, cash, trades and tax lots are test money's and would be read as
+  the live account's. A live level is refused on one, and so is any order path under profile
+  ``live`` (``execution/runtime.py``).
 
 SPDX-License-Identifier: AGPL-3.0-or-later
 """
@@ -52,9 +56,6 @@ _PROFILE_FOR: dict[ExecutionMode, Profile] = {
     ExecutionMode.LIVE_SMALL: "live",
     ExecutionMode.LIVE: "live",
 }
-
-#: The levels an upgrade to needs the promotion gate's passed verdict.
-_GATED = frozenset({ExecutionMode.LIVE_SMALL, ExecutionMode.LIVE})
 
 PROMOTION_UNTESTED = "promotion criteria untested (no verdict of the promotion gate was given)"
 
@@ -137,13 +138,31 @@ def write_refusal(
     return None
 
 
-def crosses_modes(intent_mode: ExecutionMode, mode: ExecutionMode, *, protective: bool) -> bool:
+def paper_store(orders: int) -> str | None:
+    """Why a store with this many intents of a paper account (``store.orders.
+    paper_account_orders``) may not serve real money; ``None`` when it holds none."""
+    if orders == 0:
+        return None
+    return (
+        f"paper_store: this store holds {orders} orders of a paper account, whose positions, cash "
+        "and tax lots would be taken for the live account's; real money needs a store of its own "
+        "(OBLISK_DATA_DIR on a new directory)"
+    )
+
+
+def crosses_modes(
+    intent_mode: ExecutionMode, mode: ExecutionMode, *, protective: bool, adds_risk: bool
+) -> bool:
     """Whether an intent made in ``intent_mode`` may not be written in ``mode``. A protective
-    stop crosses to or from shadow (a stop placed in paper is still kept after a stand-down);
-    it never crosses between paper and live."""
+    stop crosses to or from shadow (a stop placed in paper is still kept after a stand-down), and
+    an order that adds no risk crosses between the two levels of the live account, whose book is
+    one: its stops and exits go on after either change of level. A buy made for another level
+    does not, and nothing crosses between paper and live."""
     if intent_mode is mode:
         return False
-    return not (protective and ExecutionMode.SHADOW in (intent_mode, mode))
+    if protective and ExecutionMode.SHADOW in (intent_mode, mode):
+        return False
+    return adds_risk or not mode.shares_book(intent_mode)
 
 
 class Modes:
@@ -201,18 +220,20 @@ class Modes:
             raise ModeChangeRefusedError(
                 f"the promotion verdict is on {promotion.target.value}, not {to.value}"
             )
-        if to in _GATED and to.rank != current.rank + 1:
+        if to.real_money and to.rank != current.rank + 1:
             raise ModeChangeRefusedError(
                 f"promotion_gate_not_passed: {to.value} is not the level above {current.value}; "
                 "the ladder is climbed one level at a time"
             )
-        if to in _GATED and (promotion is None or not promotion.passed):
+        if to.real_money and (promotion is None or not promotion.passed):
             raise ModeChangeRefusedError(
                 f"promotion_gate_not_passed: {to.value} needs the promotion gate's passed "
                 "verdict and an owner command"
                 + ("" if promotion is None else f" ({promotion.summary})")
             )
         refusal = write_refusal(to, self._profile)
+        if refusal is None and to.real_money:
+            refusal = paper_store(await self._worker.run(repo.paper_account_orders))
         if refusal is not None:
             raise ModeChangeRefusedError(refusal)
         latched = await self._worker.run(breaker_repo.tripped, "broker")

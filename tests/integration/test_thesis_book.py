@@ -74,7 +74,9 @@ D = Decimal
 #: SPPW on Xetra's ETF segment, and FCX, ALB and CCJ on the NYSE (config/universe.yaml).
 SPPW, FCX = 355720826, 7089
 ALB, CCJ = 4347, 1447060
-CURRENCY.update({SPPW: "EUR", FCX: "USD", ALB: "USD", CCJ: "USD"})
+#: A second Xetra fund for a second idea in the same cycle.
+EXV1 = 89005163
+CURRENCY.update({SPPW: "EUR", FCX: "USD", ALB: "USD", CCJ: "USD", EXV1: "EUR"})
 #: Monday 26 October 2026: 09:00 UTC is 10:00 on Xetra; the NYSE opens at 13:30 UTC.
 EUROPE = datetime(2026, 10, 26, 9, 0, tzinfo=UTC)
 NEW_YORK = datetime(2026, 10, 26, 14, 30, tzinfo=UTC)
@@ -405,6 +407,198 @@ async def test_a_full_book_withholds_the_next_idea_in_order_of_arrival(
     assert (await log(s, 2))[-1].startswith("withheld: book_full: the book holds its 1 positions")
     await thesis_book.apply(await thesis_book.survey(ExecutionMode.SHADOW))
     assert len(await log(s, 2)) == 2  # the same reason is not logged again every cycle
+
+
+async def five_ideas(s: ServiceRig, **convictions: Conviction) -> None:
+    """An idea on each of five instruments at 45, three of Xetra and two of New York."""
+    s.clock.wall.now = NEW_YORK
+    for conid, symbol in (
+        (XEON, "XEON"),
+        (EXV1, "EXV1"),
+        (SPPW, "SPPW"),
+        (FCX, "FCX"),
+        (ALB, "ALB"),
+    ):
+        quote(s, conid, "45")
+        await seed_bars(s, conid, 45.0)
+        await idea(s, symbol=symbol, conviction=convictions.get(symbol, Conviction.MAX))
+    await s.rig.heartbeat_reconciled()
+
+
+async def test_the_ideas_together_never_hold_more_than_the_book_s_capital(
+    make: Any, shipped_settings: ObliskConfig
+) -> None:
+    """Five of 2,500 were 12,500 of a book of 10,000 (DECISIONS D243)."""
+    s = await started(make, shipped_settings)
+    await five_ideas(s)
+    plan = await cycle(s)
+    assert plan.capital == D(10000)
+    assert [d.action for d in plan.decisions] == ["enter"] * 4 + ["wait"], plan.render()
+    assert plan.decisions[-1].findings[0].code.value == "book_capital"
+    assert "is above the 0.00 the book's ideas leave of its capital" in plan.decisions[-1].reason
+    # Nor while their orders work, nor once they are held: what was approved and what is held
+    # are counted, and neither twice.
+    again = await cycle(s)
+    assert again.decisions[-1].findings[0].code.value == "book_capital", again.render()
+    await work(s, 60)
+    held = await book(s).survey(ExecutionMode.SHADOW)
+    # Nothing prices a fill of FCX in the simulation, so its order goes on working.
+    assert [d.action for d in held.decisions] == ["hold"] * 3 + ["wait"] * 2, held.render()
+    assert held.decisions[-1].findings[0].code.value == "book_capital"
+    assert held.holds == 3 * 55 * D(45)
+    assert held.claims.waiting[4] == D(2500)
+
+
+async def test_the_last_idea_is_bought_at_what_the_capital_has_left(
+    make: Any, shipped_settings: ObliskConfig
+) -> None:
+    """Half its size or more is left for it; a smaller rest is left for a later idea."""
+    s = await started(make, shipped_settings)
+    await five_ideas(s, FCX=Conviction.HIGH, ALB=Conviction.NORMAL)
+    plan = await book(s).survey(ExecutionMode.SHADOW)
+    sizes = [(d.action, d.size_base) for d in plan.decisions]
+    assert sizes == [("enter", D(2500))] * 3 + [("enter", D(1875)), ("enter", D(625))]
+    assert sum(size for _, size in sizes if size is not None) == plan.capital
+
+
+async def approved_at(s: ServiceRig, thesis: Thesis, size: str, mode: ExecutionMode) -> None:
+    """``thesis`` approved in ``mode`` at ``size`` in an earlier cycle, its order never made."""
+    await s.rig.store(
+        lambda store: thesis_repo.approve(
+            store,
+            thesis.thesis_id,
+            mode=mode,
+            size_base=D(size),
+            at=s.clock.now(),
+            actor="test",
+            detail="approved",
+        )
+    )
+
+
+async def held_idea(s: ServiceRig, stored: Thesis, mode: ExecutionMode) -> None:
+    """``stored``, an idea on SPPW, approved, bought in ``mode`` and held: ten units at 45."""
+
+    def held(store: Store) -> None:
+        at = s.clock.now() - timedelta(minutes=30)
+        thesis_repo.approve(
+            store,
+            stored.thesis_id,
+            mode=mode,
+            size_base=D(1250),
+            at=at,
+            actor="test",
+            detail="approved",
+        )
+        ideas_rig.filled(
+            store,
+            thesis_id=stored.thesis_id,
+            mode=mode,
+            side=OrderSide.BUY,
+            at=at,
+            price="45",
+            conid=SPPW,
+        )
+        thesis_repo.move(
+            store, stored.thesis_id, ThesisState.ACTIVE, at=at, actor="test", detail="bought"
+        )
+        repo.assign_holding(
+            store,
+            HoldingAssignment(
+                conid=SPPW,
+                owner=Sleeve.SATELLITE,
+                assigned_by="test",
+                assigned_at=at,
+                reason="entry",
+            ),
+        )
+
+    await s.rig.store(held)
+    s.broker.positions[SPPW] = (D(10), "EUR")
+    s.broker.marks[SPPW] = D(45)
+
+
+async def test_an_approved_idea_is_not_bought_once_the_book_has_no_capital(
+    make: Any, shipped_settings: ObliskConfig
+) -> None:
+    """Approved at 1,250 and not bought when the ideas' share went to nothing (D243)."""
+    s = await started(make, shipped_settings, capital_share=D(0))
+    await approved_at(s, await idea(s), "1250", ExecutionMode.SHADOW)
+    plan = await cycle(s)
+    assert (only(plan).action, codes(plan)) == ("wait", ["no_capital"]), plan.render()
+    assert await thesis_intents(s) == []
+
+
+async def test_an_approved_idea_is_bought_at_the_size_of_today_s_book(
+    make: Any, shipped_settings: ObliskConfig
+) -> None:
+    s = await started(make, shipped_settings, cap_base=60000)  # 6,000 for ideas, 750 a normal one
+    await approved_at(s, await idea(s), "1250", ExecutionMode.SHADOW)
+    plan = await cycle(s)
+    assert (only(plan).action, only(plan).size_base) == ("enter", D(750)), plan.render()
+    assert only(plan).quantity == D(16)
+    (order,) = [i for i in await thesis_intents(s) if i.side is OrderSide.BUY]
+    assert order.terms.quantity == D(16)
+
+
+async def test_two_approved_ideas_that_do_not_fit_together_do_not_keep_each_other_out(
+    make: Any, shipped_settings: ObliskConfig
+) -> None:
+    """The first approved is served first, and the other takes what is left or waits."""
+    whole = shipped_settings.thesis.caps.model_copy(update={"position": D(1)})
+    s = await started(make, shipped_settings, cap_base=25000, max_positions=1, caps=whole)
+    quote(s, XEON, "45")
+    await seed_bars(s, XEON, 45.0)
+    first, second = await idea(s), await idea(s, symbol="XEON")
+    await approved_at(s, first, "1500", ExecutionMode.SHADOW)
+    s.clock.wall.now += timedelta(seconds=1)
+    await approved_at(s, second, "1500", ExecutionMode.SHADOW)
+    await s.rig.heartbeat_reconciled()
+    plan = await book(s).survey(ExecutionMode.SHADOW)
+    assert [(d.thesis.thesis_id, d.action, d.size_base) for d in plan.decisions] == [
+        (1, "enter", D(1500)),
+        (2, "enter", D(1000)),
+    ], plan.render()
+
+
+async def test_an_idea_of_the_simulation_takes_no_place_of_the_paper_book(
+    make: Any, shipped_settings: ObliskConfig
+) -> None:
+    s = await started(make, shipped_settings, max_positions=1)
+    quote(s, XEON, "45")
+    await seed_bars(s, XEON, 45.0)
+    await approved_at(s, await idea(s), "2500", ExecutionMode.SHADOW)
+    await idea(s, symbol="XEON")
+    plan = await book(s).survey(ExecutionMode.PAPER)
+    assert [(d.thesis.instrument.symbol, d.action) for d in plan.decisions] == [
+        ("SPPW", "hold"),
+        ("XEON", "enter"),
+    ], plan.render()
+    assert plan.holds == 0
+
+
+@pytest.mark.parametrize(
+    ("bought_in", "now_in"),
+    [
+        (ExecutionMode.LIVE_SMALL, ExecutionMode.LIVE),
+        (ExecutionMode.LIVE, ExecutionMode.LIVE_SMALL),
+    ],
+)
+async def test_what_one_level_of_real_money_bought_the_other_goes_on_managing(
+    make: Any, shipped_settings: ObliskConfig, bought_in: ExecutionMode, now_in: ExecutionMode
+) -> None:
+    """Both are the live account: an idea wrong after the change is left, not held for ever."""
+    s = await small_account(make, shipped_settings, cap_base=100000)
+    stored = await idea(s)
+    await held_idea(s, stored, bought_in)
+    inside = only(await book(s).survey(now_in))
+    assert (inside.action, inside.held) == ("hold", D(10))
+    assert "inside its levels" in inside.reason
+    walked(s, SPPW, "39")
+    left = only(await book(s).survey(now_in))
+    assert (left.action, left.reason, left.quantity) == ("exit", "invalidation", D(10))
+    other = only(await book(s).survey(ExecutionMode.PAPER))
+    assert "not this mode's" in other.reason
 
 
 async def two_ideas_one_slot(
@@ -1733,45 +1927,7 @@ async def test_an_idea_of_the_analyst_already_held_leaves_whatever_its_condition
     make: Any, shipped_settings: ObliskConfig
 ) -> None:
     s = await small_account(make, shipped_settings, cap_base=100000)
-    stored = await analyst_idea(s, symbol="SPPW")
-
-    def held(store: Store) -> None:
-        at = NEW_YORK - timedelta(minutes=30)
-        thesis_repo.approve(
-            store,
-            stored.thesis_id,
-            mode=ExecutionMode.LIVE,
-            size_base=D(1250),
-            at=at,
-            actor="test",
-            detail="approved",
-        )
-        ideas_rig.filled(
-            store,
-            thesis_id=stored.thesis_id,
-            mode=ExecutionMode.LIVE,
-            side=OrderSide.BUY,
-            at=at,
-            price="45",
-            conid=SPPW,
-        )
-        thesis_repo.move(
-            store, stored.thesis_id, ThesisState.ACTIVE, at=at, actor="test", detail="bought"
-        )
-        repo.assign_holding(
-            store,
-            HoldingAssignment(
-                conid=SPPW,
-                owner=Sleeve.SATELLITE,
-                assigned_by="test",
-                assigned_at=at,
-                reason="entry",
-            ),
-        )
-
-    await s.rig.store(held)
-    s.broker.positions[SPPW] = (D(10), "EUR")
-    s.broker.marks[SPPW] = D(45)
+    await held_idea(s, await analyst_idea(s, symbol="SPPW"), ExecutionMode.LIVE)
     thesis_book = book(s, exams=unread_exams)
     kept = await thesis_book.survey(ExecutionMode.LIVE)
     assert (only(kept).action, only(kept).held) == ("hold", D(10)), kept.render()
@@ -1935,11 +2091,6 @@ async def test_an_approved_thesis_without_free_cash_is_funded_by_the_reserve_the
     assert only(plan).action == "enter", plan.render()
     # What the thesis took left the reserve's budget: the reserve does not buy it back.
     assert await core_buys() == before
-
-
-#: A second Xetra fund for a second idea in the same cycle (config/universe.yaml).
-EXV1 = 89005163
-CURRENCY.update({EXV1: "EUR"})
 
 
 async def test_the_reserve_funds_one_thesis_a_cycle_and_counts_its_working_sales(

@@ -71,18 +71,21 @@ def seed_options(
     spot: float = SPOT,
     bids: dict[tuple[date, float], float] | None = None,
     expiries: tuple[date, ...] = EXPIRIES,
+    underlying: tuple[int, str] = (SPY, "SPY"),
 ) -> Seeded:
     """``first_conid`` numbers the contracts from it (an order needs one); ``history`` is how
     many daily bars of the underlying are stored, swinging between 90 % and 110 % of the spot
     when more than a week of them is asked for; ``risk_free`` stores the dollar bill rate;
     ``spot`` is the underlying's price on ``as_of`` (the strikes and their vols stay where they
-    are); ``bids`` gives a contract (expiry, strike) a bid of its own."""
+    are); ``bids`` gives a contract (expiry, strike) a bid of its own; ``underlying`` is another
+    fund of ARCA, by conid and symbol, with the same prices and chain."""
+    conid, symbol = underlying
     bsm = BsmInputs.from_config(settings)
     repos.upsert_instrument(
         store,
         Instrument(
-            conid=SPY,
-            symbol="SPY",
+            conid=conid,
+            symbol=symbol,
             listing_exchange="ARCA",
             currency="USD",
             asset_class=AssetClass.ETF,
@@ -103,7 +106,7 @@ def seed_options(
         store,
         [
             Bar(
-                conid=SPY,
+                conid=conid,
                 session_date=as_of - timedelta(days=back),
                 open=spot,
                 high=spot * 1.11,
@@ -129,7 +132,7 @@ def seed_options(
             rows.append(
                 ChainRow(
                     snapshot_date=as_of,
-                    underlying_conid=SPY,
+                    underlying_conid=conid,
                     expiry=expiry,
                     strike=strike,
                     right=right,
@@ -192,7 +195,7 @@ def seed_options(
             [
                 Measurement(
                     entity_kind=EntityKind.INSTRUMENT,
-                    entity_id=str(SPY),
+                    entity_id=str(conid),
                     indicator="option_surface",
                     leaf="iv_percentile",
                     as_of=as_of,
@@ -203,7 +206,7 @@ def seed_options(
                     n_obs=252,
                     window="52w (252 snapshots)",
                     units="percentile",
-                    source=f"chain:{SPY}",
+                    source=f"chain:{conid}",
                     market_data_status=MarketDataStatus.REALTIME,
                     inputs_hash="0" * 64,
                     computed_at=STAMP,

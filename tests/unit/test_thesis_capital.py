@@ -11,7 +11,13 @@ import pytest
 from pydantic import ValidationError
 from thesis_rig import EMIM_CONID, approved, instrument
 
-from obliskiq.capital.allocation import LiveShares, live_allocation, thesis_commitment
+from obliskiq.capital.allocation import (
+    Claims,
+    LiveShares,
+    approved_unfilled,
+    live_allocation,
+    thesis_commitment,
+)
 from obliskiq.capital.budgets import SleeveBudgets, book_allocation, thesis_share
 from obliskiq.capital.managed import BookHolding, CapitalView
 from obliskiq.capital.valuation import UnitValue
@@ -112,8 +118,40 @@ def test_the_reserve_gives_up_what_the_book_holds_or_has_approved() -> None:
     waiting = approved(size_base=D(180))
     other = approved(thesis_id=2, size_base=D(100), instrument=instrument(conid=99))
     # Held: 90 of the satellite and 30 of an option; approved and not yet held: 90 and 100.
-    assert thesis_commitment(view, [waiting, other]) == D(310)
-    assert thesis_commitment(_view(_held(1, Sleeve.CORE, "10", "50")), []) == D(0)
+    assert thesis_commitment(view, [waiting, other], D(990)) == D(310)
+    assert thesis_commitment(_view(_held(1, Sleeve.CORE, "10", "50")), [], D(990)) == D(0)
+
+
+def test_what_is_approved_takes_no_more_of_the_reserve_than_the_book_will_buy() -> None:
+    """DECISIONS D243: the book buys no more than its capital has left."""
+    view = _view(_held(3, Sleeve.SATELLITE, "1", "120"))
+    waiting = [approved(size_base=D(180))]
+    assert approved_unfilled(view, waiting, D(400)) == D(180)
+    assert approved_unfilled(view, waiting, D(200)) == D(80)
+    assert approved_unfilled(view, waiting, D(0)) == D(0)
+    # A book above its capital sells nothing for it: what it holds stays committed.
+    assert thesis_commitment(view, waiting, D(0)) == D(120)
+
+
+def test_an_approved_idea_is_judged_beside_those_served_before_it() -> None:
+    claims = Claims({4: D(10), 2: D(20), 7: D(30)})
+    assert claims.ahead(4) == []
+    assert claims.ahead(7) == [D(10), D(20)]
+    assert claims.ahead(9) == [D(10), D(20), D(30)]  # not approved yet: after every one
+
+
+def test_the_two_levels_of_real_money_are_one_book() -> None:
+    shadow, paper, small, live = ExecutionMode
+    assert small.shares_book(live)
+    assert live.shares_book(small)
+    for mode in ExecutionMode:
+        assert mode.shares_book(mode)
+        assert not mode.shares_book(None)
+    for simulated in (shadow, paper):
+        for real in (small, live):
+            assert not simulated.shares_book(real)
+            assert not real.shares_book(simulated)
+    assert not shadow.shares_book(paper)
 
 
 # ── the configuration ──

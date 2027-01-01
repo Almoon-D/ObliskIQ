@@ -16,6 +16,7 @@ from order_rig import EUR_ETF, STOCK, spec, terms, whatif_answer
 
 from obliskiq.decision.breakers import StoredBrake
 from obliskiq.domain.orders import (
+    ClearanceAction,
     ExecutionMode,
     IntentRole,
     IntentState,
@@ -23,6 +24,7 @@ from obliskiq.domain.orders import (
     PretradeClearance,
     Sleeve,
 )
+from obliskiq.errors import WriteRefusedError
 from obliskiq.execution.boundary import OrderAlertKind
 from obliskiq.execution.brake import BrakeVerdict, held_by
 from obliskiq.execution.executor import RETRY_NEXT_WINDOW
@@ -322,6 +324,69 @@ async def test_the_owners_paper_test_is_not_the_books_decision(rig: Any) -> None
     answer = await rig.gate.check(simulated.intent, assume={}, simulated=True, owner_test=True)
     assert answer is not None
     assert "loss_brake" in answer.codes  # only a paper test is exempt
+
+
+def tripping_the_lookup(rig: Any) -> None:
+    """The brake trips between the clearance and the send, while the order's id is looked up."""
+    original = rig.client.find
+
+    async def find_then_trip(coid: str) -> Any:
+        found = await original(coid)
+        await fell(rig, "1250", "1000")
+        return found
+
+    rig.client.find = find_then_trip
+
+
+async def test_a_brake_that_trips_after_the_clearance_refuses_the_send(rig: Any) -> None:
+    """DECISIONS D243: the last check reads the brake again, as it does the kill switch."""
+    stored = await buy(rig)
+    clearance = await rig.gate.clear(stored.intent)
+    assert isinstance(clearance, PretradeClearance), clearance
+    tripping_the_lookup(rig)
+    with pytest.raises(WriteRefusedError) as refused:
+        await rig.boundary.place(stored.intent.intent_id, clearance)
+    assert refused.value.code == "loss_brake"
+    assert "rolling-month breaker is tripped" in str(refused.value)
+    assert rig.broker.placements == []
+    assert await state_of(rig, stored) is IntentState.REJECTED
+
+
+async def test_a_brake_that_trips_after_the_clearance_refuses_a_reprice(rig: Any) -> None:
+    stored = await buy(rig)
+    clearance = await rig.gate.clear(stored.intent)
+    placed = await rig.boundary.place(stored.intent.intent_id, clearance)
+    dearer = terms(quantity="1", conid=EUR_ETF, limit="100.1")
+    again = await rig.gate.clear(
+        stored.intent, action=ClearanceAction.MODIFY, order_id=placed.order_id, terms=dearer
+    )
+    assert isinstance(again, PretradeClearance), again
+    await fell(rig, "1250", "1000")
+    with pytest.raises(WriteRefusedError) as refused:
+        await rig.boundary.modify(
+            stored.intent.intent_id, order_id=placed.order_id, terms=dearer, clearance=again
+        )
+    assert refused.value.code == "loss_brake"
+    assert rig.broker.modifies == []
+
+
+async def test_a_brake_that_trips_after_the_clearance_lets_a_sale_go(rig: Any) -> None:
+    await rig.hold(STOCK, "10")
+    exit_ = await rig.staged(STOCK, side=OrderSide.SELL)
+    clearance = await rig.gate.clear(exit_.intent)
+    assert isinstance(clearance, PretradeClearance), clearance
+    tripping_the_lookup(rig)
+    await rig.boundary.place(exit_.intent.intent_id, clearance)
+    assert live(rig, exit_) == [True]
+
+
+async def test_the_last_check_leaves_the_owners_paper_test_alone(rig: Any) -> None:
+    test = await buy(rig)
+    await fell(rig, "1250", "1000")
+    clearance = await rig.gate.clear(test.intent, owner_test=True)
+    assert isinstance(clearance, PretradeClearance), clearance
+    await rig.boundary.place(test.intent.intent_id, clearance)
+    assert live(rig, test) == [True]
 
 
 # ── the off-hours alarm ──

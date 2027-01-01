@@ -3,16 +3,19 @@
 Before a placement or a modify, and again immediately before it is sent (the order client's last
 check, after the cOID lookup):
 
-1. **Mode.** The current mode, read from the store, must be the intent's and permit writes
-   under this profile (``shadow`` never does; ``paper`` needs profile ``paper``; the live levels,
-   reached only through the promotion gate and an owner command, profile ``live``), and the
-   account guard must run under the same profile. A mode that cannot be read refuses. An
-   expired intent is never sent or confirmed, and a modify must name an order placed for it.
+1. **Mode.** The current mode, read from the store, must be the intent's (``modes.crosses_modes``
+   says what else may cross) and permit writes under this profile (``shadow`` never does;
+   ``paper`` needs profile ``paper``; the live levels, reached only through the promotion gate
+   and an owner command, profile ``live``), and the account guard must run under the same
+   profile. A mode that cannot be read refuses. An expired intent is never sent or confirmed,
+   and a modify must name an order placed for it.
 2. **Paper guard.** Under profile ``paper`` the account must carry a paper prefix.
 3. **Kill switch**, for an order that adds risk (I3, I4): ON refuses it. Every order adds risk
    except a sell the gate cleared as reducing it (the clearance model refuses that effect on a
    buy or a conversion), so with the switch ON a reducing sell still passes.
-4. **Clearance (I1).** Spent by the order client in the store, bound to this intent, action,
+4. **Loss brake** (``brake.py``), for the same orders, by the gate's own rule: a brake that
+   trips between the clearance and the send refuses the buy (DECISIONS D243).
+5. **Clearance (I1).** Spent by the order client in the store, bound to this intent, action,
    broker order and terms, before anything is sent.
 
 ``cancel`` needs no clearance and is allowed in every mode, with the kill switch on or off: only
@@ -29,11 +32,12 @@ from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
 from enum import StrEnum
+from functools import partial
 from uuid import UUID
 
+from ..config.schema import ObliskConfig
 from ..domain.orders import (
     BrokerOrder,
-    ExecutionMode,
     IntentRole,
     IntentState,
     OrderIntent,
@@ -59,6 +63,7 @@ from ..store import orders as repo
 from ..store.orders import StoredIntent
 from ..store.worker import StoreWorker
 from ..util.timeutil import utc_now
+from .brake import BuyBrake, held_by
 from .killswitch import KillSwitch
 from .modes import Modes, crosses_modes, write_refusal
 from .replies import ReplyPolicy
@@ -153,22 +158,27 @@ class WriteBoundary:
 
     def __init__(
         self,
+        settings: ObliskConfig,
         *,
         client: OrderClient,
         book: IntentBook,
         worker: StoreWorker,
         modes: Modes,
         kill_switch: KillSwitch,
+        brake: BuyBrake,
         guard: AccountGuard,
         replies: ReplyPolicy,
         alert: OrderAlertHook | None = None,
         now: Callable[[], datetime] = utc_now,
     ) -> None:
+        self._pairs = settings.execution.currency.pairs
+        self._base = settings.account.base_currency
         self._client = client
         self._book = book
         self._worker = worker
         self._modes = modes
         self._kill = kill_switch
+        self._brake = brake
         self._guard = guard
         self._replies = replies
         self._alert = alert
@@ -184,16 +194,14 @@ class WriteBoundary:
             raise WriteRefusedError("paper_guard", str(exc)) from None
 
     async def check_write(
-        self,
-        *,
-        adds_risk: bool,
-        intent_mode: ExecutionMode,
-        expires_at: datetime,
-        protective: bool = False,
+        self, intent: OrderIntent, *, adds_risk: bool, owner_test: bool = False
     ) -> None:
         """Expiry, mode (the intent's, permitted under this profile), paper guard and, for an
-        order that adds risk, the kill switch."""
-        if self._now() >= expires_at:
+        order that adds risk, the kill switch and the loss brake (``execution/brake.py``), read
+        again here because either may have been set since the gate cleared the order.
+        ``owner_test``: the owner's connectivity test on paper, which the brake does not hold."""
+        protective = keeps_a_stop(intent, adds_risk)
+        if self._now() >= intent.expires_at:
             raise WriteRefusedError("intent_expired", "the intent has expired")
         try:
             mode = await self._modes.current()
@@ -204,10 +212,10 @@ class WriteBoundary:
         refusal = write_refusal(mode, self._modes.profile, protective=protective)
         if refusal is not None:
             raise WriteRefusedError("mode_forbids_write", refusal)
-        if crosses_modes(intent_mode, mode, protective=protective):
+        if crosses_modes(intent.mode, mode, protective=protective, adds_risk=adds_risk):
             raise WriteRefusedError(
                 "intent_mode",
-                f"the intent was made for {intent_mode.value}; the mode is {mode.value}",
+                f"the intent was made for {intent.mode.value}; the mode is {mode.value}",
             )
         if self._modes.profile != self._guard.profile:
             raise WriteRefusedError(
@@ -216,8 +224,16 @@ class WriteBoundary:
                 f"{self._guard.profile}",
             )
         self._paper_guard()
-        if adds_risk and await self._kill.is_on():
+        if not adds_risk:
+            return
+        if await self._kill.is_on():
             raise WriteRefusedError("kill_switch_on", "the kill switch blocks orders that add risk")
+        if owner_test:
+            return
+        verdict = await self._brake.verdict(intent.mode)
+        held = held_by(verdict, intent, pairs=self._pairs, base=self._base)
+        if held is not None:
+            raise WriteRefusedError("loss_brake", held)
 
     # ── writes ──
 
@@ -236,12 +252,13 @@ class WriteBoundary:
             if first_attempt:
                 await self._book.advance(intent_id, IntentState.EXPIRED, "expired before sending")
             raise WriteRefusedError("intent_expired", "the intent expired before it was sent")
-        risky = adds_risk(clearance)
-        mode, expires_at = intent.mode, intent.expires_at
-        stop = keeps_a_stop(intent, risky)
-        await self.check_write(
-            adds_risk=risky, intent_mode=mode, expires_at=expires_at, protective=stop
+        check = partial(
+            self.check_write,
+            intent,
+            adds_risk=adds_risk(clearance),
+            owner_test=clearance.owner_test,
         )
+        await check()
         if first_attempt:
             await self._book.advance(intent_id, IntentState.SUBMITTED, "sending to the broker")
         try:
@@ -250,9 +267,7 @@ class WriteBoundary:
                 terms=intent.terms,
                 clearance=clearance,
                 decide=self._replies.decider(clearance, self._now),
-                last_check=lambda: self.check_write(
-                    adds_risk=risky, intent_mode=mode, expires_at=expires_at, protective=stop
-                ),
+                last_check=check,
             )
         except WriteRefusedError as exc:
             if first_attempt:
@@ -301,12 +316,13 @@ class WriteBoundary:
             raise WriteRefusedError(
                 "order_not_intents", f"order {order_id} was not placed for this intent"
             )
-        risky = adds_risk(clearance)
-        mode, expires_at = intent.mode, intent.expires_at
-        stop = keeps_a_stop(intent, risky)
-        await self.check_write(
-            adds_risk=risky, intent_mode=mode, expires_at=expires_at, protective=stop
+        check = partial(
+            self.check_write,
+            intent,
+            adds_risk=adds_risk(clearance),
+            owner_test=clearance.owner_test,
         )
+        await check()
         try:
             result = await self._client.modify(
                 order_id=order_id,
@@ -314,9 +330,7 @@ class WriteBoundary:
                 terms=terms,
                 clearance=clearance,
                 decide=self._replies.decider(clearance, self._now),
-                last_check=lambda: self.check_write(
-                    adds_risk=risky, intent_mode=mode, expires_at=expires_at, protective=stop
-                ),
+                last_check=check,
             )
         except WriteRefusedError as exc:
             await self._book.fact(intent_id, f"modify refused: {exc}")

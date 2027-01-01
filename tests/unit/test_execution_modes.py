@@ -15,7 +15,13 @@ import pytest
 from obliskiq.config import ObliskConfig
 from obliskiq.domain.orders import ExecutionMode
 from obliskiq.errors import ModeChangeRefusedError
-from obliskiq.execution.modes import PROMOTION_UNTESTED, Modes, PromotionCheck, write_refusal
+from obliskiq.execution.modes import (
+    PROMOTION_UNTESTED,
+    Modes,
+    PromotionCheck,
+    paper_store,
+    write_refusal,
+)
 from obliskiq.store import open_database
 from obliskiq.store import orders as repo
 from obliskiq.store.worker import StoreWorker
@@ -125,6 +131,21 @@ async def test_a_passed_verdict_under_the_live_profile_upgrades_and_is_audited(
     assert change.to_mode is ExecutionMode.LIVE_SMALL
     assert "promotion gate: live-small: every criterion is met" in change.reason
     assert await modes.current() is ExecutionMode.LIVE_SMALL
+
+
+async def test_real_money_is_refused_on_a_store_of_the_paper_account(order_rig: Any) -> None:
+    """DECISIONS D243: one order for the paper account is enough, whatever the verdict says."""
+    await order_rig.intent()
+    settings, worker = order_rig.settings, order_rig.worker
+    small = Modes(worker, settings, profile="live")
+    check = PromotionCheck(ExecutionMode.LIVE_SMALL, True, "met")
+    with pytest.raises(ModeChangeRefusedError, match="paper_store: this store holds 1 orders"):
+        await small.upgrade(ExecutionMode.LIVE_SMALL, actor="owner", reason="r", promotion=check)
+    assert await small.current() is ExecutionMode.PAPER
+
+
+def test_an_empty_store_may_serve_real_money() -> None:
+    assert paper_store(0) is None
 
 
 async def test_paper_records_the_gate_s_verdict_when_given(

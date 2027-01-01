@@ -107,6 +107,7 @@ _IDLE: Final[Mapping[IdleReason, str]] = {
     IdleReason.WITHDRAWAL: "para tus retiradas",
     IdleReason.DEPOSIT: "de un ingreso que entra por partes",
     IdleReason.BUYS: "para compras en marcha",
+    IdleReason.CAPS: "para compras que se hacen por partes",
     IdleReason.IDEAS: "para ideas aprobadas",
     IdleReason.FLOOR: "para comisiones",
     IdleReason.FROZEN: "a la espera de que se pueda volver a comprar",

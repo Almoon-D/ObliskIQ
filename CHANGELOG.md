@@ -5,6 +5,23 @@ All notable changes to ObliskIQ are recorded here. The format follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Every version below 1.0.0 is a
 pre-release; the release workflow publishes each version's section as its release notes.
 
+## [1.31.1] - 2027-01-01
+
+Faults found by an outside audit and confirmed one by one (D243). Nothing was removed; no migration.
+
+### Fixed
+
+- The reserve is bought in parts when its purchase is larger than one order or one day may be. On an account about the
+  size of the managed capital it was refused every time.
+- The ideas together never take more than their capital, and an approved idea is sized again until it is bought.
+- What the small real-money level bought is still managed, and its stops still move, at the full level and back.
+- Two options chosen in the same cycle no longer count the same money twice, and an option on a share near its yearly
+  high can be bought when the company reports within the idea's horizon.
+- The loss brake and the kill switch are read once more in the last check before an order is sent.
+- Real money refuses to start on a data store that holds orders of the paper account.
+- The analyst runs after the night's prices, accounts and filings (about 04:30 in Madrid), not hours before them.
+- The README no longer states an old version.
+
 ## [1.31.0] - 2027-01-01
 
 Korea, Taiwan, India, Brazil and China are no longer closed to the bot: it buys each company by the line that costs
