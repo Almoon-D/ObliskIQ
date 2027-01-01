@@ -45,15 +45,21 @@ class AllowlistEligibility:
             return self._verdict(True, f"{instrument.symbol} is in the allowlist")
         if underlying is None or underlying.conid != instrument.underlying_conid:
             return self._verdict(False, f"the underlying of {instrument.symbol} is not described")
+        return self._option_on(instrument.symbol, underlying)
+
+    def assess_option_on(self, underlying: TradedInstrument) -> EligibilityVerdict:
+        return self._option_on(f"a contract on {underlying.symbol}", underlying)
+
+    def _option_on(self, option: str, underlying: TradedInstrument) -> EligibilityVerdict:
         if underlying.conid in self.allowed:
-            return self._verdict(True, f"{instrument.symbol} and its underlying are allowed")
+            return self._verdict(True, f"{option} and its underlying are allowed")
         if underlying.asset_class in EXCHANGE_TRADED_PRODUCTS:
             return self._verdict(
                 True,
-                f"{instrument.symbol} is an option on {underlying.symbol}, an ETP the policy does "
+                f"{option} is an option on {underlying.symbol}, an ETP the policy does "
                 "not allow: held only if closed before expiry",
                 mandatory_close=True,
             )
         return self._verdict(
-            False, f"the underlying {underlying.symbol} of {instrument.symbol} is not allowed"
+            False, f"the underlying {underlying.symbol} of {option} is not allowed"
         )

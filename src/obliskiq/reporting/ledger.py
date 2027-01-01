@@ -120,7 +120,8 @@ def ledger_lines(book: LedgerBook | str) -> list[str]:
     lines = [
         f"Every idea that passed its own checks, traded or not, graded at its own levels as of "
         f"{book.as_of.isoformat()}. {book.tests} groups past the minimum share the confidence "
-        "level; a verdict moves no capital.",
+        "level; a verdict moves no capital. An idea held as an option is graded on the price of "
+        "its underlying, not on its premium.",
         "",
     ]
     for group in book.groups.values():

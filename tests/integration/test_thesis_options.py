@@ -7,6 +7,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 import asyncio
 import io
+import math
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
@@ -29,20 +30,30 @@ from obliskiq.config import ObliskConfig
 from obliskiq.decision.rebalance_thesis import ThesisPlan, ThesisRebalancer
 from obliskiq.decision.thesis_intake import ThesisIntake
 from obliskiq.domain.enums import OptionRight
-from obliskiq.domain.market import ChainRow
+from obliskiq.domain.market import Bar, ChainRow
 from obliskiq.domain.options import LedgerEventType
 from obliskiq.domain.orders import ExecutionMode, IntentRole, IntentState, OrderSide, Sleeve
 from obliskiq.domain.share_change import ShareChange, ShareDoubt
 from obliskiq.domain.thesis import Expression, Thesis, ThesisSource, ThesisState
 from obliskiq.engines.options_sleeve.penalty import PenaltyLedger
+from obliskiq.jurisdiction.eligibility_eu_priips import (
+    EuPriipsEligibility,
+    UnavailableContangoCheck,
+)
 from obliskiq.orchestration.assemble import build_thesis_book
 from obliskiq.orchestration.parts import build_capital
-from obliskiq.store import open_database
+from obliskiq.scoreboard.ledger import grade_ledger
+from obliskiq.scoreboard.rules import LEDGER_PATH, load_locked_ledger
+from obliskiq.store import Store, open_database, repos
+from obliskiq.store import fx as fx_repo
+from obliskiq.store import ledger as ledger_repo
 from obliskiq.store import options as options_repo
 from obliskiq.store import orders as repo
 from obliskiq.store import share_changes as change_repo
 from obliskiq.store import theses as thesis_repo
 from obliskiq.store import thesis_options as link_repo
+from obliskiq.store.fx import FxRate
+from obliskiq.store.ledger import IdeaCall
 from obliskiq.store.market_alarm import HOLDING
 from obliskiq.store.scoreboard import AllocationEvent, record_allocation
 
@@ -332,6 +343,134 @@ async def test_a_bearish_owner_idea_goes_from_idea_add_to_a_shadow_put_its_exit_
         "order",
         "state",
     ]
+
+
+# ── the idea ledger (H14): an option idea is a call, graded on its underlying ──
+
+
+async def calls(s: ServiceRig, day: date = MONDAY) -> list[IdeaCall]:
+    return await s.rig.store(ledger_repo.calls, as_of=day)
+
+
+async def seed_path(s: ServiceRig, spy: dict[date, float], reference: float) -> None:
+    """SPY's closes after the idea was written, the reference's and the dollar's rate, each day."""
+
+    def write(store: Store) -> None:
+        repos.upsert_bars(
+            store,
+            [
+                Bar(conid=SPY, session_date=day, open=None, high=None, low=None, close=close,
+                    volume=1e6, source="test")
+                for day, close in spy.items()
+            ],
+        )  # fmt: skip
+        held = s.path.settings.portfolio_circuit_breaker.equity_reference_conid
+        for day in spy:
+            store_close(store, held, reference, day)
+            fx_repo.record_rates(store, [FxRate("USD", day, D("0.86"), "test", NEW_YORK)])
+
+    await s.rig.store(write)
+
+
+async def test_a_put_on_a_fund_the_account_may_not_buy_is_written_and_graded_on_the_fund(
+    make: Any, shipped_settings: ObliskConfig, repo_root: Path
+) -> None:
+    s = await started(make, shipped_settings)
+    await idea(s)
+    decision = only(await cycle(s))
+    assert (decision.action, decision.ledger) == ("enter", True), decision.reason
+    (written,) = await calls(s)
+    assert (written.conid, written.symbol, written.segment) == (SPY, "SPY", "owner")
+    assert (written.rises, written.target, written.invalidation) == (False, D(420), D(530))
+    assert (written.horizon, written.known_at) == (date.fromisoformat(HORIZON), NEW_YORK)
+    # Approved, held and out again, it stays the one call it was.
+    await work(s)
+    assert only(await cycle(s)).action == "hold"
+    assert await calls(s) == [written]
+    # What its option did is kept beside it: the contract, its prices and its dates.
+    (held,) = await s.rig.store(link_repo.every)
+    assert (held.thesis_id, held.option_conid) == (1, decision.option.option_conid)
+    assert (held.underlying_conid, held.underlying_entry) == (SPY, D("500.0"))
+    (bought,) = [
+        e.fill
+        for e in await s.rig.store(repo.intent_fills)
+        if e.fill.conid == held.option_conid and e.fill.side is OrderSide.BUY
+    ]
+    assert bought.price > 0
+
+    # SPY closes at 500, 460 and through the target: a fall foreseen is a gain, less the cost.
+    last = MONDAY + timedelta(days=3)
+    await seed_path(
+        s, {MONDAY + timedelta(days=n): c for n, c in ((1, 500.0), (2, 460.0), (3, 415.0))}, 100.0
+    )
+    spec = load_locked_ledger(repo_root / LEDGER_PATH).spec
+    graded = await s.rig.store(
+        lambda store: grade_ledger(
+            store, s.path.settings, spec, as_of=last,
+            venue_of=s.path.calendars.venue_for_ibkr,
+        )
+    )  # fmt: skip
+    (found,) = graded.graded
+    assert (found.path.outcome, found.path.end, found.graded.hit) == ("target", last, True)
+    gross = -math.log(415 / 500)
+    assert found.graded.excess is not None, found.graded.reason
+    assert 0 < gross - found.graded.excess < 0.05  # the round trip, as any call pays it
+    assert (graded.groups["segment:owner"].calls, graded.unwritten) == (1, 0)
+
+
+async def test_an_option_idea_is_written_while_no_contract_passes(
+    make: Any, shipped_settings: ObliskConfig
+) -> None:
+    """The sleeve's gates say how an idea may be held, not whether it is one: with no chain yet, or
+    a dear implied vol, the idea waits and its record begins."""
+    s = await started(make, shipped_settings, iv_percentile=0.9)
+    rise = {"target": D(600), "invalidation": D(470), "view": "bullish",
+            "horizon": date(2027, 1, 15)}  # fmt: skip
+    await idea(s, expression=Expression.AUTO, **rise)
+    plan = await cycle(s)
+    assert (only(plan).action, codes(plan)) == ("wait", ["option_gates", "not_tradable"])
+    (written,) = await calls(s)
+    assert (written.conid, written.rises, written.target) == (SPY, True, D(600))
+    # A share the account may buy, as an option or nothing, and its chain not collected yet.
+    fcx = s.path.settings.universe.instrument("FCX")
+    assert fcx is not None
+    assert fcx.conid is not None
+    CURRENCY[fcx.conid] = "USD"
+    s.broker.quote(fcx.conid, bid="49.98", ask="50.02", last="50", sigma="15%")
+    await idea(s, symbol="FCX", target=D(42), invalidation=D(53))
+    plan = await cycle(s)
+    assert [(d.action, d.findings[0].code.value) for d in plan.decisions] == [
+        ("wait", "option_gates"),
+        ("wait", "no_options"),
+    ]
+    assert [(c.symbol, c.rises) for c in await calls(s)] == [("SPY", True), ("FCX", False)]
+
+
+@pytest.mark.parametrize(
+    ("price", "why"), [("500", "ineligible"), ("545", "invalidated"), ("415", "target_passed")]
+)
+async def test_an_option_idea_its_own_checks_refuse_is_never_written(
+    make: Any, shipped_settings: ObliskConfig, price: str, why: str
+) -> None:
+    """Refused by a jurisdiction that allows no option on such a fund, or by its own levels."""
+    s = await started(make, shipped_settings)
+    quote_spy(s, price)
+    await idea(s)
+    thesis_book = book(s)
+    if why == "ineligible":
+        rules = s.path.profile.eligibility
+        assert rules is not None
+        strict = EuPriipsEligibility(
+            s.path.settings.universe,
+            rules.model_copy(update={"options_on_ineligible_etps": "refused"}),
+            UnavailableContangoCheck(),
+        )
+        thesis_book._eligibility = strict
+        thesis_book._options._eligibility = strict
+    plan = await thesis_book.survey(ExecutionMode.SHADOW)
+    assert (only(plan).action, codes(plan)) == ("refuse", [why])
+    await thesis_book.apply(plan)
+    assert await calls(s) == []
 
 
 # ── failure branches ──

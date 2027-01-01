@@ -441,6 +441,8 @@ honest test is forward: the book exists to produce that record and to trade on i
   whether or not it trades, under H14's pre-registration. The ledger compares segments,
   event types and stated probabilities; it moves no capital. Once a segment's calibration
   passes H14's minimum, its calibrated rank orders the slots; until then, order of arrival.
+  An idea held as an option is a call too, graded on its underlying's closes; whether the account
+  may hold it is asked of the option, not of the underlying (DECISIONS D255).
 - **The replay** (DECISIONS D191). Each segment whose model has a documented training cutoff
   is run on sheets rebuilt as of past dates after that cutoff and graded at once, under H15's
   pre-registration, with the same segments before the cutoff as a leak control. A record of
