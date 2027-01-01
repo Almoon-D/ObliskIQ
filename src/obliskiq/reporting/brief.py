@@ -78,6 +78,7 @@ STEPS: Final[Mapping[str, str]] = {
     "repriced in shadow": "Órdenes simuladas con el precio ajustado",
     "retried": "Órdenes que se vuelven a intentar",
     "not retried": "Órdenes que no se vuelven a intentar",
+    "recalled": "Ventas que no llegaron a IBKR: se vuelven a intentar",
     "expired": "Órdenes caducadas",
     "cancelled": "Órdenes canceladas",
     "cancelled in shadow": "Órdenes simuladas canceladas",
