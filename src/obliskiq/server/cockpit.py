@@ -65,6 +65,7 @@ from ..store import scoreboard as scoreboard_repo
 from ..store import sources as source_repo
 from ..store import theses as thesis_repo
 from ..store.db import Store
+from ..store.live_store import recorded_mode
 from ..store.worker import StoreWorker
 from .encode import to_jsonable
 
@@ -204,7 +205,6 @@ class Cockpit:
         now = self._now()
 
         def read(store: Store) -> dict[str, Any]:
-            change = repo.latest_mode_change(store)
             kill = repo.latest_kill_switch(store)
             latest = repo.latest_reconciliation(store)
             series = nav_repo.nav_series(
@@ -212,7 +212,7 @@ class Cockpit:
             )
             open_states = [state for state in IntentState if state not in TERMINAL_STATES]
             return {
-                "mode": settings.execution.modes.initial if change is None else change.to_mode,
+                "mode": recorded_mode(store, settings.execution.modes.initial),
                 "kill_database": kill is not None and kill.on,
                 "reconciliation": None
                 if latest is None

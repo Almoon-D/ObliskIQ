@@ -13,7 +13,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 import argparse
 import asyncio
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Awaitable, Callable, Iterable
 from datetime import timedelta
 from typing import TYPE_CHECKING, TextIO
 
@@ -36,6 +36,7 @@ from ..scoreboard.layers import layer_state, registry_layers
 from ..scoreboard.service import Scoreboard, previous_month
 from ..store import open_store
 from ..store import scoreboard as repo
+from ..store.live_store import EvidenceItem, live_start
 from ..store.scoreboard import DRILL_KINDS, Drill, LayerEvent
 from ..store.worker import StoreWorker
 from ..tax.book import TaxBook
@@ -52,7 +53,10 @@ OWNER_ACTOR = "owner"
 WEEK_DAYS = 7
 
 
-def _run[T](loaded: Loaded, work: Callable[[Scoreboard, Modes, StoreWorker], Awaitable[T]]) -> T:
+def run_scoreboard[T](
+    loaded: Loaded, work: Callable[[Scoreboard, Modes, StoreWorker], Awaitable[T]]
+) -> T:
+    """Run ``work`` over the scoreboard of this command's store; opens no broker session."""
     settings = loaded.config.settings
     data_dir = loaded.env.require_data_dir()
 
@@ -132,7 +136,7 @@ def _grade(loaded: Loaded, out: TextIO) -> int:
             )
         return "\n".join(lines)
 
-    print(_run(loaded, work), file=out)
+    print(run_scoreboard(loaded, work), file=out)
     return EXIT_OK
 
 
@@ -143,7 +147,7 @@ def _ledger(loaded: Loaded, out: TextIO) -> int:
         found = await board.ledger(utc_now().date())
         return "\n".join(ledger_lines(found))
 
-    print(_run(loaded, work), file=out)
+    print(run_scoreboard(loaded, work), file=out)
     print("", file=out)
     print("\n".join(replay_ledger(loaded)), file=out)
     return EXIT_OK
@@ -166,7 +170,7 @@ def _report(loaded: Loaded, out: TextIO) -> int:
         )
         return report.monthly(inputs) if monthly else report.weekly(inputs), inputs
 
-    text, inputs = _run(loaded, work)
+    text, inputs = run_scoreboard(loaded, work)
     path = write_report(data_dir, kind, utc_now().date(), text)
     print(text, file=out)
     print(f"written to {path}", file=out)
@@ -202,7 +206,7 @@ def _month(loaded: Loaded, out: TextIO) -> int:
             lines.append("  nothing changed")
         return "\n".join(lines)
 
-    print(_run(loaded, work), file=out)
+    print(run_scoreboard(loaded, work), file=out)
     return EXIT_OK
 
 
@@ -227,12 +231,13 @@ def _unfreeze(loaded: Loaded, out: TextIO) -> int:
         )
         return f"{layer} unfrozen: its new entries resume"
 
-    text = _run(loaded, work)
+    text = run_scoreboard(loaded, work)
     print(text, file=out)
     return EXIT_INVALID if text.startswith("refused") else EXIT_OK
 
 
-def _marked(criteria: Sequence[Criterion], *, unmeasured: str) -> list[str]:
+def marked(criteria: Iterable[Criterion | EvidenceItem], *, unmeasured: str) -> list[str]:
+    """One line a criterion: whether it is met and why."""
     marks = {True: "met", False: "NOT MET", None: unmeasured}
     return [f"  [{marks[c.passed]}] {c.name}: {c.detail}" for c in criteria]
 
@@ -240,7 +245,7 @@ def _marked(criteria: Sequence[Criterion], *, unmeasured: str) -> list[str]:
 def _status(loaded: Loaded, out: TextIO) -> int:
     target = None if loaded.args.to is None else ExecutionMode(loaded.args.to)
 
-    async def work(board: Scoreboard, modes: Modes, _: StoreWorker) -> list[str]:
+    async def work(board: Scoreboard, modes: Modes, worker: StoreWorker) -> list[str]:
         mode = await modes.current()
         verdict = await board.verdict(mode, target)
         if verdict is None:
@@ -248,8 +253,10 @@ def _status(loaded: Loaded, out: TextIO) -> int:
         else:
             lines = [
                 f"execution mode {mode.value}; {verdict.summary()}",
-                *_marked(verdict.criteria, unmeasured="UNMEASURED"),
-                "an upgrade is still the owner's command: obliskiq mode set <level>",
+                *marked(verdict.criteria, unmeasured="UNMEASURED"),
+                "real money has a store of its own: obliskiq live start, then live evidence"
+                if verdict.target.real_money and await worker.run(live_start) is None
+                else "an upgrade is still the owner's command: obliskiq mode set <level>",
             ]
         analyst = await board.analyst_entry()
         return [
@@ -257,10 +264,10 @@ def _status(loaded: Loaded, out: TextIO) -> int:
             "",
             f"with real money, the ideas of the analyst (segment {analyst.segment}, "
             f"{analyst.model_id}) are bought only once each of these is met; yours ask for none:",
-            *_marked(analyst.criteria, unmeasured="UNTESTED"),
+            *marked(analyst.criteria, unmeasured="UNTESTED"),
         ]
 
-    print("\n".join(_run(loaded, work)), file=out)
+    print("\n".join(run_scoreboard(loaded, work)), file=out)
     return EXIT_OK
 
 
@@ -276,7 +283,7 @@ def _drill(loaded: Loaded, out: TextIO) -> int:
         )
         return f"{kind} drill recorded in {mode.value}: {'passed' if passed else 'failed'}"
 
-    print(_run(loaded, work), file=out)
+    print(run_scoreboard(loaded, work), file=out)
     return EXIT_OK
 
 

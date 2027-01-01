@@ -15,9 +15,10 @@ from decimal import Decimal
 from functools import partial
 from pathlib import Path
 
+from .. import __version__
 from ..calendars.service import Calendars
 from ..capital.allocation import THESIS_BOOK, first_live_shares, live_allocation
-from ..capital.entry import AnalystEntry, analyst_entry
+from ..capital.entry import AnalystEntry, analyst_entry, days_on_paper
 from ..capital.viability import named_capital
 from ..config.schema import ObliskConfig
 from ..domain.orders import ExecutionMode
@@ -32,6 +33,7 @@ from ..research.prereg import ForwardBookPrereg, ScoreboardPrereg
 from ..store import scoreboard as repo
 from ..store.h13 import H13Look, h13_looks
 from ..store.live_checks import live_checks
+from ..store.live_store import EvidenceItem, PaperEvidence
 from ..store.worker import StoreWorker
 from ..tax.book import TaxBook
 from .exams import exam_readings
@@ -45,7 +47,7 @@ from .layers import (
     registry_layers,
 )
 from .ledger import LedgerBook, grade_ledger, record_segments
-from .promotion import Verdict, evaluate
+from .promotion import Verdict, evaluate, next_level, paper_record
 from .rules import (
     H13_PATH,
     LEDGER_PATH,
@@ -66,12 +68,6 @@ from .run import (
 )
 from .tca import analyse
 
-#: The next level of the ladder from each level.
-NEXT_LEVEL = {
-    ExecutionMode.SHADOW: ExecutionMode.PAPER,
-    ExecutionMode.PAPER: ExecutionMode.LIVE_SMALL,
-    ExecutionMode.LIVE_SMALL: ExecutionMode.LIVE,
-}
 #: The alert source of the scoreboard's runs.
 SCOREBOARD = "scoreboard"
 
@@ -272,9 +268,6 @@ class Scoreboard:
     ) -> Verdict | None:
         """The promotion gate's verdict on ``target`` (the next level by default); ``None`` at the
         top of the ladder."""
-        goal = target or NEXT_LEVEL.get(mode)
-        if goal is None:
-            return None
         evidence = await self._worker.run(
             promotion_evidence,
             self._settings,
@@ -282,7 +275,23 @@ class Scoreboard:
             now=self._now(),
             sessions=self.sessions,
         )
-        return evaluate(goal, evidence, self._settings.promotion)
+        goal = target or next_level(evidence)
+        return None if goal is None else evaluate(goal, evidence, self._settings.promotion)
+
+    async def paper_evidence(self, mode: ExecutionMode) -> PaperEvidence:
+        """What this store says of the paper account's record, for the live account's store: the
+        promotion gate's criteria on it and the days it held each model's ideas."""
+        now = self._now()
+        evidence = await self._worker.run(
+            promotion_evidence, self._settings, mode=mode, now=now, sessions=self.sessions
+        )
+        criteria = paper_record(evidence, self._settings.promotion)
+        return PaperEvidence(
+            now,
+            __version__,
+            tuple(EvidenceItem(c.name, c.passed, c.detail) for c in criteria),
+            await self._worker.run(days_on_paper, self._settings, now=now),
+        )
 
     async def analyst_entry(self) -> AnalystEntry:
         """What the ideas of the trading segment's model need before real money buys them, at the

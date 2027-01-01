@@ -19,10 +19,12 @@ from obliskiq.execution.modes import (
     PROMOTION_UNTESTED,
     Modes,
     PromotionCheck,
-    paper_store,
+    forced_shadow_on,
+    forced_shadow_path,
     write_refusal,
+    wrong_store,
 )
-from obliskiq.store import open_database
+from obliskiq.store import Store, open_database
 from obliskiq.store import orders as repo
 from obliskiq.store.worker import StoreWorker
 
@@ -94,39 +96,79 @@ async def test_a_passed_verdict_on_another_level_is_refused(
         await modes.upgrade(ExecutionMode.LIVE, actor="owner", reason="r", promotion=check)
 
 
-async def _in_paper(fresh: StoreWorker, shipped_settings: ObliskConfig) -> None:
-    await Modes(fresh, shipped_settings, profile="paper").upgrade(
-        ExecutionMode.PAPER, actor="owner", reason="r"
+def _as_the_live_account_s(store: Store) -> None:
+    """What `obliskiq live start` marks a store with."""
+    store.execute(
+        "INSERT INTO live_store (singleton, started_at, started_by, version) "
+        "VALUES (1, '2027-01-04T18:00:00Z', 'owner', '1')"
     )
 
 
+@pytest.fixture
+async def live_account(fresh: StoreWorker) -> StoreWorker:
+    await fresh.run(_as_the_live_account_s)
+    return fresh
+
+
+def met(target: ExecutionMode) -> PromotionCheck:
+    return PromotionCheck(target, True, f"{target.value}: every criterion is met")
+
+
 async def test_a_passed_verdict_cannot_skip_a_level(
-    fresh: StoreWorker, shipped_settings: ObliskConfig
+    live_account: StoreWorker, shipped_settings: ObliskConfig
 ) -> None:
-    modes = Modes(fresh, shipped_settings, profile="live")
-    check = PromotionCheck(ExecutionMode.LIVE_SMALL, True, "met")
+    modes = Modes(live_account, shipped_settings, profile="live")
     with pytest.raises(ModeChangeRefusedError, match="one level at a time"):
-        await modes.upgrade(ExecutionMode.LIVE_SMALL, actor="owner", reason="r", promotion=check)
+        await modes.upgrade(
+            ExecutionMode.LIVE, actor="owner", reason="r", promotion=met(ExecutionMode.LIVE)
+        )
 
 
 async def test_a_passed_verdict_still_needs_the_live_profile(
-    fresh: StoreWorker, shipped_settings: ObliskConfig
+    live_account: StoreWorker, shipped_settings: ObliskConfig
 ) -> None:
-    await _in_paper(fresh, shipped_settings)
-    modes = Modes(fresh, shipped_settings, profile="paper")
+    modes = Modes(live_account, shipped_settings, profile="paper")
     check = PromotionCheck(ExecutionMode.LIVE_SMALL, True, "met")
     with pytest.raises(ModeChangeRefusedError, match="profile live"):
         await modes.upgrade(ExecutionMode.LIVE_SMALL, actor="owner", reason="r", promotion=check)
 
 
-async def test_a_passed_verdict_under_the_live_profile_upgrades_and_is_audited(
+async def test_real_money_needs_a_store_started_for_it(
     fresh: StoreWorker, shipped_settings: ObliskConfig
 ) -> None:
-    await _in_paper(fresh, shipped_settings)
+    """DECISIONS D245: an empty store has no paper order and no paper record either."""
     modes = Modes(fresh, shipped_settings, profile="live")
-    check = PromotionCheck(ExecutionMode.LIVE_SMALL, True, "live-small: every criterion is met")
+    with pytest.raises(ModeChangeRefusedError, match="not_a_live_store"):
+        await modes.upgrade(
+            ExecutionMode.LIVE_SMALL,
+            actor="owner",
+            reason="r",
+            promotion=met(ExecutionMode.LIVE_SMALL),
+        )
+    assert await fresh.run(repo.latest_mode_change) is None
+
+
+async def test_the_live_account_s_store_starts_in_shadow_and_never_holds_paper(
+    live_account: StoreWorker, shipped_settings: ObliskConfig
+) -> None:
+    initial = shipped_settings.execution.modes.model_copy(update={"initial": ExecutionMode.PAPER})
+    execution = shipped_settings.execution.model_copy(update={"modes": initial})
+    settings = shipped_settings.model_copy(update={"execution": execution})
+    modes = Modes(live_account, settings, profile="paper")
+    assert await modes.current() is ExecutionMode.SHADOW
+    with pytest.raises(ModeChangeRefusedError, match="live_store: this store was started for"):
+        await modes.upgrade(ExecutionMode.PAPER, actor="owner", reason="r")
+
+
+async def test_a_passed_verdict_under_the_live_profile_upgrades_and_is_audited(
+    live_account: StoreWorker, shipped_settings: ObliskConfig
+) -> None:
+    modes = Modes(live_account, shipped_settings, profile="live")
     change = await modes.upgrade(
-        ExecutionMode.LIVE_SMALL, actor="owner", reason="r", promotion=check
+        ExecutionMode.LIVE_SMALL,
+        actor="owner",
+        reason="r",
+        promotion=met(ExecutionMode.LIVE_SMALL),
     )
     assert change.to_mode is ExecutionMode.LIVE_SMALL
     assert "promotion gate: live-small: every criterion is met" in change.reason
@@ -144,8 +186,63 @@ async def test_real_money_is_refused_on_a_store_of_the_paper_account(order_rig: 
     assert await small.current() is ExecutionMode.PAPER
 
 
-def test_an_empty_store_may_serve_real_money() -> None:
-    assert paper_store(0) is None
+async def test_each_account_has_a_store_of_its_own(fresh: StoreWorker) -> None:
+    assert await fresh.run(wrong_store, "paper") is None
+    assert "not_a_live_store" in (await fresh.run(wrong_store, "live") or "")
+    await fresh.run(_as_the_live_account_s)
+    assert await fresh.run(wrong_store, "live") is None
+    assert "started for the live account on 2027-01-04" in (
+        await fresh.run(wrong_store, "paper") or ""
+    )
+
+
+# ── the way back after a stand-down (DECISIONS D245) ──
+
+
+@pytest.mark.parametrize("left", [ExecutionMode.LIVE_SMALL, ExecutionMode.LIVE])
+async def test_the_owner_may_go_back_to_the_level_a_stand_down_left(
+    live_account: StoreWorker, shipped_settings: ObliskConfig, left: ExecutionMode
+) -> None:
+    modes = Modes(live_account, shipped_settings, profile="live")
+    for level in (ExecutionMode.LIVE_SMALL, ExecutionMode.LIVE)[: left.rank - 1]:
+        await modes.upgrade(level, actor="owner", reason="r", promotion=met(level))
+    assert await modes.current() is left
+    await modes.stand_down(actor="breaker", reason="it fell")
+    assert await modes.current() is ExecutionMode.SHADOW
+    untested = PromotionCheck(left, False, "not met (1 trading day of shadow)")
+    for check in (None, untested):
+        with pytest.raises(ModeChangeRefusedError, match="promotion_gate_not_passed"):
+            await modes.upgrade(left, actor="owner", reason="r", promotion=check)
+    if left is ExecutionMode.LIVE_SMALL:
+        with pytest.raises(ModeChangeRefusedError, match="nor the one a stand-down left"):
+            await modes.upgrade(
+                ExecutionMode.LIVE, actor="owner", reason="r", promotion=met(ExecutionMode.LIVE)
+            )
+    await modes.upgrade(left, actor="owner", reason="seen and mended", promotion=met(left))
+    assert await modes.current() is left
+
+
+async def test_a_stand_down_the_file_holds_is_recorded_once_the_store_takes_it(
+    live_account: StoreWorker, shipped_settings: ObliskConfig, tmp_path: Path
+) -> None:
+    """From that row the gate counts the days in shadow; the file goes on holding the mode."""
+    modes = Modes(live_account, shipped_settings, profile="live", data_dir=tmp_path)
+    small = ExecutionMode.LIVE_SMALL
+    await modes.upgrade(small, actor="owner", reason="r", promotion=met(small))
+    assert await modes.record_forced(actor="service") is None
+    forced_shadow_path(tmp_path).write_text(
+        '{"at": "2027-02-01T10:00:00Z", "actor": "breaker", "reason": "it fell"}', encoding="utf-8"
+    )
+    late = await modes.record_forced(actor="service")
+    assert late is not None
+    assert (late.from_mode, late.to_mode) == (small, ExecutionMode.SHADOW)
+    assert "breaker at 2027-02-01T10:00:00Z: it fell" in late.reason
+    assert await modes.record_forced(actor="service") is None
+    assert forced_shadow_on(tmp_path)
+    await modes.upgrade(small, actor="owner", reason="back", promotion=met(small))
+    assert not forced_shadow_on(tmp_path)
+    assert await modes.current() is small
+    assert len(await live_account.run(repo.mode_changes)) == 3
 
 
 async def test_paper_records_the_gate_s_verdict_when_given(

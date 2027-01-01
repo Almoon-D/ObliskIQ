@@ -58,6 +58,7 @@ from ..store import theses as thesis_repo
 from ..store import thesis_options as link_repo
 from ..store.breakers import Book
 from ..store.db import Store
+from ..store.live_store import latest_evidence, live_start
 from ..store.scoreboard import PANEL_LAYER, AllocationEvent, Call, Direction, LayerEvent
 from .calibration import CalibrationState, calibration_state
 from .grading import GradedCall, PanelRecord, Record, dedupe, grade_call, panel_record, record
@@ -444,10 +445,13 @@ def promotion_evidence(
 ) -> Evidence:
     """What the store says of the current mode's period, for the promotion gate."""
     changes = tuple(order_repo.mode_changes(store))
+    started = live_start(store)
     entered = changes[-1].at if changes and changes[-1].to_mode is mode else None
+    if started is not None and not changes:
+        entered = started.started_at
     first = (entered or now).date()
     runs = tuple(
-        RunOutcome(r.session_date, r.command, r.status)
+        RunOutcome(r.session_date, r.command, r.status, r.started_at)
         for r in run_repo.runs_since(store, since=first)
     )
     reconciled = tuple(order_repo.reconciliation_statuses(store, since=entered or now, as_of=now))
@@ -496,6 +500,8 @@ def promotion_evidence(
             named=named_capital(settings),
         ),
         hard_breaker_tripped=breaker_repo.tripped(store, "broker") is not None,
+        live_start=started,
+        paper=latest_evidence(store),
     )
 
 

@@ -433,6 +433,11 @@ SHAPE = {
     ),
     # 035_board_lots
     "board_lots": "exchange:TEXT!*, ticker:TEXT!*, lot:INTEGER!, isin:TEXT!, known_at:TEXT!*",
+    # 036_live_store
+    "live_store": "singleton:INTEGER*, started_at:TEXT!, started_by:TEXT!, version:TEXT!",
+    "paper_evidence": (
+        "evidence_id:INTEGER*, read_at:TEXT!, version:TEXT!, criteria:TEXT!, idea_days:TEXT!"
+    ),
     # 020_stock_incorporations
     "stock_incorporations": "cik:INTEGER*, code:TEXT, known_at:TEXT!",
     # 021_idea_ledger

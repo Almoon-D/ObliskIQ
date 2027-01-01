@@ -15,7 +15,15 @@ import pytest
 from obliskiq.capital.twr import ExternalFlow, Reading
 from obliskiq.capital.viability import FirstIdea
 from obliskiq.config import ObliskConfig
-from obliskiq.domain.orders import ExecutionMode, Fill, IntentRole, ModeChange, OrderSide, Sleeve
+from obliskiq.domain.orders import (
+    ExecutionMode,
+    Fill,
+    IntentRole,
+    ModeChange,
+    OrderSide,
+    Sleeve,
+    fallen_from,
+)
 from obliskiq.scoreboard.performance import (
     SleevePnl,
     attribution,
@@ -29,11 +37,15 @@ from obliskiq.scoreboard.promotion import (
     Criterion,
     Evidence,
     RunOutcome,
+    Verdict,
+    _months_before,
     evaluate,
     mode_since,
+    next_level,
     relogins,
 )
 from obliskiq.scoreboard.tca import Execution, analyse, measure
+from obliskiq.store.live_store import EvidenceItem, LiveStart, PaperEvidence
 from obliskiq.store.orders import IntentFill
 from obliskiq.store.scoreboard import Drill
 from obliskiq.store.session_events import SessionEvent
@@ -69,6 +81,12 @@ def execution(price: str, arrival: str | None = "100", modelled: str | None = "0
     )
 
 
+def ran(day: date, status: str = "ok", *, command: str = "cycle:eu", hour: int = 10) -> RunOutcome:
+    return RunOutcome(
+        day, command, status, datetime(day.year, day.month, day.day, hour, tzinfo=UTC)
+    )
+
+
 def evidence(mode: ExecutionMode, since: datetime, **changes: object) -> Evidence:
     days = [since.date() + timedelta(days=i) for i in range((NOW - since).days + 1)]
     sessions = tuple(d for d in days if d.weekday() < 5)
@@ -88,7 +106,7 @@ def evidence(mode: ExecutionMode, since: datetime, **changes: object) -> Evidenc
             ),
         ),
         sessions=sessions,
-        runs=tuple(RunOutcome(d, "cycle:eu", "ok") for d in sessions),
+        runs=tuple(ran(d) for d in sessions),
         reconciliations=tuple(
             (datetime.combine(d, datetime.min.time(), UTC) + timedelta(hours=20), "green")
             for d in sessions
@@ -204,7 +222,7 @@ def test_l1_needs_a_dated_entry_and_ten_sessions(shipped_settings: ObliskConfig)
         evidence(
             ExecutionMode.SHADOW,
             NOW - timedelta(days=16),
-            runs=(RunOutcome(NOW.date(), "cycle:eu", "error"),),
+            runs=(ran(NOW.date(), "error"),),
         ),
         shipped_settings.promotion,
     )
@@ -297,7 +315,7 @@ def test_l3_needs_three_months_of_live_small_and_a_monthly_report(
     shipped_settings: ObliskConfig,
 ) -> None:
     since = NOW - timedelta(days=100)
-    report = RunOutcome(NOW.date() - timedelta(days=20), MONTHLY_REPORT_COMMAND, "ok")
+    report = ran(NOW.date() - timedelta(days=20), command=MONTHLY_REPORT_COMMAND)
     base = evidence(ExecutionMode.LIVE_SMALL, since)
     found = evaluate(
         ExecutionMode.LIVE, replace(base, runs=(*base.runs, report)), shipped_settings.promotion
@@ -332,6 +350,194 @@ def test_the_ladder_is_climbed_one_level_at_a_time(shipped_settings: ObliskConfi
     )
     assert not bottom.passed
     assert mode_since([], ExecutionMode.PAPER) is None
+    for target in (ExecutionMode.PAPER, ExecutionMode.LIVE):
+        above = evaluate(
+            target,
+            evidence(ExecutionMode.PAPER, NOW - timedelta(weeks=20)),
+            shipped_settings.promotion,
+        )
+        assert "one level at a time" in above.criteria[0].detail
+
+
+# ── what must be clean is the latest stretch of the level's own length ──
+
+
+def failing(verdict: Verdict) -> set[str]:
+    return {c.name for c in verdict.criteria if c.passed is not True}
+
+
+@pytest.mark.parametrize(
+    ("target", "mode", "stretch"),
+    [
+        (ExecutionMode.PAPER, ExecutionMode.SHADOW, timedelta(days=16)),
+        (ExecutionMode.LIVE_SMALL, ExecutionMode.PAPER, timedelta(weeks=8)),
+        (ExecutionMode.LIVE, ExecutionMode.LIVE_SMALL, timedelta(days=92)),
+    ],
+)
+def test_a_fault_older_than_the_level_s_own_stretch_no_longer_counts(
+    shipped_settings: ObliskConfig, target: ExecutionMode, mode: ExecutionMode, stretch: timedelta
+) -> None:
+    """DECISIONS D245: the plan asks for days, weeks or months in a row, not for none since ever."""
+    base = evidence(mode, NOW - timedelta(days=200))
+    report = ran(NOW.date() - timedelta(days=20), command=MONTHLY_REPORT_COMMAND)
+
+    def with_fault(at: datetime) -> set[str]:
+        faulty = replace(
+            base,
+            runs=(
+                *(r for r in base.runs if r.session_date != at.date()),
+                ran(at.date(), "error"),
+                report,
+            ),
+            reconciliations=(*base.reconciliations, (at, "amber")),
+        )
+        return failing(evaluate(target, faulty, shipped_settings.promotion))
+
+    assert with_fault(NOW - stretch - timedelta(days=3)) == set()
+    assert with_fault(NOW - timedelta(days=3)) == {"no unhandled error", "clean reconciliation"}
+
+
+def test_the_last_three_months_end_on_a_shorter_month_s_last_day() -> None:
+    assert _months_before(datetime(2027, 5, 31, 12, tzinfo=UTC), 3) == datetime(
+        2027, 2, 28, 12, tzinfo=UTC
+    )
+    assert _months_before(datetime(2027, 1, 15, tzinfo=UTC), 3) == datetime(
+        2026, 10, 15, tzinfo=UTC
+    )
+
+
+# ── the live account's own store ──
+
+SHADOW, SMALL, LIVE = ExecutionMode.SHADOW, ExecutionMode.LIVE_SMALL, ExecutionMode.LIVE
+STARTED = LiveStart(NOW - timedelta(days=30), "owner", "1.32.0")
+
+
+def paper_says(*, passed: bool | None = True, age: int = 3) -> PaperEvidence:
+    return PaperEvidence(
+        NOW - timedelta(days=age), "1.32.0", (EvidenceItem("8 weeks of paper", passed, "d"),), {}
+    )
+
+
+def on_live(mode: ExecutionMode = SHADOW, **changes: object) -> Evidence:
+    """The live account's store, started thirty days ago and never out of shadow."""
+    since = STARTED.started_at
+    given = {"changes": (), "live_start": STARTED, "paper": paper_says(), "drills": (), **changes}
+    return evidence(mode, since, **given)
+
+
+def stood_down(at: datetime, left: ExecutionMode, **changes: object) -> Evidence:
+    """The live account's store after a stand-down from ``left`` at ``at``."""
+    down = ModeChange(
+        at=at, from_mode=left, to_mode=SHADOW, direction="downgrade", actor="service", reason="r"
+    )
+    return replace(
+        evidence(SHADOW, at, changes=(down,), live_start=STARTED, paper=paper_says(age=200)),
+        **changes,  # type: ignore[arg-type]
+    )
+
+
+def test_the_live_account_s_store_goes_from_shadow_to_live_small(
+    shipped_settings: ObliskConfig,
+) -> None:
+    found = evaluate(SMALL, on_live(), shipped_settings.promotion)
+    assert found.passed, found.summary()
+    names = [c.name for c in found.criteria]
+    assert "paper: 8 weeks of paper" in names
+    assert "5 trading days of shadow on the live account" in names
+    assert "a capped book" in names
+    assert next_level(on_live()) is SMALL
+
+
+@pytest.mark.parametrize(
+    ("changes", "fails"),
+    [
+        ({"paper": None}, "the paper account's record, read in the last 30 days"),
+        ({"paper": paper_says(age=31)}, "the paper account's record, read in the last 30 days"),
+        ({"paper": paper_says(passed=False)}, "paper: 8 weeks of paper"),
+        ({"paper": paper_says(passed=None)}, "paper: 8 weeks of paper"),
+        ({"session_events": ()}, RELOGIN),
+        ({"reconciliations": ()}, "clean reconciliation"),
+        ({"capped_book": False}, "a capped book"),
+        ({"first_idea": FirstIdea(False, "too small")}, "the capital opens one normal idea"),
+        ({"hard_breaker_tripped": True}, "the hard breaker is not latched"),
+        (
+            {"live_start": replace(STARTED, started_at=NOW - timedelta(days=4))},
+            "5 trading days of shadow on the live account",
+        ),
+    ],
+)
+def test_real_money_waits_for_each_of_its_conditions(
+    shipped_settings: ObliskConfig, changes: dict[str, object], fails: str
+) -> None:
+    found = evaluate(SMALL, on_live(**changes), shipped_settings.promotion)
+    assert not found.passed
+    assert failing(found) == {fails}
+
+
+def test_the_live_account_s_store_has_no_paper_level_and_skips_none(
+    shipped_settings: ObliskConfig,
+) -> None:
+    for target in (ExecutionMode.PAPER, LIVE):
+        assert not evaluate(target, on_live(), shipped_settings.promotion).passed
+    small = on_live(SMALL, changes=(change(SMALL, NOW - timedelta(days=100)),))
+    assert not evaluate(SMALL, small, shipped_settings.promotion).passed
+    assert next_level(small) is LIVE
+    assert "3 months of live-small" in {
+        c.name for c in evaluate(LIVE, small, shipped_settings.promotion).criteria
+    }
+    assert next_level(on_live(LIVE, changes=(change(LIVE, NOW),))) is None
+
+
+@pytest.mark.parametrize("left", [SMALL, LIVE])
+def test_after_a_stand_down_one_clean_day_opens_the_way_back(
+    shipped_settings: ObliskConfig, left: ExecutionMode
+) -> None:
+    """The run that stood the account down ended in error that day: it is not held against the
+    day after it. Nothing of the paper record is asked again."""
+    at = NOW - timedelta(days=3)  # a Friday at noon; NOW is a Monday
+    friday = at.date()
+    found = stood_down(at, left)
+    found = replace(found, runs=(ran(friday, "error"), ran(NOW.date())))
+    assert next_level(found) is left
+    verdict = evaluate(left, found, shipped_settings.promotion)
+    assert verdict.passed, verdict.summary()
+    assert ("a capped book" in {c.name for c in verdict.criteria}) is (left is SMALL)
+    # From live the owner may also choose the smaller level; from live-small, never the bigger.
+    assert evaluate(SMALL, found, shipped_settings.promotion).passed
+    assert evaluate(LIVE, found, shipped_settings.promotion).passed is (left is LIVE)
+
+
+@pytest.mark.parametrize(
+    ("changes", "fails"),
+    [
+        ({"runs": (ran(NOW.date(), "error"),)}, "no unhandled error"),
+        ({"runs": ()}, "no unhandled error"),
+        ({"reconciliations": ((NOW - timedelta(hours=1), "amber"),)}, "clean reconciliation"),
+        ({"session_events": ()}, RELOGIN),
+        ({"hard_breaker_tripped": True}, "the hard breaker is not latched"),
+        ({"stuck_intents": 1}, "no stuck intent"),
+    ],
+)
+def test_the_way_back_stays_closed_while_the_fault_goes_on(
+    shipped_settings: ObliskConfig, changes: dict[str, object], fails: str
+) -> None:
+    found = stood_down(NOW - timedelta(days=3), SMALL, **changes)
+    assert fails in failing(evaluate(SMALL, found, shipped_settings.promotion))
+
+
+def test_only_a_stand_down_from_real_money_leaves_a_level_to_go_back_to() -> None:
+    assert fallen_from(()) is None
+    assert fallen_from((change(SMALL, NOW),)) is None
+    assert fallen_from(evidence(SHADOW, NOW).changes) is None  # it came from paper
+    assert fallen_from(stood_down(NOW, LIVE).changes) is LIVE
+
+
+def test_the_day_of_the_stand_down_is_no_day_of_the_way_back(
+    shipped_settings: ObliskConfig,
+) -> None:
+    found = stood_down(NOW - timedelta(hours=3), SMALL)
+    verdict = evaluate(SMALL, found, shipped_settings.promotion)
+    assert "1 trading day of shadow since the stand-down" in failing(verdict)
 
 
 # ── transaction-cost analysis ──

@@ -46,7 +46,10 @@ class PromotionConfig(FrozenModel):
 
     shadow_days: PositiveInt
     paper_weeks: PositiveInt
+    paper_evidence_days: PositiveInt
+    live_shadow_days: PositiveInt
     live_small_months: PositiveInt
+    return_days: PositiveInt
     order_success_min: Annotated[Decimal, Field(gt=0, le=1, allow_inf_nan=False)]
     min_orders: PositiveInt
     slippage_excess_max: Annotated[Decimal, Field(ge=0, allow_inf_nan=False)]

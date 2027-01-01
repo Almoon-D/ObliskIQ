@@ -17,32 +17,39 @@
 * **Standing down** (:meth:`Modes.stand_down`: the hard breaker, the failed cycles) is a downgrade
   to shadow that works when the store does not: where the audit row cannot be written, the file
   ``FORCED_SHADOW`` in the data directory holds the mode at shadow, read before the store and
-  counted as set when it cannot be checked. The owner's next upgrade writes the missed audit row
-  and removes the file. Its name is fixed in code, as the kill switch's is.
+  counted as set when it cannot be checked. The missed audit row is written as soon as the store
+  takes it (:meth:`Modes.record_forced`) and the owner's next upgrade removes the file. Its name
+  is fixed in code, as the kill switch's is.
 * An upgrade is refused while the broker book's hard breaker is latched (``store/breakers.py``):
   the owner resets it first (``obliskiq breakers reset``).
-* **Real money never runs on a store that holds a paper account's orders** (:func:`paper_store`,
-  DECISIONS D243): its positions, cash, trades and tax lots are test money's and would be read as
-  the live account's. A live level is refused on one, and so is any order path under profile
-  ``live`` (``execution/runtime.py``).
+* **Each account has a store of its own** (:func:`wrong_store`, DECISIONS D243, D245). The live
+  account's is started from the paper account's by ``obliskiq live start``, without its orders,
+  positions, cash or tax lots, which would be read as the live account's; any other store is
+  refused for real money, and the live account's for paper. The refusal holds here and for every
+  order path (``execution/runtime.py``).
+* **On the live account's store** the mode starts in shadow whatever the configuration says, the
+  first level up is ``live-small``, and after a stand-down the owner may go back to the level the
+  account fell from, with the gate's verdict on the way back (DECISIONS D245).
 
 SPDX-License-Identifier: AGPL-3.0-or-later
 """
 
 import asyncio
 import json
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from typing import Final, Literal
 
 from ..config.schema import ObliskConfig
-from ..domain.orders import ExecutionMode, ModeChange
+from ..domain.orders import ExecutionMode, ModeChange, fallen_from
 from ..errors import ExecutionError, ModeChangeRefusedError
 from ..logging_setup import get_logger
 from ..store import breakers as breaker_repo
 from ..store import orders as repo
+from ..store.db import Store
+from ..store.live_store import live_start, recorded_mode
 from ..store.worker import StoreWorker
 from ..util.timeutil import utc_now, utc_stamp
 
@@ -138,16 +145,38 @@ def write_refusal(
     return None
 
 
-def paper_store(orders: int) -> str | None:
-    """Why a store with this many intents of a paper account (``store.orders.
-    paper_account_orders``) may not serve real money; ``None`` when it holds none."""
-    if orders == 0:
-        return None
-    return (
-        f"paper_store: this store holds {orders} orders of a paper account, whose positions, cash "
-        "and tax lots would be taken for the live account's; real money needs a store of its own "
-        "(OBLISK_DATA_DIR on a new directory)"
-    )
+def wrong_store(store: Store, profile: Profile) -> str | None:
+    """Why ``store`` is not ``profile``'s account's own; ``None`` when it is."""
+    started = live_start(store)
+    if profile == "paper":
+        if started is None:
+            return None
+        return (
+            "live_store: this store was started for the live account on "
+            f"{started.started_at.date().isoformat()}; the paper account keeps its own "
+            "(OBLISK_DATA_DIR on its directory)"
+        )
+    orders = repo.paper_account_orders(store)
+    if orders:
+        return (
+            f"paper_store: this store holds {orders} orders of a paper account, whose positions, "
+            "cash and tax lots would be taken for the live account's; real money needs a store of "
+            "its own (obliskiq live start)"
+        )
+    if started is None:
+        return (
+            "not_a_live_store: this store was not started for the live account, so it lacks the "
+            "paper account's record (obliskiq live start, run on the paper account's)"
+        )
+    return None
+
+
+def _one_level_up(to: ExecutionMode, current: ExecutionMode, changes: Sequence[ModeChange]) -> bool:
+    """Whether the live account may go from ``current`` to ``to``: from shadow to the first level
+    or to the one it stood down from, and from the first level to the second."""
+    if current is ExecutionMode.SHADOW:
+        return to in (ExecutionMode.LIVE_SMALL, fallen_from(changes))
+    return current is ExecutionMode.LIVE_SMALL and to is ExecutionMode.LIVE
 
 
 def crosses_modes(
@@ -193,8 +222,7 @@ class Modes:
         return await asyncio.to_thread(forced_shadow_on, self._data_dir)
 
     async def _recorded(self) -> ExecutionMode:
-        change = await self._worker.run(repo.latest_mode_change)
-        return self._initial if change is None else change.to_mode
+        return await self._worker.run(recorded_mode, self._initial)
 
     async def current(self) -> ExecutionMode:
         """Shadow while the file holds it there, whatever the store says or fails to say; else
@@ -220,11 +248,6 @@ class Modes:
             raise ModeChangeRefusedError(
                 f"the promotion verdict is on {promotion.target.value}, not {to.value}"
             )
-        if to.real_money and to.rank != current.rank + 1:
-            raise ModeChangeRefusedError(
-                f"promotion_gate_not_passed: {to.value} is not the level above {current.value}; "
-                "the ladder is climbed one level at a time"
-            )
         if to.real_money and (promotion is None or not promotion.passed):
             raise ModeChangeRefusedError(
                 f"promotion_gate_not_passed: {to.value} needs the promotion gate's passed "
@@ -232,17 +255,25 @@ class Modes:
                 + ("" if promotion is None else f" ({promotion.summary})")
             )
         refusal = write_refusal(to, self._profile)
-        if refusal is None and to.real_money:
-            refusal = paper_store(await self._worker.run(repo.paper_account_orders))
+        if refusal is None and self._profile is not None:
+            refusal = await self._worker.run(wrong_store, self._profile)
         if refusal is not None:
             raise ModeChangeRefusedError(refusal)
+        await self.record_forced(actor=actor)
+        if to.real_money and not _one_level_up(
+            to, current, await self._worker.run(repo.mode_changes)
+        ):
+            raise ModeChangeRefusedError(
+                f"promotion_gate_not_passed: {to.value} is not the level above {current.value}, "
+                "nor the one a stand-down left; the ladder is climbed one level at a time"
+            )
         latched = await self._worker.run(breaker_repo.tripped, "broker")
         if latched is not None:
             raise ModeChangeRefusedError(
                 f"the hard breaker tripped at {latched.at.isoformat()} ({latched.detail}); "
                 "reset it first with `obliskiq breakers reset`"
             )
-        await self._settle_forced(actor)
+        await self._release_forced()
         change = ModeChange(
             at=self._now(),
             from_mode=current,
@@ -255,26 +286,34 @@ class Modes:
         await self._worker.run(repo.record_mode_change, change)
         return change
 
-    async def _settle_forced(self, actor: str) -> None:
-        """Before an upgrade: the stand-down the file holds gets the audit row the store could
-        not take then, and the file is removed."""
+    async def record_forced(self, *, actor: str) -> ModeChange | None:
+        """Give the stand-down the file holds the audit row the store could not take then, dated
+        now; ``None`` when there is nothing to record. The file stays and goes on holding the
+        mode. From that row the gate counts the days in shadow, so the service tries at every
+        heartbeat."""
+        data_dir = self._data_dir
+        if data_dir is None or not await self._forced():
+            return None
+        recorded = await self._recorded()
+        if recorded is ExecutionMode.SHADOW:
+            return None
+        note = await asyncio.to_thread(_forced_shadow_note, data_dir)
+        change = ModeChange(
+            at=self._now(),
+            from_mode=recorded,
+            to_mode=ExecutionMode.SHADOW,
+            direction="downgrade",
+            actor=actor,
+            reason=f"recorded late, the store could not take it then ({note})",
+        )
+        await self._worker.run(repo.record_mode_change, change)
+        return change
+
+    async def _release_forced(self) -> None:
+        """Remove the file that holds the mode at shadow, its stand-down recorded."""
         data_dir = self._data_dir
         if data_dir is None or not await self._forced():
             return
-        recorded = await self._recorded()
-        if recorded.rank > ExecutionMode.SHADOW.rank:
-            note = await asyncio.to_thread(_forced_shadow_note, data_dir)
-            await self._worker.run(
-                repo.record_mode_change,
-                ModeChange(
-                    at=self._now(),
-                    from_mode=recorded,
-                    to_mode=ExecutionMode.SHADOW,
-                    direction="downgrade",
-                    actor=actor,
-                    reason=f"recorded late, the store could not take it then ({note})",
-                ),
-            )
         await asyncio.to_thread(forced_shadow_path(data_dir).unlink, missing_ok=True)
         if await self._forced():
             raise ModeChangeRefusedError(f"the file {FORCED_SHADOW_FILE} cannot be removed")
