@@ -10,6 +10,7 @@
   ones), worst first.
 * **The correlation matrix**: every pair's leaves, a shift flagged beyond
   ``grid.correlation_shift_sd`` of its own norm.
+* **The option surface**: every underlying's leaves of the newest build.
 
 Every leaf is returned with its status and reason: a leaf the store could not measure is shown
 as such, never dropped and never a zero.
@@ -35,6 +36,8 @@ from .macro_board import board_id
 
 #: The two largest holdings a concentration is measured on.
 TOP_HOLDINGS: Final = 2
+#: The indicator the option surface's leaves are stored under.
+SURFACE: Final = "option_surface"
 
 
 @dataclass(frozen=True, slots=True)
@@ -292,3 +295,30 @@ def correlation_matrix(
             )
             out.append(CorrelationPairView(pair, window, subset, flagged))
     return out
+
+
+def tenor_leaf(tenor: int, what: str) -> str:
+    """``t95_iv_atm``: the leaf of one tenor."""
+    return f"t{tenor}_{what}"
+
+
+def surface_session(store: Store, *, as_of: date) -> date | None:
+    """The newest session on or before ``as_of`` the surface was built for (the instrument
+    entity's other leaves, the forecast and the gaps, are built on their own sessions)."""
+    return measurements_repo.measured_session(
+        store, EntityKind.INSTRUMENT, as_of=as_of, indicator=SURFACE
+    )
+
+
+def surface_view(store: Store, *, as_of: date) -> dict[int, dict[str, Measurement]]:
+    """The newest surface built on or before ``as_of``, by underlying conid then leaf: a query
+    over the measurements, nothing stored twice."""
+    session = surface_session(store, as_of=as_of)
+    if session is None:
+        return {}
+    view: dict[int, dict[str, Measurement]] = {}
+    for row in measurements_repo.session_measurements(
+        store, EntityKind.INSTRUMENT, as_of=session, indicator=SURFACE
+    ):
+        view.setdefault(int(row.entity_id), {})[row.leaf] = row
+    return view

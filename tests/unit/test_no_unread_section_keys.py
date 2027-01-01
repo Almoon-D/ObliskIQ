@@ -48,7 +48,18 @@ SECTION_FILES = {
             "europe",
         }
     ),
-    "llm.yaml": frozenset({"providers", "models", "segments"}),
+    "llm.yaml": frozenset(
+        {
+            "providers",
+            "models",
+            "segments",
+            "credit_spreads",
+            "credit_gaps",
+            "central_bank_rates",
+            "trade_weighted",
+            "correlation_anchors",
+        }
+    ),
 }
 
 
@@ -90,7 +101,7 @@ def test_every_structural_key_of_the_universe_is_read() -> None:
     ("name", "identifiers"),
     [
         ("sources.yaml", {"cftc", "COT_GOLD", "fed_press", "bullish", "NASDAQ", "TSM"}),
-        ("llm.yaml", {"gemini", "gemini_flash_lite", "lite"}),
+        ("llm.yaml", {"gemini", "gemini_flash_lite", "lite", "GBP", "eurozone"}),
     ],
 )
 def test_every_structural_key_of_the_sources_and_llm_files_is_read(

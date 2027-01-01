@@ -145,19 +145,19 @@ llm:
       lite:
         scan_model: gemini_flash_lite
         dossier_model: gemini_flash_lite
-        prompt_version: 4
+        prompt_version: 5
         budget_share: "0.2"
       # A mid model writes the dossiers and the reviews.
       mid:
         scan_model: gemini_flash_lite
         dossier_model: gemini_flash
-        prompt_version: 4
+        prompt_version: 5
         budget_share: "0.3"
       # The strongest model writes the dossiers and the reviews.
       strong:
         scan_model: gemini_flash_lite
         dossier_model: claude_fable
-        prompt_version: 4
+        prompt_version: 5
         budget_share: "0.4"
     # The segment whose drafts may take the thesis book's slots and which writes the second
     # opinions; the others are graded and never trade. The owner's setting, changed on the machine
@@ -171,8 +171,9 @@ llm:
       # A judgement: room for one thesis with its reasons and for the model's own reasoning.
       max_output_tokens: 16000
       # Besides the lines that name the candidate and those the scan cited, every dossier reads
-      # these sections of the sheet whole: the economy every thesis rests on.
-      context_sections: [macro]
+      # these sections of the sheet whole: the economy every thesis rests on, what its currency
+      # may add or take and the dates it will live through.
+      context_sections: [macro, credit, commodity, currency, country, calendar]
     review:
       max_output_tokens: 4096
       # The most theses one segment reviews in an ISO week: the owner's open ideas first, then its
@@ -229,6 +230,33 @@ llm:
       # `max_event_lines`. Judgements.
       events_window_days: 30
       max_event_lines: 40
+      # The world in words (grid/world.py, DECISIONS D251): the macro series each line reads, by
+      # the words it uses for them.
+      credit_spreads:
+        corporate bond spread: GZ_SPREAD
+        the part beyond expected defaults: EBP
+      credit_gaps:
+        us: BIS_CREDIT_GAP_US
+        eurozone: BIS_CREDIT_GAP_XM
+        china: BIS_CREDIT_GAP_CN
+        japan: BIS_CREDIT_GAP_JP
+      # Each central bank's own rate, daily, for the currencies whose macro-board region reads
+      # another one; the rest have theirs in `fx_inflation.outlook.currencies`. Its line says when
+      # it last changed. Singapore's steers its currency and Taiwan's is in no source here.
+      central_bank_rates: {AUD: BIS_CBPOL_AU, BRL: BIS_CBPOL_BR, CAD: BIS_CBPOL_CA,
+                           CNY: BIS_CBPOL_CN, EUR: BIS_CBPOL_XM, GBP: BIS_CBPOL_GB,
+                           HKD: BIS_CBPOL_HK, ILS: BIS_CBPOL_IL, INR: BIS_CBPOL_IN,
+                           JPY: BIS_CBPOL_JP, KRW: BIS_CBPOL_KR, USD: BIS_CBPOL_US}
+      # A currency against all its trading partners (nominal, broad).
+      trade_weighted: {CNY: BIS_EER_CN, EUR: BIS_EER_XM, JPY: BIS_EER_JP, USD: BIS_EER_US}
+      # What each market's shares are correlated with, besides one another and their own currency.
+      correlation_anchors: {US shares: "equity:us", a rise of the US ten-year yield: "rate:DGS10"}
+      # A correlation of the last weeks is told only this many standard deviations or more from
+      # its own usual: chance alone goes that far about one time in twenty. A judgement.
+      correlation_shift_sd: 2
+      # Decisions, releases and reports dated in this many days after the sheet's date. A
+      # judgement: one round of the central banks' meetings.
+      calendar_days: 45
     # What a dossier reads of a listed candidate's own filings (DECISIONS D189, D200): the
     # sections of its latest annual and quarterly reports and its current reports of the last
     # `lookback_days`, at most `max_current_reports`, each section cut to `max_chars`. Untrusted

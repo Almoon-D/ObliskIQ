@@ -34,7 +34,7 @@ sources:
       - catalyst_window
       - promoted_patterns
       - llm_nomination
-    views: [equity_grid, macro_board, option_surface, stock_screen, fact_sheet_events]
+    views: [equity_grid, macro_board, option_surface, stock_screen, fact_sheet, fact_sheet_events]
     safety: [instrument_halts, currency_outlook, share_isin]
 
   providers:
@@ -854,40 +854,40 @@ sources:
       # year, 770 per cent of GDP, 771 a year-on-year change in per cent, 882 an index). A policy rate in force was announced before it.
       - {id: BIS_CBPOL_US, source: bis, frequency: daily, units: "368", group: policy_rate,
          key: WS_CBPOL/D.US, release: {policy: same_as_reference, lag_days: 0},
-         value_vintage: null, consumers: [component:central_bank_surprise]}
+         value_vintage: null, consumers: [component:central_bank_surprise, view:fact_sheet]}
       - {id: BIS_CBPOL_XM, source: bis, frequency: daily, units: "368", group: policy_rate,
          key: WS_CBPOL/D.XM, release: {policy: same_as_reference, lag_days: 0},
-         value_vintage: null, consumers: [component:central_bank_surprise]}
+         value_vintage: null, consumers: [component:central_bank_surprise, view:fact_sheet]}
       - {id: BIS_CBPOL_GB, source: bis, frequency: daily, units: "368", group: policy_rate,
          key: WS_CBPOL/D.GB, release: {policy: same_as_reference, lag_days: 0},
-         value_vintage: null, consumers: [component:central_bank_surprise]}
+         value_vintage: null, consumers: [component:central_bank_surprise, view:fact_sheet]}
       - {id: BIS_CBPOL_JP, source: bis, frequency: daily, units: "368", group: policy_rate,
          key: WS_CBPOL/D.JP, release: {policy: same_as_reference, lag_days: 0},
-         value_vintage: null, consumers: [component:central_bank_surprise]}
+         value_vintage: null, consumers: [component:central_bank_surprise, view:fact_sheet]}
       - {id: BIS_CBPOL_KR, source: bis, frequency: daily, units: "368", group: policy_rate,
          key: WS_CBPOL/D.KR, release: {policy: same_as_reference, lag_days: 0},
-         value_vintage: null, consumers: [component:central_bank_surprise]}
+         value_vintage: null, consumers: [component:central_bank_surprise, view:fact_sheet]}
       - {id: BIS_CBPOL_AU, source: bis, frequency: daily, units: "368", group: policy_rate,
          key: WS_CBPOL/D.AU, release: {policy: same_as_reference, lag_days: 0},
-         value_vintage: null, consumers: [component:central_bank_surprise]}
+         value_vintage: null, consumers: [component:central_bank_surprise, view:fact_sheet]}
       - {id: BIS_CBPOL_CA, source: bis, frequency: daily, units: "368", group: policy_rate,
          key: WS_CBPOL/D.CA, release: {policy: same_as_reference, lag_days: 0},
-         value_vintage: null, consumers: [component:central_bank_surprise]}
+         value_vintage: null, consumers: [component:central_bank_surprise, view:fact_sheet]}
       - {id: BIS_CBPOL_IL, source: bis, frequency: daily, units: "368", group: policy_rate,
          key: WS_CBPOL/D.IL, release: {policy: same_as_reference, lag_days: 0},
-         value_vintage: null, consumers: [component:central_bank_surprise]}
+         value_vintage: null, consumers: [component:central_bank_surprise, view:fact_sheet]}
       - {id: BIS_CBPOL_BR, source: bis, frequency: daily, units: "368", group: policy_rate,
          key: WS_CBPOL/D.BR, release: {policy: same_as_reference, lag_days: 0},
-         value_vintage: null, consumers: [view:macro_board, component:central_bank_surprise]}
+         value_vintage: null, consumers: [view:macro_board, component:central_bank_surprise, view:fact_sheet]}
       - {id: BIS_CBPOL_IN, source: bis, frequency: daily, units: "368", group: policy_rate,
          key: WS_CBPOL/D.IN, release: {policy: same_as_reference, lag_days: 0},
-         value_vintage: null, consumers: [view:macro_board, component:central_bank_surprise]}
+         value_vintage: null, consumers: [view:macro_board, component:central_bank_surprise, view:fact_sheet]}
       - {id: BIS_CBPOL_CN, source: bis, frequency: daily, units: "368", group: policy_rate,
          key: WS_CBPOL/D.CN, release: {policy: same_as_reference, lag_days: 0},
-         value_vintage: null, consumers: [view:macro_board, component:central_bank_surprise]}
+         value_vintage: null, consumers: [view:macro_board, component:central_bank_surprise, view:fact_sheet]}
       - {id: BIS_CBPOL_HK, source: bis, frequency: daily, units: "368", group: policy_rate,
          key: WS_CBPOL/D.HK, release: {policy: same_as_reference, lag_days: 0},
-         value_vintage: null, consumers: [view:macro_board, component:central_bank_surprise]}
+         value_vintage: null, consumers: [view:macro_board, component:central_bank_surprise, view:fact_sheet]}
       - {id: BIS_CBPOL_CH, source: bis, frequency: daily, units: "368", group: policy_rate,
          key: WS_CBPOL/D.CH, release: {policy: same_as_reference, lag_days: 0},
          value_vintage: null, consumers: [safety:currency_outlook]}
@@ -1000,36 +1000,36 @@ sources:
       # quarters after the quarter begins (2026-Q1 was the newest on 2026-10-23).
       - {id: BIS_CREDIT_GAP_US, source: bis, frequency: quarterly, units: "770", group: credit,
          key: WS_CREDIT_GAP/Q.US.P.A.C, release: {policy: reference_plus_lag, lag_days: 290},
-         value_vintage: null, consumers: [component:regime_fragility]}
+         value_vintage: null, consumers: [component:regime_fragility, view:fact_sheet]}
       - {id: BIS_CREDIT_GAP_XM, source: bis, frequency: quarterly, units: "770", group: credit,
          key: WS_CREDIT_GAP/Q.XM.P.A.C, release: {policy: reference_plus_lag, lag_days: 290},
-         value_vintage: null, consumers: [component:regime_fragility]}
+         value_vintage: null, consumers: [component:regime_fragility, view:fact_sheet]}
       - {id: BIS_CREDIT_GAP_CN, source: bis, frequency: quarterly, units: "770", group: credit,
          key: WS_CREDIT_GAP/Q.CN.P.A.C, release: {policy: reference_plus_lag, lag_days: 290},
-         value_vintage: null, consumers: [component:regime_fragility]}
+         value_vintage: null, consumers: [component:regime_fragility, view:fact_sheet]}
       - {id: BIS_CREDIT_GAP_JP, source: bis, frequency: quarterly, units: "770", group: credit,
          key: WS_CREDIT_GAP/Q.JP.P.A.C, release: {policy: reference_plus_lag, lag_days: 290},
-         value_vintage: null, consumers: [component:regime_fragility]}
+         value_vintage: null, consumers: [component:regime_fragility, view:fact_sheet]}
       # Nominal broad effective exchange rates, monthly; September 2026 was out by 2026-10-23.
       - {id: BIS_EER_US, source: bis, frequency: monthly, units: "882", group: fx,
          key: WS_EER/M.N.B.US, release: {policy: reference_plus_lag, lag_days: 52},
-         value_vintage: null, consumers: [component:cross_asset_divergence]}
+         value_vintage: null, consumers: [component:cross_asset_divergence, view:fact_sheet]}
       - {id: BIS_EER_XM, source: bis, frequency: monthly, units: "882", group: fx,
          key: WS_EER/M.N.B.XM, release: {policy: reference_plus_lag, lag_days: 52},
-         value_vintage: null, consumers: [component:cross_asset_divergence]}
+         value_vintage: null, consumers: [component:cross_asset_divergence, view:fact_sheet]}
       - {id: BIS_EER_JP, source: bis, frequency: monthly, units: "882", group: fx,
          key: WS_EER/M.N.B.JP, release: {policy: reference_plus_lag, lag_days: 52},
-         value_vintage: null, consumers: [component:cross_asset_divergence]}
+         value_vintage: null, consumers: [component:cross_asset_divergence, view:fact_sheet]}
       - {id: BIS_EER_CN, source: bis, frequency: monthly, units: "882", group: fx,
          key: WS_EER/M.N.B.CN, release: {policy: reference_plus_lag, lag_days: 52},
-         value_vintage: null, consumers: [component:cross_asset_divergence]}
+         value_vintage: null, consumers: [component:cross_asset_divergence, view:fact_sheet]}
       # Federal Reserve Board: key is the file's column. Percentage points.
       - {id: EBP, source: frb, frequency: monthly, units: percentage points, group: credit,
          key: ebp, release: null, value_vintage: null,
-         consumers: [hypothesis:H6, component:regime_fragility]}
+         consumers: [hypothesis:H6, component:regime_fragility, view:fact_sheet]}
       - {id: GZ_SPREAD, source: frb, frequency: monthly, units: percentage points, group: credit,
          key: gz_spread, release: null, value_vintage: null,
-         consumers: [component:regime_fragility]}
+         consumers: [component:regime_fragility, view:fact_sheet]}
 
   # ── positioning (CFTC) ──
   positioning:
@@ -1627,8 +1627,8 @@ sources:
       - {kind: fomc_decision, region: us, day: 2027-06-09, source: "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm"}
       - {kind: fomc_decision, region: us, day: 2027-07-28, source: "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm"}
       - {kind: fomc_decision, region: us, day: 2027-09-15, source: "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm"}
-      - {kind: fomc_decision, region: us, day: 2027-10-27, source: "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm"}
-      - {kind: fomc_decision, region: us, day: 2027-12-08, source: "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm"}
+      # October's meeting (26-27) is on strategy alone and decides no rate.
+      - {kind: fomc_decision, region: us, day: 2027-11-17, source: "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm"}
       - {kind: ecb_decision, region: eurozone, day: 2026-10-29, source: "https://www.ecb.europa.eu/press/calendars/mgcgc/html/index.en.html"}
       - {kind: ecb_decision, region: eurozone, day: 2026-12-17, source: "https://www.ecb.europa.eu/press/calendars/mgcgc/html/index.en.html"}
       - {kind: ecb_decision, region: eurozone, day: 2027-02-04, source: "https://www.ecb.europa.eu/press/calendars/mgcgc/html/index.en.html"}

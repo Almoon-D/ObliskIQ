@@ -71,6 +71,16 @@ class BaseRates:
         """The multiplier taking an amount in ``currency`` to the base; ``None`` when unknown."""
         return self.reading(currency).value
 
+    def observed_on(self, currency: str) -> date | None:
+        """The day the rate :meth:`to_base` reads was observed (the older of the two when it goes
+        through another currency); ``None`` when there is none."""
+        if currency == self._base:
+            return self._as_of
+        series, _, per = self._series_of(currency)
+        latest = None if series is None else self._reader.latest(series)
+        through = self.observed_on(per) if latest is not None else None
+        return None if latest is None or through is None else min(latest.reference_date, through)
+
     def per_base_on(self, currency: str, day: date, *, max_age_days: int) -> RateReading:
         """Units of ``currency`` per unit of the base on ``day`` (the divisor into the base): the
         rate observed on or before ``day``, released by the reader's date and at most

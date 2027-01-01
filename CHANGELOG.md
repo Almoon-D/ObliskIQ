@@ -5,6 +5,22 @@ All notable changes to ObliskIQ are recorded here. The format follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Every version below 1.0.0 is a
 pre-release; the release workflow publishes each version's section as its release notes.
 
+## [1.37.0] - 2027-01-01
+
+The analyst reads the whole nightly matrix, in words (D251). Its graded record starts again with the new prompt
+(version 5). Whether its ideas improve is not known: only the ledger will say. No migration.
+
+### Added
+
+- Seven sections on the analyst's sheet: credit, raw materials, currencies, countries, correlations, options and the
+  dates ahead (central banks, prices, employment, results). What has no reading is named.
+- How far each instrument usually moves in three months, beside its price.
+- The analyst is asked what in the world carries an idea, what speaks against it and what its currency may take.
+
+### Fixed
+
+- The Fed's rate decisions of late 2027: none in October, and 17 November instead of 8 December.
+
 ## [1.36.0] - 2027-01-01
 
 Nine more markets for the stock search and for the bot's orders (D250). No migration.

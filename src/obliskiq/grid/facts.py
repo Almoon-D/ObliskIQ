@@ -8,8 +8,12 @@ a snapshot observed or an item collected) and its status: ``ok``, ``stale``, ``n
 read. The sections, in order:
 
 * **instrument**: each universe instrument a thesis may name (a tradable candidate, pinned,
-  described, on a venue with a calendar), its last close and its returns;
-* **macro**: each macro-board cell with a measured leaf, every such leaf;
+  described, on a venue with a calendar), its last close, its returns and the move usual for it
+  (the forecast volatility the grid measured);
+* **macro**: each macro-board cell with a measured leaf, every such leaf, but the futures roots'
+  (the commodity section tells them);
+* **credit, commodity, currency, country, correlation, options, calendar**: the rest of the nightly
+  matrix and the dates ahead, in words (``grid/world.py``; DECISIONS D251);
 * **grid**: each equity-grid cell with one of ``fact_sheet.grid_leaves`` measured;
 * **ranking**: the four ranked views of the newest grid;
 * **positioning**: each configured CFTC contract's crowding;
@@ -40,13 +44,14 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 import hashlib
 import json
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
+from functools import partial
 from typing import Final
 
 from ..config.schema import ObliskConfig
-from ..config.schema_universe import UniverseInstrument
+from ..config.schema_universe import BOARD_ASSET_CLASSES, UniverseInstrument
 from ..data.events.readings import event_reading, pulse_reading
 from ..data.insiders.clusters import cluster_inputs
 from ..data.positioning.readings import positioning_reading
@@ -61,6 +66,7 @@ from .events import NO_SOURCE, event_view
 from .rankings import Rankings
 from .stock_screen import USD, ScreenLine, ScreenStatus, stock_screen
 from .views import equity_grid, macro_board
+from .world import ROOTS, WORLD_SECTIONS, Told, WorldLines, volatility_forecasts
 
 #: The prefix of a line's reference.
 REF_PREFIX: Final = "F"
@@ -72,6 +78,7 @@ RAW: Final = "raw"
 SECTIONS: Final = (
     "instrument",
     "macro",
+    *WORLD_SECTIONS,
     "grid",
     "ranking",
     "positioning",
@@ -194,7 +201,7 @@ class FactSheetBuilder:
                 "its date",
             )
         instruments = nameable(self._settings)
-        steps = {
+        steps: dict[str, Callable[[], None]] = {
             "instrument": lambda: self._instruments(instruments, as_of),
             "macro": lambda: self._macro(as_of),
             "grid": lambda: self._grid(as_of),
@@ -207,6 +214,8 @@ class FactSheetBuilder:
             EVENTS: lambda: self._events(as_of),
             SCREEN: lambda: self._stock_screen(as_of),
         }
+        world = WorldLines(self._store, self._settings, as_of=as_of).sections()
+        steps |= {name: partial(self._world, name, world[name], as_of) for name in WORLD_SECTIONS}
         for name in SECTIONS:
             if name in sections:
                 steps[name]()
@@ -223,10 +232,21 @@ class FactSheetBuilder:
 
     # ── the sections ──
 
+    def _world(self, name: str, tell: Callable[[], list[Told]], as_of: date) -> None:
+        """One section of the world in words (``grid/world.py``)."""
+        try:
+            lines = tell()
+        except Exception as exc:  # the sheet stands without the section; its status says why
+            self._add(as_of, FAILED, name, f"it cannot be built: {type(exc).__name__}")
+            return
+        for line in lines:
+            self._add(line.day, line.status, name, line.text)
+
     def _instruments(self, instruments: Sequence[UniverseInstrument], as_of: date) -> None:
         defensive = set(self._settings.thesis.defensive_roles)
         sessions = self._config.return_sessions
         stale_after = timedelta(days=self._config.price_stale_after_days)
+        forecasts = volatility_forecasts(self._store, self._settings, as_of=as_of)
         for declared in instruments:
             assert declared.conid is not None  # nameable instruments are pinned
             flags = ", defensive" if defensive & set(declared.exposures.core_roles) else ""
@@ -249,6 +269,12 @@ class FactSheetBuilder:
                     moves.append(f"return over {count} sessions {number(move)}")
                 else:
                     moves.append(f"return over {count} sessions n/a (too few closes)")
+            forecast = forecasts.get(declared.conid)
+            if forecast is not None:
+                moves.append(
+                    f"usual move over {forecast.sessions} sessions ±{forecast.usual_move:.1%} "
+                    f"(forecast volatility {forecast.annual:.0%} a year)"
+                )
             status = (
                 MeasurementStatus.OK
                 if as_of - last.session_date <= stale_after
@@ -272,6 +298,8 @@ class FactSheetBuilder:
             if not measured:
                 empty += 1
                 continue
+            if BOARD_ASSET_CLASSES[asset_class] == ROOTS:
+                continue  # the commodity section tells them in words
             self._add(
                 view.session,
                 _status_of(measured),

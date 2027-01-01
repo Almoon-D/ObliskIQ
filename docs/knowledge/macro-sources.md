@@ -324,4 +324,6 @@ Sonnet 5.5 2 and 10). No key was available: the first live answer is queued.
 
 The decision days in `catalysts.events` were read on the pages each names (the Fed's FOMC
 calendar, the ECB's monetary policy meetings, the BoE's MPC dates, the BoJ's monetary policy
-meetings, the BLS release schedules for CPI and employment) on 2026-10-23.
+meetings, the BLS release schedules for CPI and employment) on 2026-10-23. The Fed then changed
+2027 (its calendar page, read 2027-01-01): October's meeting decides no rate and December's moved
+to 16-17 November. The US release days of 2027 agree with the OMB's schedule of federal indicators.

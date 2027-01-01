@@ -406,8 +406,9 @@ A judgement about the economy, a sector or a company has no history to replay, s
 honest test is forward: the book exists to produce that record and to trade on it.
 
 - **Sources.** The LLM analyst, which proposes theses on its own from a point-in-time fact
-  sheet (the macro board, the grid, events, positioning, the stock screen; §5.7, §5.10) and
-  from a company's own filings (below); the owner, through
+  sheet (the macro board, the grid, events, positioning, the stock screen and, in words, credit,
+  raw materials, currencies, countries, correlations, options and the dates ahead, DECISIONS
+  D251; §5.7, §5.10) and from a company's own filings (below); the owner, through
   `obliskiq idea add` and later the cockpit; a detector or pattern once its test is
   sufficient. The engine runs without the owner.
 - **The stock screen** (DECISIONS D180, D241). Today's listed common stocks that pass the

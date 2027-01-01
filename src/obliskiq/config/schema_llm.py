@@ -22,7 +22,7 @@ from pydantic import (
     model_validator,
 )
 
-from ..domain.base import NonEmptyText
+from ..domain.base import CurrencyCode, NonEmptyText
 from .base import FrozenModel, Identifier
 from .schema_sources import EnvName, Url
 
@@ -32,6 +32,8 @@ type LlmProtocol = Literal["openai_compatible", "anthropic"]
 #: How hard a model that takes an effort setting thinks (Anthropic's ``output_config.effort``, the
 #: ``reasoning_effort`` of an OpenAI-compatible provider).
 type Effort = Literal["low", "medium", "high", "xhigh", "max"]
+#: A leg of the correlation matrix, as its pairs name it.
+type CorrelationLeg = Annotated[str, Field(pattern=r"^(equity|rate):[A-Za-z0-9_]+$")]
 
 
 class LlmProviderConfig(FrozenModel):
@@ -165,6 +167,17 @@ class FactSheetConfig(FrozenModel):
     stock_screen_top: NonNegativeInt
     events_window_days: PositiveInt
     max_event_lines: NonNegativeInt
+    #: The world's lines (``grid/world.py``): each series by the words its line uses, or by the
+    #: currency it is of.
+    credit_spreads: dict[NonEmptyText, NonEmptyText] = Field(min_length=1)
+    credit_gaps: dict[NonEmptyText, NonEmptyText] = Field(min_length=1)
+    central_bank_rates: dict[CurrencyCode, NonEmptyText]
+    trade_weighted: dict[CurrencyCode, NonEmptyText]
+    #: What each market's shares are correlated with, by the words its line uses: a leg of the
+    #: matrix (``equity:<market>`` or ``rate:<series>``).
+    correlation_anchors: dict[NonEmptyText, CorrelationLeg]
+    correlation_shift_sd: float = Field(gt=0, allow_inf_nan=False)
+    calendar_days: PositiveInt
 
 
 class DossierTextConfig(FrozenModel):

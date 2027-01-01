@@ -160,6 +160,20 @@ Session 4c (D61). Entries before Session 13 are in `docs/archive/ROADMAP_LOG.md`
 
 ## Session log
 
+### The matrix reaches the analyst (2027-01-01, v1.37.0)
+
+- **Landed (D251):** seven sections on the analyst's sheet, in words: credit, raw materials, currencies, countries,
+  correlations, options and the dates ahead; each instrument's usual move; prompts that ask for the world behind a name
+  and against it. Prompt version 5 in the three segments: their graded record starts again.
+- **Found:** part of it was already on the sheet, as codes (`roll_yield_ZC -0.1388`); the currency outlook, the curves
+  in words, the pairs and the surface were not. The Fed dropped its October 2027 rate decision and moved December's to
+  17 November (its page of 30 December): `catalysts.events` has it.
+- **Run on real public data from the cloud** (31 December): 74 lines more than before, a scan of 25,600 tokens. One trial on
+  the free `lite` model: valid answers, and the thesis cited the economy. It shows that the sheet is read, no more.
+- **H19 and H20 are untouched:** the code and the configuration they read are the same.
+- **Limits:** the day of a screen stock's next results has no free source; no option chain was at hand in the cloud.
+- **VERIFY-LIVE:** the first sheet on the machine (the queue).
+
 ### London, Tel Aviv, Singapore, the Nordics, Brussels, Lisbon and Vienna (2027-01-01, v1.36.0)
 
 - **Asked by the owner:** build what is missing rather than wait until Monday; the strategy is global.
@@ -1435,6 +1449,7 @@ settles it.
 
 | Item | Added | Settled by |
 |---|---|---|
+| The analyst's sheet on the machine holds the curves, the currencies, the correlations and the options in words, and no section reads `failed` (`VERIFY-LIVE(the matrix on the analyst's sheet)`, D251) | 2027-01-01 | the second morning with v1.37.0: `llm facts`, `llm status` |
 | A share the simulated book holds loses its quote and its contract details on the day its contract is replaced, as Sysco's old one had by 21 December, and the book lets go of it two sessions later (`VERIFY-LIVE(the quote and the contract details of a share the simulated book holds, on the day its contract is replaced)`, D247) | 2027-01-01 | the first `shares.ended` alert on a share |
 | The analyst runs about 04:30 in Madrid on a night the machine is on, after the prices, the accounts and the filings, and its sheet carries that night's prices; if the machine was off it runs late in the morning, clear of the cycles (D243) | 2027-01-01 | the second morning with v1.31.1: `sources health`, `llm status` |
 | The day's report says the cash the book holds and what each part waits for, and the parts match the account; a withdrawal announced a month ahead sells nothing until 14 days before it and is in cash on its date (D240) | 2026-12-28 | the first digest with v1.27.0; the first dated withdrawal on paper |
@@ -1614,8 +1629,6 @@ settles it.
 - **A grade without a rate** (D247): the day's rates are recorded for the currencies the account's ledger lists, so a
   simulated idea in another one is graded in its own currency, and says so. Its index in the loss brake is not valued
   either. To build: the pair's quote recorded as the day's rate for every currency an open idea trades in.
-- **The analyst does not see the currency outlook.** Its sheet shows inflation and policy rates by market; a line per
-  currency belongs with its next prompt version, when it may name shares outside the euro, the dollar and the franc.
 - **A currency hedge needs its own pre-registration** (owner, 1 December; D122): on the forecast alone a hedged class
   earns the euro's rate, so its case is less risk, not more return.
 - **A company whose contract is replaced** (D247): Sysco became Sysco Holdings on 16 December 2026, with a new CUSIP
@@ -1630,9 +1643,7 @@ settles it.
   exchange and the root's symbol there are to be read before it is declared.
 - **GDELT:** six days held; HTTP 429 on every run of the laptop since 2 December, as from the cloud. Its lines
   on the sheet need 20 days. Drop it if January brings none.
-- **Macro series nobody reads:** the BIS policy rates (12), credit gaps (4) and effective exchange rates (4),
-  Japan's monetary base and dollar rate, and the Fed's excess bond premium and spread. Put the policy rates on
-  the analyst's sheet or stop collecting them.
+- **Macro series nobody reads:** Japan's monetary base and dollar rate.
 - **The screen's inputs:** on the exam's store, 1,238 of the 3,773 names over the floors have all three; 2,405
   lack a gross profit, 994 of them financial companies, which have none. About 400 state a revenue and its cost
   instead of the `GrossProfit` tag (the SEC's frames of 2025 and 2026): the difference would rank a third more.
@@ -1809,9 +1820,6 @@ settles it.
   skipped without it, and say so) and the monthly budget (`llm.budget.monthly_usd`, US$5); the
   thesis book's exploration share before the live account (a tenth of investable capital unless
   set).
-- The analyst's fact sheet holds no catalyst calendar (central-bank and release dates, earnings)
-  and no stock candidate: a thesis on a share outside the universe file is the owner's alone.
-  Add either when a graded record asks for it (D166).
 - The analyst runs once a day after New York's close; MASTER_PLAN §5.10's run "on event spikes"
   waits for a spike detector (Session 15's GDELT pulse and prediction-market velocity).
 - Research harness: the moving-block bootstrap draws a sample's first and last months less often

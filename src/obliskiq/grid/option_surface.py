@@ -43,20 +43,15 @@ from .cells import Cell, inputs_hash, to_measurement
 from .equity_grid import Freshness, resolve_conid
 from .frames import UNREPORTED, ChainSmile, MacroReader, worst_status
 from .indicators import GridParams, iv_percentile, term_structure_cells
+from .views import SURFACE, tenor_leaf
 from .vocabulary import Input, Reason, Units
 
-SURFACE: Final = "option_surface"
 #: A |delta| as the whole number a leaf name carries (0.25 -> 25).
 PERCENT: Final = 100
 #: The dividend-yield basis when none was collected: zero, and labelled so (as the solve does).
 Q_NONE: Final = "none collected (priced at zero)"
 #: The grid leaves the surface carries under its own names.
 TERM_SLOPE_LEAF: Final = "implied_vol_term_slope"
-
-
-def tenor_leaf(tenor: int, what: str) -> str:
-    """``t95_iv_atm``: the leaf of one tenor."""
-    return f"t{tenor}_{what}"
 
 
 def wing_leaf(tenor: int, delta: float, *, calls: bool) -> str:
@@ -489,25 +484,3 @@ class OptionSurfaceBuilder:
 
 
 # ── the view ──
-
-
-def surface_session(store: Store, *, as_of: date) -> date | None:
-    """The newest session on or before ``as_of`` the surface was built for (the instrument
-    entity's other leaves, the forecast and the gaps, are built on their own sessions)."""
-    return measurements_repo.measured_session(
-        store, EntityKind.INSTRUMENT, as_of=as_of, indicator=SURFACE
-    )
-
-
-def surface_view(store: Store, *, as_of: date) -> dict[int, dict[str, Measurement]]:
-    """The newest surface built on or before ``as_of``, by underlying conid then leaf: a query
-    over the measurements, nothing stored twice."""
-    session = surface_session(store, as_of=as_of)
-    if session is None:
-        return {}
-    view: dict[int, dict[str, Measurement]] = {}
-    for row in measurements_repo.session_measurements(
-        store, EntityKind.INSTRUMENT, as_of=session, indicator=SURFACE
-    ):
-        view.setdefault(int(row.entity_id), {})[row.leaf] = row
-    return view

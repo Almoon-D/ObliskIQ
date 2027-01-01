@@ -26,7 +26,8 @@ from obliskiq.domain.market import CurvePoint
 from obliskiq.domain.measurement import EntityKind, MeasurementStatus
 from obliskiq.engines.commodity.engine import CommodityEngine, CurveContangoCheck
 from obliskiq.engines.options_sleeve.sleeve import OptionsSleeve
-from obliskiq.grid.option_surface import OptionSurfaceBuilder, tenor_leaf
+from obliskiq.grid.option_surface import OptionSurfaceBuilder
+from obliskiq.grid.views import tenor_leaf
 from obliskiq.jurisdiction.eligibility import EligibilityProfile
 from obliskiq.jurisdiction.eligibility_eu_priips import EuPriipsEligibility
 from obliskiq.store import Store, measurements, repos
