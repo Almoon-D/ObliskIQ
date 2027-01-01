@@ -35,7 +35,7 @@ sources:
       - promoted_patterns
       - llm_nomination
     views: [equity_grid, macro_board, option_surface, stock_screen, fact_sheet_events]
-    safety: [instrument_halts, currency_outlook]
+    safety: [instrument_halts, currency_outlook, share_isin]
 
   providers:
     # ── macro: built ──
@@ -567,6 +567,24 @@ sources:
           longer named, so any history is of survivors.
         - Yahoo's accounts are as last restated, point in time from the first run only, and give
           no earnings per share for these names; net income over year-end shares stands for it.
+
+    stock_isins:
+      name: SEC Form N-PORT data sets (the ISIN the funds state for each share they hold)
+      area: stocks
+      status: built
+      credential: SEC_USER_AGENT
+      consumers: [safety:share_isin]
+      activation: null
+      # A data set is known from the day it was collected.
+      release_date_policy: as_collected
+      release_lag_days: 0
+      # One data set a quarter, some 440 MB, published in the first weeks of the next: until it is,
+      # a run asks once and finds nothing new; once it is held, a run asks nothing.
+      schedule: [{venue: XETR, anchor: open, offset_minutes: 15}]
+      stale_after_hours: 100
+      bias_notes:
+        - Filed up to sixty days after the month it reports, so an ISIN that changed since is the
+          old one; real money uses none the broker's contract search does not answer.
 
     # ── halts (a safety rule) ──
     nasdaq_trader:
@@ -1391,6 +1409,22 @@ sources:
         # 2,795 stated both on 2027-01-01.
         min_shares: 2000
         refresh_days: 7
+    isins:
+      # The ISIN of a share an idea names, which its tax lots are kept by (DECISIONS D248): what
+      # the funds registered with the SEC state for its ticker and currency in the newest quarter's
+      # reports. VERIFY-LIVE(the contract search by ISIN).
+      url_template: https://www.sec.gov/files/dera/data/form-n-port-data-sets/{year}q{quarter}_nport.zip
+      # The form's codes: EC common equity, EP preferred (a second share class in Germany).
+      asset_categories: [EC, EP]
+      # Two registrants, so one fund's misprint is never an ISIN.
+      min_filers: 2
+      # Two quarters and a margin: a quarter's set comes out within weeks of its end and serves
+      # until the next one does. A judgement.
+      max_age_days: 200
+      # Shares of universe.yaml whose ISIN IBKR's search resolved to their contract (2026-12-08).
+      # When the search answers nothing for an idea's ISIN they are asked too: if it answers none
+      # of them either, it reads no ISIN at all, and nothing it leaves out speaks against one.
+      controls: [SAN, ASML, TTE]
     receipts:
       # Companies of five markets where the bot buys few or no home shares, by their line in New
       # York (DECISIONS D244): Yahoo's symbol of the home share and how many of them one unit

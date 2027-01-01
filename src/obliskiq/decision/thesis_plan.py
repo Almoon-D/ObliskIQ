@@ -24,6 +24,7 @@ from ..execution.account import CashRead
 from ..store.h13 import Holdbacks
 from ..store.orders import IntentFill
 from .book_cash import EntryRoom
+from .share_isin import FoundIsin
 from .vehicle_selector import VehicleMarket
 
 ZERO = Decimal(0)
@@ -142,6 +143,9 @@ class ThesisPlan:
     premiums: Mapping[int, Kept] = field(default_factory=dict)
     #: The home share each open thesis's conid is, or is a line in New York of.
     home_shares: Mapping[int, str] = field(default_factory=dict)
+    #: For each candidate that needs an ISIN to reach the broker, the one found this survey or why
+    #: none was.
+    isins: Mapping[int, FoundIsin | str] = field(default_factory=dict)
 
     def kept(self, currency: str | None, until: date) -> Kept:
         """What ``currency`` is expected to keep of its value in the base from the survey's day

@@ -55,6 +55,8 @@ CARRIED: Final[Mapping[str, tuple[str, ...]]] = {
     ),
     "the markets found and what was measured on them": (
         "candidate_resolutions",
+        "filed_isins",
+        "isin_data_sets",
         "measurements",
         "option_shadow_entries",
         "scanner_rows",

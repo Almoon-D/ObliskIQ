@@ -128,7 +128,7 @@ fees without borrowing.
 | 35 | Replay after the cutoff | H15 pre-registered first; the segments' calls on point-in-time sheets after each model's training cutoff, graded at once, with a leak control | done (built; the owner runs it on the machine) | v1.7.0 |
 | 36 | What a small account can trade | the smallest capital at which an idea is viable, costs on the live gate, the live share shown after its ceilings, Madrid's commission | done (no IBKR call) | v1.15.0 |
 | 37 | What the analyst adds to simple facts | H17 pre-registered first (H16 could not tell, D213); what the models' answers hold beyond the facts they are shown | built; being asked on the free plan as H19 (D221) | v1.19.0 |
-| 38 | An analyst's stock reaches paper unaided | the ISIN from a free official source, cross-checked by the broker; the whole chain tested once | after 37, unless it reads stop | |
+| 38 | An analyst's stock reaches paper unaided | the ISIN from a free official source, cross-checked by the broker; the whole chain tested once | done against a simulated broker (no IBKR call); the machine's turn is queued | v1.34.0 |
 | 40 | Growth first | the reserve runs D50, the loss brake reads the ideas alone, the live ceiling for ideas is one half, and the analyst's enter it on three conditions | done (no IBKR call) | v1.24.0 |
 | 41 | An exam on company text | special situations, small companies apart: how many, what the exam would see, its registration (H20) and its run | registered (D235) and built; it asks from about 7 January 2027, once H19 has ended | v1.25.0 |
 | 39 | Fund costs and alert noise | what is still right in PRs 104 and 113 | done (no IBKR call; two Xetra pins are the owner's) | v1.14.0 |
@@ -145,7 +145,7 @@ Session 4c (D61). Entries before Session 13 are in `docs/archive/ROADMAP_LOG.md`
 
 | Question | Answer so far | Source |
 |---|---|---|
-| Has the bot filled an order? | Yes, on paper: EXV1, XDWD, FCX and conversions from euros to dollars. No record shows an idea of the analyst going the whole way | Session log, 2026-12-01 to 2026-12-08 |
+| Has the bot filled an order? | Yes, on paper: EXV1, XDWD, FCX and conversions from euros to dollars. No record shows an idea of the analyst going the whole way; against a simulated broker one does, with nothing typed (D248) | Session log, 2026-12-01 to 2026-12-08 |
 | Can a small live account invest? | Not at EUR 1,000. With half of the account for ideas, a normal one opens from about EUR 5,500 in a large US share when the money is converted each way, from about 2,000 to 2,900 when the dollars are held, and from 6,400 to 6,900 in a German or Spanish one. A small company does from about EUR 5,500 to 7,300 when its quote is 0.2 to 0.4 % wide, and never without a quote to trust. The analyst's ideas wait for an account where it costs 1 % or less: from about 14,500 in that US share, 4,900 to 5,800 with the dollars held. Below that real money refuses; paper goes on and notes it | D216, D224, D232, `capital viability` |
 | Does any signal beat its benchmark after costs and tax? | None tested does: country momentum and its stop insufficient, no total-risk scaling sufficient | `research/pattern_registry.yaml` |
 | Can the live account beat a cheap index fund? | Only if the ideas are good, and nothing shows yet that they are. The reserve alone grows about as the fund does, with less than half its largest fall. With ideas at a fifth of the account and the reserve in A it trailed by 1.5 to 2.7 points a year even if the analyst passed H19 at θ; the ideas may now hold a half and the reserve runs D50 (D234). Computed, not measured | D227, D232, `research/reports/index-hurdle.md` |
@@ -159,6 +159,20 @@ Session 4c (D61). Entries before Session 13 are in `docs/archive/ROADMAP_LOG.md`
 | Would paid or free data let the Hunter run? | No. The constraint is the effect the literature supports, not the data; no free source keeps the history of delisted names in the US, Japan, the UK or Germany (the SEC's fails-to-deliver files give some closes of the US ones, D235), and a survivor-only test is never run. Free data is used forward only, as an untested screen for the thesis book | D180, `docs/knowledge/research-sources.md` |
 
 ## Session log
+
+### Session 38 — An analyst's share reaches paper unaided (2027-01-01, v1.34.0)
+
+- **Measured:** the SEC's N-PORT set of 2026 Q3 states the ISIN of 92.4 % of the US names the screen ranks, 88.4 % of those
+  over its floors and 96.7 % of those abroad. Against Hong Kong's own list, 342 agree and 3 do not. Free, public data.
+- **Landed (D248, migration 038):** `stock_isins` reads the set once a quarter; a candidate's ISIN is the one at least two
+  filers state and IBKR's search answers its contract for; `idea show` says who states it; `universe contract` shows the check.
+- **The chain,** run by the service's own schedule against a simulated broker: draft, contract, ISIN, history, funding sale,
+  conversion, entry, stop, exit, lots, grade (`tests/integration/test_analyst_to_order.py`).
+- **Two faults it found, fixed:** on paper a reserve bought in the last two months and a cent below its cost paid for no idea;
+  an old idea without an ISIN hid a later one's from the tax lots.
+- **Wider than the prompt:** shares abroad too, and without waiting for H19 (the owner asked on 1 January to build what is
+  missing instead of waiting).
+- **VERIFY-LIVE:** the contract search by ISIN; the analyst's first share on paper. **Prompts edited:** none.
 
 ### Faults of the book that were written down and open (2027-01-01, v1.33.0)
 
@@ -1488,7 +1502,8 @@ settles it.
 | Pins for TOPIX, BARN, LISN and JDEP (`obliskiq universe pin`), and resolved descriptions for the 47 pinned instruments without one (an instrument without one is never ordered) | 8 | the collectors' live round |
 | Venue profiles: trading permissions, listing currencies and lot conventions (`venues.yaml`, `verify_live: true`); Stocks: United States, Australia and Germany were held on the paper account by accepted previews [CP ✓ 2026-10-21] (`docs/knowledge/ibkr-capabilities.md`) | 8 | the capability probe (below), then each venue's first order |
 | A stock candidate's holdings ticker and exchange name to IBKR's symbol and code, per venue (`collectors.candidates.exchanges`; resolution on demand) | 8 | the first candidate a thesis pins |
-| Whether `/iserver/contract/{conid}/info` or `/trsrv/secdef` tells a share from an ETF and carries the ISIN (`obliskiq universe contract` prints its fields for three screen names): until read, a listed stock reaches paper or live only with an owner-given ISIN (`idea isin`, D195) | 27, 31 | the first paper login |
+| The contract search by ISIN (`universe contract AAPL MSFT 7203.T`): does `/iserver/secdef/search` read ISINs? Its documentation names symbols and company names only. If it does not, paper takes the one the funds state and real money's ideas wait for `idea isin` (D248). The same command prints the fields of `/iserver/contract/{conid}/info`: does any carry the ISIN, or tell a share from an ETF? | 27, 31, 38 | the next time the machine is at hand |
+| The analyst's first share on paper, from its draft to its grade (RUNBOOK, its own section) | 38 | its first idea after v1.34.0 is installed |
 | IBKR's listing exchange for a SEC NYSE or Nasdaq listing (`sources.stocks.listings.ibkr_exchanges`), and the SEC submissions' `stateOfIncorporation` (the shadow issuer country; the fixtures are trimmed without it) | 31 | the first listed thesis pinned; the next `stock_listings` run |
 | The thesis book on the paper account: an entry with its stop resting at the invalidation, a funded entry in dollars, an exit beside its stop (`decision/rebalance_thesis.py`, fixtures only) | 27 | the first owner idea after the reserve's paper cycle |
 | The capability probe on the paper account (`obliskiq universe capabilities --probe`, whatif only): search, quote, contract rules, algos and a preview per check, on every venue `capabilities.yaml` lists, US and Eurex options included; then the readings recorded in `capabilities.yaml` and `docs/knowledge/ibkr-capabilities.md` by a reviewed change | 9 | the first command list after T1's order test |
@@ -1533,8 +1548,11 @@ settles it.
   is in. A second, earlier run would spend the free plan's calls twice.
 - **Markets the stock screen leaves out** (D241): London and Tel Aviv wait for the entry on pence below. Brussels, Lisbon, Vienna, Dublin, Stockholm, Copenhagen, Oslo, Helsinki, Singapore and New Zealand
   have no venue in `venues.yaml`; the krona, Danish krone and Norwegian krone no conversion pair either.
-- **The ISIN of a share abroad:** on paper and with real money the owner gives it by hand. The N-PORT reports the
-  iShares US funds file with the SEC state each holding's ISIN, free: to be read when Session 38 reads N-PORT.
+- **With real money, a reserve bought in the last two months and below its cost cannot pay for an idea** (D196, D248):
+  the two-month rule would defer the loss, often of cents, and the idea waits. Deferring is lawful and costs the time value
+  of the tax on that loss. To settle with the owner before real money; paper sells already.
+- **A new idea waits for a night's price history** (20 sessions of IBKR's bars): reading them when the contract is pinned
+  would bring a US entry a day forward.
 - **The iShares UK site** refuses every holdings file, on the machine and from the cloud (400, "Unknown site: uk"). ISF,
   the eleven STOXX Europe 600 sector funds and IBGM still name it, are asked on every run and leave it `partial`; no
   cell of the grid needs them. If it stays so, find them another source or stop asking.
@@ -1548,8 +1566,8 @@ settles it.
   London (`SMSN`, LSEIOB1, in dollars) trade at the Seoul price. To build: both venues, and a quote for them.
 - **The yuan:** EUR.CNH never filled on paper. Shanghai's shares are declared in CNY and settle in CNH, which is to be
   settled first. Stock Connect also bars a sale on the day of the purchase, so an entry's stop rests a day later.
-- **Ratios of the lines in New York** (`stocks.receipts`) are kept by hand. The N-PORT reports of the follow-up on ISINs
-  name both lines of a company and would show a changed one.
+- **Ratios of the lines in New York** (`stocks.receipts`) are kept by hand. The N-PORT reports (`stock_isins`) name both lines
+  of a company, but state no ratio; the two prices would show a changed one.
 - **Banks are never ranked** by the screen, in any market: neither the SEC's frames nor Yahoo state their gross profit.
   A quality measure for them (return on equity) is a change to the screen's formula, so after H20.
 - **A grade without a rate** (D247): the day's rates are recorded for the currencies the account's ledger lists, so a

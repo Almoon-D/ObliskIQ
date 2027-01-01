@@ -303,7 +303,8 @@ SHAPE = {
         "asset_class:TEXT!, description:TEXT!, sector:TEXT, country:TEXT, defensive:INTEGER!, "
         "isin:TEXT, expectation:TEXT!, target:TEXT!, invalidation:TEXT!, horizon:TEXT!, "
         "entry_max:TEXT, enter_by:TEXT!, state:TEXT!, mode:TEXT, size_base:TEXT, held_as:TEXT, "
-        "exit_reason:TEXT, created_at:TEXT!, approved_at:TEXT, opened_at:TEXT, closed_at:TEXT"
+        "exit_reason:TEXT, created_at:TEXT!, approved_at:TEXT, opened_at:TEXT, closed_at:TEXT, "
+        "isin_source:TEXT"  # 038_filed_isins
     ),
     "thesis_log": (
         "thesis_id:INTEGER!*, seq:INTEGER!*, at:TEXT!, actor:TEXT!, kind:TEXT!, detail:TEXT!"
@@ -438,6 +439,11 @@ SHAPE = {
     "live_store": "singleton:INTEGER*, started_at:TEXT!, started_by:TEXT!, version:TEXT!",
     "paper_evidence": (
         "evidence_id:INTEGER*, read_at:TEXT!, version:TEXT!, criteria:TEXT!, idea_days:TEXT!"
+    ),
+    # 038_filed_isins
+    "isin_data_sets": "data_set:TEXT!*, ended_on:TEXT!, known_at:TEXT!",
+    "filed_isins": (
+        "data_set:TEXT!*, ticker:TEXT!*, currency:TEXT!*, isin:TEXT!*, filers:INTEGER!"
     ),
     # 020_stock_incorporations
     "stock_incorporations": "cik:INTEGER*, code:TEXT, known_at:TEXT!",

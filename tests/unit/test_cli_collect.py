@@ -15,6 +15,7 @@ from typing import Any
 import pytest
 import respx
 from httpx import Response
+from tests.unit.test_stocks_abroad import hold
 
 from obliskiq.cli import research as research_cli
 from obliskiq.cli.app import EXIT_INVALID, EXIT_NO_CREDENTIALS, EXIT_OK, run
@@ -355,7 +356,7 @@ def test_load_universe_reads_the_largest_candidates_on_their_home_listing(
 def test_universe_contract_reads_a_listed_stock_s_contract_info(
     broker: dict[str, Any], config_dir: Path, data_dir: Path
 ) -> None:
-    from obliskiq.domain.stocks import StockListing
+    from obliskiq.domain.stocks import FiledIsin, IsinDataSet, StockListing
     from obliskiq.store import stocks as stocks_repo
 
     settings = load_config(config_dir).settings
@@ -369,15 +370,53 @@ def test_universe_contract_reads_a_listed_stock_s_contract_info(
             known_at=datetime.now(UTC) - timedelta(days=1),
             content_sha256="0" * 64,
         )
-    broker["arrange"] = lambda market: market.contracts.update({765432: ("ACME", "NYSE", "USD")})
+        stocks_repo.save_filed_isins(
+            store,
+            IsinDataSet(
+                data_set="2026q3",
+                ended_on=(datetime.now(UTC) - timedelta(days=60)).date(),
+                known_at=datetime.now(UTC) - timedelta(days=1),
+            ),
+            [FiledIsin(ticker="ACME", currency="USD", isin="US0378331005", filers=7)],
+        )
+
+    def arrange(market: Any) -> None:
+        market.contracts[765432] = ("ACME", "NYSE", "USD")
+        market.isins["US0378331005"] = (765432,)
+        market.contracts[117589399] = ("ASML", "AEB", "EUR")
+        market.isins["NL0010273215"] = (117589399,)
+
+    broker["arrange"] = arrange
     status, out = _run("universe", "contract", "ACME", "GONE", "ZZZZ")
     assert status == EXIT_OK, out
+    assert (
+        "  ISIN US0378331005 (7 filers in the funds' reports to the SEC (2026q3)): the contract "
+        "search answers this contract"
+    ) in out
+    assert "The contract search answers the shares it is checked with by ISIN (SAN, ASML" in out
     assert "GONE: does not resolve: " in out
     assert (
         "ACME: conid 765432 (ACME on NYSE, USD); contract info fields: con_id, currency, symbol, "
         "valid_exchanges"
     ) in out
-    assert "ZZZZ: not on the SEC's listings with a mapped exchange" in out
+    assert "ZZZZ: neither on the SEC's listings with a mapped exchange nor a share abroad" in out
+
+
+def test_universe_contract_reads_a_share_abroad_and_says_why_it_has_no_isin(
+    broker: dict[str, Any], config_dir: Path, data_dir: Path
+) -> None:
+    settings = load_config(config_dir).settings
+    toyota = ("7203", "TSEJ", "JPY", "JP", "consumer_cyclical", "TOYOTA MOTOR CORP")
+    with open_store(settings, data_dir) as store:
+        hold(store, toyota, at=datetime.now(UTC) - timedelta(days=1))
+    broker["arrange"] = lambda market: market.contracts.update({137: ("7203", "TSEJ", "JPY")})
+    status, out = _run("universe", "contract", "7203.T")
+    assert status == EXIT_OK, out
+    assert "7203.T: conid 137 (7203 on TSEJ, JPY); contract info fields: " in out
+    assert "  no ISIN: no quarter of the funds' reports is held" in out
+    assert (
+        "The contract search answers none of the shares it is checked with by ISIN (SAN, ASML, TTE)"
+    ) in out
 
 
 def test_universe_contract_refuses_without_credentials_and_says_why_it_stopped(

@@ -114,6 +114,8 @@ def sec_key(cik: int) -> str:
     return f"{SEC_KEY_PREFIX}{cik}"
 
 
+#: What ends the source of an ISIN that paper took from the funds' reports alone.
+UNCHECKED_ISIN: Final = "the broker's search reads no ISIN"
 #: What starts the key of a share listed outside the SEC's exchanges (Yahoo's symbol follows).
 ABROAD_KEY_PREFIX: Final = "abroad:"
 
@@ -129,8 +131,9 @@ class ThesisInstrument(DomainModel):
     venue and currency) when IBKR's contract search resolves it: a stock candidate of a holdings
     file carries its ISIN from the start; a stock the SEC lists (its key ``sec:<CIK>``, its
     ``symbol`` the SEC's ticker) or one the screen names abroad (``abroad:<Yahoo's symbol>``,
-    DECISIONS D241) may lack one, and then reaches no broker until the owner gives it
-    (DECISIONS D195). ``sector`` and ``country`` are ``None`` where nothing states them."""
+    DECISIONS D241) may lack one, and then reaches no broker until one is found
+    (``decision/share_isin.py``) or the owner gives it (DECISIONS D195, D248). ``sector`` and
+    ``country`` are ``None`` where nothing states them."""
 
     symbol: NonEmptyText
     candidate_key: NonEmptyText | None
@@ -143,6 +146,8 @@ class ThesisInstrument(DomainModel):
     country: CountryCode | None
     defensive: bool
     isin: Isin | None
+    #: Who stated an ISIN that did not come with the instrument: the owner, or the funds' reports.
+    isin_source: NonEmptyText | None = None
 
     @model_validator(mode="after")
     def _pinned_whole(self) -> Self:
@@ -162,6 +167,12 @@ class ThesisInstrument(DomainModel):
         return self.conid is not None
 
     @property
+    def isin_checked(self) -> bool:
+        """Whether it has an ISIN that real money may keep its lots by: not one paper took from
+        the funds' reports alone (DECISIONS D248)."""
+        return self.isin is not None and not (self.isin_source or "").endswith(UNCHECKED_ISIN)
+
+    @property
     def abroad_symbol(self) -> str | None:
         """Yahoo's symbol of a share the screen names abroad; ``None`` for any other."""
         key = self.candidate_key
@@ -171,7 +182,7 @@ class ThesisInstrument(DomainModel):
 
     @property
     def from_listing(self) -> bool:
-        """Named by a listing that states no ISIN: the owner may give it later."""
+        """Named by a listing that states no ISIN: it is found or given later."""
         return self.sec_cik is not None or self.abroad_symbol is not None
 
     @property

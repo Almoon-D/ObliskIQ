@@ -53,6 +53,7 @@ TRANSITIONS: dict[ThesisState, frozenset[ThesisState]] = {
 _COLUMNS = (
     "thesis_id, source, conviction, view, expression, symbol, candidate_key, conid, "
     "listing_exchange, currency, asset_class, description, sector, country, defensive, isin, "
+    "isin_source, "
     "expectation, target, "
     "invalidation, horizon, entry_max, enter_by, state, mode, size_base, held_as, exit_reason, "
     "created_at, approved_at, opened_at, closed_at"
@@ -99,6 +100,7 @@ def _thesis(row: sqlite3.Row) -> Thesis:
                 country=row["country"],
                 defensive=bool(row["defensive"]),
                 isin=row["isin"],
+                isin_source=row["isin_source"],
             ),
             expectation=row["expectation"],
             target=_decimal(row["target"], "target"),
@@ -171,9 +173,9 @@ def insert_thesis(store: Store, thesis: Thesis, *, actor: str) -> Thesis:
         cursor = store.execute(
             "INSERT INTO theses (source, conviction, view, expression, symbol, candidate_key, "
             "conid, listing_exchange, currency, asset_class, description, sector, country, "
-            "defensive, isin, expectation, target, invalidation, horizon, entry_max, enter_by, "
-            "state, created_at) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "defensive, isin, isin_source, expectation, target, invalidation, horizon, entry_max, "
+            "enter_by, state, created_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 thesis.source.value,
                 thesis.conviction.value,
@@ -190,6 +192,7 @@ def insert_thesis(store: Store, thesis: Thesis, *, actor: str) -> Thesis:
                 instrument.country,
                 int(instrument.defensive),
                 instrument.isin,
+                instrument.isin_source,
                 thesis.expectation,
                 _text(thesis.target),
                 _text(thesis.invalidation),
@@ -278,14 +281,50 @@ def pin_instrument(
         return _required(store, thesis_id)
 
 
-def give_isin(store: Store, thesis_id: int, isin: str, *, at: datetime, actor: str) -> Thesis:
-    """Keep a candidate thesis's ISIN (a listed stock's, given after its intake)."""
+def give_isin(
+    store: Store,
+    thesis_id: int,
+    isin: str,
+    *,
+    source: str,
+    at: datetime,
+    actor: str,
+    seen: ThesisInstrument | None = None,
+) -> Thesis:
+    """Keep a candidate thesis's ISIN (a listed stock's, given after its intake) and who stated
+    it. With ``seen`` only a candidate whose ISIN is still that one's takes it: what was given
+    since is never replaced."""
+    still = ""
+    was: tuple[str | None, ...] = ()
+    if seen is not None:
+        still = " AND state = 'candidate' AND isin IS ? AND isin_source IS ?"
+        was = (seen.isin, seen.isin_source)
     with store.transaction():
-        store.execute("UPDATE theses SET isin = ? WHERE thesis_id = ?", (isin, thesis_id))
-        append_log(
-            store, thesis_id, at=at, actor=actor, kind=LogKind.RESOLVED, detail=f"ISIN {isin}"
+        given = store.execute(
+            f"UPDATE theses SET isin = ?, isin_source = ? WHERE thesis_id = ?{still}",
+            (isin, source, thesis_id, *was),
         )
+        if given.rowcount:
+            append_log(
+                store,
+                thesis_id,
+                at=at,
+                actor=actor,
+                kind=LogKind.RESOLVED,
+                detail=f"ISIN {isin} ({source})",
+            )
         return _required(store, thesis_id)
+
+
+def traded_isin(store: Store, conid: int, mode: ExecutionMode) -> str | None:
+    """The ISIN the first thesis approved in the book of ``mode`` trades a share outside the
+    universe file under: one contract has one in the tax lots. ``None`` when none carries one."""
+    rows = store.execute(
+        "SELECT isin, mode FROM theses WHERE conid = ? AND candidate_key IS NOT NULL "
+        "AND isin IS NOT NULL AND approved_at IS NOT NULL ORDER BY thesis_id",
+        (conid,),
+    ).fetchall()
+    return next((str(r["isin"]) for r in rows if mode.shares_book(ExecutionMode(r["mode"]))), None)
 
 
 def approve(
@@ -459,12 +498,17 @@ class PinnedShare:
 
 
 def pinned_shares(store: Store) -> list[PinnedShare]:
-    """The shares outside the universe file the order path must describe, one per conid."""
+    """The shares outside the universe file the order path must describe, one per conid: as the
+    first approved thesis that carries an ISIN describes it, else one that carries one, else the
+    first (an idea that never had one does not hide the ISIN of a later one). One approved with
+    real money comes before the paper account's."""
     rows = store.execute(
         "SELECT conid, symbol, listing_exchange, currency, description, isin, country, "
         "(SELECT lot FROM board_lots WHERE exchange = theses.listing_exchange "
         "AND ticker = theses.symbol ORDER BY known_at DESC LIMIT 1) FROM theses "
-        "WHERE candidate_key IS NOT NULL AND conid IS NOT NULL ORDER BY thesis_id"
+        "WHERE candidate_key IS NOT NULL AND conid IS NOT NULL "
+        "ORDER BY isin IS NULL, mode IS NULL OR mode NOT IN (?, ?), approved_at IS NULL, thesis_id",
+        [mode.value for mode in ExecutionMode if mode.real_money],
     ).fetchall()
     found: dict[int, PinnedShare] = {}
     for row in rows:

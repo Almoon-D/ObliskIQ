@@ -9,17 +9,19 @@ Ported from ObliskIQ-lite-MCP (which took it from IBKR-Portmanteau's ``_get_with
   ``Response`` for an HTTP error would give every caller two failure shapes to remember.
 * Any verb, so signed POSTs share one policy.
 * ``Retry-After`` is honoured, in both of its RFC 9110 forms.
+* A large file is streamed to disk under the same policy, never held in memory.
 
 SPDX-License-Identifier: AGPL-3.0-or-later
 """
 
 import asyncio
 import random
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
-from typing import Any, Self
+from pathlib import Path
+from typing import Any, Final, Self
 
 import httpx
 
@@ -28,6 +30,10 @@ from ..errors import UpstreamError
 from ..logging_setup import get_logger
 
 log = get_logger("http")
+
+#: The bytes of a download written at a time.
+CHUNK_BYTES: Final = 1 << 20
+HTTP_OK: Final = 200
 
 
 @dataclass(frozen=True)
@@ -117,6 +123,38 @@ async def request_with_retry(
     predicate and gets one call. Status alone cannot decide it: the same 500 is a genuine
     fault on other endpoints.
     """
+
+    async def send() -> httpx.Response:
+        return await client.request(
+            method,
+            url,
+            params=params,
+            headers=dict(headers) if headers else None,
+            content=content,
+            json=json_body,
+            timeout=policy.timeout_seconds,
+        )
+
+    return await _retried(
+        send,
+        method,
+        url,
+        policy=policy,
+        retry_status_codes=retry_status_codes,
+        is_permanent=is_permanent,
+    )
+
+
+async def _retried(
+    send: Callable[[], Awaitable[httpx.Response]],
+    method: str,
+    url: str,
+    *,
+    policy: RetryPolicy,
+    retry_status_codes: Sequence[int] | None = None,
+    is_permanent: Callable[[httpx.Response], bool] | None = None,
+) -> httpx.Response:
+    """``send`` until it answers for good (:func:`request_with_retry`)."""
     retryable = (
         frozenset(retry_status_codes)
         if retry_status_codes is not None
@@ -128,15 +166,7 @@ async def request_with_retry(
         # Reset per attempt: a Retry-After belongs to the response that carried it.
         retry_after: float | None = None
         try:
-            response = await client.request(
-                method,
-                url,
-                params=params,
-                headers=dict(headers) if headers else None,
-                content=content,
-                json=json_body,
-                timeout=policy.timeout_seconds,
-            )
+            response = await send()
         except (httpx.TimeoutException, httpx.TransportError) as exc:
             last_exc = exc
             if attempt >= policy.retries:
@@ -187,3 +217,27 @@ async def get_with_retry(
     return await request_with_retry(
         client, "GET", url, policy=policy, params=params, headers=headers
     )
+
+
+async def download_with_retry(
+    client: httpx.AsyncClient,
+    url: str,
+    path: Path,
+    *,
+    policy: RetryPolicy,
+    headers: Mapping[str, str] | None = None,
+) -> httpx.Response:
+    """GET ``url`` into the file ``path`` and return the response, its body not kept. A transfer
+    cut off is a transport failure: it starts again. Nothing is written for any status but 200."""
+
+    async def send() -> httpx.Response:
+        async with client.stream(
+            "GET", url, headers=dict(headers) if headers else None, timeout=policy.timeout_seconds
+        ) as response:
+            if response.status_code == HTTP_OK:
+                with await asyncio.to_thread(path.open, "wb") as file:
+                    async for chunk in response.aiter_bytes(CHUNK_BYTES):
+                        await asyncio.to_thread(file.write, chunk)
+            return response
+
+    return await _retried(send, "GET", url, policy=policy)

@@ -325,7 +325,7 @@ uv run obliskiq idea add SGLD --bearish --expect "equities fall" \
     --target 400 --invalidation 300 --horizon 2027-03-31     # a bearish view: a defensive instrument
 uv run obliskiq idea add --stock NVDA --expect "..." \
     --target 220 --invalidation 150 --horizon 2027-06-30     # a US stock on the SEC's listings
-uv run obliskiq idea isin T3 US67066G1040                    # its ISIN, before it is approved
+uv run obliskiq idea isin T3 US67066G1040                    # its ISIN by hand, if it waits for it
 uv run obliskiq idea add --candidate jp:toyota_motor --isin JP3633400001 --expect "..." \
     --target 4000 --invalidation 2500 --horizon 2027-06-30   # a share of a holdings file
 uv run obliskiq idea add SPY --bearish --as option --expect "US equities fall" \
@@ -345,10 +345,11 @@ uv run obliskiq idea withdraw T1                             # before its first 
   inside the position cap. `--entry-max` enters only at or below a price. `--enter-by` is the last
   day to enter; without it the idea may be entered for `thesis.entry_window_days` (20).
 - **A US stock** on the SEC's latest listings is named by its ticker (`--stock`; the stock
-  screen must have run once). In shadow it trades at once; on paper and live it waits with
-  `no_isin` until you give its ISIN with `idea isin`, while it is still a candidate (the tax
-  lots are kept by it; the form and check digit are checked). Its ISIN is on the company's
-  filings or any market data site.
+  screen must have run once). In shadow it trades at once; on paper and live it needs its ISIN,
+  by which the tax lots are kept. The service finds it by itself in the funds' reports to the SEC
+  and checks it with IBKR (DECISIONS D248). When it cannot, the idea waits with `no_isin` and says
+  which check failed; `idea isin` gives it by hand, while the idea is still a candidate, and always
+  wins. `idea show` says the ISIN kept and who states it.
 - **A share of a holdings file** is named by its stock candidate's key (the holdings files
   `obliskiq collect candidates` reads) with its ISIN, which the tax lots are kept by. The service
   resolves it through IBKR's contract search at its next cycle. A fund, ETF or ETC enters through
@@ -364,8 +365,9 @@ uv run obliskiq idea withdraw T1                             # before its first 
 - **Capital.** In shadow and on paper the book hunts with `thesis.capital_share` of investable
   capital (1 in `config/owner.yaml`: all of it, less the cash floor), an eighth of it for a
   normal idea. Capital no thesis holds waits in the reserve; when an approved idea needs more
-  cash than is free, the reserve sells for it pro rata (never a sale the two-month rule would
-  defer) and the idea enters at a later cycle. On the live account the book's share is the
+  cash than is free, the reserve sells for it pro rata and the idea enters at a later cycle. A
+  fund whose loss the two-month rule would defer is sold last on paper, where a loss is no tax, and
+  never with real money (DECISIONS D248). On the live account the book's share is the
   capital allocation rule's and at most half of the account (`capital.satellite_ceiling`, H13's own
   limit; DECISIONS D232).
 - **What a currency may lose.** `uv run obliskiq currencies` lists every currency's inflation and
@@ -393,7 +395,8 @@ broker session, so it can start before the paper login exists. Start it once by 
 ```
 uv run obliskiq sources run stock_listings && uv run obliskiq sources run stock_fundamentals \
     && uv run obliskiq sources run stocks_abroad && uv run obliskiq sources run stock_bars
-uv run obliskiq sources health      # stock_listings, stock_fundamentals, stocks_abroad, stock_bars
+uv run obliskiq sources run stock_isins    # the ISINs: some 440 MB, one to three minutes
+uv run obliskiq sources health      # the five of them
 ```
 
 - **What runs.** The SEC's listing snapshot and the SIC of 600 new companies a day, its XBRL
@@ -403,8 +406,9 @@ uv run obliskiq sources health      # stock_listings, stock_fundamentals, stocks
   once a week and reads Yahoo's annual accounts of 600 names a run, two runs a day: the first pass
   takes three runs, and each name is read again a month later. The markets are
   `stocks.abroad.exchanges`. The sheet says how many names of each currency it ranked. An idea of
-  yours names one by Yahoo's symbol: `idea add ... --stock 7203.T`. On paper and with real money it
-  waits for its ISIN, as a US one does (`idea isin`).
+  yours names one by Yahoo's symbol: `idea add ... --stock 7203.T`. Its ISIN is found as a US one's is.
+- **The ISINs** (DECISIONS D248). `stock_isins` downloads, once a quarter, what every fund registered
+  with the SEC holds. A new quarter appears some weeks after it ends; until then a run finds nothing new.
 - **Korea, Taiwan, India, Brazil and China** (DECISIONS D244). `stocks_abroad` also reads Hong Kong's list of
   lots once a week and the accounts of the companies with a line in New York; `sources run fred` reads the
   Taiwan dollar. `uv run obliskiq universe lines TSM --usd 5000` prices each line of a company and says why a
@@ -612,17 +616,41 @@ two the entry cannot be read, which counts as no exam. The figures here are only
               {reading: go_on, estimate: 0.12, beats_fund: true, beats_fund_known_then: false}
 ```
 
-## A listed stock's ISIN (owner, once, after the paper login works)
+## The analyst's first share on paper (owner, on the machine)
 
-Whether IBKR's contract info states a share's ISIN decides whether `idea isin` stays the only
-route to paper (DECISIONS D195). With the Gateway logged in, on the machine:
+One idea of the analyst from its draft to its grade, with nothing typed on the way (DECISIONS
+D248). First, once, with the Gateway logged in and the service stopped:
 
 ```
-uv run obliskiq universe contract AAPL MSFT NVDA
+uv run obliskiq sources run stock_isins
+uv run obliskiq universe contract AAPL MSFT 7203.T
 ```
 
-It reads each name's contract search and contract info (read-only) and prints the fields
-IBKR answers, and any field whose name says ISIN. Paste the output into a Claude session.
+The second only reads. Its first line says whether IBKR's contract search reads ISINs; under each
+share, `ISIN … : the contract search answers this contract`, or why it has none. If the first line says
+`answers none of`, paper still buys, with the ISIN the funds state, and real money waits: paste the output
+into a Claude session either way.
+
+Then the service does the rest. `uv run obliskiq idea list` names the analyst's ideas, and `uv run
+obliskiq idea show T<n>` prints one's log. A US share takes about a day and a half; each step and the line that
+proves it:
+
+| Step | When (Madrid) | The line |
+|---|---|---|
+| The draft | about 4:30 | `intake (analyst): handed in by analyst` |
+| The contract | the next cycle, 10:00 | `resolved (thesis book): pinned to conid …` |
+| The ISIN | 16:30 | `resolved (thesis book): ISIN … (… filers in the funds' reports to the SEC …)` |
+| Its price history | the night | until then `withheld …: liquidity_unmeasured`; after it, that reason is gone |
+| The funding sale, when cash is short | the next 16:30 | `state …: approved at …: the gate passed; the reserve sells …`, then `order …: the reserve's funding sale` |
+| The entry and its conversion | that cycle, or 21:00 after a funding sale | `order …: entry of …`; `intents list --all` shows the buy and, when dollars were short, the conversion |
+| The stop | the heartbeat after the fill | `intents list` shows a `SELL` of the same units, its stop at the invalidation |
+| The fill | the next cycle | `state …: its entry filled`; `holdings list` shows the share as `satellite` |
+| The exit | at the target, the invalidation or the horizon | `order …: exit (…)` |
+| The lots | the heartbeat after the exit | `uv run obliskiq tax report --year 2027 --out tax-2027.csv` has its sale |
+| The grade | the cycle after the exit | `state …: closed by …`, and `grade: …` at the end of `idea show` |
+
+An idea that stops at a step says why in its last `withheld` line; paste it. To see the whole way without waiting
+for a target, hand in an idea of your own on a liquid share whose target and invalidation lie near its price.
 
 ## Before a Claude session with live IBKR checks
 

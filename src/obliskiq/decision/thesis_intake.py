@@ -11,7 +11,8 @@ opens no brokerage session, so it is safe beside a running service:
    listing on a configured venue, and the ISIN the tax lots are kept by; or by its ticker on the
    SEC's latest listings (``data/stocks``), its identity the SEC's (CIK, ticker, exchange), or by
    Yahoo's symbol of a share the screen reads abroad (``7203.T``), its identity that one listing;
-   both take their ISIN when it is known (DECISIONS D195, D241). A fund, ETF or ETC enters through a
+   both take their ISIN when it is known, and the service finds it otherwise
+   (``decision/share_isin.py``; DECISIONS D195, D241, D248). A fund, ETF or ETC enters through a
    reviewed universe entry, because its eligibility is judged on declared attributes;
 3. a bearish view held long is accepted only on an instrument of a defensive core role; an idea
    that is an option or nothing (it says ``option``, or its levels describe a fall) needs an
@@ -65,6 +66,8 @@ from ..util.timeutil import utc_now
 
 #: What a scanner's row is credited as (``data/candidates.py``): it names no asset class.
 SCANNER_SOURCE = "scanner "
+#: Who states an ISIN handed in with an idea or after it.
+GIVEN = "given by hand"
 
 
 def find_candidate(
@@ -307,6 +310,7 @@ class ThesisIntake:
             country=candidate.country,
             defensive=False,
             isin=isin,
+            isin_source=None if isin is None else GIVEN,
         )
 
     def _from_listing(
@@ -340,6 +344,7 @@ class ThesisIntake:
             country=listing_country(self._settings, store, listing, as_of=today),
             defensive=False,
             isin=isin,
+            isin_source=None if isin is None else GIVEN,
         )
 
     @staticmethod
@@ -356,6 +361,7 @@ class ThesisIntake:
             country=share.country,
             defensive=False,
             isin=isin or share.isin,
+            isin_source=None if isin is None else GIVEN,
         )
 
     def _submit(self, store: Store, draft: ThesisDraft, actor: str) -> Thesis | list[Finding]:
@@ -431,7 +437,9 @@ class ThesisIntake:
                 f"{thesis.ref} is {thesis.state.value}: an ISIN is given while the idea is a "
                 "candidate (its identity is fixed at approval)"
             )
-        return thesis_repo.give_isin(store, thesis_id, isin, at=self._now(), actor=actor)
+        return thesis_repo.give_isin(
+            store, thesis_id, isin, source=GIVEN, at=self._now(), actor=actor
+        )
 
     async def give_isin(self, thesis_id: int, isin: str, *, actor: str) -> Thesis | str:
         """The thesis with the ISIN of its listed stock, or why it cannot take one. The ISIN is

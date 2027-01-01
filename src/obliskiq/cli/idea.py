@@ -11,9 +11,10 @@ lacks one of them is refused with the reason and nothing is stored. A stored ide
 the service's next cycle judges it at the gate, trades it inside the book's rails and grades it.
 ``idea list`` shows the open ideas
 (``--all``: every one), ``idea show`` one idea with its log, what the analyst wrote of it and its
-grade, ``idea withdraw`` takes back an idea that has not filled, and ``idea isin`` gives a listed
-stock's ISIN, without which it reaches no broker on paper or live (DECISIONS D195). None opens a
-brokerage session, so all are safe beside a running service.
+grade, ``idea withdraw`` takes back an idea that has not filled, and ``idea isin`` gives the ISIN
+of a share outside the universe file, without which it reaches no broker on paper or live, when
+the service does not find it (DECISIONS D195, D248). None opens a brokerage session, so all are
+safe beside a running service.
 
 SPDX-License-Identifier: AGPL-3.0-or-later
 """
@@ -175,6 +176,9 @@ def _show(loaded: Loaded, out: TextIO) -> int:
         instrument = thesis.instrument
         pinned = f"conid {instrument.conid}" if instrument.pinned else "not pinned yet"
         print(f"  instrument: {instrument.description} ({pinned})", file=out)
+        if instrument.isin is not None:
+            stated = "" if instrument.isin_source is None else f" ({instrument.isin_source})"
+            print(f"  ISIN: {instrument.isin}{stated}", file=out)
         print(f"  expects: {thesis.expectation}", file=out)
         if thesis.entry_max is not None:
             print(f"  entered only at or below {thesis.entry_max}", file=out)
