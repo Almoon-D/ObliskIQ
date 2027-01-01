@@ -678,6 +678,7 @@ async def test_a_trusted_segment_s_better_idea_is_offered_the_free_slot_first(
         (2, "owner", 0.7),
         (1, "owner", None),
     ]  # in the order they were judged, both: a full book is not a check the idea failed
+    assert all(call.rises for call in written)  # as they say: graded as falls, each would be wrong
     await thesis_book.apply(await thesis_book.survey(ExecutionMode.SHADOW))
     assert len(await s.rig.store(ledger_repo.calls, as_of=MONDAY)) == 2  # written once each
 
