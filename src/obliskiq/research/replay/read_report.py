@@ -1,18 +1,21 @@
 """The report of each reading of the exam on companies' filings (H20), in plain words.
 
-A result is given with what it does not say, as the registration fixes it, and with the comparison
-with the world fund; the owner decides what follows. The first report says nothing about companies
-by size. Every number is the grader's.
+A result is given with what it does not say, as the registration fixes it, and with the two
+comparisons with the world fund, H20's own and the one on picks chosen on their day; the owner
+decides what follows. The first report says nothing about companies by size. Every number is the
+grader's.
 
 SPDX-License-Identifier: AGPL-3.0-or-later
 """
 
+from collections.abc import Sequence
 from datetime import date
+from decimal import Decimal
 from typing import Final
 
 from ...store.reading import ReadingReport
 from ..prereg_reading import AnalystReadingSpec, EventKind, Group
-from .read_exam import BAR, FEW, Figure, FundYardstick, GroupResult, Made, Why
+from .read_exam import BAR, FEW, Figure, FundYardstick, GroupResult, KnownThen, Made, Why
 from .read_run import FALLBACK
 
 READING: Final = {"go_on": "Go on", "stop": "Stop", "cannot_tell": "Cannot tell"}
@@ -141,13 +144,44 @@ def against_fund(found: FundYardstick | None, words: _Words) -> list[str]:
         "",
         f"- The average filing, whatever the model says: {_pct(found.every_event)} against the "
         "fund, before costs.",
-        "- At the cost model's own round trip: "
-        + "; ".join(
-            f"{_pct(net)} on EUR {value} ({priced} picks it can price)"
-            for value, net, priced in found.by_size
-        )
-        + ".",
+        "- At the cost model's own round trip: " + _sizes(found.by_size) + ".",
     ]
+
+
+def against_fund_then(found: KnownThen | None, words: _Words) -> list[str]:
+    """The same comparison on the filings picked with what was known on their day."""
+    asked = "**Chosen on their day**, with only what was known by then (DECISIONS D242): "
+    if found is None:
+        return [asked + "the comparison could not be made, which counts as not beating the fund."]
+    cost = float(words.spec.yardsticks.fund.round_trip_cost)
+    since, later = found.since_release
+    return [
+        asked + f"{found.graded} picks, {_pct(found.gross)} a pick less the fund before costs and "
+        f"**{_pct(found.net)} after a round trip of {cost:.0%}**: "
+        + ("**they beat the fund.**" if found.beats else "**they do not beat the fund.**")
+        + " The fifth above is drawn at the end and nobody could have bought it; this list could "
+        "be. Real money is not proposed without both.",
+        "",
+        *(
+            []
+            if found.enough
+            else ["- Too many of the picks have no outcome for the comparison to count."]
+        ),
+        f"- Of the {found.picks} picks that count, {found.picks - found.graded} without an outcome "
+        f"and {found.shared} in the fifth above too.",
+        f"- With the same money each month: {_pct(found.by_month)} after costs. Picks filed since "
+        f"{words.spec.model.weights_public_from.isoformat()}, which cannot be memory: "
+        + ("none." if since is None else f"{_pct(since)} after costs ({later} picks)."),
+        "- At the cost model's own round trip: " + _sizes(found.by_size) + ".",
+        "- It is a mean over the picks and not an account: a book of a few holds some of them.",
+    ]
+
+
+def _sizes(by_size: Sequence[tuple[Decimal, float | None, int]]) -> str:
+    return "; ".join(
+        f"{_pct(net)} on EUR {value} ({priced} picks it can price)"
+        for value, net, priced in by_size
+    )
 
 
 def follows(result: GroupResult, words: _Words) -> str:
@@ -156,6 +190,7 @@ def follows(result: GroupResult, words: _Words) -> str:
     if result.reading == "go_on":
         reaches = result.figure is not None and result.figure.estimate >= words.theta
         beats = result.fund is not None and result.fund.beats
+        then = result.known_then is not None and result.known_then.beats
         return (
             "This model reading special situations is proposed as a segment on paper, and the same "
             "exam again on later filings, registered before its first call; it cannot be read "
@@ -163,13 +198,14 @@ def follows(result: GroupResult, words: _Words) -> str:
             + (
                 "Real money then follows the steps the ROADMAP gives: eight clean weeks on paper "
                 "and a round trip of 1 % or less."
-                if reaches and beats
+                if reaches and beats and then
                 else "It opens nothing for real money: "
                 + " and ".join(
                     reason
                     for reason, holds in (
                         ("the estimate is under what pays for its trading", not reaches),
                         ("its favourites do not beat the world fund", not beats),
+                        ("those chosen on their day do not beat it", not then),
                     )
                     if holds
                 )
@@ -280,6 +316,8 @@ def report_text(made: Made, spec: AnalystReadingSpec, *, as_of: date) -> str:
             "",
             *against_fund(result.fund, words),
             "",
+            *against_fund_then(result.known_then, words),
+            "",
             "## The figures",
             "",
             *group_lines(result, words),
@@ -289,7 +327,12 @@ def report_text(made: Made, spec: AnalystReadingSpec, *, as_of: date) -> str:
         again = _Words(spec, "all")
         lines += [
             "Companies of all sizes again, the filings of the first reading on today's closes: "
-            f"{again.figure(made.again.figure)}.",
+            f"{again.figure(made.again.figure)}. Chosen on their day, against the world fund: "
+            + (
+                "not measured."
+                if made.again.known_then is None
+                else f"{_pct(made.again.known_then.net)} a pick after costs."
+            ),
             "",
         ]
     return "\n".join(lines).rstrip() + "\n"
