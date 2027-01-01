@@ -113,6 +113,10 @@ class DecodeError(IbkrError):
     """A response that is not the shape this client reads (non-JSON, wrong type)."""
 
 
+class PriceUnitError(IbkrError):
+    """The unit IBKR quotes a contract in cannot be read, or is not one the bot knows."""
+
+
 class CircuitOpenError(IbkrError):
     """An endpoint group failed repeatedly; requests to it are refused until its pause ends."""
 

@@ -88,6 +88,12 @@ research:
         TSEJ: ".T"
         LSE: ".L"
         LSEETF: ".L"
+        SFB: ".ST"
+        CPH: ".CO"
+        OSE: ".OL"
+        ENEXT.BE: ".BR"
+        BVL: ".LS"
+        VSE: ".VI"
         IBIS: ".DE"
         IBIS2: ".DE"
         SBF: ".PA"
@@ -97,6 +103,7 @@ research:
         BM: ".MC"
         EBS: ".SW"
         SEHK: ".HK"
+        SGX: ".SI"
         KSE: ".KS"
         NSE: ".NS"
         TASE: ".TA"
@@ -108,6 +115,11 @@ research:
       # 0700.HK; read on Yahoo 2026-10-22).
       digits:
         SEHK: 4
+      # The units Yahoo quotes London and Tel Aviv in, by its own code for them: the prices it
+      # serves are divided before anything keeps them (read on Yahoo 2027-01-01).
+      fractions:
+        GBp: {currency: GBP, per_unit: 100}
+        ILA: {currency: ILS, per_unit: 100}
     msci:
       # MSCI's public end-of-day index levels (the endpoint behind its index pages).
       url: https://app2.msci.com/products/service/index/indexmaster/getLevelDataForGraph

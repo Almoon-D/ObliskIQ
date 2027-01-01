@@ -409,6 +409,7 @@ async def test_after_a_long_sleep_the_heartbeat_comes_first_and_a_stale_cycle_is
     async def sleeps_once(moment: datetime, stop: asyncio.Event) -> None:
         if not slept:  # the first sleep lasts five hours
             slept.append(True)
+            seen.append("woke")
             s.clock.wall.now = woke
             return
         await sleep_until(moment, stop)
@@ -423,7 +424,7 @@ async def test_after_a_long_sleep_the_heartbeat_comes_first_and_a_stale_cycle_is
     (missed,) = await s.rig.store(run_repo.runs_for, command="cycle:us_late", session_date=MONDAY)
     assert missed.status == "skipped"
     assert "asleep or busy" in str(missed.detail)
-    assert seen[0] == "beat"  # the wake's heartbeat before any job
+    assert seen[seen.index("woke") + 1] == "beat"  # the wake's heartbeat before any job
 
 
 async def test_the_heartbeat_keeps_its_cadence_beside_a_long_job(

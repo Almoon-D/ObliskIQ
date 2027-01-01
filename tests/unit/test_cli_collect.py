@@ -52,7 +52,7 @@ def _run(*argv: str) -> tuple[int, str]:
 def test_universe_validate_explains_the_grid_eligibility_venues_and_plan(data_dir: Path) -> None:
     status, out = _run("universe", "validate")
     assert status == EXIT_OK, out
-    assert out.startswith("universe is valid: 130 instruments")
+    assert out.startswith("universe is valid: 138 instruments")
     assert "  japan: broad N225, energy 1618" in out
     assert "eligibility: policy eu_priips (Regulation (EU) No 1286/2014" in out
     spy = next(line for line in out.splitlines() if line.startswith("  SPY:"))
@@ -161,7 +161,7 @@ def test_load_universe_reads_every_tradable_candidate_from_yahoo(
     assert status == EXIT_INVALID  # SAN failed, and says so
     assert "  universe_iwda: 3 closes, 2026-10-19 to 2026-10-21" in out
     assert "  universe_san: FAILED: Yahoo has no SAN.MC" in out
-    assert "loaded 54 of 55 listings" in out
+    assert "loaded 62 of 63 listings" in out
     assert ("XDWD.DE", date(2014, 7, 22)) in asked  # Xetra's ETF segment, IBIS2
     assert ("IWDA.L", date(2009, 9, 25)) in asked  # from its inception, after the configured start
     assert ("EXV1.DE", date(2006, 1, 1)) in asked

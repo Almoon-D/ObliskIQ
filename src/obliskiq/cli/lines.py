@@ -1,7 +1,7 @@
-"""``obliskiq universe lines [<symbol>]``: where a company with a line in New York can be bought,
-and what each line costs (DECISIONS D244).
+"""``obliskiq universe lines [<symbol>]``: where a company with a line in New York or Europe can be
+bought, and what each line costs (DECISIONS D244, D250).
 
-With a symbol (the SEC's ticker, ``TSM``, or Yahoo's of the home share, ``2330.TW``) it prints every
+With a symbol (the SEC's ticker, ``TSM``, or Yahoo's of another line, ``2330.TW``) it prints every
 line of the company: its premium over the home share, what it costs to buy and sell a position of
 ``--usd`` (the stock screen's, by default), the line that costs least, and why a home share is not
 bought. Without one it prints a row a company. It reads the store the collectors filled, writes
@@ -69,21 +69,45 @@ class _Lines:
         self._listed = {listing.ticker: listing for listing in listed}
         self._abroad = shares_abroad(store, settings, as_of=as_of)
 
+        self._lines: dict[str, list[Receipt]] = {}
+        for line in receipts(store, settings, as_of=as_of).values():
+            self._lines.setdefault(line.accounts, []).append(line)
+
+    def companies(self) -> list[Receipt]:
+        """Each company by its first line."""
+        return [lines[0] for lines in self._lines.values()]
+
+    def company(self, symbol: str) -> Receipt | None:
+        """The company ``symbol`` is a line or the home share of, by its first line."""
+        named = receipt(self._settings, symbol)
+        lines = self._lines.get(symbol if named is None else named.accounts)
+        return None if lines is None else lines[0]
+
     def name(self, company: Receipt) -> str:
+        if company.listed is not None:
+            return company.listed.name
         listing = self._listed.get(company.ticker)
         return company.ticker if listing is None else listing.name
 
-    def of(self, company: Receipt) -> list[_Priced]:
-        """The line in New York, then the home share where there is one."""
-        traded = self._traded(company)
-        listing = self._listed.get(company.ticker)
-        found = [
-            _Priced(company.ticker, None, None, "it is not on the SEC's newest list")
-            if listing is None
-            else self._priced(
-                company.ticker, listing.venue, USD, company.country, 1, traded, receipt=True
+    def _away(self, line: Receipt, traded: Decimal) -> _Priced:
+        """A line away from home: in Europe, or in New York."""
+        if line.listed is not None:
+            share = self._abroad.get(line.ticker)
+            if share is None:
+                return _Priced(line.ticker, None, None, "no fund's holdings file names its company")
+            lot = self._settings.venues[share.venue].board_lot or 1
+            return self._priced(
+                line.ticker, share.venue, line.quoted, line.country, lot, traded, receipt=True
             )
-        ]
+        listing = self._listed.get(line.ticker)
+        if listing is None:
+            return _Priced(line.ticker, None, None, "it is not on the SEC's newest list")
+        return self._priced(line.ticker, listing.venue, USD, line.country, 1, traded, receipt=True)
+
+    def of(self, company: Receipt) -> list[_Priced]:
+        """Every line away from home, then the home share where there is one."""
+        traded = self._traded(company)
+        found = [self._away(line, traded) for line in self._lines[company.accounts]]
         if company.home is None:
             return found
         share = self._abroad.get(company.home)
@@ -105,7 +129,7 @@ class _Lines:
 
     def _traded(self, company: Receipt) -> Decimal:
         """What the company's lines trade a day together, in USD, the closed ones included."""
-        lines = [(company.ticker, USD)]
+        lines = [(line.ticker, line.quoted) for line in self._lines[company.accounts]]
         if company.home is not None:
             lines.append((company.home, company.currency))
         total = Decimal(0)
@@ -201,7 +225,7 @@ def _row(lines: _Lines, company: Receipt) -> str:
         gap = NONE
     cost = UNREAD if best is None or best.cost is None else f"{best.cost.share:.2%}"
     return (
-        f"  {company.country}  {company.ticker:<6} {company.home or NONE:<13} {gap:>7} "
+        f"  {company.country}  {company.ticker:<7} {company.home or NONE:<13} {gap:>7} "
         f"{cost:>7}  {NONE if best is None else best.symbol}"
     )
 
@@ -215,21 +239,18 @@ def _universe_lines(loaded: Loaded, out: TextIO) -> int:
     as_of = loaded.args.as_of or utc_now().date()
     usd = loaded.args.usd or settings.sources.stocks.screen.position_usd
     with open_store(settings, data_dir) as store:
-        every = receipts(store, settings, as_of=as_of)
         lines = _Lines(store, settings, as_of=as_of, usd=usd)
         if loaded.args.symbol is None:
-            print(f"companies with a line in New York, {usd:g} USD on {as_of}:", file=out)
-            print("      line   home          premium    cost  cheapest", file=out)
-            for company in every.values():
+            print(f"companies with a line away from home, {usd:g} USD on {as_of}:", file=out)
+            print("      line    home          premium    cost  cheapest", file=out)
+            for company in lines.companies():
                 print(_row(lines, company), file=out)
             return EXIT_OK
         symbol = loaded.args.symbol.strip().upper()
-        found = receipt(settings, symbol) or next(
-            (company for company in every.values() if company.home == symbol), None
-        )
+        found = lines.company(symbol)
         if found is None:
             print(
-                f"refused: {symbol} is no line in New York, nor the home share of one "
+                f"refused: {symbol} is no line in New York or Europe, nor the home share of one "
                 "(sources.stocks.receipts)",
                 file=out,
             )
@@ -242,10 +263,11 @@ def _universe_lines(loaded: Loaded, out: TextIO) -> int:
 
 def add_lines_command(actions: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     command = actions.add_parser(
-        "lines", help="where a company with a line in New York can be bought, and each line's cost"
+        "lines",
+        help="where a company with a line away from home can be bought, and each line's cost",
     )
     command.add_argument(
-        "symbol", nargs="?", help="the line in New York (TSM) or the home share (2330.TW)"
+        "symbol", nargs="?", help="a line (TSM in New York, HY9H.F) or the home share (2330.TW)"
     )
     command.add_argument("--usd", type=_amount, help="the position, in USD (default: the screen's)")
     command.add_argument("--as-of", type=date.fromisoformat, help="what was known on a past day")

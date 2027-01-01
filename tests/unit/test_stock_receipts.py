@@ -6,6 +6,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 import functools
 import io
+import json
+from collections import defaultdict
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
@@ -23,6 +25,7 @@ from tests.unit.test_stocks_abroad import (
     Yahoo,
     accounts,
     bars,
+    collector,
     hold,
     no_sleep,
 )
@@ -30,7 +33,12 @@ from thesis_rig import draft
 
 from obliskiq.cli.app import EXIT_INVALID, EXIT_OK, run
 from obliskiq.config import ObliskConfig
-from obliskiq.config.schema_sources import LotListConfig, PremiumConfig, ReceiptsConfig
+from obliskiq.config.schema_sources import (
+    LotPricesConfig,
+    LotWorkbookConfig,
+    PremiumConfig,
+    ReceiptsConfig,
+)
 from obliskiq.data.candidates import CandidateCollector
 from obliskiq.data.market.plumbing import Collection, Pacer
 from obliskiq.data.market.universe import _seed_candidates
@@ -39,7 +47,7 @@ from obliskiq.data.stocks.accounts import AbroadCollector
 from obliskiq.data.stocks.bars import BarsCollector
 from obliskiq.data.stocks.lots import parse_lots
 from obliskiq.data.stocks.receipts import receipt, receipts
-from obliskiq.decision.thesis_intake import ThesisIntake, listing_candidate
+from obliskiq.decision.thesis_intake import ThesisIntake, abroad_candidate, listing_candidate
 from obliskiq.domain.stocks import BoardLot, StockListing
 from obliskiq.domain.universe import CandidateResolution
 from obliskiq.engines.fx.premium import Premiums
@@ -130,8 +138,9 @@ def book(*rows: tuple[str, ...], header: tuple[str, ...] | None = None) -> bytes
 
 
 @pytest.fixture
-def lots_config(shipped_settings: ObliskConfig) -> LotListConfig:
+def lots_config(shipped_settings: ObliskConfig) -> LotWorkbookConfig:
     config = shipped_settings.sources.stocks.lots["SEHK"]
+    assert isinstance(config, LotWorkbookConfig)
     return config.model_copy(update={"sheet": "Data", "min_shares": 2})
 
 
@@ -142,13 +151,13 @@ WARRANT = ("10001", "A WARRANT", "Derivative Warrants", "", "")
 
 
 def test_the_lots_of_every_share_are_read_from_the_exchanges_list(
-    lots_config: LotListConfig,
+    lots_config: LotWorkbookConfig,
 ) -> None:
     """As HKEX lists BFB Health on 4 January 2027: a lot and a blank ISIN."""
     blank = ("00205", "BFB HEALTH", "Equity", "10,000", "            ")
     unread = ("00004", "WHARF", "Equity", "n/a", "HK0004000045")
     found = parse_lots(
-        book(CKH, WARRANT, blank, GAS, unread, LINK), lots_config, exchange="SEHK", known_at=HELD
+        [book(CKH, WARRANT, blank, GAS, unread, LINK)], lots_config, exchange="SEHK", known_at=HELD
     )
     assert [(x.ticker, x.lot, x.isin) for x in found] == [
         ("1", 500, "KYG217651051"),
@@ -165,10 +174,117 @@ def test_the_lots_of_every_share_are_read_from_the_exchanges_list(
     ],
 )
 def test_a_list_that_is_not_whole_is_refused(
-    lots_config: LotListConfig, content: bytes, message: str
+    lots_config: LotWorkbookConfig, content: bytes, message: str
 ) -> None:
     with pytest.raises(DataSourceError, match=message):
-        parse_lots(content, lots_config, exchange="SEHK", known_at=HELD)
+        parse_lots([content], lots_config, exchange="SEHK", known_at=HELD)
+
+
+SINGAPORE = (
+    ("D05", "stocks", "10"),
+    ("J69U", "reits", "100"),
+    ("NQ1W", "structuredwarrants", "100"),
+    ("NEW", "stocks", "100"),  # without an ISIN
+    ("OLD", "stocks", None),
+    (None, "listedcertificates", None),
+)
+ISINS = """\
+NAME                          STATUS    ISIN CODE           CODE      TRADING COUNTER NAME
+DBS GROUP HOLDINGS LTD                  SG1L01001701        D05       DBS
+FRASERS CENTREPOINT TRUST     CW        SG1T60930966        J69U      Frasers Cpt Tr
+OLD CO                                  SG1T75931496        OLD       Old
+"""
+
+
+def price_list(*rows: tuple[str | None, ...], lot: str = "bl") -> bytes:
+    """Singapore's prices as its site asks for them."""
+    found = [{"nc": code, "type": kind, lot: units} for code, kind, units in rows]
+    return json.dumps({"data": {"prices": found}}).encode()
+
+
+@pytest.fixture
+def singapore(shipped_settings: ObliskConfig) -> LotPricesConfig:
+    config = shipped_settings.sources.stocks.lots["SGX"]
+    assert isinstance(config, LotPricesConfig)
+    return config.model_copy(update={"min_shares": 2})
+
+
+def test_singapores_lots_are_read_from_its_prices_and_its_isins(
+    singapore: LotPricesConfig,
+) -> None:
+    """DBS has traded in tens since 5 October 2026, the trust still in hundreds."""
+    files = [price_list(*SINGAPORE), ISINS.encode()]
+    found = parse_lots(files, singapore, exchange="SGX", known_at=HELD)
+    assert [(x.exchange, x.ticker, x.lot, x.isin) for x in found] == [
+        ("SGX", "D05", 10, "SG1L01001701"),
+        ("SGX", "J69U", 100, "SG1T60930966"),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("prices", "isins", "message"),
+    [
+        (price_list(*SINGAPORE[:1]), ISINS, "states the lot of 1 shares, below 2"),
+        (price_list(*SINGAPORE, lot="lot"), ISINS, "no column bl"),
+        (price_list(*SINGAPORE), ISINS.replace("ISIN CODE", "ISIN     "), "no column ISIN CODE"),
+        (price_list(*SINGAPORE), "", "no column CODE, ISIN CODE"),
+        (b'{"meta": {"code": "SGX_4015"}}', ISINS, "not the one configured"),
+        (b'{"data": {"prices": null}}', ISINS, "not the one configured"),
+        (b"<html>", ISINS, "not the one configured"),
+    ],
+)
+def test_singapores_files_that_are_not_whole_are_refused(
+    singapore: LotPricesConfig, prices: bytes, isins: str, message: str
+) -> None:
+    with pytest.raises(DataSourceError, match=message):
+        parse_lots([prices, isins.encode()], singapore, exchange="SGX", known_at=HELD)
+
+
+def test_a_share_in_singapore_is_priced_in_its_own_lot(
+    store: Store, shipped_settings: ObliskConfig
+) -> None:
+    hold(store, ("D05", "SGX", "SGD", "SG", "financials", "DBS GROUP HOLDINGS LTD"))
+    assert shares_abroad(store, shipped_settings, as_of=AS_OF) == {}
+    dbs = BoardLot(exchange="SGX", ticker="D05", lot=10, isin="SG1L01001701", known_at=HELD)
+    stocks_repo.save_board_lots(store, [dbs])
+    found = shares_abroad(store, shipped_settings, as_of=AS_OF)["D05.SI"]
+    assert (found.venue, found.currency, found.lot, found.isin) == (
+        "XSES",
+        "SGD",
+        10,
+        "SG1L01001701",
+    )
+
+
+async def test_a_list_in_two_files_is_read_whole_or_not_at_all(
+    store: Store, store_worker: StoreWorker, shipped_settings: ObliskConfig
+) -> None:
+    config = shipped_settings.sources.stocks.lots["SGX"].model_copy(update={"min_shares": 2})
+    settings = configured(shipped_settings, lots={"SGX": config})
+    files: dict[str, bytes] = {"api.sgx.com": price_list(*SINGAPORE)}
+
+    async def download(url: str) -> bytes:
+        for host, content in files.items():
+            if host in url:
+                return content
+        raise DataSourceError("the exchange answered HTTP 503")
+
+    def collector() -> AbroadCollector:
+        return AbroadCollector(
+            settings,
+            holdings=CandidateCollector(
+                settings, fetch=download, scanner=None, worker=store_worker,
+                pacer=Pacer(settings.collectors, no_sleep), now=lambda: NOW,
+            ),
+            fetch=Yahoo({}), download=download, worker=store_worker, sleep=no_sleep,
+            now=lambda: NOW,
+        )  # fmt: skip
+
+    down = await collector().run()
+    assert "HTTP 503" in outcome(down, "lots:SGX").reason
+    assert stocks_repo.board_lots(store, as_of=AS_OF) == {}
+    files["links.sgx.com"] = ISINS.encode()
+    assert outcome(await collector().run(), "lots:SGX").rows == 2
 
 
 def test_a_lot_that_changes_is_a_new_record_and_the_past_stands(store: Store) -> None:
@@ -576,7 +692,146 @@ def test_the_sheet_says_what_a_line_in_new_york_is_and_its_premium(
     assert about.startswith("companies of CN, KR, TW, IN, BR are named by their line in New York")
     assert "by home currency: HKD 2 of 2, TWD 1 of 1" in about
     summary = screen_summary(world, shipped_settings, as_of=AS_OF)
-    assert "(ranked in New York for their home market: HKD 2 of 2, TWD 1 of 1)" in summary
+    assert "(ranked by a line away from home: HKD 2 of 2, TWD 1 of 1)" in summary
+
+
+# ── the lines in Europe (DECISIONS D250) ──
+
+HYNIX = ("000660", "KRX", "KRW", "KR", "technology", "SK HYNIX INC")
+SAMSUNG = ("005930", "KRX", "KRW", "KR", "technology", "SAMSUNG ELECTRONICS LTD")
+
+
+@pytest.fixture
+def korea(world: Store) -> Store:
+    """SK hynix at a million won in Seoul and in Frankfurt, 30 % dearer in New York; Samsung at
+    100,000 won in Seoul and a unit of 25 shares in London: a thousand won to the euro and to the
+    dollar."""
+    hold(world, ALIBABA, TENCENT, TSMC, PINDUODUO, HYNIX, SAMSUNG, at=HELD + timedelta(hours=1))
+    repos.upsert_macro(world, [reading("EURKRW", 1000.0, on=DAY)])
+    listed(world, "BABA", "TSM", "PDD", "SKHY", later=3)
+    bars(world, "000660.KS", 1_000_000.0, 50_000_000.0)
+    bars(world, "005930.KS", 100_000.0, 50_000_000.0)
+    bars(world, "SKHY", 130.0, 5_000_000.0)
+    bars(world, "HY9H.F", 1000.0, 50_000.0)
+    bars(world, "SMSN.IL", 2500.0, 50_000.0)
+    accounts(world, "000660.KS", "KRW", net_income=1_000_000.0)
+    accounts(world, "005930.KS", "KRW", net_income=100_000.0)
+    return world
+
+
+def test_a_line_in_europe_is_known_by_yahoos_symbol_and_asked_by_ibkrs(
+    korea: Store, shipped_settings: ObliskConfig
+) -> None:
+    found = shares_abroad(korea, shipped_settings, as_of=AS_OF)
+    hynix, samsung = found["HY9H.F"], found["SMSN.IL"]
+    assert (hynix.venue, hynix.currency, hynix.country) == ("XETR", "EUR", "KR")
+    assert (samsung.venue, samsung.currency, samsung.sector) == ("XLON", "USD", "technology")
+    asked = [tuple(q) for share in (hynix, samsung) for q in abroad_candidate(share).listings]
+    assert asked == [("HY9H", "FWB", "EUR"), ("SMSN", "LSEIOB1", "USD")]
+    line = receipt(shipped_settings, "HY9H.F")
+    assert line is not None
+    assert (line.quoted, line.currency, line.home) == ("EUR", "KRW", "000660.KS")
+    new_york = receipt(shipped_settings, "SKHY")
+    assert new_york is not None
+    assert (new_york.quoted, new_york.listed) == ("USD", None)
+
+
+def test_a_line_in_europe_needs_its_companys_sector(
+    world: Store, shipped_settings: ObliskConfig
+) -> None:
+    assert "HY9H.F" not in shares_abroad(world, shipped_settings, as_of=AS_OF)
+
+
+def test_a_line_on_an_exchange_nobody_maps_is_refused(shipped_settings: ObliskConfig) -> None:
+    settings = shipped_settings.model_dump()
+    del settings["ibkr_exchanges"]["FWB"]
+    with pytest.raises(ValueError, match=r"europe: HY9H.F's exchange FWB is not in"):
+        ObliskConfig.model_validate(settings)
+
+
+def test_a_listing_in_europe_of_no_line_is_refused(shipped_settings: ObliskConfig) -> None:
+    shipped = shipped_settings.sources.stocks.receipts.model_dump()
+    shipped["europe"]["BABA.F"] = shipped["europe"]["HY9H.F"]
+    with pytest.raises(ValueError, match=r"europe names no line of countries: BABA\.F"):
+        ReceiptsConfig.model_validate(shipped)
+
+
+def test_a_company_dear_in_new_york_is_ranked_by_its_line_in_europe(
+    korea: Store, shipped_settings: ObliskConfig
+) -> None:
+    screen = stock_screen(korea, shipped_settings, as_of=AS_OF)
+    assert line_of(screen, "SKHY") is None
+    hynix = line_of(screen, "HY9H.F")
+    assert hynix is not None
+    assert hynix.premium == pytest.approx(0.0)
+    assert (hynix.country, hynix.currency) == ("KR", "EUR")
+    assert hynix.earnings_yield == pytest.approx(0.1)  # 100,000 won a share, at a million
+    # One unit of Samsung costs more than the floors' position.
+    assert line_of(screen, "SMSN.IL") is None
+    assert {c.currency: (c.listed, c.ranked) for c in screen.receipts}["KRW"] == (3, 1)
+    assert "EUR" not in {c.currency for c in screen.abroad}
+    said = [line.text for line in build_fact_sheet(korea, shipped_settings, as_of=AS_OF).lines]
+    shown = next(text for text in said if "HY9H.F" in text)
+    assert "(SK HYNIX INC, technology, a company of KR, quoted in EUR)" in shown
+    assert "0.0% above its home share" in shown
+    bars_at_par(korea)
+    par = stock_screen(korea, shipped_settings, as_of=AS_OF)
+    assert line_of(par, "SKHY") is not None  # no premium: New York costs least
+    assert line_of(par, "HY9H.F") is None
+
+
+def bars_at_par(store: Store) -> None:
+    store.execute("DROP TRIGGER IF EXISTS stock_bars_no_update")
+    store.execute("UPDATE stock_bars SET close = 100 WHERE symbol = 'SKHY'")
+
+
+def test_a_company_without_a_line_in_new_york_is_ranked_by_the_one_in_europe(
+    korea: Store, shipped_settings: ObliskConfig
+) -> None:
+    screen = shipped_settings.sources.stocks.screen
+    larger = screen.model_copy(update={"position_usd": D(10_000)})
+    found = stock_screen(korea, configured(shipped_settings, screen=larger), as_of=AS_OF)
+    samsung = line_of(found, "SMSN.IL")
+    assert samsung is not None
+    assert (samsung.currency, samsung.premium) == ("USD", pytest.approx(0.0))
+
+
+async def test_a_line_in_europe_is_read_on_its_companys_accounts(
+    korea: Store, store_worker: StoreWorker, shipped_settings: ObliskConfig
+) -> None:
+    yahoo = Yahoo(defaultdict(lambda: FULL))
+    await collector(shipped_settings, store_worker, yahoo).run(force=True)
+    assert {"000660.KS", "005930.KS"} <= set(yahoo.asked)
+    assert not {"HY9H.F", "SMSN.IL"} & set(yahoo.asked)
+
+
+def test_the_command_shows_a_companys_lines_in_europe(
+    command: Any, tmp_path: Path, shipped_settings: ObliskConfig
+) -> None:
+    path = tmp_path / shipped_settings.paths.database
+    store = open_database(path, busy_timeout_ms=1000, synchronous="NORMAL")
+    korea.__wrapped__(world.__wrapped__(store))  # type: ignore[attr-defined]
+    store.close()
+    on = ("--as-of", AS_OF.isoformat())
+    for name in ("SKHY", "HY9H.F", "000660.KS"):
+        status, out = command(name, *on)
+        assert status == EXIT_OK, out
+        assert "SKHY costs 30.0% more than 000660.KS at home" in out
+        assert "  HY9H.F on XETR at 1000 EUR: 1 units cost " in out
+        assert "  000660.KS: not bought: " in out
+        assert "  the cheapest to hold: HY9H.F" in out
+    _, out = command("SMSN.IL", *on, "--usd", "5000")
+    assert "SAMSUNG ELECTRONICS CO LTD (KR):" in out
+    assert "  the cheapest to hold: SMSN.IL" in out
+    _, out = command(*on)
+    rows = {line.split()[1]: line.split() for line in out.splitlines()[2:]}
+    assert rows["SKHY"][-1] == "HY9H.F"
+    assert "HY9H.F" not in rows  # a row a company
+    store = open_database(path, busy_timeout_ms=1000, synchronous="NORMAL")
+    hold(store, ALIBABA, at=HELD + timedelta(hours=2))
+    store.close()
+    _, out = command("SMSN.IL", *on)
+    assert "SMSN.IL: not bought: no fund's holdings file names its company" in out
 
 
 async def test_the_bars_of_the_home_shares_are_read_with_their_lines(

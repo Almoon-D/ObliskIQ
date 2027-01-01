@@ -4732,6 +4732,337 @@ universe:
     collect_bars: true
     bars_off_reason: null
     options_unavailable_reason: null
+  # One large share of each market the stock screen reads and nothing else here trades on
+  # (DECISIONS D250): what `obliskiq preflight --round-trip` buys and sells there, and, for
+  # VOD and TEVA, daily bars whose unit is measured against a quote (ibkr.price_units).
+  - symbol: VOD
+    conid: 140148322
+    listing_exchange: LSE
+    history_exchange: null
+    option_exchange: null
+    currency: GBP
+    asset_class: stock
+    description: VODAFONE GROUP PLC
+    roles: [tradable_candidate, data]
+    data_only_reason: null
+    attributes:
+      domicile: null
+      ucits: null
+      kid: null
+      share_class: null
+      hedged: null
+      hedge_currency: null
+      fee: null
+      fund_size_usd: null
+      lot_size: null
+      inception: null
+      isin: GB00BH4HKS39
+      issuer: Vodafone Group Plc
+      tracked_index: null
+      replication: null
+      futures_root: null
+      bond_issuer: null
+      source: >-
+        a share; description from IBKR's contract search by its ISIN, which resolves to this
+        conid [MCP ✓ 2027-01-01]
+    exposures:
+      grid: null
+      macro_board: []
+      core_roles: []
+      country: GB
+      commodity_bucket: null
+    holdings: null
+    coverage_note: null
+    collect_bars: true
+    bars_off_reason: null
+    options_unavailable_reason: null
+  - symbol: TEVA
+    conid: 160213127
+    listing_exchange: TASE
+    history_exchange: null
+    option_exchange: null
+    currency: ILS
+    asset_class: stock
+    description: TEVA PHARMACEUTICAL IND LTD
+    roles: [tradable_candidate, data]
+    data_only_reason: null
+    attributes:
+      domicile: null
+      ucits: null
+      kid: null
+      share_class: null
+      hedged: null
+      hedge_currency: null
+      fee: null
+      fund_size_usd: null
+      lot_size: null
+      inception: null
+      isin: IL0006290147
+      issuer: Teva Pharmaceutical Industries Ltd
+      tracked_index: null
+      replication: null
+      futures_root: null
+      bond_issuer: null
+      source: >-
+        a share; description from IBKR's contract search by its ISIN, which resolves to this
+        conid [MCP ✓ 2027-01-01]
+    exposures:
+      grid: null
+      macro_board: []
+      core_roles: []
+      country: IL
+      commodity_bucket: null
+    holdings: null
+    coverage_note: null
+    collect_bars: true
+    bars_off_reason: null
+    options_unavailable_reason: null
+  - symbol: ERIC.B
+    conid: 917845
+    listing_exchange: SFB
+    history_exchange: null
+    option_exchange: null
+    currency: SEK
+    asset_class: stock
+    description: ERICSSON LM-B SHS
+    roles: [tradable_candidate, data]
+    data_only_reason: null
+    attributes:
+      domicile: null
+      ucits: null
+      kid: null
+      share_class: null
+      hedged: null
+      hedge_currency: null
+      fee: null
+      fund_size_usd: null
+      lot_size: null
+      inception: null
+      isin: SE0000108656
+      issuer: Telefonaktiebolaget LM Ericsson
+      tracked_index: null
+      replication: null
+      futures_root: null
+      bond_issuer: null
+      source: >-
+        a share; description from IBKR's contract search by its ISIN, which resolves to this
+        conid [MCP ✓ 2027-01-01]
+    exposures:
+      grid: null
+      macro_board: []
+      core_roles: []
+      country: SE
+      commodity_bucket: null
+    holdings: null
+    coverage_note: null
+    collect_bars: true
+    bars_off_reason: null
+    options_unavailable_reason: null
+  - symbol: NOVO.B
+    conid: 652806383
+    listing_exchange: CPH
+    history_exchange: null
+    option_exchange: null
+    currency: DKK
+    asset_class: stock
+    description: NOVO NORDISK A/S-B
+    roles: [tradable_candidate, data]
+    data_only_reason: null
+    attributes:
+      domicile: null
+      ucits: null
+      kid: null
+      share_class: null
+      hedged: null
+      hedge_currency: null
+      fee: null
+      fund_size_usd: null
+      lot_size: null
+      inception: null
+      isin: DK0062498333
+      issuer: Novo Nordisk A/S
+      tracked_index: null
+      replication: null
+      futures_root: null
+      bond_issuer: null
+      source: >-
+        a share; description from IBKR's contract search by its ISIN, which resolves to this
+        conid [MCP ✓ 2027-01-01]
+    exposures:
+      grid: null
+      macro_board: []
+      core_roles: []
+      country: DK
+      commodity_bucket: null
+    holdings: null
+    coverage_note: null
+    collect_bars: true
+    bars_off_reason: null
+    options_unavailable_reason: null
+  - symbol: EQNR
+    conid: 12492456
+    listing_exchange: OSE
+    history_exchange: null
+    option_exchange: null
+    currency: NOK
+    asset_class: stock
+    description: EQUINOR ASA
+    roles: [tradable_candidate, data]
+    data_only_reason: null
+    attributes:
+      domicile: null
+      ucits: null
+      kid: null
+      share_class: null
+      hedged: null
+      hedge_currency: null
+      fee: null
+      fund_size_usd: null
+      lot_size: null
+      inception: null
+      isin: NO0010096985
+      issuer: Equinor ASA
+      tracked_index: null
+      replication: null
+      futures_root: null
+      bond_issuer: null
+      source: >-
+        a share; description from IBKR's contract search by its ISIN, which resolves to this
+        conid [MCP ✓ 2027-01-01]
+    exposures:
+      grid: null
+      macro_board: []
+      core_roles: []
+      country: "NO"
+      commodity_bucket: null
+    holdings: null
+    coverage_note: null
+    collect_bars: true
+    bars_off_reason: null
+    options_unavailable_reason: null
+  - symbol: ABI
+    conid: 251259604
+    listing_exchange: ENEXT.BE
+    history_exchange: null
+    option_exchange: null
+    currency: EUR
+    asset_class: stock
+    description: ANHEUSER-BUSCH INBEV SA/NV
+    roles: [tradable_candidate, data]
+    data_only_reason: null
+    attributes:
+      domicile: null
+      ucits: null
+      kid: null
+      share_class: null
+      hedged: null
+      hedge_currency: null
+      fee: null
+      fund_size_usd: null
+      lot_size: null
+      inception: null
+      isin: BE0974293251
+      issuer: Anheuser-Busch InBev SA/NV
+      tracked_index: null
+      replication: null
+      futures_root: null
+      bond_issuer: null
+      source: >-
+        a share; description from IBKR's contract search by its ISIN, which resolves to this
+        conid [MCP ✓ 2027-01-01]
+    exposures:
+      grid: null
+      macro_board: []
+      core_roles: []
+      country: BE
+      commodity_bucket: null
+    holdings: null
+    coverage_note: null
+    collect_bars: true
+    bars_off_reason: null
+    options_unavailable_reason: null
+  - symbol: EDP
+    conid: 12600162
+    listing_exchange: BVL
+    history_exchange: null
+    option_exchange: null
+    currency: EUR
+    asset_class: stock
+    description: EDP SA
+    roles: [tradable_candidate, data]
+    data_only_reason: null
+    attributes:
+      domicile: null
+      ucits: null
+      kid: null
+      share_class: null
+      hedged: null
+      hedge_currency: null
+      fee: null
+      fund_size_usd: null
+      lot_size: null
+      inception: null
+      isin: PTEDP0AM0009
+      issuer: EDP SA
+      tracked_index: null
+      replication: null
+      futures_root: null
+      bond_issuer: null
+      source: >-
+        a share; description from IBKR's contract search by its ISIN, which resolves to this
+        conid [MCP ✓ 2027-01-01]
+    exposures:
+      grid: null
+      macro_board: []
+      core_roles: []
+      country: PT
+      commodity_bucket: null
+    holdings: null
+    coverage_note: null
+    collect_bars: true
+    bars_off_reason: null
+    options_unavailable_reason: null
+  - symbol: OMV
+    conid: 3306504
+    listing_exchange: VSE
+    history_exchange: null
+    option_exchange: null
+    currency: EUR
+    asset_class: stock
+    description: OMV AG
+    roles: [tradable_candidate, data]
+    data_only_reason: null
+    attributes:
+      domicile: null
+      ucits: null
+      kid: null
+      share_class: null
+      hedged: null
+      hedge_currency: null
+      fee: null
+      fund_size_usd: null
+      lot_size: null
+      inception: null
+      isin: AT0000743059
+      issuer: OMV AG
+      tracked_index: null
+      replication: null
+      futures_root: null
+      bond_issuer: null
+      source: >-
+        a share; description from IBKR's contract search by its ISIN, which resolves to this
+        conid [MCP ✓ 2027-01-01]
+    exposures:
+      grid: null
+      macro_board: []
+      core_roles: []
+      country: AT
+      commodity_bucket: null
+    holdings: null
+    coverage_note: null
+    collect_bars: true
+    bars_off_reason: null
+    options_unavailable_reason: null
 
   # ── Added in Session 8 ──
   # Three of the core's candidate funds, and one iShares country fund per grid market

@@ -281,6 +281,23 @@ async def test_a_mark_in_a_currency_without_a_rate_values_nothing(rig: Any) -> N
     assert (view.apart, view.aged) == ("a held position has no price: EMIM", ())
 
 
+async def test_a_share_in_pence_is_never_valued_at_a_mark_whose_unit_is_not_known(rig: Any) -> None:
+    """Vodafone at a pound: IBKR's mark of 100 may be pence, and the stored close is in pounds."""
+    vodafone = 140148322
+    await bought(rig, vodafone, "20", "1", mode=PAPER)
+    rig.broker.positions[vodafone] = (D(20), "GBP")
+    rig.broker.cash["GBP"] = (D(0), D("1.25"))
+    rig.broker.quotes.pop(vodafone, None)
+    rig.broker.marks[vodafone] = D(100)
+    view = await read(rig)
+    assert isinstance(view, CapitalView)
+    assert (view.apart, view.aged) == ("a held position has no price: VOD", ())
+    await rig.store(store_close, vodafone, 1.0, NOW.date())
+    view = await read(rig)
+    assert isinstance(view, CapitalView)
+    assert view.holdings[0].value == D(25)
+
+
 async def test_a_stored_close_in_a_currency_without_a_rate_values_nothing(rig: Any) -> None:
     await bought(rig, IWDA, "1", "146", mode=SHADOW)
     await rig.store(store_close, IWDA, 146.5, NOW.date())

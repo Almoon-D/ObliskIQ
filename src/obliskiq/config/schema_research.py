@@ -61,11 +61,19 @@ class EcbVendor(FrozenModel):
     bias_notes: Notes
 
 
+class YahooFraction(FrozenModel):
+    """A unit Yahoo quotes some listings in: ``per_unit`` of it make one of ``currency``."""
+
+    currency: CurrencyCode
+    per_unit: Annotated[int, Field(gt=1)]
+
+
 class YahooVendor(FrozenModel):
     bias_notes: Notes
     universe_start: date
     suffixes: dict[NonEmptyText, Annotated[str, Field(pattern=r"^(\.[A-Z]{1,3})?$")]]
     digits: dict[NonEmptyText, PositiveInt]
+    fractions: dict[NonEmptyText, YahooFraction]
 
 
 class MsciVendor(FrozenModel):

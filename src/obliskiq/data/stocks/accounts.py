@@ -97,7 +97,9 @@ class AbroadCollector:
         await self._lots(collection, now, dry_run=dry_run, force=force)
         abroad = await self._worker.run(shares_abroad, self._settings, as_of=now.date())
         named = await self._worker.run(receipts, self._settings, as_of=now.date())
-        companies = set(abroad) | {line.accounts for line in named.values() if line.sector}
+        # A line elsewhere is read on its company's accounts, at home.
+        companies = set(abroad) - set(named)
+        companies |= {line.accounts for line in named.values() if line.sector}
         attempted = await self._worker.run(source_repo.target_attempts, SOURCE, TARGET_PREFIX)
         fresh = now - timedelta(days=self._config.refresh_days)
         due = [s for s in sorted(companies) if s not in attempted or attempted[s] <= fresh]
@@ -153,9 +155,9 @@ class AbroadCollector:
                 continue
             target = f"{LOTS_PREFIX}{exchange}"
             try:
-                content = await self._download(config.url)
+                contents = [await self._download(url) for url in config.urls]
                 found = await asyncio.to_thread(
-                    parse_lots, content, config, exchange=exchange, known_at=now
+                    parse_lots, contents, config, exchange=exchange, known_at=now
                 )
             except DataSourceError as exc:
                 collection.failed(target, failure_text(exc))

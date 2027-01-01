@@ -130,6 +130,7 @@ from .fx import ConversionLeg, conversion_leg
 from .instruments import InstrumentDirectory, prohibited_reasons
 from .killswitch import CONVERSION_SEC_TYPE, KillSwitch
 from .modes import Modes, crosses_modes, write_refusal
+from .pricing import unconfirmed_fraction
 from .quotes import QuotePolicy
 from .state import BROKER_STATES
 
@@ -174,6 +175,7 @@ class Reason(StrEnum):
     INSTRUMENT_HALTED = "instrument_halted"
     COLLAR = "collar"
     PRICE_CAP = "price_cap"
+    PRICE_UNIT = "price_unit"
     PROTECTIVE_SPEC = "protective_spec"
     HOLDING_UNMANAGED = "holding_unmanaged"
     HOLDING_UNASSIGNED = "holding_unassigned"
@@ -277,6 +279,28 @@ class _Found:
         if self.instrument is None:  # pragma: no cover - stage 1 refuses an unknown instrument
             raise ObliskError("the instrument was not described")
         return self.instrument
+
+
+def _unit_mismatch(
+    fraction: int | None, whatif: WhatIf, notional: Decimal, currency: str
+) -> str | None:
+    """Why IBKR's preview of an order in a ``currency`` it quotes some shares of in 1/``fraction``
+    says the bot's prices are in the wrong unit: the value it gives the order is nearer to
+    ``notional`` times or over ``fraction`` than to ``notional`` itself. The broker's own sum,
+    which shares nothing with the conversion it checks. VERIFY-LIVE(the whatif's amount for a share
+    in pence)."""
+    if fraction is None:
+        return None
+    value = whatif.cost if whatif.amount is None else whatif.amount
+    if value is None or value <= 0 or notional <= 0:
+        return f"IBKR's preview gives no value to check its unit by ({value})"
+    halfway = Decimal(fraction).sqrt()
+    if notional / halfway < value < notional * halfway:
+        return None
+    return (
+        f"IBKR values the order at {value} {currency} and the bot at {notional}: its price is in "
+        "another unit than the bot takes it for"
+    )
 
 
 def _notional(terms: OrderTerms, multiplier: Decimal) -> Decimal:
@@ -813,6 +837,12 @@ class PretradeGate:
         quote = found.quote
         if quote is not None and quote.halted:
             found.fail(Reason.INSTRUMENT_HALTED, f"IBKR reports {instrument.symbol} halted")
+        if quote is not None and request.effect is RiskEffect.ADDS and not request.owner_test:
+            waits = unconfirmed_fraction(
+                self._settings, instrument, quote.magnifier, request.intent.mode
+            )
+            if waits is not None:
+                found.fail(Reason.PRICE_UNIT, waits)
         evidence = None if quote is None else quote.evidence
         underlying = None if found.underlying_quote is None else found.underlying_quote.evidence
         check = self._quotes.check(
@@ -1160,6 +1190,10 @@ class PretradeGate:
                 Reason.WHATIF_REFUSED,
                 f"the whatif's cost is in {whatif.currency}, the order's currency is {currency}",
             )
+        fraction = self._settings.ibkr.price_units.fractions.get(currency)
+        unit = _unit_mismatch(fraction, whatif, notional, currency)
+        if unit is not None:
+            fail(Reason.PRICE_UNIT, unit)
         notional_base = None if rate is None else notional * rate
         if line is None or rate is None or failures or cost is None:
             return failures, notional_base

@@ -292,6 +292,11 @@ class HistoryConfig(FrozenModel):
         return self
 
 
+class PriceUnitsConfig(FrozenModel):
+    fractions: dict[CurrencyCode, Annotated[int, Field(gt=1)]]
+    bars_probe_days: PositiveInt
+
+
 class TradingScheduleConfig(FrozenModel):
     skip_venues: list[Mic]
     missing_weekday_is_closed: bool
@@ -396,6 +401,7 @@ class IbkrConfig(FrozenModel):
     marketdata: MarketDataConfig
     portfolio: PortfolioConfig
     secdef: SecdefConfig
+    price_units: PriceUnitsConfig
     history: HistoryConfig
     trading_schedule: TradingScheduleConfig
     gateway: GatewayConfig

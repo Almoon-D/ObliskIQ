@@ -5,8 +5,9 @@ They are the equity lines of the newest holdings files of the universe's funds
 under the symbol Yahoo gives it (``7203.T``). A line whose sector, country, currency or venue is not
 mapped is left out, and so is one in a currency the bot cannot pay in (not the base, nor in a pair
 of ``execution.currency``) and, on an exchange where each share has its own board lot
-(``stocks.lots``; DECISIONS D244), one whose lot is not held. Nothing here reaches the network or
-the broker.
+(``stocks.lots``; DECISIONS D244), one whose lot is not held. With them come the lines in Europe of
+companies whose home share the bot cannot buy (``stocks.receipts``; DECISIONS D250), by the sector
+the files give the company. Nothing here reaches the network or the broker.
 
 SPDX-License-Identifier: AGPL-3.0-or-later
 """
@@ -21,6 +22,7 @@ from ...store import stocks as stocks_repo
 from ...store import universe as universe_repo
 from ...store.db import Store
 from ...util.yahoo import yahoo_symbol
+from .receipts import receipts
 
 
 def normalised_name(name: str, noise: Iterable[str]) -> str:
@@ -68,5 +70,19 @@ def shares_abroad(store: Store, settings: ObliskConfig, *, as_of: date) -> dict[
                 lot=None if lot is None else lot.lot,
                 isin=None if lot is None else lot.isin,
             ),
+        )
+    for symbol, away in receipts(store, settings, as_of=as_of).items():
+        if away.listed is None or away.sector is None or away.quoted not in payable:
+            continue
+        found[symbol] = StockAbroad(
+            symbol=symbol,
+            ticker=away.listed.symbol,
+            exchange=away.listed.exchange,
+            venue=settings.ibkr_exchanges[away.listed.exchange].venue,
+            currency=away.quoted,
+            name=away.listed.name,
+            company=away.accounts,
+            sector=away.sector,
+            country=away.country,
         )
     return found

@@ -11,8 +11,10 @@ import httpx
 import pytest
 import respx
 
+from obliskiq.ibkr.client import MarketData
 from obliskiq.ibkr.errors import NoDataPermanentError
 from obliskiq.ibkr.history import HistoryReader, start_time
+from obliskiq.ibkr.units import PriceUnits
 
 BASE = "https://gw.test/v1/api"
 HISTORY = f"{BASE}/iserver/marketdata/history"
@@ -68,10 +70,15 @@ class HistoryRoute:
 
 @pytest.fixture
 def reader(make_session, shipped_settings):
+    session, ibkr = make_session(), shipped_settings.ibkr
+    units = PriceUnits(session, ibkr)
+    units.know_whole([CONID])
     return HistoryReader(
-        make_session(),
-        shipped_settings.ibkr,
+        session,
+        ibkr,
         calendar_days_per_year=shipped_settings.numerics.bsm.day_count_basis,
+        units=units,
+        marketdata=MarketData(session, ibkr, units),
     )
 
 

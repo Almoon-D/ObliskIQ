@@ -74,7 +74,7 @@ up to 1.8 times the fifth the exam reads. So on the exam's scale: an upper bound
 cannot reach the bar, and the owner is told so in those words; an estimate of 4 % or more says it can. In
 between it is open. A pass at θ alone makes the account grow by about 14 to 24 % a year.
 
-**Not now:** new markets (until "go on"), new kinds of product, paid data, more AI roles, another
+**Not now:** new kinds of product, paid data, more AI roles, another
 review of the plan before the first verdict. The mandate is not widened (D186).
 
 **The 50 % bar, as the evidence stands.** It is read over three years (D193). The reserve
@@ -159,6 +159,24 @@ Session 4c (D61). Entries before Session 13 are in `docs/archive/ROADMAP_LOG.md`
 | Would paid or free data let the Hunter run? | No. The constraint is the effect the literature supports, not the data; no free source keeps the history of delisted names in the US, Japan, the UK or Germany (the SEC's fails-to-deliver files give some closes of the US ones, D235), and a survivor-only test is never run. Free data is used forward only, as an untested screen for the thesis book | D180, `docs/knowledge/research-sources.md` |
 
 ## Session log
+
+### London, Tel Aviv, Singapore, the Nordics, Brussels, Lisbon and Vienna (2027-01-01, v1.36.0)
+
+- **Asked by the owner:** build what is missing rather than wait until Monday; the strategy is global.
+- **Landed (D250):** the bot reads and orders in pounds and shekels what IBKR quotes in pence and agorot. Stockholm,
+  Copenhagen, Oslo, Brussels, Lisbon and Vienna with their hours, commission, taxes and currency pairs. Singapore in the lots
+  its exchange states. SK hynix in Frankfurt and Samsung in London, as lines of their companies like New York's: SK hynix
+  costs 1.26 % to buy and sell there and 14.3 % in New York.
+- **Run on real data from the cloud:** 588 more shares ranked: London 191, Stockholm 127, Tel Aviv 87, Singapore 52, Oslo 44,
+  Copenhagen 30, Brussels 29, Vienna 15, Lisbon 13. The closes lie within 15 % of BlackRock's own prices, and Singapore's
+  equal its exchange's. The SEC's N-PORT set (D248) states the ISIN of 521 of the 536 outside Singapore, whose exchange
+  gives them, and of both lines in Europe.
+- **Found at IBKR:** it sells no share in Helsinki or Dublin, so no permission opens them; Oslo only by `OMXNO`.
+- **Limits:** on paper and with real money nothing in pence or agorot is bought until its round trip squares and the
+  owner writes its currency in `execution.pricing.confirmed_fractions`. The krona and the Danish krone have not been seen to
+  fill both ways. Banks are not ranked, as elsewhere.
+- **Deferred (Follow-ups):** New Zealand, four London shares quoted in dollars or euros.
+- **VERIFY-LIVE:** the eight round trips, Frankfurt's floor, a lot in Singapore, the two pairs, and the unit IBKR uses in four answers.
 
 ### The live tax record before real money (2027-01-01, v1.35.0)
 
@@ -1427,7 +1445,12 @@ settles it.
 | Which plan (fixed or tiered) IBKR has the live account on, and whether it converts by itself what a buy lacks (AutoFX): the account is a cash account (the owner, 2026-12-28), where IBKR's documents say it does (`VERIFY-LIVE(whether IBKR converts by itself in the live account)`, D216, D238) | 36 | the owner's word or IBKR's connector signed in again, before live-small |
 | A purchase abroad on paper by the bot itself, in yen or Swiss francs: one conversion, its commission in the pair's quote currency, the board lot, the venue's commission as `costs.yaml` has it, and what is left coming home (`VERIFY-LIVE(commissions outside Europe and the US)`, D238) | 2026-12-28 | the first idea outside the euro and the dollar |
 | Hong Kong and the lines in New York on paper (D244): `sources run fred`, `stocks_abroad` and `stock_bars`, then `universe lines` with a cost in every row; a purchase in Hong Kong in whole lots that fills, its lot equal to the rules' `sizeIncrement`, its stamp duty in the commission or apart; `PBR-A` resolved as `PBR A` (`VERIFY-LIVE(a purchase by the lot in Hong Kong)`, `VERIFY-LIVE(IBKR's name for a share class)`) | 2027-01-01 | the laptop test of 4 January; the first ideas of each kind |
-| The shares abroad on the machine: `sources run stocks_abroad` three times and then `stock_bars` until the sheet's line names how many it ranked in each currency; and that a fund's ticker is IBKR's symbol on each exchange (`VERIFY-LIVE(holdings ticker to IBKR symbol per venue)`, D241) | 2026-12-28 | the first runs with v1.29.0; the first ideas abroad that IBKR resolves |
+| One share bought and sold back on paper in each market of D250, `preflight --round-trip` with 140148322 (VOD), 160213127 (TEVA), 917845 (ERIC.B), 652806383 (NOVO.B), 251259604 (ABI), 12600162 (EDP), 3306504 (OMV) and 12492456 (EQNR): the price, the cash and the commission as `costs.yaml` has it (`VERIFY-LIVE(a round trip of each)`, `VERIFY-LIVE(a round trip in pence and one in agorot)`). When London's and Tel Aviv's square, GBP and ILS go in `execution.pricing.confirmed_fractions` | 2027-01-01 | the laptop test of 4 January |
+| The unit IBKR gives for VOD and TEVA on the Client Portal route in the whatif's `amount`, the daily bars, a position's `mktPrice` and `mktValue` (until then such a holding without a quote is valued at its last stored close, never at IBKR's mark), and a dividend (`VERIFY-LIVE(the whatif's amount for a share in pence)`, `VERIFY-LIVE(the unit of London's and Tel Aviv's bars on this route)`, `VERIFY-LIVE(the unit of a position's mark)`, D250) | 2027-01-01 | the same test; the first dividend |
+| A purchase in Oslo by SMART; if it is refused, by `OMXNO`, and the words of the refusal: only if they name a permission does the owner switch on Norway under the stock trading permissions (`VERIFY-LIVE(a purchase in Oslo by SMART)`, D250) | 2027-01-01 | the same test |
+| A purchase of SK hynix in Frankfurt (`HY9H`, 517397504, FWB, about EUR 800 the unit): that it resolves, has a quote and fills by SMART within Xetra's hours, and its commission (`VERIFY-LIVE(a purchase on Frankfurt's floor)`, D250) | 2027-01-01 | the same test, or the first idea on it |
+| EUR.SEK and EUR.DKK both ways at EUR 1,000 with a wait of several minutes (`VERIFY-LIVE(EUR.SEK and EUR.DKK at 1,000 euros)`, D250); if neither fills on paper, the live account's first conversion tells | 2027-01-01 | the same test |
+| The shares abroad on the machine: `sources run stocks_abroad` five times and then `stock_bars` until the sheet's line names how many it ranked in each currency; and that a fund's ticker is IBKR's symbol on each exchange (`VERIFY-LIVE(holdings ticker to IBKR symbol per venue)`, D241) | 2026-12-28 | the first runs with v1.29.0; the first ideas abroad that IBKR resolves |
 | No protective stop on the machine is one IBKR never got: with v1.20.1 the first cycles send no "Protección repuesta" message, or send it once and the stop shows at IBKR (D223) | 2026-12-24 | the first hour after the update of 28 December |
 | `tax rebuild` on the machine's store gives the figures of the session log (gains of 2026 about -5.98, the FCX lot of 1 December back, no `CCY:USD` lot), and trades placed by hand afterwards send no message (D222) | 2026-12-24 | the owner's word after the paper market test ends on 29 December |
 | VAGT and IUST resolve on IBIS2 in EUR through `/iserver/secdef/search`; IBKR's connector does not list these lines (D215) | 39 | `universe pin VAGT` and `universe pin IUST` on the machine |
@@ -1441,13 +1464,13 @@ settles it.
 | A thesis's option on paper: the chain's contract id orders, its quote is real-time for the option and its underlying, its rules give a tick, and the entry and the exit fill (`decision/thesis_options.py`) | 29 | the first paper cycle with an option idea |
 | IBKR exchange codes → venues (38 codes in `ibkr_exchanges`; Sessions 8 and 9 pinned 57 universe conids with their listing exchanges through the owner's IBKR connector [MCP ✓ 2026-10-22]; the ten codes Session 8 added and Session 9's `IBIS2` are unverified on CP) | 2 | the collectors' live round |
 | Venue phase windows: pre-market, auctions and post-market per venue (pulse values, unmeasured) | 2 | T1 or the first command list after it |
-| SGX mid-day break hours (the XSES lunch override; the library skips the break) | 2 | T1 or the first command list after it |
+| A purchase in Singapore in the share's own lot fills, its lot equal to the rules' `sizeIncrement`, and the bot's EUR.SGD conversion before it (`VERIFY-LIVE(a purchase by the lot in Singapore)`, D250). On 24 December 100 units of D05 were bought and sold there outside the bot | 2027-01-01 | the first idea there |
 | B3 regular close follows New York daylight saving time (the BVMF seasonal close) | 2 | T1 or the first command list after it |
 | XEUR session hours versus single-stock option hours (options use `common_windows`) | 2 | T1 or the first command list after it |
 | IBKR's trading-schedule format as a `ScheduleSource` (regular hours only are compared) | 2 | T1 or the first command list after it |
 | Order window 30 min after the open and 15 before the close | 2 | the first paper fills through TCA (built in 18) |
 | Holiday lists for XSHE, XNSE, CHIA, XSPX (blocked until sourced; XNSE holds data only) | 2 | 19a |
-| Precomputed calendars end 2026-12-31 for XSHG, XBOM, XSES (`Calendars.coverage()`); the universe holds data only there (510300 on XSHG), collected in New York's job past that date (D96, D116) | 2 | 19a (a tradable candidate there) |
+| Precomputed calendars end 2027-12-31 for XSHG, XBOM, XSES (`Calendars.coverage()`); the universe holds data only there (510300 on XSHG), collected in New York's job past that date (D96, D116) | 2 | 19a (a tradable candidate there) |
 | 6509's qualifiers `i` and `v` (FCX `RivB` on the paper session, 2026-11-30) decoded by their first letter as real time; their meaning in IBKR's table (`VERIFY-LIVE(6509 qualifiers i and v)`) | 1.8.1 | the execution test (part B) |
 | TOPIX pinned to IBKR's `TOPX` (17951297) without a contract-info read: its currency JPY and listing OSE.JPN | 1.8.1 | the next collection on the machine |
 | IBKR market-data flag spellings: `FROZEN_DELAYED` → `frozen`, an unlisted or negated flag → NULL with the raw flag kept (CP's 6509 letter codes are decoded by `ibkr/decode.py`; MCP spellings unchanged) | 2 | T1 or the first command list after it |
@@ -1559,6 +1582,16 @@ settles it.
   report. Which macro date would count for which fund is a rule of its own, to be settled with the options' forward record.
 - **An idea of the analyst on a share of Asia** waits for the next day's Asian cycle, which starts before the night's data
   is in. A second, earlier run would spend the free plan's calls twice.
+- **Markets the stock screen leaves out** (D241, D250): New Zealand, 13 shares of the funds, needs a commission, which
+  IBKR's page does not give. IBKR sells no share in Helsinki or Dublin. Singapore's two largest trusts, which the iShares
+  files call by another ticker than the exchange (`CICT`, `CLAR`).
+- **Shares of London quoted in dollars or euros** (D250): Compass, IHG, Metlen and Baltic Classifieds. The screen scores a
+  name among those of its own currency, and two are no field: they need scoring by market instead.
+- **Irish companies in London** (DCC, Grafton, Greencore) are filed under the United Kingdom in the iShares files, so the
+  gate counts 0.5 % of stamp duty where 1 % is owed. The first letters of the ISIN tell, once a share carries it.
+- **The research store keeps London and Tel Aviv in Yahoo's hundredths** under the currency's name
+  (`research data load-universe`): returns are right, levels are not. Nothing reads the levels.
+
 - **Markets the stock screen leaves out** (D241): London and Tel Aviv wait for the entry on pence below. Brussels, Lisbon, Vienna, Dublin, Stockholm, Copenhagen, Oslo, Helsinki, Singapore and New Zealand
   have no venue in `venues.yaml`; the krona, Danish krone and Norwegian krone no conversion pair either.
 - **With real money, a reserve bought in the last two months and below its cost cannot pay for an idea** (D196, D248):
@@ -1569,14 +1602,9 @@ settles it.
 - **The iShares UK site** refuses every holdings file, on the machine and from the cloud (400, "Unknown site: uk"). ISF,
   the eleven STOXX Europe 600 sector funds and IBGM still name it, are asked on every run and leave it `partial`; no
   cell of the grid needs them. If it stays so, find them another source or stop asking.
-- **Shares quoted in pence and agorot** (London, Tel Aviv; D238): the order's limit and its status go in a hundredth
-  of the currency, trades and cash in the whole one. To build: one place that turns the quote into the currency
-  and the limit back, with both read from IBKR's `priceMagnifier`, and a paper round trip in each.
 - **Seoul, Taipei and São Paulo at home** (D244): only by IBKR's own conversion, which a live cash account does and
   paper does not. To look at just before real money, for what New York lacks (Samsung, Hyundai, MediaTek, WEG) or sells
   dear; they need their commission, tax and custody rows, and won left by a sale need an order on USD.KRW.
-- **Companies cheaper in Europe than in New York** (D244): SK hynix in Frankfurt (`HY9H`, FWB, in euros) and Samsung in
-  London (`SMSN`, LSEIOB1, in dollars) trade at the Seoul price. To build: both venues, and a quote for them.
 - **The yuan:** EUR.CNH never filled on paper. Shanghai's shares are declared in CNY and settle in CNH, which is to be
   settled first. Stock Connect also bars a sale on the day of the purchase, so an entry's stop rests a day later.
 - **Ratios of the lines in New York** (`stocks.receipts`) are kept by hand. The N-PORT reports (`stock_isins`) name both lines
@@ -1644,7 +1672,6 @@ settles it.
   migration and an owner-facing choice.
 - **What a test costs the book (D220):** the shares the owner's round trips buy and sell count in it: about
   EUR 12 of commissions on 2026-12-07.
-- **Prices in pence (D230):** a London line quoted in pence would be read as pounds (none is pinned).
 - **Retired sessions (D212):** a line below that names Session 15, 16, 24 or 26 waits for nothing;
   it is read only if a new hypothesis brings that work back.
 - **The sale's spread (D224):** the gate prices the sale with the spread read at the purchase, and one
@@ -1757,9 +1784,8 @@ settles it.
     since Session 20; it deprecates finite-field DH, the tests filter the warning, and the pin
     stays below 51. The exchange is already `pow`.
   - Every venue of a tradable candidate or option underlying is covered through
-    `calendars.horizon_years` (a test); XSHG holds data only (510300), and past 2026-12-31 its
-    collection folds into New York's job. A tradable candidate on XSHG, XBOM or XSES needs a
-    calendar first.
+    `calendars.horizon_years` (a test); XSHG holds data only (510300). XSHG, XBOM and XSES end on
+    2027-12-31: raise `exchange-calendars` in December 2027, or Singapore reads as shut from January.
   - The Gateway's Java list, and 2027-07-01 at the latest: Java 21 and 25 each passed one day
     (2026-10-21); a second day of side runs adds them, newest first (D96). Temurin builds Java 11 to
     at least October 2027.

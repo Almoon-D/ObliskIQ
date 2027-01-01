@@ -131,6 +131,8 @@ class Quote(IbkrModel):
     delay_seconds: int | None
     delay_basis: DelayBasis | None
     updated_at: UtcDatetime | None
+    #: What the prices IBKR sent were divided by to be in the contract's currency (``units.py``).
+    price_magnifier: int = 1
 
     @property
     def mid(self) -> float | None:
@@ -240,6 +242,8 @@ class ContractRules(IbkrModel):
     algo_eligible: bool | None
     size_increment: float | None
     increment_rules: tuple[IncrementRule, ...]
+    #: How many of IBKR's quoted units make one of the currency; ``None`` when it states none, 0
+    #: when what it states is no number.
     price_magnifier: int | None
     cash_currency: CurrencyCode | None
     error: str | None

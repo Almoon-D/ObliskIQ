@@ -73,6 +73,7 @@ class MarketCollector:
         self._now = now
         pacer = Pacer(settings.collectors, sleep)
         secdef, marketdata = client.secdef, client.marketdata
+        self._units = client.price_units
         self.universe = UniverseSync(settings, secdef=secdef, worker=worker, pacer=pacer, now=now)
         self.backfill = Backfill(
             settings,
@@ -116,7 +117,10 @@ class MarketCollector:
             (i for i in standing if InstrumentRole.TRADABLE_CANDIDATE in i.roles),
             (t.conid for t in declared_targets(self._settings)),
         )
-        return [t for t in [*declared, *candidates] if venues is None or t.venue in venues]
+        found = [t for t in [*declared, *candidates] if venues is None or t.venue in venues]
+        for target in found:
+            self._units.know(target.conid, target.currency)
+        return found
 
     def roots(self, venues: Venues[str] | None) -> list[RootTarget]:
         return [r for r in root_targets(self._settings) if venues is None or r.venue in venues]

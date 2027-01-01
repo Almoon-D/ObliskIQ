@@ -26,6 +26,7 @@ from obliskiq.ibkr.errors import AccountGuardError, DecodeError
 from obliskiq.ibkr.guard import AccountGuard
 from obliskiq.ibkr.models import Account, ContractMatch
 from obliskiq.ibkr.session import BrokerSession
+from obliskiq.ibkr.units import PriceUnits
 
 BASE = "https://gw.test/v1/api"
 API_PREFIX = "/v1/api/"
@@ -57,6 +58,11 @@ def with_section(ibkr: Any, section: str, **values: Any) -> Any:
     return ibkr.model_copy(update={section: getattr(ibkr, section).model_copy(update=values)})
 
 
+#: The contracts of the quote and bar tests, quoted in their own currency (``test_price_units.py``
+#: covers the others).
+WHOLE_UNIT = (1, 2, 265598, 416843, 30314144)
+
+
 @pytest.fixture
 def guard() -> AccountGuard:
     return AccountGuard(account_id=ACCOUNT, profile="paper", paper_prefixes=("DU",))
@@ -72,6 +78,7 @@ def client(session, shipped_settings, guard) -> IbkrClient:
     """A client whose guard has passed against a listing that holds the configured account."""
     built = IbkrClient(session, shipped_settings, guard)
     built.run_guard([Account(account_id=ACCOUNT, currency="EUR", account_type="DEMO")])
+    built.price_units.know_whole(WHOLE_UNIT)
     return built
 
 
@@ -80,7 +87,10 @@ def secdef_with(make_session, ibkr: Any) -> Secdef:
 
 
 def marketdata_with(make_session, ibkr: Any) -> MarketData:
-    return MarketData(make_session(ibkr=ibkr), ibkr)
+    session = make_session(ibkr=ibkr)
+    units = PriceUnits(session, ibkr)
+    units.know_whole(WHOLE_UNIT)
+    return MarketData(session, ibkr, units)
 
 
 # ── /iserver/secdef/search and the resolution rules ──

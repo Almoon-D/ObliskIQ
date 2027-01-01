@@ -6,19 +6,23 @@ and exposes the groups:
 * ``portfolio`` — accounts, paginated positions, the ledger (NAV in base currency only, cash per
   currency);
 * ``marketdata`` — snapshots with the settle loop, decoded with declared units and plausibility
-  guards, availability as realtime | delayed | frozen | none plus delay;
+  guards, in the contract's currency, availability as realtime | delayed | frozen | none plus
+  delay;
 * ``history`` — :class:`~obliskiq.ibkr.history.HistoryReader`;
 * ``secdef`` — search (JSON body, exact ticker, declared-venue tie-break), contract info,
   strikes, option contracts, futures ladder (data only), bond issuers and filters, funds;
 * ``contracts`` — trading rules, algos and the trading schedule;
 * ``scanner`` — parameters and runs.
 
+``price_units`` (:mod:`~obliskiq.ibkr.units`) is where quotes, bars, price increments and order
+limits change between the unit IBKR quotes in and the currency.
+
 Every method is a read; nothing here places, modifies or confirms an order.
 
 SPDX-License-Identifier: AGPL-3.0-or-later
 """
 
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from typing import Any
 
 from ..config.schema import ObliskConfig
@@ -35,7 +39,6 @@ from .decode import (
     decode_ledger,
     decode_positions,
     decode_quote,
-    decode_rules,
     decode_scanner_params,
     decode_scanner_run,
     decode_search,
@@ -65,6 +68,7 @@ from .models import (
     TradingSchedule,
 )
 from .session import AuthStatus, BrokerSession
+from .units import PriceUnits
 
 log = get_logger("ibkr.client")
 
@@ -74,7 +78,6 @@ STRIKES_PATH = "iserver/secdef/strikes"
 SECDEF_INFO_PATH = "iserver/secdef/info"
 BOND_FILTERS_PATH = "iserver/secdef/bond-filters"
 FUTURES_PATH = "trsrv/futures"
-RULES_PATH = "iserver/contract/rules"
 SCHEDULE_PATH = "contract/trading-schedule"
 SCANNER_PARAMS_PATH = "iserver/scanner/params"
 SCANNER_RUN_PATH = "iserver/scanner/run"
@@ -149,9 +152,10 @@ class Portfolio:
 class MarketData:
     """``/iserver/marketdata/snapshot`` with priming, settling and decoding."""
 
-    def __init__(self, session: BrokerSession, ibkr: IbkrConfig) -> None:
+    def __init__(self, session: BrokerSession, ibkr: IbkrConfig, units: PriceUnits) -> None:
         self._session = session
         self._ibkr = ibkr
+        self._units = units
         self._fields = field_map(ibkr.marketdata.snapshot_fields)
         self._underlying_fields = field_map(ibkr.marketdata.underlying_snapshot_fields)
 
@@ -215,12 +219,18 @@ class MarketData:
         return collected
 
     async def snapshot(
-        self, conids: Sequence[int], *, underlying: bool = False
+        self,
+        conids: Sequence[int],
+        *,
+        underlying: bool = False,
+        as_quoted: Collection[int] = (),
     ) -> dict[int, Quote]:
-        """Decoded quotes for ``conids`` with the option (or underlying) field set."""
+        """Decoded quotes for ``conids`` with the option (or underlying) field set, in each
+        contract's currency; those of ``as_quoted``, as IBKR sends them."""
         fields = self.fields(underlying=underlying)
         rows = await self.raw_snapshot(conids, list(fields.values()))
-        return {conid: decode_quote(conid, row, fields, self._ibkr) for conid, row in rows.items()}
+        quotes = {c: decode_quote(c, row, fields, self._ibkr) for c, row in rows.items()}
+        return await self._units.quotes(quotes, as_quoted=as_quoted)
 
 
 class Secdef:
@@ -356,17 +366,15 @@ class Secdef:
 class Contracts:
     """Trading rules, algos and the trading schedule of one contract."""
 
-    def __init__(self, session: BrokerSession) -> None:
+    def __init__(self, session: BrokerSession, units: PriceUnits) -> None:
         self._session = session
+        self._units = units
 
     async def rules(
         self, conid: int, *, exchange: str | None = None, is_buy: bool = True
     ) -> ContractRules:
-        body: dict[str, Any] = {"conid": int(conid), "isBuy": is_buy}
-        if exchange:
-            body["exchange"] = exchange
-        answer = await self._session.request("POST", RULES_PATH, json_body=body)
-        return decode_rules(int(conid), is_buy, answer)
+        """What an order on the contract may look like, its price increments in the currency."""
+        return await self._units.rules(conid, exchange=exchange, is_buy=is_buy)
 
     async def algos(self, conid: int) -> tuple[Algo, ...]:
         body = await self._session.request(
@@ -425,12 +433,21 @@ class IbkrClient:
         self.guard = guard
         session.add_known_ids([guard.account_id])
         self._portfolio = Portfolio(session, ibkr, guard.account_id, settings.account.base_currency)
-        self._marketdata = MarketData(session, ibkr)
+        self.price_units = PriceUnits(session, ibkr)
+        for declared in settings.universe.instruments:
+            if declared.conid is not None:
+                self.price_units.know(declared.conid, declared.currency)
+        self.price_units.know_whole([pair.conid for pair in settings.execution.currency.pairs])
+        self._marketdata = MarketData(session, ibkr, self.price_units)
         self._history = HistoryReader(
-            session, ibkr, calendar_days_per_year=settings.numerics.bsm.day_count_basis
+            session,
+            ibkr,
+            calendar_days_per_year=settings.numerics.bsm.day_count_basis,
+            units=self.price_units,
+            marketdata=self._marketdata,
         )
         self._secdef = Secdef(session, ibkr)
-        self._contracts = Contracts(session)
+        self._contracts = Contracts(session, self.price_units)
         self._scanner = Scanner(session)
         self._guarded = False
 

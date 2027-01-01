@@ -427,14 +427,18 @@ uv run obliskiq sources health      # the five of them
   each read catching up every session since the last.
 - **Shares abroad** (DECISIONS D241). `stocks_abroad` downloads the iShares funds' holdings files
   once a week and reads Yahoo's annual accounts of 600 names a run, two runs a day: the first pass
-  takes three runs, and each name is read again a month later. The markets are
+  takes five runs, and each name is read again a month later. The markets are
   `stocks.abroad.exchanges`. The sheet says how many names of each currency it ranked. An idea of
-  yours names one by Yahoo's symbol: `idea add ... --stock 7203.T`. Its ISIN is found as a US one's is.
+  yours names one by Yahoo's symbol: `idea add ... --stock 7203.T`. Its ISIN is found as a US one's is; Hong Kong's
+  and Singapore's lists already give it.
+- **London and Tel Aviv** (DECISIONS D250) are quoted in pence and agorot. The bot shows and takes
+  every price in pounds and shekels, your `--entry-max` included. On paper and with real money it buys none
+  until a round trip there squared (section F, "Shares in pence").
 - **The ISINs** (DECISIONS D248). `stock_isins` downloads, once a quarter, what every fund registered
   with the SEC holds. A new quarter appears some weeks after it ends; until then a run finds nothing new.
 - **Korea, Taiwan, India, Brazil and China** (DECISIONS D244). `stocks_abroad` also reads Hong Kong's list of
-  lots once a week and the accounts of the companies with a line in New York; `sources run fred` reads the
-  Taiwan dollar. `uv run obliskiq universe lines TSM --usd 5000` prices each line of a company and says why a
+  lots (and Singapore's) once a week and the accounts of the companies with a line in New York; `sources run fred` reads the
+  Taiwan dollar. `uv run obliskiq universe lines TSM --usd 5000` prices each line of a company, those in Europe too, and says why a
   home share is not bought; without a name, a row for each. The ratios (`stocks.receipts`) are kept by hand:
   when one changes, the name leaves the screen until the ratio and `read_on` are written again.
 - **What it shows.** The digest's thesis book carries one line: names listed, names that left
@@ -853,6 +857,20 @@ Expect `Every step passed.` It needs a quote `execution.paper_quote_policy` acce
 on a fresh delayed one the sale's limit is the lowest the collar allows. Its intents carry the
 reason `round-trip test`. A sale that does not fill is cancelled and the unit stays held; sell it
 with the next run or in the portal.
+
+**Shares in pence.** Until the bot has bought and sold one there on paper, it asks IBKR to buy no share quoted in
+pence (London) or agorot (Tel Aviv). Run `--round-trip 140148322` (Vodafone, 9:30 to 17:15 Madrid) and
+`--round-trip 160213127` (Teva, about 9:30 to 16:00 Madrid, less on a Friday). Then compare each trade in the portal
+with the quote of that minute: one share of Vodafone costs about a pound, not 100 and not 0.01. If the price, the cash
+and the commission agree, write in `config/owner.yaml`, for the currency that passed:
+
+```yaml
+execution:
+  pricing:
+    confirmed_fractions: [GBP, ILS]
+```
+
+The step fails by itself, with nothing bought, when IBKR's preview values the order in another unit (`price_unit`).
 
 ## Session 9's capability probe (owner, on the machine)
 

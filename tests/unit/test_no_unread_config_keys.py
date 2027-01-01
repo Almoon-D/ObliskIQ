@@ -46,11 +46,13 @@ RUNTIME_KEYED = {
     "collectors.candidates.exchanges": "an issuer's exchange name -> an IBKR code, by the line's",
     "research.data.yahoo.suffixes": "IBKR exchange -> Yahoo suffix, by the listing's exchange",
     "research.data.yahoo.digits": "IBKR exchange -> Yahoo's code width, by the listing's",
+    "research.data.yahoo.fractions": "Yahoo's unit -> its currency, by the unit it answers",
     "core.roles": "role id -> its name and exposure series, by the exposure asked for",
     "core.environments": "environment -> its roles, read whole by the risk balance",
     "core.risk": "role -> volatility and every pair's correlation, read whole into the matrix",
     "core.variants": "variant name -> its strategy and constants, by the name core.variant gives",
     "fx_inflation.outlook.currencies": "currency -> its series, by the instrument's currency",
+    "ibkr.price_units.fractions": "currency -> its magnifier, by the contract's currency",
     "fx_inflation.valued": "currency -> its rate's series, by the currency valued",
     "numerics.implied_vol.solve.risk_free_series": (
         "currency -> discount-rate series, by the underlying's currency"

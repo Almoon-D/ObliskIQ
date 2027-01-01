@@ -71,18 +71,22 @@ def test_every_price_policy_builds_a_limit_capped_order_type() -> None:
         }
     )
     for order in (terms(), terms(side=OrderSide.SELL, stop="95", limit="94"), algo):
-        body = order_body(order, coid="c", account_id="DU1")
+        body = order_body(order, coid="c", account_id="DU1", magnifier=1)
         assert body["orderType"] in LIMIT_CAPPED_ORDER_TYPES
         assert "price" in body
-    stop = order_body(terms(side=OrderSide.SELL, stop="95", limit="94"), coid="c", account_id="DU1")
+    stop = order_body(
+        terms(side=OrderSide.SELL, stop="95", limit="94"), coid="c", account_id="DU1", magnifier=1
+    )
     assert (stop["orderType"], stop["price"], stop["auxPrice"]) == ("STOP_LIMIT", 94, 95)
-    capped = order_body(algo, coid="c", account_id="DU1")
+    capped = order_body(algo, coid="c", account_id="DU1", magnifier=1)
     assert capped["strategy"] == "Adaptive"
     assert capped["strategyParameters"] == {"adaptivePriority": "Patient"}
 
 
 def test_the_body_carries_the_coid_account_and_routing() -> None:
-    smart = order_body(terms(quantity="10.5", limit="100.25"), coid="abc", account_id="DU1")
+    smart = order_body(
+        terms(quantity="10.5", limit="100.25"), coid="abc", account_id="DU1", magnifier=1
+    )
     assert smart["cOID"] == "abc"
     assert smart["acctId"] == "DU1"
     assert smart["conid"] == CONID
@@ -90,13 +94,13 @@ def test_the_body_carries_the_coid_account_and_routing() -> None:
     assert smart["quantity"] == 10.5
     assert smart["price"] == 100.25
     assert smart["outsideRTH"] is False
-    routed = order_body(terms(venue="IBIS"), coid="abc", account_id="DU1")
+    routed = order_body(terms(venue="IBIS"), coid="abc", account_id="DU1", magnifier=1)
     assert routed["conidex"] == f"{CONID}@IBIS"
     assert "conid" not in routed
 
 
 def test_a_cash_quantity_uses_its_own_field() -> None:
-    cash = order_body(terms(cash="2000"), coid="c", account_id="DU1")
+    cash = order_body(terms(cash="2000"), coid="c", account_id="DU1", magnifier=1)
     assert cash["cashQty"] == 2000
     assert "quantity" not in cash
 
@@ -114,7 +118,7 @@ def test_a_conversion_is_an_ordinary_limit_order_that_never_takes_more_than_its_
 ) -> None:
     """IBKR refuses its own conversion flag without a reason (DECISIONS D237)."""
     order = terms(side=side, cash=cash, limit="1.16", conversion=True, conid=12087792)
-    assert order_body(order, coid="c", account_id="DU1") == {
+    assert order_body(order, coid="c", account_id="DU1", magnifier=1) == {
         "acctId": "DU1",
         "cOID": "c",
         "side": side.value,
@@ -131,7 +135,7 @@ def test_a_conversion_is_an_ordinary_limit_order_that_never_takes_more_than_its_
 def test_a_conversion_of_less_than_one_unit_has_no_body(side: OrderSide, cash: str) -> None:
     order = terms(side=side, cash=cash, limit="1.16", conversion=True, conid=12087792)
     with pytest.raises(ValueError, match="less than one unit"):
-        order_body(order, coid="c", account_id="DU1")
+        order_body(order, coid="c", account_id="DU1", magnifier=1)
 
 
 def test_the_coid_is_the_intent_id_or_a_deterministic_short_form() -> None:

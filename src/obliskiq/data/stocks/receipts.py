@@ -1,5 +1,6 @@
 """The lines in New York of companies from markets where the bot buys few or no home shares
-(``stocks.receipts``; DECISIONS D244): depositary receipts, and shares listed there alone.
+(``stocks.receipts``; DECISIONS D244): depositary receipts, and shares listed there alone. And the
+few lines in Europe of companies New York lacks or sells dear (D250).
 
 The configuration names each line's home share and how many of them one unit stands for; the newest
 holdings files of the universe's funds say its sector, under the home share's ticker or its own.
@@ -14,13 +15,14 @@ from datetime import date
 from decimal import Decimal
 
 from ...config.schema import ObliskConfig
+from ...config.schema_sources import EuropeanLineConfig, ReceiptConfig
 from ...store import universe as universe_repo
 from ...store.db import Store
 
 
 @dataclass(frozen=True, slots=True)
 class Receipt:
-    """One line in New York, by its SEC ticker."""
+    """One line, by its SEC ticker in New York or Yahoo's symbol in Europe."""
 
     ticker: str
     #: The company's country, and the currency its home share is quoted in.
@@ -31,6 +33,9 @@ class Receipt:
     shares: Decimal
     #: Why the bot does not buy the home share; ``None`` where it does.
     home_closed: str | None
+    #: The currency the line itself is quoted in, and where it is listed (``None``: New York).
+    quoted: str
+    listed: EuropeanLineConfig | None = None
     sector: str | None = None
 
     @property
@@ -46,10 +51,30 @@ def receipt(settings: ObliskConfig, ticker: str) -> Receipt | None:
     for country, market in settings.sources.stocks.receipts.countries.items():
         line = market.lines.get(name)
         if line is not None:
-            return Receipt(
-                name, country, market.currency, line.home, line.shares, market.home_closed
-            )
+            return _receipt(settings, name, country, line)
     return None
+
+
+def _receipt(
+    settings: ObliskConfig,
+    ticker: str,
+    country: str,
+    line: ReceiptConfig,
+    sector: str | None = None,
+) -> Receipt:
+    config = settings.sources.stocks.receipts
+    market, listed = config.countries[country], config.europe.get(ticker)
+    return Receipt(
+        ticker,
+        country,
+        market.currency,
+        line.home,
+        line.shares,
+        market.home_closed,
+        quoted=settings.sources.stocks.listings.currency if listed is None else listed.currency,
+        listed=listed,
+        sector=sector,
+    )
 
 
 def home_shares(settings: ObliskConfig, tickers: Iterable[str]) -> set[str]:
@@ -78,8 +103,5 @@ def receipts(store: Store, settings: ObliskConfig, *, as_of: date) -> dict[str, 
             sector = sectors[country].get(ticker) or next(
                 (held for name, held in sectors[country].items() if _is_ticker(name, code)), None
             )
-            closed = market.home_closed
-            found[ticker] = Receipt(
-                ticker, country, market.currency, line.home, line.shares, closed, sector
-            )
+            found[ticker] = _receipt(settings, ticker, country, line, sector)
     return found

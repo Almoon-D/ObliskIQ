@@ -186,7 +186,14 @@ collectors:
       Borsa Italiana: BVME
       Bolsa De Madrid: BM
       SIX Swiss Exchange: EBS
+      Nasdaq Omx Nordic: SFB
+      Omx Nordic Exchange Copenhagen A/S: CPH
+      Oslo Bors Asa: OSE
+      Nyse Euronext - Euronext Brussels: ENEXT.BE
+      Nyse Euronext - Euronext Lisbon: BVL
+      Wiener Boerse Ag: VSE
       Hong Kong Exchanges And Clearing Ltd: SEHK
+      Singapore Exchange: SGX
       Korea Exchange (Stock Market): KSE
       National Stock Exchange Of India: NSE
       Tel Aviv Stock Exchange: TASE

@@ -582,11 +582,11 @@ class FactSheetBuilder:
                 as_of,
                 MeasurementStatus.OK.value,
                 SCREEN,
-                f"companies of {', '.join(config.countries)} are named by their line in New York, "
-                "ranked among themselves and priced as paid there; one that costs at least "
-                f"{premium.counted_from:.0%} more than its home share is expected to lose "
-                f"{premium.fades:.0%} of that, which the gate counts. Ranked of listed, by home "
-                "currency: "
+                f"companies of {', '.join(config.countries)} are named by their line in New York "
+                "or Europe, ranked among themselves and priced as paid there; one that costs "
+                f"at least {premium.counted_from:.0%} more than its home share is expected to "
+                f"lose {premium.fades:.0%} of that, which the gate counts. Ranked of listed, by "
+                "home currency: "
                 + ", ".join(f"{c.currency} {c.ranked} of {c.listed}" for c in screen.receipts),
             )
         for line in screen.lines[: self._config.stock_screen_top]:
@@ -612,17 +612,18 @@ class FactSheetBuilder:
 
 
 def _industry(line: ScreenLine) -> str:
-    """What the screen's trend is of: a US name's SIC division, else its sector and currency, or
-    its sector and country for a line in New York."""
-    if line.currency == USD and line.country is not None:
-        return f"{line.division}, a company of {line.country}"
-    if line.currency == USD:
+    """What the screen's trend is of: a US name's SIC division, else its sector, with its country
+    for a line away from home and the currency where it is not the dollar."""
+    dollars = line.currency == USD
+    if dollars and line.country is None:
         return f"SIC division {line.division}"
-    return f"{line.division}, quoted in {line.currency}"
+    away = dollars or line.premium is not None
+    company = f", a company of {line.country}" if away else ""
+    return f"{line.division}{company}" + ("" if dollars else f", quoted in {line.currency}")
 
 
 def _premium(line: ScreenLine) -> str:
-    """What a line in New York costs against the home share."""
+    """What a line away from home costs against the home share."""
     if line.premium is None:
         return ""
     return f", {abs(line.premium):.1%} {'above' if line.premium >= 0 else 'below'} its home share"

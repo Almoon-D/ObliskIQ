@@ -143,8 +143,12 @@ class CapabilityProbe:
             if option is None:
                 return
             conid = option
-        bid = await self._quote(conid, report, key)
+        quoted = await self._quote(conid, report, key)
         rules = await self._client.contracts.rules(conid, is_buy=True)
+        # The snapshot above is raw, in the unit IBKR quotes in; the rules are in the currency.
+        bid = None
+        if quoted is not None:
+            bid = quoted / await self._client.price_units.magnifier(conid)
         report.add(
             key,
             "order types",
@@ -161,6 +165,7 @@ class CapabilityProbe:
         await self._preview(conid, bid, rules, report, key)
 
     async def _quote(self, conid: int, report: ProbeReport, key: str) -> Decimal | None:
+        """The bid as IBKR quotes it."""
         permission = self._config.permission_field_id
         ids = [*self._fields.values(), permission]
         row = (await self._client.marketdata.raw_snapshot([conid], ids)).get(conid, {})

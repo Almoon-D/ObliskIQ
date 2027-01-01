@@ -139,6 +139,7 @@ class ChainCollector:
         self._chain = settings.collectors.chain
         self._vol = settings.collectors.vol
         self._basis = settings.numerics.bsm.day_count_basis
+        self._fractions = settings.ibkr.price_units.fractions
         self._secdef = secdef
         self._marketdata = marketdata
         self._worker = worker
@@ -211,7 +212,12 @@ class ChainCollector:
                 f"{list(exchanges)}. Either the venue is wrong for this conid or the band "
                 "excluded every listed strike"
             )
-        option_quotes = await self._marketdata.snapshot([leg.info.conid for leg in legs])
+        conids = [leg.info.conid for leg in legs]
+        # Hundreds of contracts, each in the underlying's currency: asked for their unit only
+        # where IBKR quotes that currency in a fraction.
+        option_quotes = await self._marketdata.snapshot(
+            conids, as_quoted=() if target.currency in self._fractions else conids
+        )
         at = self._now()
         rows = [
             self._row(target, leg, option_quotes.get(leg.info.conid), sigma, exchange, session, at)

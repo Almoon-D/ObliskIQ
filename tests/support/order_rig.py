@@ -634,7 +634,8 @@ async def build_rig(
     )
     guard = AccountGuard(account_id=account, profile=profile, paper_prefixes=("DU",))  # type: ignore[arg-type]
     ledger = StoreClearanceLedger(worker, now=clock)
-    client = OrderClient(session, settings, guard, ledger, now=clock)
+    ibkr = IbkrClient(session, settings, guard)
+    client = OrderClient(session, settings, guard, ledger, units=ibkr.price_units, now=clock)
     book = IntentBook(worker, coid_max_length=settings.execution.orders.coid_max_length, now=clock)
     modes = Modes(worker, settings, profile=profile, now=clock)  # type: ignore[arg-type]
     kill = KillSwitch(data_dir, worker, settings, now=clock)
@@ -653,7 +654,6 @@ async def build_rig(
         alert=alerts.append,
         now=clock,
     )
-    ibkr = IbkrClient(session, settings, guard)
     if guard.profile == "paper" and account.startswith("DU"):
         await ibkr.start()
     reader = IbkrAccountReader(ibkr, client, settings, now=clock)

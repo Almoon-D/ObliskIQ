@@ -14,8 +14,20 @@ from order_rig import INSTRUMENTS, STOCK
 from obliskiq.calendars.service import Calendars
 from obliskiq.config import ObliskConfig
 from obliskiq.domain.enums import MarketDataStatus
-from obliskiq.domain.orders import AlgoLimitPrice, LimitPrice, OrderSide, QuoteEvidence
-from obliskiq.execution.pricing import Pricer, cost_venue, tick_for, to_tick
+from obliskiq.domain.orders import (
+    AlgoLimitPrice,
+    ExecutionMode,
+    LimitPrice,
+    OrderSide,
+    QuoteEvidence,
+)
+from obliskiq.execution.pricing import (
+    Pricer,
+    cost_venue,
+    tick_for,
+    to_tick,
+    unconfirmed_fraction,
+)
 from obliskiq.ibkr.models import Algo, ContractRules, IncrementRule
 
 AT = datetime(2026, 10, 13, 14, 30, tzinfo=UTC)
@@ -125,22 +137,53 @@ def test_an_algo_off_in_configuration_is_never_used(pricer: Pricer) -> None:
     assert isinstance(priced.price, LimitPrice)
 
 
-def test_a_listing_quoted_in_pence_is_not_bought_and_can_still_be_sold(pricer: Pricer) -> None:
-    pence = CENTS.model_copy(update={"price_magnifier": 100})
-    buy, sell = (
-        pricer.initial(
-            INSTRUMENTS[STOCK], side, quote(), sigma=None, rules=pence, algos=(), venue="XLON"
-        )
-        for side in (OrderSide.BUY, OrderSide.SELL)
+@pytest.mark.parametrize(
+    ("magnifier", "mode", "confirmed", "waits"),
+    [
+        (100, ExecutionMode.PAPER, [], True),
+        (100, ExecutionMode.LIVE, ["ILS"], True),
+        (100, ExecutionMode.PAPER, ["GBP"], False),
+        (100, ExecutionMode.SHADOW, [], False),  # simulated: IBKR is asked nothing
+        (1, ExecutionMode.LIVE, [], False),  # a London share quoted in pounds
+    ],
+)
+def test_a_share_in_a_fraction_waits_for_its_paper_round_trip(
+    shipped_settings: ObliskConfig,
+    magnifier: int,
+    mode: ExecutionMode,
+    confirmed: list[str],
+    waits: bool,
+) -> None:
+    pricing = shipped_settings.execution.pricing.model_copy(
+        update={"confirmed_fractions": confirmed}
     )
-    assert buy.price is None
-    assert buy.detail == "IBKR quotes it in 1/100 of its currency, which is not built"
-    assert isinstance(sell.price, LimitPrice)  # nothing held is ever kept from leaving
-    whole = CENTS.model_copy(update={"price_magnifier": 1})
+    execution = shipped_settings.execution.model_copy(update={"pricing": pricing})
+    settings = shipped_settings.model_copy(update={"execution": execution})
+    london = INSTRUMENTS[STOCK].model_copy(update={"currency": "GBP"})
+    why = unconfirmed_fraction(settings, london, magnifier, mode)
+    assert (why is not None) is waits
+
+
+def test_a_limit_in_pounds_lands_on_a_whole_tick_of_a_tenth_of_a_penny(pricer: Pricer) -> None:
+    """The rules' ticks reach the pricer in the currency (``ibkr/units.py``)."""
+    ticks = CENTS.model_copy(
+        update={
+            "price_magnifier": 100,
+            "increment_rules": (IncrementRule(lower_edge=0.0, increment=0.0005),),
+        }
+    )
     priced = pricer.initial(
-        INSTRUMENTS[STOCK], OrderSide.BUY, quote(), sigma=None, rules=whole, algos=(), venue="XLON"
+        INSTRUMENTS[STOCK],
+        OrderSide.BUY,
+        quote("1.2640", "1.2660"),
+        sigma=None,
+        rules=ticks,
+        algos=(),
+        venue="XLON",
     )
     assert isinstance(priced.price, LimitPrice)
+    assert Decimal("1.2640") <= priced.price.limit <= Decimal("1.2650")
+    assert priced.price.limit % Decimal("0.0005") == 0
 
 
 def test_a_patient_sell_starts_above_the_mid_on_a_whole_tick(pricer: Pricer) -> None:

@@ -56,7 +56,11 @@ New York and Hong Kong are `obliskiq universe lines` on 2027-01-01. São Paulo's
   any US name, without accounts. Yahoo states no gross profit for banks, so no bank is ranked, as in the US.
 - **Two dearer names trade at the Seoul price in Europe:** SK hynix in Frankfurt (`HY9H` on FWB, EUR, conid
   517397504) and Samsung in London (`SMSN` on LSEIOB1, USD, 25 shares a unit). IBKR's connector finds both and
-  gives no quote for this user; the bot has neither venue.
+  gives no quote for this user. On 2026-12-30 HY9H closed at EUR 794, 1.9 % below Seoul, and SMSN at USD 3,282,
+  1.4 % below, by Yahoo (`HY9H.F`, `SMSN.IL`), which shows 4,000 to 10,000 units a day in each. Buying and selling
+  USD 1,500 of SK hynix costs 1.26 % in Frankfurt and 14.3 % in New York, its premium counted. One unit of
+  Samsung costs more than the screen's position, so only a larger idea reaches it. Frankfurt's floor trades 8:00 to
+  22:00; the bot keeps Xetra's hours there (`VERIFY-LIVE(a purchase on Frankfurt's floor)`).
 
 ## Hong Kong's list of securities
 

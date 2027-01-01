@@ -5149,3 +5149,24 @@ Rejected: tickers to CUSIPs through the SEC's fails-to-deliver files (US only); 
 
 Rejected: reading the lots from IBKR's average cost (one lot with no date breaks the order of sale and the two months);
 refusing what falls in a settled year (December's dividends are classified in January).
+
+## Nine more markets, and prices in pence (2027-01-01)
+
+### D250 · London, Tel Aviv, Singapore, the Nordics, Brussels, Lisbon and Vienna (§5.3, §5.5, §5.12; amends D238, D241, D244)
+
+- **The owner's ask:** build what is missing instead of waiting, for a strategy that is global. It ends the ROADMAP's
+  "new markets: not now".
+- **One place knows the unit** (`ibkr/units.py`): quotes are divided by the contract's own `priceMagnifier` as they are
+  read, limits multiplied as they are sent, never by exchange. A contract whose unit was not read gets no order.
+- **Two checks that share nothing with the conversion** stand before money: IBKR's preview must value a purchase as the
+  bot does, and outside shadow nothing quoted so is bought until the owner confirms a paper round trip in its currency
+  (`execution.pricing.confirmed_fractions`, empty as shipped). Sales and stops never wait for that confirmation.
+- **Yahoo mixes the units inside a few histories.** Such a stretch is left out, never rescaled: a guess would hide a collapse.
+- **The krona and the Danish krone are listed before they filled both ways on paper,** against D238: with no pair nothing
+  there could ever be tried, and a conversion that does not fill costs nothing.
+- **Singapore's lots come from its exchange,** as Hong Kong's do: shares above SGD 10 went from 100 to 10 in October 2026.
+- **A company's line in Europe is one more line of D244:** SK hynix in Frankfurt and Samsung in London, at Seoul's price.
+- **Out:** Helsinki and Dublin, where IBKR sells no share; New Zealand, for which it publishes no commission.
+
+Rejected: telling the unit by the exchange or by the size of the price; rescaling Yahoo's odd stretches; a lot of 100 for
+all of Singapore; waiting for the paper test to build the rest (what it must answer is one setting, not a design).

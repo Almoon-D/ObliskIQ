@@ -43,6 +43,9 @@ class MarketTarget:
     collect_chain: bool
     inception: date | None
     origin: str
+    #: Measured and never traded: its prices are stored as IBKR quotes them, in whatever fraction
+    #: of its currency (Tel Aviv's two funds), since only their changes are read.
+    data_only: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -115,6 +118,7 @@ def declared_targets(settings: ObliskConfig) -> tuple[MarketTarget, ...]:
                 collect_chain=declared.collects_chain,
                 inception=declared.attributes.inception,
                 origin=DECLARED,
+                data_only=not (declared.tradable or declared.collects_chain),
             )
         )
     return tuple(targets)

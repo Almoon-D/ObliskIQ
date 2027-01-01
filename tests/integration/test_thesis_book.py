@@ -53,6 +53,7 @@ from obliskiq.domain.stocks import BoardLot, FiledIsin, IsinDataSet, StockBar, S
 from obliskiq.domain.thesis import Conviction, Thesis, ThesisDraft, ThesisSource, ThesisState
 from obliskiq.errors import CalendarError, ObliskError
 from obliskiq.execution.instruments import UniverseDirectory, describe_pinned
+from obliskiq.execution.runtime import schedule_references
 from obliskiq.llm.analyst import Proposal
 from obliskiq.llm.analyst_prompts import DraftAnswer
 from obliskiq.orchestration import jobs
@@ -1150,6 +1151,45 @@ async def test_a_stock_candidate_is_resolved_pinned_and_described_then_judged(
     assert fresh.describe(TOYOTA_CONID) == described
 
 
+async def test_a_companys_line_in_frankfurt_is_bought_as_the_line_of_its_share_at_home(
+    make: Any, shipped_settings: ObliskConfig
+) -> None:
+    """SK hynix at 1,400 euros in Frankfurt and a million won in Seoul, a thousand to the euro."""
+    s = await started(make, shipped_settings)
+    now = s.clock.now()
+    seoul = ("000660", "KRX", "KRW", "KR", "technology", "SK HYNIX INC")
+    await s.rig.store(hold, seoul, at=now - timedelta(hours=1))
+    days = [MONDAY - timedelta(days=n) for n in range(1, 15)]
+    bars = [
+        StockBar(
+            symbol=symbol, session=day, close=close, volume=LIQUID, change=None, known_at=now
+        )
+        for symbol, close in (("HY9H.F", 1400.0), ("000660.KS", 1_000_000.0))
+        for day in days
+        if day.weekday() < 5
+    ]  # fmt: skip
+    await s.rig.store(stocks_repo.save_bars, bars)
+    friday = MONDAY - timedelta(days=3)
+    await s.rig.store(repos.upsert_macro, [reading("EURKRW", 1000.0, on=friday)])
+    frankfurt = 517397504
+    s.broker.contracts[frankfurt] = ("HY9H", "FWB", "EUR")
+    levels = {"target": D(1700), "invalidation": D(1250)}
+    await idea(s, symbol=None, listing="HY9H.F", isin="US78392B1070", **levels)
+    thesis_book = book(s)
+    await thesis_book.apply(await thesis_book.survey(ExecutionMode.SHADOW))
+    pinned = (await state(s)).instrument
+    assert (pinned.conid, pinned.listing_exchange, pinned.currency) == (frankfurt, "FWB", "EUR")
+    quote(s, frankfurt, "1400")
+    plan = await thesis_book.survey(ExecutionMode.SHADOW)
+    assert plan.home_shares == {frankfurt: "000660.KS"}
+    assert plan.premiums[1].share is not None
+    assert plan.premiums[1].share < 1
+    assert "HY9H.F costs 40.0% more than 000660.KS at home" in plan.premiums[1].words
+    # Its book is another than Xetra's, whose hours are never read from it.
+    references = schedule_references(s.path.calendars, s.path.directory)
+    assert references["XETR"][1] != "FWB"
+
+
 async def test_a_candidate_that_does_not_resolve_is_refused(
     make: Any, shipped_settings: ObliskConfig
 ) -> None:
@@ -1471,6 +1511,27 @@ async def test_a_position_is_held_while_an_order_works_or_no_quote_judges_it(
     plan = await thesis_book.survey(ExecutionMode.SHADOW)
     assert (only(plan).action, only(plan).reason) == ("hold", "an order still works on it")
     assert only(plan).held == D(0)
+
+
+async def test_a_share_in_pence_is_priced_in_pounds_and_waits_outside_shadow(
+    make: Any, shipped_settings: ObliskConfig
+) -> None:
+    """Vodafone at 100 pence. Simulated, it is bought at a pound; of the broker nothing is asked
+    until a round trip in pounds has confirmed the conversion (DECISIONS D250)."""
+    s = await started(make, shipped_settings)
+    vodafone = 140148322
+    s.broker.rules_by_conid[vodafone] = s.broker.rules_answer | {"priceMagnifier": 100}
+    s.broker.quote(vodafone, bid="99.98", ask="100.02", last="100")
+    maker = build_capital(s.path.settings, s.path, now=s.clock.now).maker
+    asked = {
+        "conid": vodafone, "side": OrderSide.BUY, "quantity": D(10), "sleeve": Sleeve.SATELLITE,
+        "reason": "thesis", "thesis_id": "T1",
+    }  # fmt: skip
+    waits = await maker.make(**asked, mode=ExecutionMode.PAPER)
+    assert str(waits).startswith("it waits: IBKR quotes VOD in 1/100 of its GBP")
+    made = await maker.make(**asked, mode=ExecutionMode.SHADOW)
+    assert not isinstance(made, str)
+    assert D("0.99") < made.terms.price.limit < D("1.01")
 
 
 async def test_cash_that_cannot_be_valued_blocks_the_book(
