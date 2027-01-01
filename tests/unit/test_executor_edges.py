@@ -196,6 +196,22 @@ async def test_a_simulated_order_keeps_the_same_clock(rig: Any) -> None:
     assert repriced == [interval(rig) // 60, 2 * interval(rig) // 60]
 
 
+async def test_a_simulated_orders_clock_starts_when_it_is_first_simulated(rig: Any) -> None:
+    """Planned in the morning and held back for a while, it still gets its whole interval."""
+    await rig.modes.downgrade(ExecutionMode.SHADOW, actor="test", reason="test")
+    rig.broker.whatif_answer["amount"]["total"] = "1001 EUR"
+    stored = await rig.intent(
+        terms(quantity="10", limit="99.95", conid=EUR_ETF),
+        state=IntentState.PROPOSED,
+        mode=ExecutionMode.SHADOW,
+    )
+    rig.clock.advance(interval(rig))
+    await rig.executor.cycle()
+    assert await state_of(rig, stored) is IntentState.SUBMITTED
+    rig.clock.advance(60)
+    assert "repriced in shadow" not in actions(await rig.executor.cycle(), stored)
+
+
 # ── what the broker is asked ──
 
 

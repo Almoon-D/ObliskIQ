@@ -317,10 +317,10 @@ async def test_a_preview_that_says_the_order_costs_nothing_is_no_preview(rig: An
 
 async def test_the_floor_is_the_base_currencys_at_the_ledgers_rate(rig: Any) -> None:
     """A cost of 1,001 dollars, and a floor in euros that is more in dollars."""
-    floor = rig.settings.execution.pretrade.cash_floor / D("0.86")
+    floor = rig.settings.execution.pretrade.cash_floor / D("0.8")
     buy = await rig.staged()
-    for spare, refused in ((D("0.01"), False), (D("-0.01"), True)):
-        rig.broker.cash["USD"] = (D(1001) + floor + spare, D("0.86"))
+    for spare, refused in ((D(0), False), (D("-0.01"), True)):
+        rig.broker.cash["USD"] = (D(1001) + floor + spare, D("0.8"))
         assert (Reason.INSUFFICIENT_CASH in await codes(rig, buy)) is refused
 
 
@@ -407,8 +407,8 @@ async def test_the_currency_cap_counts_the_positions_quoted_in_it(rig: Any) -> N
     rig.broker.marks = {US_ETF: D(100), EUR_ETF: D(100)}
     await rig.hold(US_ETF, "10")  # 1,000 dollars: some 858 euros, and 1,000 more come in
     await rig.hold(EUR_ETF, "10")  # euros are no exposure
-    assert await dollars(rig, "2400") == ()
     assert await dollars(rig, "2200") == (Reason.CURRENCY_CAP,)
+    assert await dollars(rig, "2400") == ()
 
 
 async def test_the_currency_cap_forgets_a_conversion_cleared_and_never_sent(rig: Any) -> None:

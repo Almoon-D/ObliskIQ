@@ -671,15 +671,15 @@ async def test_a_rate_that_says_nothing_gives_no_tolerance(rig: Any, rate: str |
 
 @pytest.mark.parametrize(
     ("moved", "gap"),
-    [("0", None), ("-501", None), ("300", "300"), ("-700", "-199")],
-    ids=["already in it", "after it", "above both", "below both"],
+    [("0", None), ("-501", None), ("300", "300"), ("-700", "-199"), ("-300", "201")],
+    ids=["already in it", "after it", "above both", "below both", "between them"],
 )
 async def test_cash_around_a_trade_in_the_very_second_of_a_run(
     rig: Any, moved: str, gap: str | None
 ) -> None:
     """Five shares at 100 and a dollar of cost in the second of the anchor: its cash may hold them
-    or not. A difference beyond both is counted from the nearest, and the owner classifies that
-    figure."""
+    or not. A difference beyond both is counted from the nearest, one between them from the lower,
+    and the owner classifies that figure."""
     rig.broker.cash["USD"] = (Decimal(5000), Decimal("0.9"))
     _, order_id = await placed(rig, quantity="5")
     assert (await rig.reconciler.run()).status is ReconcileStatus.GREEN
@@ -692,3 +692,13 @@ async def test_cash_around_a_trade_in_the_very_second_of_a_run(
     events = await rig.store(capital_repo.cash_events)
     assert [event.amount for event in events] == ([] if gap is None else [Decimal(gap)])
     assert ("cash_unexplained" in kinds(run)) is (gap is not None)
+
+
+async def test_the_cash_of_a_trade_listed_late_settles_from_when_it_was_listed(rig: Any) -> None:
+    _, shown = await filled_unseen(rig)
+    cash = dict(rig.broker.cash)
+    show(rig, shown)
+    rig.broker.cash = cash  # the trade and its shares are there, the money not yet
+    run = await rig.reconciler.run()
+    assert run.status is ReconcileStatus.GREEN, run.findings
+    assert "cash_settling" in kinds(run)
