@@ -37,6 +37,7 @@ from obliskiq.domain.thesis import Expression, Thesis, ThesisSource, ThesisState
 from obliskiq.engines.options_sleeve.penalty import PenaltyLedger
 from obliskiq.orchestration.assemble import build_thesis_book
 from obliskiq.orchestration.parts import build_capital
+from obliskiq.store import ledger as ledger_repo
 from obliskiq.store import open_database
 from obliskiq.store import options as options_repo
 from obliskiq.store import orders as repo
@@ -269,6 +270,9 @@ async def test_a_bearish_owner_idea_goes_from_idea_add_to_a_shadow_put_its_exit_
     assert (entry.terms.quantity, entry.protective) == (D(1), None)  # the loss is the premium
     assert entry.price_cap is None  # the idea's prices are the share's, not the option's
     assert entry.terms.price.kind != "market"
+    # Its record expects a fall: graded as a rise, a right idea would count as a wrong one.
+    (call,) = await s.rig.store(ledger_repo.calls, as_of=MONDAY)
+    assert (call.thesis_id, call.rises, call.target) == (1, False, D(420))
     await work(s)
     assert s.broker.placements == []  # shadow: nothing reached the broker
 
