@@ -1,7 +1,8 @@
 """``deploy/update.sh``, ``backup.sh`` and ``restore.sh`` against stub docker, systemctl, rclone and
 curl: an update that is healthy stays, one that is not (or that loses the kill switch's state) is
 rolled back to the previous tag with the store restored and the owner alerted; a backup is checked,
-compressed, pushed off the machine and pruned; a restore puts the store back.
+compressed, pushed off the machine or to another disk and pruned; a step that fails leaves no
+archive and alerts; a restore puts the store back whole or touches nothing.
 
 The stubs keep their state in files: which tags start unhealthy, the kill switch the running
 container reports, and every call made. ``sqlite3`` and ``zstd`` are stand-ins over Python's own
@@ -15,6 +16,7 @@ import sqlite3
 import stat
 import subprocess
 import sys
+from compression import zstd
 from contextlib import closing
 from pathlib import Path
 
@@ -68,10 +70,38 @@ echo "$(basename "$0") $*" >> "$STUB/calls"
 exit 0
 """
 
+RCLONE = r"""#!/usr/bin/env bash
+# rclone copy FILE TARGET: recorded, and really copied when the target is a folder.
+echo "rclone $*" >> "$STUB/calls"
+[ -e "$STUB/rclone_fails" ] && exit 1
+case "$3" in /*) cp "$2" "$3/" ;; esac
+"""
+
+STAT = r"""#!/usr/bin/env bash
+# stat -c %d PATH: the USB stick's folder is on another disk only while it is mounted.
+path=${!#}
+[ -e "$path" ] || exit 1
+[ "$path" = "$STUB/usb" ] && [ -e "$STUB/mounted" ] && { echo 99; exit 0; }
+echo 1
+"""
+
+MOUNT = r"""#!/usr/bin/env bash
+# mount and umount of the USB stick, which can be mounted only while it is plugged in.
+name=$(basename "$0")
+echo "$name $*" >> "$STUB/calls"
+[ -e "$STUB/${name}_fails" ] && exit 1
+if [ "$name" = umount ]; then rm "$STUB/mounted"; exit; fi
+[ -e "$STUB/plugged" ] && touch "$STUB/mounted"
+"""
+
 SQLITE3 = r"""#!{python}
 # sqlite3 stand-in: `.backup 'dest'`, PRAGMA integrity_check and plain SQL.
 import os, sqlite3, sys
 db, command = sys.argv[1], sys.argv[2]
+if command.startswith(".backup") and os.path.exists(os.path.join(os.environ["STUB"], "no_copy")):
+    sys.exit("Error: cannot open the destination")
+if command.startswith(".backup") and os.path.exists(os.path.join(os.environ["STUB"], "no_file")):
+    sys.exit(0)
 if os.path.exists(os.path.join(os.environ["STUB"], "corrupt")) and "integrity" in command:
     print("*** in database main *** page 3 is never used")
     sys.exit(0)
@@ -89,9 +119,12 @@ connection.close()
 
 ZSTD = r"""#!{python}
 # zstd stand-in: `-q -T0 -o FILE` compresses stdin; `-q -d -c FILE` decompresses to stdout.
-import sys
+import os, sys
 from compression import zstd
 args = sys.argv[1:]
+if os.path.exists(os.path.join(os.environ["STUB"], "disk_full")) and "-o" in args:
+    open(args[args.index("-o") + 1], "wb").write(b"half")
+    sys.exit("zstd: error 70 : No space left on device")
 if "-d" in args:
     sys.stdout.buffer.write(zstd.decompress(open(args[-1], "rb").read()))
 else:
@@ -114,7 +147,8 @@ class Machine:
         self.backups = root / "backups"
         self.stub = root / "stub"
         self.bin = root / "bin"
-        for folder in (self.etc / "owner", self.data, self.stub, self.bin):
+        self.work = root / "work"
+        for folder in (self.etc / "owner", self.data, self.stub, self.bin, self.work):
             folder.mkdir(parents=True)
         _write(
             self.etc / "image.env",
@@ -136,7 +170,10 @@ class Machine:
         python = sys.executable
         _write(self.bin / "docker", DOCKER, executable=True)
         _write(self.bin / "systemctl", SYSTEMCTL, executable=True)
-        _write(self.bin / "rclone", RECORDER, executable=True)
+        _write(self.bin / "rclone", RCLONE, executable=True)
+        _write(self.bin / "stat", STAT, executable=True)
+        _write(self.bin / "mount", MOUNT, executable=True)
+        _write(self.bin / "umount", MOUNT, executable=True)
         _write(self.bin / "curl", RECORDER, executable=True)
         _write(self.bin / "logger", RECORDER, executable=True)
         _write(self.bin / "sqlite3", SQLITE3.replace("{python}", python), executable=True)
@@ -155,7 +192,20 @@ class Machine:
             "SQLITE3": str(self.bin / "sqlite3"),
             "ZSTD": str(self.bin / "zstd"),
             "HOME": str(self.stub),
+            "TMPDIR": str(self.work),
         }
+
+    def usb(self, state: str) -> Path:
+        """A USB stick's mount point as the backup's target: ``absent``, ``plugged`` in or
+        ``mounted`` already."""
+        folder = self.stub / "usb"
+        folder.mkdir()
+        _write(self.stub / state, "")
+        _write(
+            self.etc / "obliskiq.env",
+            f"TELEGRAM_BOT_TOKEN=1:t\nTELEGRAM_CHAT_ID=42\nOBLISK_BACKUP_REMOTE={folder}\n",
+        )
+        return folder
 
     def run(self, script: str, *args: str) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
@@ -387,6 +437,107 @@ def test_a_damaged_copy_is_never_kept_as_a_backup(machine: Machine) -> None:
     assert any("failed its integrity check" in c for c in machine.calls())
 
 
+@pytest.mark.parametrize(
+    ("broken", "said"),
+    [
+        ("no_copy", "obliskiq.db could not be copied"),
+        ("no_file", "obliskiq.db could not be copied"),
+        ("disk_full", "could not be written"),
+    ],
+)
+def test_a_backup_whose_step_fails_keeps_nothing_and_alerts(
+    machine: Machine, broken: str, said: str
+) -> None:
+    """A copy that was never written passes integrity_check, because SQLite reads a missing file
+    as an empty database: each step answers for itself."""
+    _write(machine.stub / broken, "")
+    done = machine.run("backup.sh")
+    assert done.returncode == 1
+    assert done.stdout == ""
+    assert list(machine.backups.iterdir()) == []
+    assert list(machine.work.iterdir()) == []
+    assert not any(c.startswith("rclone") for c in machine.calls())
+    alert, told = machine.alert()
+    assert said in alert
+    assert told.startswith("🚨 No se ha podido hacer la copia de seguridad.")
+
+
+def test_a_backup_without_a_store_is_refused(machine: Machine) -> None:
+    (machine.data / "obliskiq.db").unlink()
+    done = machine.run("backup.sh")
+    assert done.returncode == 1
+    assert list(machine.backups.glob("*.tar.zst")) == []
+    alert, _ = machine.alert()
+    assert "there is no" in alert
+
+
+@pytest.mark.parametrize("broken", ["no_copy", "no_file", "disk_full"])
+def test_an_update_never_starts_on_a_backup_that_failed(machine: Machine, broken: str) -> None:
+    """A rollback would put that archive in the store's place."""
+    _write(machine.stub / broken, "")
+    done = machine.run("update.sh", "0.28.0")
+    assert done.returncode == 1
+    assert machine.tag() == "0.27.0"
+    assert machine.tables() == {"book"}
+    assert not any(c.startswith("systemctl") for c in machine.calls())
+
+
+@pytest.mark.parametrize("state", ["plugged", "mounted"])
+def test_a_backup_goes_to_another_disk_and_is_pruned_there(machine: Machine, state: str) -> None:
+    """A disk the script mounted is released; one that was mounted already is left as it was."""
+    usb = machine.usb(state)
+    _write(usb / "fotos.zip", "the owner's own file")
+    for n in range(16):
+        old = usb / f"obliskiq-2026010{n:02d}T000000Z.tar.zst"
+        old.write_bytes(b"")
+        os.utime(old, (n, n))
+    done = machine.run("backup.sh")
+    assert done.returncode == 0, done.stderr
+    archive = Path(done.stdout.strip())
+    assert (usb / archive.name).read_bytes() == archive.read_bytes()
+    assert len(list(usb.glob("obliskiq-*.tar.zst"))) == 14
+    assert (usb / "fotos.zip").exists()
+    calls = machine.calls()
+    assert not any(c.startswith("logger") for c in calls)
+    assert (f"mount {usb}" in calls) == (f"umount {usb}" in calls) == (state == "plugged")
+
+
+@pytest.mark.parametrize("folder_left", [True, False])
+def test_a_folder_whose_disk_is_not_there_is_no_second_copy(
+    machine: Machine, folder_left: bool
+) -> None:
+    """Only the newest copies stay here: months without the stick must not fill the disk."""
+    usb = machine.usb("absent")
+    machine.backups.mkdir()
+    for n in range(16):
+        old = machine.backups / f"obliskiq-2026010{n:02d}T000000Z.tar.zst"
+        old.write_bytes(b"")
+        os.utime(old, (n, n))
+    if not folder_left:
+        usb.rmdir()
+    done = machine.run("backup.sh")
+    assert done.returncode == 1
+    kept = sorted(machine.backups.glob("*.tar.zst"))
+    assert len(kept) == 14
+    assert kept[-1].stat().st_size > 0  # tonight's
+    assert not any(c.startswith("rclone") for c in machine.calls())
+    alert, told = machine.alert()
+    assert "is not on another one" in alert
+    assert told.endswith("Mira si el USB está enchufado.")
+
+
+@pytest.mark.parametrize("broken", ["rclone_fails", "umount_fails"])
+def test_a_disk_that_does_not_take_the_copy_alerts(machine: Machine, broken: str) -> None:
+    """A disk that cannot be released may not have written what it was given."""
+    usb = machine.usb("plugged")
+    _write(machine.stub / broken, "")
+    done = machine.run("backup.sh")
+    assert done.returncode == 1
+    assert f"umount {usb}" in machine.calls()
+    alert, _ = machine.alert()
+    assert "could not be pushed" in alert
+
+
 def test_an_alert_without_telegram_goes_to_the_journal_only(machine: Machine) -> None:
     (machine.etc / "obliskiq.env").unlink()
     done = machine.run("backup.sh")
@@ -420,6 +571,44 @@ def test_a_damaged_archive_is_not_restored(machine: Machine) -> None:
     assert done.returncode == 1
     assert any("holds a damaged obliskiq.db" in c for c in machine.calls())
     assert machine.calls()[-1].startswith("systemctl start")
+
+
+def test_an_incomplete_archive_is_not_restored(machine: Machine) -> None:
+    archive = Path(machine.run("backup.sh", "--local-only").stdout.strip())
+    archive.write_bytes(archive.read_bytes()[:-20])
+    before = (machine.data / "obliskiq.db").read_bytes()
+    done = machine.run("restore.sh", str(archive))
+    assert done.returncode == 1
+    assert (machine.data / "obliskiq.db").read_bytes() == before
+    assert (machine.data / "PAUSED").exists()
+    assert list(machine.work.iterdir()) == []
+    _, told = machine.alert()
+    assert told.startswith("🚨 Esa copia de seguridad está incompleta: no se ha recuperado nada.")
+
+
+def test_an_archive_without_a_store_is_not_restored(machine: Machine) -> None:
+    (machine.work / "empty" / "data").mkdir(parents=True)
+    archive = machine.stub / "empty.tar.zst"
+    tar = subprocess.run(
+        ["tar", "-C", str(machine.work / "empty"), "-cf", "-", "data"],
+        capture_output=True,
+        check=True,
+    )
+    archive.write_bytes(zstd.compress(tar.stdout))
+    done = machine.run("restore.sh", str(archive))
+    assert done.returncode == 1
+    assert machine.tables() == {"book"}
+
+
+def test_a_restore_that_cannot_finish_alerts(machine: Machine) -> None:
+    archive = Path(machine.run("backup.sh", "--local-only").stdout.strip())
+    (machine.data / "obliskiq.db.new").mkdir()
+    (machine.data / "obliskiq.db.new" / "obliskiq.db").mkdir()  # cp cannot write over a folder
+    done = machine.run("restore.sh", str(archive))
+    assert done.returncode == 1
+    assert machine.tables() == {"book"}
+    _, told = machine.alert()
+    assert "solo a medias" in told
 
 
 def test_a_restore_needs_an_archive(machine: Machine) -> None:

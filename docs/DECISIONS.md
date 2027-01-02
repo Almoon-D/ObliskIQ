@@ -5244,3 +5244,17 @@ Rejected: choosing the unit by which one the quotes fit: the finer reading fits 
 
 Rejected: a group of its own for options (another test in H14's adjustment, which is registered); grading the premium in the
 ledger (the option beside its twin already does, D157).
+
+## The machine at home (2027-01-02)
+
+### D256 · The daily copy's second place may be a disk in the same house (§5.20; D96, D175)
+
+- **The owner's rulings:** the bot leaves the everyday laptop for an old one with Debian, at home, and no cloud drive.
+- **Rule:** the copy's second place is another disk: a stick's mount point, or a remote as before. The script mounts it, copies,
+  keeps the newest 14 and releases it. A folder on the store's own disk is refused and alerted, not counted as a copy.
+- **What it does not cover:** a fire or a theft in the house. The guide says so, and asks for a copy elsewhere now and then.
+- **4 GB of memory:** the nightly stock screen peaks near 1 GB (measured on the store's real size), beside the Gateway, a
+  login's browser and the cockpit. The guide's 1 GB came from the earlier bot.
+
+Rejected: a copy on the same disk counted as enough (a disk's failure takes both); an automount (untested here, and a stick
+pulled out while mounted can lose the copy).

@@ -1166,9 +1166,9 @@ observations.
 ### 5.20 Deployment and releases
 
 - **Machine.** Provider-agnostic: a Docker image with systemd on any small always-on Linux
-  machine (ARM64 or x86_64, ≥ 1 GB RAM) — Oracle Always Free, Google e2-micro, a low-cost
-  VPS or a home machine. Nightly SQLite online backup with an integrity check, pushed
-  off-box; a heartbeat monitor; secrets in files readable only by the service user. The
+  machine (ARM64 or x86_64, 4 GB of memory) — a home machine (an old laptop will do), a
+  low-cost VPS or Oracle Always Free. Nightly SQLite online backup with an integrity check,
+  copied to another disk or off-box; a heartbeat monitor; secrets in files readable only by the service user. The
   bot uses the paper account of the owner's main username until promotion, through the
   transport the account allows; once it runs continuously, cloud sessions stop calling
   IBKR with that paper login unless the bot is paused. The machine also runs the Gateway
