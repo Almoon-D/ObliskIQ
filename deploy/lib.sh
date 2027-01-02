@@ -17,9 +17,14 @@ RCLONE=${RCLONE:-rclone}
 CURL=${CURL:-curl}
 SQLITE3=${SQLITE3:-sqlite3}
 ZSTD=${ZSTD:-zstd}
+STAT=${STAT:-stat}
+MOUNT=${MOUNT:-mount}
+UMOUNT=${UMOUNT:-umount}
 
-#: The databases a backup copies online; the small state files it copies as they are.
-DATABASES=(obliskiq.db research.db)
+#: The store every archive must hold; the databases a backup copies online; the small state files
+#: it copies as they are.
+STORE=obliskiq.db
+DATABASES=("$STORE" research.db)
 STATE_FILES=(settings-audit.jsonl settings-applied.json alert-state.json KILL_SWITCH \
     FORCED_SHADOW PAUSED telegram-state.json manual-incidents.yaml board.json \
     owner-messages.jsonl)
@@ -52,16 +57,35 @@ alert() {
     return 0
 }
 
+# no_backup <work directory> <record>: an archive that could not be made leaves nothing behind and
+# is never passed off as one.
+no_backup() {
+    rm -rf "$1"
+    alert "the backup failed: $2" \
+        "🚨 No se ha podido hacer la copia de seguridad. Pregúntale a Claude."
+}
+
 # Make an archive of the store and the state: each database copied online with SQLite's backup,
 # checked with integrity_check, then everything compressed with zstd. Prints the archive's path.
+# Every step is checked by hand: bash ignores `set -e` in a function called before `||` or in `if`.
 make_archive() {
-    local stamp work archive db result
+    local stamp work archive db name result
     stamp=$(date -u +%Y%m%dT%H%M%SZ)
-    work=$(mktemp -d)
-    mkdir -p "$OBLISK_BACKUP_DIR" "$work/data" "$work/owner"
+    # On disk: Debian keeps /tmp in memory, and the store is hundreds of megabytes.
+    work=$(mktemp -d -p "${TMPDIR:-/var/tmp}") || { no_backup "" "no working directory"; return 1; }
+    mkdir -p "$OBLISK_BACKUP_DIR" "$work/data" "$work/owner" \
+        || { no_backup "$work" "$OBLISK_BACKUP_DIR could not be made"; return 1; }
+    if [ ! -f "$OBLISK_DATA/$STORE" ]; then
+        no_backup "$work" "there is no $OBLISK_DATA/$STORE"
+        return 1
+    fi
     for db in "${DATABASES[@]}"; do
         [ -f "$OBLISK_DATA/$db" ] || continue
-        "$SQLITE3" "$OBLISK_DATA/$db" ".backup '$work/data/$db'"
+        # A copy that was never written would pass the check: SQLite reads a missing file as empty.
+        if ! "$SQLITE3" "$OBLISK_DATA/$db" ".backup '$work/data/$db'" || [ ! -s "$work/data/$db" ]; then
+            no_backup "$work" "$db could not be copied"
+            return 1
+        fi
         result=$("$SQLITE3" "$work/data/$db" "PRAGMA integrity_check;")
         if [ "$result" != "ok" ]; then
             rm -rf "$work"
@@ -71,22 +95,52 @@ make_archive() {
         fi
     done
     for name in "${STATE_FILES[@]}"; do
-        [ -e "$OBLISK_DATA/$name" ] && cp -p "$OBLISK_DATA/$name" "$work/data/"
+        [ -e "$OBLISK_DATA/$name" ] || continue
+        cp -p "$OBLISK_DATA/$name" "$work/data/" \
+            || { no_backup "$work" "$name could not be copied"; return 1; }
     done
-    [ -f "$OBLISK_ETC/owner/owner.yaml" ] && cp -p "$OBLISK_ETC/owner/owner.yaml" "$work/owner/"
+    if [ -f "$OBLISK_ETC/owner/owner.yaml" ]; then
+        cp -p "$OBLISK_ETC/owner/owner.yaml" "$work/owner/" \
+            || { no_backup "$work" "owner.yaml could not be copied"; return 1; }
+    fi
     archive="$OBLISK_BACKUP_DIR/obliskiq-$stamp.tar.zst"
-    tar -C "$work" -cf - data owner | "$ZSTD" -q -T0 -o "$archive"
+    if ! tar -C "$work" -cf - data owner | "$ZSTD" -q -T0 -o "$archive.partial" \
+        || ! chmod 600 "$archive.partial" || ! mv "$archive.partial" "$archive"; then
+        rm -f "$archive.partial"
+        no_backup "$work" "$archive could not be written"
+        return 1
+    fi
     rm -rf "$work"
-    chmod 600 "$archive"
     echo "$archive"
 }
 
+# on_another_disk <folder>: it exists, and not on the disk that holds the store.
+on_another_disk() {
+    local there
+    there=$("$STAT" -c %d "$1" 2>/dev/null) && [ "$there" != "$("$STAT" -c %d "$OBLISK_DATA")" ]
+}
+
+# prune <directory>: keep its newest OBLISK_BACKUP_KEEP archives.
+prune() {
+    local archives
+    mapfile -t archives < <(ls -1t "$1"/obliskiq-*.tar.zst 2>/dev/null)
+    if [ "${#archives[@]}" -gt "$OBLISK_BACKUP_KEEP" ]; then
+        rm -f -- "${archives[@]:$OBLISK_BACKUP_KEEP}"
+    fi
+}
+
 # Put an archive back: its databases (checked first) and state files replace the data
-# directory's, and its owner settings the machine's. The services must be stopped.
+# directory's, and its owner settings the machine's. The services must be stopped. Nothing is
+# touched unless the whole archive unpacks, holds the store and its databases are sound.
 restore_archive() {
     local archive=$1 work db result name
-    work=$(mktemp -d)
-    "$ZSTD" -q -d -c "$archive" | tar -C "$work" -xf -
+    work=$(mktemp -d -p "${TMPDIR:-/var/tmp}") || return 1
+    if ! "$ZSTD" -q -d -c "$archive" | tar -C "$work" -xf - || [ ! -s "$work/data/$STORE" ]; then
+        rm -rf "$work"
+        alert "the archive $archive is incomplete: nothing was restored" \
+            "🚨 Esa copia de seguridad está incompleta: no se ha recuperado nada. Pregúntale a Claude."
+        return 1
+    fi
     for db in "${DATABASES[@]}"; do
         [ -f "$work/data/$db" ] || continue
         result=$("$SQLITE3" "$work/data/$db" "PRAGMA integrity_check;")
@@ -97,23 +151,33 @@ restore_archive() {
             return 1
         fi
     done
-    for db in "${DATABASES[@]}"; do
-        rm -f "$OBLISK_DATA/$db-wal" "$OBLISK_DATA/$db-shm"
-        if [ -f "$work/data/$db" ]; then
-            cp -p "$work/data/$db" "$OBLISK_DATA/$db"
-        fi
-    done
-    for name in "${STATE_FILES[@]}"; do
-        if [ -e "$work/data/$name" ]; then
-            cp -p "$work/data/$name" "$OBLISK_DATA/$name"
-        else
-            rm -f "$OBLISK_DATA/$name"
-        fi
-    done
-    if [ -f "$work/owner/owner.yaml" ]; then
-        mkdir -p "$OBLISK_ETC/owner"
-        cp -p "$work/owner/owner.yaml" "$OBLISK_ETC/owner/owner.yaml"
+    if ! put_back "$work"; then
+        rm -rf "$work"
+        alert "the archive $archive was restored only in part" \
+            "🚨 La copia de seguridad se ha recuperado solo a medias. Pregúntale a Claude hoy mismo."
+        return 1
     fi
     rm -rf "$work"
     chown -R "$OBLISK_UID:$OBLISK_UID" "$OBLISK_DATA" "$OBLISK_ETC/owner" 2>/dev/null || true
+}
+
+# put_back <unpacked archive>: the second half of restore_archive, which replaces the files. Each
+# is written beside the old one first, so a full disk never leaves half a database in its place.
+put_back() {
+    local work=$1 db name
+    for db in "${DATABASES[@]}"; do
+        [ -f "$work/data/$db" ] || continue
+        cp -p "$work/data/$db" "$OBLISK_DATA/$db.new" || return 1
+        rm -f "$OBLISK_DATA/$db-wal" "$OBLISK_DATA/$db-shm" || return 1
+        mv "$OBLISK_DATA/$db.new" "$OBLISK_DATA/$db" || return 1
+    done
+    for name in "${STATE_FILES[@]}"; do
+        if [ -e "$work/data/$name" ]; then
+            cp -p "$work/data/$name" "$OBLISK_DATA/$name" || return 1
+        else
+            rm -f "$OBLISK_DATA/$name" || return 1
+        fi
+    done
+    [ -f "$work/owner/owner.yaml" ] || return 0
+    mkdir -p "$OBLISK_ETC/owner" && cp -p "$work/owner/owner.yaml" "$OBLISK_ETC/owner/owner.yaml"
 }

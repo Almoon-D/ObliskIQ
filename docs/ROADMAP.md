@@ -160,6 +160,19 @@ Session 4c (D61). Entries before Session 13 are in `docs/archive/ROADMAP_LOG.md`
 
 ## Session log
 
+### The bot on a machine at home (2027-01-02, v1.38.0)
+
+- **Landed (D256):** `docs/DEPLOY.md` for Debian 13 on an old laptop, and the daily copy on a USB stick.
+- **A fault found on the way:** `make_archive` runs before `||`, where bash ignores `set -e`, and `PRAGMA integrity_check` says
+  `ok` of a file that was never written. A failed copy could be kept as good, and a rollback would have restored it. Nothing
+  was lost: these scripts have not run on a machine yet (the laptop runs a checkout).
+- **Tried on a clean Debian 13** with the real programs: the packages, the copy, a full disk, a stick in, out and back under
+  systemd, a restore, an archive cut short, the lid's settings and the move's commands. `sqlite3` was missing from the guide.
+- **Not tried:** Debian's own kernel with a FAT or exFAT stick, a closed lid, the image on that machine.
+- **Waits for the owner's machine** (from 5 January): the login there, then the move (guide, §11). The image's package on
+  GitHub is private, so that machine needs a read-only token or the package made public.
+- **Free sources from a cloud address, once:** GDELT and Kalshi did not answer; the other 18 tried did or were answering.
+
 ### Ideas held as options enter the idea ledger (2027-01-02, v1.37.5)
 
 - **Landed (D255):** an idea held as an option on a fund the account may not buy (28 of the 37 underlyings whose chain is
@@ -1555,7 +1568,7 @@ settles it.
 | TCA on the first paper fills: the clearance's quote as arrival, the cost model's leg beside each fill (`scoreboard/tca.py`, `obliskiq scoreboard report weekly`) | 18 | the owner's order test and execution test |
 | The weekly and monthly reports and their Telegram summary on the deployed machine (`orchestration/scoreboard_jobs.py`) | 18 | the first week of `serve` after 18 |
 | `obliskiq preflight --full` on the machine with the paper login: auth, venue status, the whatif of XDWD's minimum quantity (never placed), the Telegram test message | 19 | the machine's first boot (docs/DEPLOY.md §5) |
-| The image on the machine: the Gateway installs and logs in from inside the container, the service's memory beside Java and a login's Chromium on a 1 GB machine, `update.sh` with a real pull, the backup pushed by rclone | 19 | the machine's first deployment |
+| The image on the machine: the Gateway installs and logs in from inside the container, the service's memory beside Java and a login's Chromium on the 4 GB laptop, `update.sh` with a real pull, the backup on its USB stick and the lid closed | 19 | the machine's first deployment |
 | The arm64 image (built under QEMU in `release.yml`) and the private package pulled with a `read:packages` token | 19 | the first release after 19 |
 | The cockpit from Claude through an SSH tunnel, and the Telegram bot's commands, `/confirm` and the pushed questions on the owner's chat | 19 | the machine's first deployment |
 | US Treasury commission and the EUR-bond schedule above EUR 8,500 of face | 2 | 19a (bond rule) |

@@ -5,6 +5,24 @@ All notable changes to ObliskIQ are recorded here. The format follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Every version below 1.0.0 is a
 pre-release; the release workflow publishes each version's section as its release notes.
 
+## [1.38.0] - 2027-01-02
+
+The bot on an old laptop at home with Debian, its daily copy on a USB stick (D256). Real money stays off. No migration.
+
+### Fixed
+
+- A nightly copy that failed (disk full, a file that could not be read) could be kept as good, and empty: SQLite finds no
+  fault in a file that was never written. An update that went wrong would then have put it in the store's place. Each step is
+  now checked, and nothing half-made is kept.
+- An archive cut short, or without the store, is refused before anything is replaced.
+- The copy is prepared on disk, not in `/tmp`, which Debian keeps in memory.
+
+### Added
+
+- `OBLISK_BACKUP_REMOTE` may be a USB stick: it is mounted for the copy, keeps the newest 14 and is released. If it is not
+  there, the owner is alerted.
+- `docs/DEPLOY.md`: Debian 13, a laptop with its lid closed, 4 GB of memory as measured, and the move from another machine.
+
 ## [1.37.5] - 2027-01-02
 
 Ideas held as options are graded like the others (D255). Real money stays off. No migration.

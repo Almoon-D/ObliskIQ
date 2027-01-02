@@ -1,8 +1,8 @@
 # Deploying ObliskIQ
 
 How to run the bot unattended on a small always-on Linux machine, update it and roll it back,
-back it up and restore it. Provider-agnostic: the same steps on Oracle's free ARM machine,
-Google's free `e2-micro`, any VPS or a machine at home. Day-to-day operation (shadow, paper, the
+back it up and restore it. Provider-agnostic: the same steps on an old laptop at home, any VPS or
+Oracle's free ARM machine. Day-to-day operation (shadow, paper, the
 digest, recovering from an alert) is `docs/RUNBOOK.md`; the design is MASTER_PLAN §5.20.
 
 ## 1. What runs on the machine
@@ -31,55 +31,60 @@ The containers run as uid 10001, never root.
 
 ## 2. Choose a machine
 
-At least 1 GB of memory, 20 GB of disk (the image is about 2 GB), x86_64 or ARM64, a stable
-outbound address, and Ubuntu 26.04 LTS (DECISIONS D96; 24.04 works the same with Docker).
+4 GB of memory, 40 GB of disk (the image is about 2 GB, the store grows some 0.1 GB a year and
+each of its 14 backups is a compressed copy of it), x86_64 or ARM64, an address that does not
+change from one hour to the next, and Debian 13 or Ubuntu 26.04 LTS (DECISIONS D96).
 
-- **Oracle Cloud Always Free, Ampere A1 (ARM64).** Up to 4 cores and 24 GB: the best free
-  machine when Oracle has capacity, which it often does not. Reserve its public address: an
-  ephemeral one changes on every stop and start.
-- **Google Cloud Always Free, `e2-micro` (x86_64).** 2 shared vCPUs and 1 GB, in three US
-  regions; free apart from its external address, which Google bills at about US$3.65 a month
-  (US$0.005 an hour, since 2024-02-01; lite's measurement, 2026-10-04). It sustains roughly an
-  eighth of a core for one thread, so the daily compute step runs several times slower than on a
-  laptop. Add 2 GB of swap.
-- **Any VPS** with 2 GB is comfortable. **A machine at home** works if it never sleeps; T1 ran on
-  WSL2 Ubuntu.
+- **A machine at home** costs nothing and looks to IBKR like the home it always saw. An old laptop
+  will do, and its battery rides out a short power cut. It must never sleep (§3), and it stops when
+  the power or the internet of the house does.
+- **Any VPS** with 4 GB, in Europe. IBKR's login from a data centre is not proven for this bot
+  (`docs/knowledge/ibkr.md`): run §5's preflight there before anything is moved.
+- **Oracle Cloud Always Free, Ampere A1 (ARM64)**, when Oracle has capacity, which it often does
+  not. Reserve its public address: an ephemeral one changes on every stop and start.
 
-What is measured and what is not. Lite measured its own processes on a 1 GB-class x86_64 sandbox:
-the largest was its install at 127 MB, its compute step 68 MB, its MCP server 85 MB idle
-(lite's `ROADMAP.md`, 2026-10-04). This image's cockpit idles at 141 MiB (2026-11-16,
-x86_64). Not yet measured on a real 1 GB machine: the service with the Gateway's Java process and
-the headless Chromium of a login running beside it (VERIFY-LIVE in `docs/ROADMAP.md`). Until it
-is, prefer 2 GB, or give a 1 GB machine 2 GB of swap.
-
-Prefer Oracle's ARM machine when it can be had, otherwise Google or a small VPS: a machine that
-exists beats a better one that does not.
+Where the 4 GB go (measured on 2027-01-02, x86_64, store of 2.4 million daily bars): the nightly
+stock screen peaks near 1 GB, and beside it run the Gateway (172 MB), the browser of a login
+(168 MB) and the cockpit (141 MB). 2 GB works only with 2 GB of swap. 1 GB does not do.
 
 ## 3. Prepare the machine
 
-As a user with sudo, on the fresh machine:
+**Installing Debian.** In the installer leave the root password empty, so that your own user gets
+`sudo`; in the list of programs tick "SSH server" and "standard system utilities", and no desktop.
+Do not encrypt the disk: after a power cut it would wait for its password and the bot would not come
+back by itself. Whoever steals the machine can then read its files, so it holds paper keys only.
+
+As that user, on the fresh machine (on Ubuntu leave out `docker-cli`, which `docker.io` brings):
 
 ```bash
-sudo apt-get update && sudo apt-get install -y docker.io git rclone
+sudo apt-get update && sudo apt-get install -y docker.io docker-cli git rclone sqlite3 zstd curl ca-certificates
 ```
 
 ```bash
 sudo systemctl enable --now docker
 ```
 
-Swap on a 1 GB machine:
+Swap on a 2 GB machine:
 
 ```bash
 sudo fallocate -l 2G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapfile && sudo swapon /swapfile && echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
 ```
 
-The deployment's files, at the release you deploy (replace the version):
+The deployment's files, at the release you deploy (replace the version; the repository is public):
 
 ```bash
-sudo git clone --branch v1.0.0 https://github.com/Almoon-D/ObliskIQ.git /opt/obliskiq-deploy
+sudo git clone --branch v1.38.0 https://github.com/Almoon-D/ObliskIQ.git /opt/obliskiq-deploy
 ```
 
-The repository is private: give git a GitHub token that can read it when it asks.
+**On a laptop**, so that it neither sleeps nor stops when its lid is closed:
+
+```bash
+sudo install -D -m 0644 /opt/obliskiq-deploy/deploy/logind-obliskiq.conf /etc/systemd/logind.conf.d/obliskiq.conf && sudo systemctl mask sleep.target suspend.target hibernate.target hybrid-sleep.target suspend-then-hibernate.target && sudo reboot
+```
+
+Close the lid, wait five minutes and connect to it from another computer: if it answers, it stays
+awake. Use a network cable if you can, and turn on "power on after a power cut" in its BIOS if it
+has that setting.
 
 ```bash
 sudo install -d -m 0755 /etc/obliskiq && sudo install -d -m 0700 -o 10001 -g 10001 /etc/obliskiq/owner /var/lib/obliskiq && sudo install -d -m 0700 /var/backups/obliskiq
@@ -109,7 +114,7 @@ sudoedit /etc/obliskiq/obliskiq.env
 - **The dead man's switch.** `OBLISK_HEALTH_PING_URL`: a check at healthchecks.io (or any URL that
   alerts when it stops being fetched). The service fetches it after every heartbeat, so a dead
   machine is noticed from outside even when Telegram is down with it.
-- **The backup's target.** `OBLISK_BACKUP_REMOTE`: an rclone remote and path (§8).
+- **The backup's second place.** `OBLISK_BACKUP_REMOTE`: a USB stick or an rclone remote (§8).
 - **Data sources and the analyst**: `FRED_API_KEY`, `EIA_API_KEY`, `SEC_USER_AGENT`,
   `GEMINI_API_KEY`, as in the repository's `.env.example`.
 
@@ -124,14 +129,14 @@ sudo install -m 0600 /dev/null /etc/obliskiq/ghcr-token && sudoedit /etc/obliski
 sudo sh -c 'docker login ghcr.io -u <your GitHub user> --password-stdin < /etc/obliskiq/ghcr-token'
 ```
 
-**The image the units run:**
+**The image the units run** (`OBLISK_IMAGE_TAG` is the version, without the `v`):
 
 ```bash
 sudo install -m 0644 /opt/obliskiq-deploy/deploy/image.env.example /etc/obliskiq/image.env && sudoedit /etc/obliskiq/image.env
 ```
 
 ```bash
-sudo docker pull ghcr.io/almoon-d/obliskiq:1.0.0
+sudo docker pull ghcr.io/almoon-d/obliskiq:1.38.0
 ```
 
 **Your settings.** Start from the repository's panel and edit it there; it is the source of truth
@@ -242,11 +247,11 @@ A release publishes its image a few minutes after the GitHub release appears. Br
 to the release first, then update:
 
 ```bash
-sudo git -C /opt/obliskiq-deploy fetch --tags && sudo git -C /opt/obliskiq-deploy checkout v0.29.0
+sudo git -C /opt/obliskiq-deploy fetch --tags && sudo git -C /opt/obliskiq-deploy checkout v1.38.0
 ```
 
 ```bash
-sudo /opt/obliskiq-deploy/deploy/update.sh 0.29.0
+sudo /opt/obliskiq-deploy/deploy/update.sh 1.38.0
 ```
 
 `update.sh` pulls the image (nothing changes if the pull fails), reads the kill switch, backs the
@@ -266,26 +271,50 @@ If a release changes a unit file, copy it again (§5) and `sudo systemctl daemon
 
 Each night `deploy/backup.sh` copies each database online with SQLite's backup (the service keeps
 running), checks the copy with `PRAGMA integrity_check`, adds the state files and your settings,
-compresses everything with zstd into `/var/backups/obliskiq/`, pushes the archive off the machine
-with rclone to `OBLISK_BACKUP_REMOTE`, and keeps the newest 14 here. A failure alerts you.
+compresses everything with zstd into `/var/backups/obliskiq/`, keeps the newest 14 there and copies
+the archive to a second place, `OBLISK_BACKUP_REMOTE`. If any step fails, or the second place is
+not there, it alerts you on Telegram, and no half-made archive is left behind.
 
-Configure the remote once (`sudo rclone config`: any of S3, Backblaze B2, Google Drive, SFTP), set
-`OBLISK_BACKUP_REMOTE=<remote>:<path>` in the environment file, then check it:
+**On a USB stick** (DECISIONS D256). Plug it in and find its line, by its size:
 
 ```bash
-sudo systemctl start obliskiq-backup.service && sudo journalctl -u obliskiq-backup.service -n 20
+lsblk -o NAME,SIZE,FSTYPE,UUID
 ```
 
-Keep the remote's own retention (an rclone or bucket lifecycle rule) longer than the machine's.
+Give the machine that stick, with its `UUID` in place of `XXXX-XXXX` (nothing on it is erased; on a
+stick formatted as ext4 leave `,umask=0077` out):
+
+```bash
+sudo mkdir -p /mnt/obliskiq-backup && echo 'UUID=XXXX-XXXX /mnt/obliskiq-backup auto noauto,nofail,umask=0077 0 0' | sudo tee -a /etc/fstab && sudo systemctl daemon-reload
+```
+
+Set `OBLISK_BACKUP_REMOTE=/mnt/obliskiq-backup` in the environment file: the stick's mount point, not
+a folder inside it. The script mounts the stick, copies the archive, keeps the newest 14 of its own
+there and releases it, so it can be pulled out at any other hour. It never takes the machine's own
+disk for the stick. A stick in the same house does not survive a fire or a theft: now and then copy
+its newest archive to another computer.
+
+**Or off the machine**, with `sudo rclone config` (any of S3, Backblaze B2, Google Drive, SFTP) and
+`OBLISK_BACKUP_REMOTE=<remote>:<path>`. Keep the remote's own retention (an rclone or bucket
+lifecycle rule) longer than the machine's.
+
+Check it once, whichever it is:
+
+```bash
+sudo systemctl start obliskiq-backup.service; sudo journalctl -u obliskiq-backup.service -n 20
+```
 
 ## 9. Restore from a backup
 
-Fetch the archive (or pick one in `/var/backups/obliskiq/`) and restore it; the script stops the
-units, checks the archive's databases before replacing anything, and starts them again:
+Pick an archive in `/var/backups/obliskiq/`, or fetch one from the stick (`sudo mount
+/mnt/obliskiq-backup`, and `sudo umount /mnt/obliskiq-backup` afterwards) or from the remote:
 
 ```bash
 sudo rclone copy <remote>:<path>/obliskiq-20261116T031700Z.tar.zst /var/backups/obliskiq/
 ```
+
+The script stops the units, checks that the archive is whole and its databases sound before replacing
+anything, and starts them again:
 
 ```bash
 sudo /opt/obliskiq-deploy/deploy/restore.sh /var/backups/obliskiq/obliskiq-20261116T031700Z.tar.zst
@@ -312,9 +341,45 @@ Health has three layers: the heartbeat file (`sudo obliskiq health`, the contain
 check), the dead man's switch (`OBLISK_HEALTH_PING_URL`, which notices a machine that is gone),
 and Telegram's alerts (a failed re-login reaches you within one heartbeat).
 
-## 11. From the T1 setup to this one
+## 11. Moving from another machine
 
-If the bot ran under T1's systemd user unit with `uv run` (`docs/RUNBOOK.md` before this
-deployment): stop it (`systemctl --user disable --now obliskiq`), copy its data directory into
-`/var/lib/obliskiq/` (`sudo cp -a <OBLISK_DATA_DIR>/. /var/lib/obliskiq/ && sudo chown -R
-10001:10001 /var/lib/obliskiq`), copy `config/owner.yaml` as in §4, and continue at §5.
+From a checkout run with `uv run` (T1's setup, a laptop) or from another deployment. The store goes
+with its whole history, so the bot carries on in the mode it was in, paper included.
+
+**Never two bots at once.** Both would use the same IBKR login and each would send the orders. The old
+one is stopped first and is not started again.
+
+1. **Prepare the new machine** (§2 to §4) at the **same version** as the old one: an older version
+   refuses a newer store. From the old `.env` copy the secrets only. Leave out every `OBLISK_*_DIR`,
+   `OBLISK_OWNER_FILE` and `OBLISK_IBKR_GATEWAY_JAVA_HOME`: the image sets its own, and the old
+   machine's paths would replace them.
+2. **Prove the login there first.** With the old bot stopped, `sudo obliskiq preflight --full` on the
+   new machine. If it does not pass, start the old bot again: nothing has been moved.
+3. **Stop the old bot for good** and pack its data directory (`OBLISK_DATA_DIR`), in the folder itself:
+
+```bash
+tar --exclude=./ibkr-gateway --exclude=./service.lock -czf ~/obliskiq-data.tar.gz . && sha256sum ~/obliskiq-data.tar.gz && scp ~/obliskiq-data.tar.gz <you>@<new machine>:
+```
+
+4. **On the new machine**, check that the long number is the same one:
+
+```bash
+sha256sum ~/obliskiq-data.tar.gz
+```
+
+   Then set the preflight's trial store aside and unpack the real one:
+
+```bash
+sudo mv /var/lib/obliskiq /var/lib/obliskiq-trial && sudo install -d -m 0700 /var/lib/obliskiq && sudo tar -C /var/lib/obliskiq -xzf ~/obliskiq-data.tar.gz && sudo chown -R 10001:10001 /var/lib/obliskiq && sudo chmod 0700 /var/lib/obliskiq
+```
+
+```bash
+sudo sqlite3 /var/lib/obliskiq/obliskiq.db "PRAGMA integrity_check;"
+```
+
+   It must say `ok`. Copy the old `config/owner.yaml` over the new one (§4).
+5. **Read it before it runs:** `sudo obliskiq mode show`, `sudo obliskiq status` and `sudo obliskiq
+   reconcile run`, which must find no difference. Then install and start the units (§5), and run the
+   backup once (§8).
+
+Keep the old machine's data directory, untouched, until the new one has run a few days.
