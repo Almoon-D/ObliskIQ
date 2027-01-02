@@ -644,6 +644,7 @@ class ThesisRebalancer:
             () if shadow is not None else slots,
             plan,
         )
+        own = replace(own, ineligible=self._never_eligible(thesis, described))
         decision = (
             ThesisDecision(thesis, WAIT, shadow)
             if shadow is not None
@@ -678,8 +679,7 @@ class ThesisRebalancer:
             if isinstance(option, ThesisDecision):
                 return option
             declared = self._settings.universe.pinned(conid)
-            rises = thesis.expression is Expression.AUTO and not thesis.falls
-            if not rises:
+            if thesis.option_only:
                 return self._not_an_option(thesis, option)
             if declared is not None and not declared.tradable:
                 why = declared.data_only_reason or "it is not a tradable candidate"
@@ -921,6 +921,19 @@ class ThesisRebalancer:
             trip=self._trip(listing, read, plan),
             lot=Decimal(1) if listing is None else self._lot(described, listing.venue),
         )
+
+    def _never_eligible(self, thesis: Thesis, described: TradedInstrument) -> str | None:
+        """Why the account may hold ``thesis`` in no form its idea allows; ``None`` when it may in
+        one. The idea ledger asks this: an idea on a fund the account may not buy, held as an
+        option on it, is a call like any other, graded on the fund's own price (H14)."""
+        verdicts = []
+        if not thesis.option_only:
+            verdicts.append(self._eligibility.assess(described, underlying=None))
+        if thesis.expression is not Expression.SHARES:
+            verdicts.append(self._eligibility.assess_option_on(described))
+        if any(verdict.eligible for verdict in verdicts):
+            return None
+        return "; ".join(verdict.reason for verdict in verdicts)
 
     async def _funded(
         self, decision: ThesisDecision, read: BookRead, spent: Decimal, plan: ThesisPlan

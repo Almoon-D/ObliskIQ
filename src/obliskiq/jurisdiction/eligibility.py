@@ -55,6 +55,11 @@ class EligibilityPolicy(Protocol):
         """Judge ``instrument``; ``underlying`` is an option's underlying, else ``None``."""
         ...
 
+    def assess_option_on(self, underlying: TradedInstrument) -> EligibilityVerdict:
+        """Judge the listed options on ``underlying`` before a contract is chosen; the contract of
+        an order is judged by :meth:`assess`, by the same rule."""
+        ...
+
     def assess_declared(self, declared: UniverseInstrument) -> EligibilityVerdict:
         """Judge a universe instrument by its declared attributes alone, before it is pinned or
         described (``obliskiq universe validate``); an order is judged by :meth:`assess`."""

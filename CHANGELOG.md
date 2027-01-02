@@ -5,6 +5,19 @@ All notable changes to ObliskIQ are recorded here. The format follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Every version below 1.0.0 is a
 pre-release; the release workflow publishes each version's section as its release notes.
 
+## [1.37.5] - 2027-01-02
+
+Ideas held as options are graded like the others (D255). Real money stays off. No migration.
+
+### Fixed
+
+- An idea held as an option on a fund the account may not buy itself (SPY, QQQ, GDX and 25 more) was never written into the
+  idea ledger, so it was never graded. It is now, on the fund's own price, whether or not an option is bought.
+
+### Changed
+
+- `scoreboard ledger` and the weekly report say that such an idea is graded on the price of its underlying, not its premium.
+
 ## [1.37.4] - 2027-01-01
 
 The security review of the order path ends (Session 20a, `docs/AUDIT.md`). Real money stays off. No migration.

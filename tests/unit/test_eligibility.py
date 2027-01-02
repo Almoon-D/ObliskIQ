@@ -241,6 +241,32 @@ def test_an_option_is_judged_with_its_underlying(
     assert not on_index.eligible  # an index is not an ETP: its options are not held at all
 
 
+def test_the_options_on_an_instrument_are_judged_before_a_contract_is_chosen(
+    policy: EuPriipsEligibility, shipped_settings: Any
+) -> None:
+    """The same answer as the contract's own, whichever contract it turns out to be."""
+    universe = shipped_settings.universe
+    refused = EuPriipsEligibility(
+        universe, rules(options_on_ineligible_etps="refused"), UnavailableContangoCheck()
+    )
+    answers = []
+    for conid in (FCX, SPY):
+        held = traded(universe, conid)
+        for judge in (policy, refused):
+            before = judge.assess_option_on(held)
+            after = judge.assess(option(800001, held), underlying=held)
+            assert (before.eligible, before.mandatory_close) == (
+                after.eligible,
+                after.mandatory_close,
+            )
+            answers.append(before.eligible)
+    assert answers == [True, True, True, False]
+    assert policy.assess_option_on(traded(universe, SPY)).reason == (
+        "a contract on SPY is an option on SPY, an ETP the policy does not let the account buy: "
+        "held only if closed before expiry"
+    )
+
+
 def test_a_profile_needs_its_eligibility_section(repo_root: Any, shipped_settings: Any) -> None:
     profile = load_profile(repo_root / "config", "es").model_copy(update={"eligibility": None})
     with pytest.raises(PolicyError, match="carries no eligibility section"):

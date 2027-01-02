@@ -301,6 +301,11 @@ class Thesis(DomainModel):
         return self.target < self.invalidation
 
     @property
+    def option_only(self) -> bool:
+        """Whether the idea is held as an option or as nothing."""
+        return self.falls or self.expression is Expression.OPTION
+
+    @property
     def as_option(self) -> bool:
         return self.held_as is Expression.OPTION
 

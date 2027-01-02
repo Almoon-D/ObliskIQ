@@ -160,6 +160,19 @@ Session 4c (D61). Entries before Session 13 are in `docs/archive/ROADMAP_LOG.md`
 
 ## Session log
 
+### Ideas held as options enter the idea ledger (2027-01-02, v1.37.5)
+
+- **Landed (D255):** an idea held as an option on a fund the account may not buy (28 of the 37 underlyings whose chain is
+  collected: SPY, QQQ, GDX and the like) was never written into the idea ledger, even when bought. It is now a call like any
+  other, from the first cycle its checks pass, also while no contract qualifies.
+- **The follow-up of Session 20a said more than the code does:** an option idea on a share (FCX, ASML) was always written, and
+  the cause was the eligibility asked, not an early return.
+- **H14 is not edited:** it registers the sign of a fall, which only an option can hold, and grades on the instrument's closes.
+  How the option itself did is beside it, as before: contract, fills and dates in `thesis_options`, `fills` and `thesis_grades`.
+- **Nothing was lost on the machine:** its store of late December held no idea approved as an option. The analyst may name none
+  of these funds, so this is the owner's record. No migration, no configuration, no IBKR call; H19 and H20 untouched.
+- **Known:** the ledger charges these funds its cost for a name of unknown size, near 2 % a round trip, as it does every call.
+
 ### Session 20a, second part — What no test would have noticed (2027-01-01, v1.37.4)
 
 - **Landed (`docs/AUDIT.md`, "The mutation pass"):** 3,018 small changes to the 22 files of the order path, each made alone and
@@ -171,8 +184,7 @@ Session 4c (D61). Entries before Session 13 are in `docs/archive/ROADMAP_LOG.md`
   were written again.
 - **H19 and H20 are untouched;** the laptop's list for Monday does not change. No IBKR call was made, so nothing is added
   to the live queue.
-- **Follow-up:** an idea to be held as an option never reaches the idea ledger (`rebalance_thesis.py: _decide` returns before
-  it), though MASTER_PLAN §5.5 has every draft that passes its checks graded. No money depends on it; seen, not changed.
+- **Follow-up, done in v1.37.5 (D255):** ideas held as options that the idea ledger missed.
 
 ### The price steps of a share in pence (2027-01-01, v1.37.3)
 

@@ -184,32 +184,39 @@ class EuPriipsEligibility:
             )
         return self._verdict(False, f"{symbol} is a bond whose issuer kind is not declared")
 
+    def assess_option_on(self, underlying: TradedInstrument) -> EligibilityVerdict:
+        return self._option_on(f"a contract on {underlying.symbol}", underlying)
+
     def _option(
         self, option: TradedInstrument, underlying: TradedInstrument | None
     ) -> EligibilityVerdict:
         if underlying is None or underlying.conid != option.underlying_conid:
             return self._verdict(False, f"the underlying of {option.symbol} is not described")
+        return self._option_on(option.symbol, underlying)
+
+    def _option_on(self, option: str, underlying: TradedInstrument) -> EligibilityVerdict:
+        """The rule for an option on ``underlying``; ``option`` names it in the reason."""
         on_underlying = self.assess(underlying, underlying=None)
         if on_underlying.eligible:
             return self._verdict(
                 True,
-                f"{option.symbol} is a listed option on {underlying.symbol}, which is eligible",
+                f"{option} is a listed option on {underlying.symbol}, which is eligible",
             )
         if underlying.asset_class not in EXCHANGE_TRADED_PRODUCTS:
             return self._verdict(
                 False,
-                f"{option.symbol} is an option on {underlying.symbol}, which is not eligible: "
+                f"{option} is an option on {underlying.symbol}, which is not eligible: "
                 f"{on_underlying.reason}",
             )
         if self._eligibility.options_on_ineligible_etps == "refused":
             return self._verdict(
                 False,
-                f"{option.symbol} is an option on the ineligible ETP {underlying.symbol}, which "
+                f"{option} is an option on the ineligible ETP {underlying.symbol}, which "
                 "the profile refuses",
             )
         return self._verdict(
             True,
-            f"{option.symbol} is an option on {underlying.symbol}, an ETP the policy does not let "
+            f"{option} is an option on {underlying.symbol}, an ETP the policy does not let "
             "the account buy: held only if closed before expiry",
             mandatory_close=True,
         )

@@ -5228,3 +5228,19 @@ Rejected: leaving it until after the installation, since each round trip on Mond
 - **Why it matters beyond a refused purchase:** a refused stop leaves a holding without protection.
 
 Rejected: choosing the unit by which one the quotes fit: the finer reading fits every quote, so it can never lose.
+
+## The idea ledger and ideas held as options (2027-01-02)
+
+### D255 · An idea held as an option is a call, eligible as what it would be held as (§5.5; completes D167, D187)
+
+- **Fault:** whether an idea's own checks pass was asked of it held as its instrument. An option on a US fund is allowed and the
+  fund is not, so an idea on SPY, QQQ or GDX could be bought and was never graded. On shares it was written.
+- **Reading of H14, which is not edited:** its population is every idea that passes the gate's checks, and the gate judges an
+  option by the option's eligibility (D167). Its grade is on the instrument's closes, with the sign of a fall, which only an
+  option can hold. So the rule already says how these ideas are graded: on the underlying, at their own levels.
+- **Rule:** an idea is eligible for the ledger when the account may hold it in one of the forms it allows. The sleeve's gates
+  decide the contract, not whether there is a call. An instrument another book holds still keeps it out, as H14 states.
+- **Not backfilled:** a call is dated when it is written. An idea still waiting is written in its next cycle.
+
+Rejected: a group of its own for options (another test in H14's adjustment, which is registered); grading the premium in the
+ledger (the option beside its twin already does, D157).
