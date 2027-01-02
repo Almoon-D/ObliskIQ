@@ -325,7 +325,11 @@ def _reconcile(loaded: Loaded, out: TextIO) -> int:
         run = _with_order_path(
             loaded,
             lambda path: (
-                path.reconciler.accept(actor=OWNER_ACTOR, reason=loaded.args.reason)
+                path.reconciler.accept(
+                    actor=OWNER_ACTOR,
+                    reason=loaded.args.reason,
+                    not_the_bots=loaded.args.not_the_bots,
+                )
                 if accept
                 else path.reconciler.run()
             ),
@@ -337,6 +341,13 @@ def _reconcile(loaded: Loaded, out: TextIO) -> int:
     for finding in run.findings:
         mark = "freezes" if finding.freezes else "note"
         print(f"  [{mark}] {finding.kind}: {finding.detail}", file=out)
+    if accept and run.status is ReconcileStatus.GREEN and not loaded.args.not_the_bots:
+        print(
+            "what differed counts as the bot's fault, which starts the clean days before real "
+            "money again, unless trades by hand explain it. If the bot did not cause it, accept "
+            "again with --not-the-bots",
+            file=out,
+        )
     return EXIT_OK if run.status is ReconcileStatus.GREEN else EXIT_INVALID
 
 
@@ -623,6 +634,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="accept the broker's positions and cash as they are now (lifts a drift's freeze)",
     )
     accept.add_argument("--reason", required=True, help="why the broker is right (audited)")
+    accept.add_argument(
+        "--not-the-bots",
+        action="store_true",
+        help="what differs was not the bot's doing (a merger, an old trade by hand); without it "
+        "the clean days start again unless the check itself lists trades by hand",
+    )
     accept.set_defaults(handler=_reconcile)
 
     flatten = commands.add_parser(

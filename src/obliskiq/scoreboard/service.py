@@ -21,9 +21,11 @@ from ..capital.allocation import THESIS_BOOK, first_live_shares, live_allocation
 from ..capital.entry import AnalystEntry, analyst_entry, days_on_paper
 from ..capital.viability import named_capital
 from ..config.schema import ObliskConfig
+from ..config.schema_runtime import SessionAnchor
 from ..domain.orders import ExecutionMode
 from ..domain.tax import TaxYearSummary
 from ..errors import CalendarError, ObliskError
+from ..orchestration.schedule import moment
 from ..reporting.alerts import Alert, Severity
 from ..reporting.names import layer
 from ..reporting.scoreboard import ReportInputs
@@ -36,6 +38,7 @@ from ..store.live_checks import live_checks
 from ..store.live_store import EvidenceItem, PaperEvidence
 from ..store.worker import StoreWorker
 from ..tax.book import TaxBook
+from .clean_days import TradingDay
 from .exams import exam_readings
 from .h13_run import run_h13
 from .layers import (
@@ -252,15 +255,22 @@ class Scoreboard:
         shares = first_live_shares(self._settings, recorded)
         return live_allocation(self._settings, Decimal(1), shares).thesis_book
 
-    def sessions(self, first: date, last: date) -> list[date]:
-        """The digest venue's trading days from ``first`` to ``last``."""
-        venue = self._settings.runtime.digest.venue
-        days: list[date] = []
-        day = first
-        while day <= last:
-            if self._calendars.session_bounds(venue, day) is not None:
-                days.append(day)
-            day += timedelta(days=1)
+    def sessions(self, first: date, last: date) -> list[TradingDay]:
+        """The digest venue's trading days from ``first`` to ``last``: each ends at its digest,
+        and needs the decisions of ``promotion.day_cycles`` whose venue trades that day."""
+        runtime = self._settings.runtime
+        needed = [c for c in runtime.cycles if c.name in self._settings.promotion.day_cycles]
+
+        def at(job: SessionAnchor, day: date) -> datetime | None:
+            return moment(self._calendars, job.venue, job.anchor, job.offset_minutes, day)
+
+        days: list[TradingDay] = []
+        for offset in range((last - first).days + 1):
+            day = first + timedelta(days=offset)
+            if (ends := at(runtime.digest, day)) is not None:
+                due = {cycle.name: at(cycle, day) for cycle in needed}
+                cycles = {name: when for name, when in due.items() if when is not None}
+                days.append(TradingDay(day, cycles, ends))
         return days
 
     async def verdict(

@@ -75,7 +75,7 @@ def test_without_confirm_the_start_only_says_what_it_would_do(
     assert "  orders and fills: 3 rows\n" in out  # the intent, its first event and its fill
     assert "ideas open in the paper account, ended in the live account's store: 1 (T1)" in out
     assert "(NOT enough for real money yet)" in out
-    assert "[NOT MET] 8 weeks of paper: 1 weeks since" in out
+    assert "[NOT MET] 40 clean trading days of paper: 0 of 40, 0 clean since" in out
     assert f"the ideas of {MODEL}: held on paper on 4 days" in out
     assert "nothing was created" in out
     assert not (tmp_path / "live").exists()
@@ -126,8 +126,9 @@ def test_the_next_step_towards_real_money_is_told_by_the_gate(
     status, out = _run("promotion", "status")
     assert status == EXIT_OK
     assert "execution mode shadow; live-small: not met" in out
-    assert "[NOT MET] paper: 8 weeks of paper" in out
-    assert "[NOT MET] 5 trading days of shadow on the live account: 0 trading days" in out
+    assert "[NOT MET] paper: 40 clean trading days of paper" in out
+    asked = "5 clean trading days in a row of shadow on the live account"
+    assert f"[NOT MET] {asked}: 0 of 5 in a row" in out
     assert "obliskiq mode set <level>" in out
     status, out = _run("mode", "set", "live-small", "--reason", "too soon")
     assert status == EXIT_INVALID

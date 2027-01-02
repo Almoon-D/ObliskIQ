@@ -17,8 +17,9 @@ from pydantic import SecretStr
 
 from obliskiq.calendars.service import Calendars
 from obliskiq.config import ObliskConfig
-from obliskiq.errors import StoreError
+from obliskiq.errors import ExecutionError, StoreError
 from obliskiq.execution.account import CashLine, CashRead
+from obliskiq.ibkr.errors import GatewayError
 from obliskiq.orchestration.clock import SystemClock
 from obliskiq.orchestration.health import ping, read_heartbeat, write_heartbeat
 from obliskiq.orchestration.lock import ServiceLock, ServiceLockedError
@@ -32,6 +33,7 @@ from obliskiq.orchestration.runlog import (
     RunRecord,
     StepOutcome,
     exit_code,
+    raised_by,
     verdict,
 )
 from obliskiq.orchestration.schedule import Job, jobs_between, jobs_on, next_job
@@ -149,6 +151,17 @@ async def test_a_run_is_recorded_before_and_after_each_step(worker: StoreWorker)
     steps = await worker.run(run_repo.steps_of, done.run_id)
     assert [(s.name, s.status) for s in steps] == [("a", OK), ("b", ERROR)]
     assert "RuntimeError: broke" in steps[1].detail["reason"]
+    assert steps[1].detail["raised"] == "own"
+    assert "raised" not in steps[0].detail
+
+
+def test_an_outside_service_s_failure_is_told_from_the_bot_s() -> None:
+    assert raised_by(GatewayError("down")) == "upstream"
+    wrapped = ExecutionError("no answer")
+    wrapped.__cause__ = GatewayError("down")
+    assert raised_by(wrapped) == "upstream"
+    assert raised_by(ExecutionError("a rule broke")) == "own"
+    assert raised_by(KeyError(7)) == "own"
 
 
 async def test_a_run_that_breaks_is_an_error_and_a_dry_run_writes_nothing(
@@ -161,6 +174,7 @@ async def test_a_run_that_breaks_is_an_error_and_a_dry_run_writes_nothing(
     assert await record.finish(RuntimeError("the store went away")) == ERROR
     (done,) = await worker.run(run_repo.runs_since, since=AT.date())
     assert "the store went away" in done.detail["error"]
+    assert done.detail["raised"] == "own"
     dry = RunRecord(
         worker, command="x", session_date=AT.date(), steps=("a",), now=lambda: AT, dry_run=True
     )

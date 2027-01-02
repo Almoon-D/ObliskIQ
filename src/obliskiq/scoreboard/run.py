@@ -54,6 +54,7 @@ from ..store import repos
 from ..store import runs as run_repo
 from ..store import scoreboard as repo
 from ..store import session_events as session_repo
+from ..store import stretches as stretch_repo
 from ..store import theses as thesis_repo
 from ..store import thesis_options as link_repo
 from ..store.breakers import Book
@@ -61,6 +62,7 @@ from ..store.db import Store
 from ..store.live_store import latest_evidence, live_start
 from ..store.scoreboard import PANEL_LAYER, AllocationEvent, Call, Direction, LayerEvent
 from .calibration import CalibrationState, calibration_state
+from .clean_days import RunOutcome, TradingDay
 from .grading import GradedCall, PanelRecord, Record, dedupe, grade_call, panel_record, record
 from .layers import (
     SCOREBOARD_ACTOR,
@@ -79,7 +81,7 @@ from .layers import (
     thesis_book_share,
 )
 from .performance import Series, SleevePnl, nav_index, reference_index, sleeve_pnl
-from .promotion import Evidence, RunOutcome
+from .promotion import Evidence, record_since
 from .rules import GradingRules
 from .tca import Execution, analyse
 
@@ -435,26 +437,36 @@ def executions(
     return found
 
 
+def _broke(run: run_repo.RunRow) -> str | None:
+    """The error of the bot's own that broke a run or a step of it."""
+    if run.detail.get(run_repo.RAISED) == run_repo.OWN:
+        return str(run.detail.get("error"))
+    return next(
+        (
+            f"{step.get('step')}: {step.get('reason')}"
+            for step in run.detail.get("steps", [])
+            if step.get(run_repo.RAISED) == run_repo.OWN
+        ),
+        None,
+    )
+
+
 def promotion_evidence(
     store: Store,
     settings: ObliskConfig,
     *,
     mode: ExecutionMode,
     now: datetime,
-    sessions: Callable[[date, date], Sequence[date]],
+    sessions: Callable[[date, date], Sequence[TradingDay]],
 ) -> Evidence:
     """What the store says of the current mode's period, for the promotion gate."""
     changes = tuple(order_repo.mode_changes(store))
     started = live_start(store)
-    entered = changes[-1].at if changes and changes[-1].to_mode is mode else None
+    entered = record_since(changes, mode)
     if started is not None and not changes:
         entered = started.started_at
-    first = (entered or now).date()
-    runs = tuple(
-        RunOutcome(r.session_date, r.command, r.status, r.started_at)
-        for r in run_repo.runs_since(store, since=first)
-    )
-    reconciled = tuple(order_repo.reconciliation_statuses(store, since=entered or now, as_of=now))
+    since = entered or now
+    first = since.date()
     cutoff = now - timedelta(minutes=settings.runtime.stuck_after_minutes)
     stuck = sum(
         1
@@ -472,20 +484,26 @@ def promotion_evidence(
             continue
         placed += 1
         filled += intent.state is IntentState.FILLED
-    violations = order_repo.fills_without_clearance(store, mode, since=entered or now, as_of=now)
+    uncleared = order_repo.fills_without_clearance(store, mode, since=since, as_of=now)
     measured = executions(store, settings, mode=mode, since=entered)
     return Evidence(
         now=now,
         mode=mode,
         changes=changes,
         sessions=tuple(sessions(first, now.date())),
-        runs=runs,
-        reconciliations=reconciled,
+        cycles=tuple(cycle.name for cycle in settings.runtime.cycles),
+        runs=tuple(
+            RunOutcome(r.session_date, r.command, r.status, r.started_at, _broke(r))
+            for r in run_repo.runs_since(store, since=first)
+        ),
+        checks=tuple(order_repo.account_checks(store, since=since, as_of=now)),
+        stretches=tuple(stretch_repo.stretches(store, since=since, as_of=now)),
+        session_events=tuple(session_repo.session_events(store, since=since, as_of=now)),
+        uncleared=tuple(uncleared),
+        silent_after=timedelta(minutes=settings.runtime.silent_after_minutes),
         stuck_intents=stuck,
-        session_events=tuple(session_repo.session_events(store, since=entered or now, as_of=now)),
         placed=placed,
         filled=filled,
-        fills_without_clearance=violations,
         tca=analyse(measured),
         drills=tuple(repo.drills(store)),
         capped_book=settings.capital.mode == "cap",

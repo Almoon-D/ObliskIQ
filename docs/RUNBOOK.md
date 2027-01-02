@@ -151,8 +151,18 @@ status` lists what an idea of the AI needs before real money buys it, each `met`
 an exam its model passed, eight weeks of its ideas on paper, and a normal idea that costs 1 % or less to buy
 and sell at your account's size. Until all three are met it waits; your own ideas ask for none.
 
-What must be clean is the latest stretch in a row: eight weeks for real money. One failed run, one
-check of the account that does not square or one trading day without a run starts it again.
+Eight weeks on paper are 40 clean trading days, in a row or not. A day counts when the decisions of
+Europe and New York ran and the bot was there from the first of them (an hour after Xetra opens) to the
+day's report (half an hour after New York closes), but for an hour at most. A day the machine was off
+adds nothing and takes nothing. Only a serious fault of the bot starts the count again: it fell or hung
+with the machine on, a decision broke on an error of its own, or the account did not square by its doing.
+`promotion status` gives the count, the days left out with why, and the last fault.
+
+- **Before you switch the machine off, stop the service** (Ctrl-C, or close its terminal). Without it the
+  witness shows that the machine went off under a healthy bot, but a stop you asked for leaves no doubt.
+- **Run the breaker drill first:** tripping the hard breaker stands paper down, and the 40 days count
+  from your return to paper.
+- **On the live account the 5 days are in a row:** leave the machine on that week.
 
 ## Prepare real money
 
@@ -267,7 +277,8 @@ To read about a message from Telegram, search the record for its title:
 | You see | Do |
 |---|---|
 | `status` shows the heartbeat STALE | The service is down or hung: `sudo systemctl status obliskiq.service`, its journal (`sudo journalctl -u obliskiq.service`), then restart it. |
-| `reconciliation drift` (digest, alert) | New buys are frozen. `uv run obliskiq reconcile run` (stop the service first) shows the findings. If IBKR is right (a dividend, a manual trade), `uv run obliskiq reconcile accept --reason "…"`. A currency below zero is a debt: one the bot can convert (`execution.currency.pairs`) has to be covered; in any other the acceptance lasts until the debt grows. |
+| `reconciliation drift` (digest, alert) | New buys are frozen. `uv run obliskiq reconcile run` (stop the service first) shows the findings. If IBKR is right (a dividend, a manual trade), `uv run obliskiq reconcile accept --reason "…"`, with `--not-the-bots` when the bot did not cause it (a merger, a transfer; trades by hand it sees by itself): a difference accepted without it starts the clean days again. If you forgot it, accept again with it. Explain cash with `cash classify`, not with an accept. A currency below zero is a debt: one the bot can convert (`execution.currency.pairs`) has to be covered; in any other the acceptance lasts until the debt grows. |
+| `service.fell` | The bot ended or hung with the machine on, and nobody asked it to. Positions keep their stops at IBKR. It is running again when you read this; the clean days start again. Report it with the log of that hour. |
 | `reconciliation incomplete` | IBKR's data was partial; the next heartbeat retries. If it persists, check the Gateway. |
 | a plan or an order says `no reconciliation has run yet` or `the latest green reconciliation … is … old` | New risk waits for a green reconciliation at most 15 minutes old (`execution.reconcile.max_age_seconds`). The service reconciles every heartbeat and before a cycle that finds none, so this lasts one heartbeat after a start; if it persists the heartbeat is failing: read `status`. Sells and stops are never frozen. |
 | `session.reauthentication_failed` | The Gateway could not log in again (after IBKR's daily reset, say). Protective stops rest at IBKR, so this costs cycles, not protection. Check the Gateway's log; the keepalive retries once its re-login interval passes. |

@@ -23,6 +23,11 @@ from .mappers import date_text, read_date, read_optional_stamp, read_stamp, stam
 #: The statuses a run or step may hold (001_core's CHECK).
 RUNNING = "running"
 INTERRUPTED = "interrupted"
+#: Under what the detail of a run or step says who raised the exception that broke it: the broker
+#: or another outside service, or the bot itself.
+RAISED = "raised"
+UPSTREAM = "upstream"
+OWN = "own"
 
 
 @dataclass(frozen=True, slots=True)

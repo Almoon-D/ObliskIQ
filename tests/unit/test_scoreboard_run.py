@@ -14,6 +14,7 @@ from typing import Any
 from uuid import UUID, uuid7
 
 import pytest
+from attended import trading
 from tests.support.core_rig import seed_closes, seed_vehicle
 
 from obliskiq.capital.allocation import THESIS_BOOK, layer_key
@@ -69,6 +70,7 @@ from obliskiq.store import orders as order_repo
 from obliskiq.store import runs as run_repo
 from obliskiq.store import scoreboard as repo
 from obliskiq.store import session_events as session_repo
+from obliskiq.store import stretches as stretch_repo
 from obliskiq.store.breakers import Book, ManagedReading
 from obliskiq.store.db import Store
 from obliskiq.store.fx import FxRate
@@ -76,6 +78,7 @@ from obliskiq.store.nav import NavReading
 from obliskiq.store.scoreboard import AllocationEvent, Call, Drill, LayerEvent, LayerMonth, Look
 from obliskiq.store.session_events import SessionEvent
 from obliskiq.store.share_changes import insert_change
+from obliskiq.store.stretches import Ending
 
 D = Decimal
 REFERENCE = 163606916
@@ -635,23 +638,29 @@ def test_the_promotion_evidence_of_a_paper_period(
     session_repo.record_session_event(
         store, SessionEvent(entered + timedelta(days=2), "reauthenticated", "the session was lost")
     )
+    gone = stretch_repo.begin_stretch(store, at=entered, version="1", boot="a")
+    stretch_repo.end_stretch(store, gone.stretch_id, cause=Ending.OFF, detail="the machine was off")
+    stretch_repo.begin_stretch(store, at=entered + timedelta(days=1), version="1", boot="b")
     now = entered + timedelta(days=60)
     evidence = promotion_evidence(
         store,
         shipped_settings,
         mode=ExecutionMode.PAPER,
         now=now,
-        sessions=lambda first, last: [first, last],
+        sessions=lambda first, last: [trading(first), trading(last)],
     )
     assert evidence.placed == 2
     assert evidence.filled == 1
-    assert evidence.fills_without_clearance == 1
+    assert evidence.uncleared == (entered + timedelta(days=3, minutes=1),)
     assert evidence.stuck_intents == 1
     assert evidence.tca is not None
     assert evidence.tca.fills == 1
-    assert [s for _, s in evidence.reconciliations] == ["green"]
-    assert len(evidence.runs) == 1
-    assert evidence.sessions == (date(2026, 1, 5), now.date())
+    assert [check.status for check in evidence.checks] == [ReconcileStatus.GREEN]
+    assert [run.broke for run in evidence.runs] == [None]
+    assert [session.day for session in evidence.sessions] == [date(2026, 1, 5), now.date()]
+    assert evidence.cycles == ("asia", "europe", "us", "us_late")
+    assert [s.cause for s in evidence.stretches] == [Ending.OFF, None]
+    assert evidence.silent_after == timedelta(minutes=30)
     assert evidence.capped_book
     # The shipped capital opens no normal idea with real money (tests/unit/test_capital_viability).
     assert evidence.first_idea.opens is False
@@ -659,6 +668,45 @@ def test_the_promotion_evidence_of_a_paper_period(
     assert len(evidence.session_events) == 1
     assert not evidence.hard_breaker_tripped
     assert len(evidence.drills) == 1
+
+
+@pytest.mark.parametrize(
+    ("detail", "broke"),
+    [
+        ({"error": "KeyError(7)", "raised": "own"}, "KeyError(7)"),
+        ({"error": "BrokerDown()", "raised": "upstream"}, None),
+        (
+            {
+                "steps": [
+                    {"step": "nav"},
+                    {"step": "targets", "reason": "KeyError: 7", "raised": "own"},
+                ]
+            },
+            "targets: KeyError: 7",
+        ),
+        ({"steps": [{"step": "nav", "reason": "no answer", "raised": "upstream"}]}, None),
+        ({}, None),
+    ],
+)
+def test_the_evidence_says_which_runs_the_bot_s_own_error_broke(
+    store: Store, shipped_settings: ObliskConfig, detail: dict[str, Any], broke: str | None
+) -> None:
+    run_repo.begin_run(
+        store, run_id="r", command="cycle:us", session_date=AT.date(), started_at=AT, steps=()
+    )
+    run_repo.finish_run(
+        store,
+        run_id="r",
+        finished_at=AT,
+        status="error",
+        exit_code=1,
+        steps_completed=0,
+        detail=detail,
+    )
+    evidence = promotion_evidence(
+        store, shipped_settings, mode=ExecutionMode.SHADOW, now=AT, sessions=lambda _a, _b: []
+    )
+    assert [run.broke for run in evidence.runs] == [broke]
 
 
 def test_the_evidence_of_a_mode_the_audit_does_not_date(

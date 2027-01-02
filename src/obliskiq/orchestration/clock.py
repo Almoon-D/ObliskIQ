@@ -8,6 +8,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 import asyncio
 import contextlib
+import time
 from datetime import datetime
 from typing import Protocol
 
@@ -16,6 +17,10 @@ from ..util.timeutil import utc_now
 
 class Clock(Protocol):
     def now(self) -> datetime: ...
+
+    def awake_seconds(self) -> float:
+        """Seconds of a running machine, from any start: they stand still while it sleeps."""
+        ...
 
     async def sleep_until(self, moment: datetime, stop: asyncio.Event) -> None:
         """Return at ``moment``, or as soon as ``stop`` is set."""
@@ -27,6 +32,9 @@ class SystemClock:
 
     def now(self) -> datetime:
         return utc_now()
+
+    def awake_seconds(self) -> float:
+        return time.monotonic()
 
     async def sleep_until(self, moment: datetime, stop: asyncio.Event) -> None:
         delay = (moment - utc_now()).total_seconds()

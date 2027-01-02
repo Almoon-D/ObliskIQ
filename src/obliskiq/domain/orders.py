@@ -550,14 +550,18 @@ class ReconcileStatus(StrEnum):
 
 #: The finding of a run whose reads the owner accepted as they were: it compared nothing.
 ACCEPTED: Final = "accepted"
+#: Beside it, the owner's word that what differed was not the bot's doing.
+NOT_THE_BOTS: Final = "not_the_bots"
 
 
 class ReconcileFinding(DomainModel):
-    """One thing reconciliation found; ``freezes`` when it stops new risk."""
+    """One thing reconciliation found; ``freezes`` when it stops new risk. ``conid``: the one
+    instrument it is about, if it is about one."""
 
     kind: NonEmptyText
     detail: NonEmptyText
     freezes: bool
+    conid: Conid | None = None
 
 
 class ReconcileRun(DomainModel):

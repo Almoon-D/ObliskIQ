@@ -53,6 +53,7 @@ from ..config.schema import ObliskConfig
 from ..domain.capital import CashFlow, Deposit, Withdrawal
 from ..domain.orders import (
     ACCEPTED,
+    NOT_THE_BOTS,
     TERMINAL_STATES,
     UNMANAGED,
     CashBalance,
@@ -97,6 +98,13 @@ RECONCILE_ACTOR = "reconciliation"
 HOLDING_WAITS = "holding_waits"
 #: Findings that keep a green run from becoming the anchor: the broker may not show it all yet.
 SETTLING = frozenset({"position_settling", "cash_settling", HOLDING_WAITS})
+#: An execution and a working order in the account that the bot did not make.
+FOREIGN_FILL = "foreign_fill"
+FOREIGN_ORDER = "foreign_order"
+#: The broker holds other units of an instrument than the store expects.
+POSITION_MISMATCH = "position_mismatch"
+#: A currency below zero: a loan.
+NEGATIVE_CASH = "negative_cash"
 #: A cash change nothing explains, waiting for the owner's classification (``cash_events``).
 CASH_UNEXPLAINED = "cash_unexplained"
 #: A fill since the anchor whose cash cannot be computed (an instrument nobody describes).
@@ -108,8 +116,8 @@ BOOK_CASH_UNREADABLE = "book_cash_unreadable"
 type Reads = tuple[LiveOrders, tuple[Fill, ...], PositionsRead, CashRead]
 
 
-def _freeze(kind: str, detail: str) -> ReconcileFinding:
-    return ReconcileFinding(kind=kind, detail=detail, freezes=True)
+def _freeze(kind: str, detail: str, *, conid: int | None = None) -> ReconcileFinding:
+    return ReconcileFinding(kind=kind, detail=detail, freezes=True, conid=conid)
 
 
 def _note(kind: str, detail: str) -> ReconcileFinding:
@@ -232,9 +240,11 @@ class Reconciler:
             anchor=not drift and settled,
         )
 
-    async def accept(self, *, actor: str, reason: str) -> ReconcileRun:
+    async def accept(self, *, actor: str, reason: str, not_the_bots: bool = False) -> ReconcileRun:
         """The owner accepts the broker's state as it is now: a green run whose reads are the new
-        anchor. An incomplete run when the broker cannot be read whole."""
+        anchor. An incomplete run when the broker cannot be read whole. ``not_the_bots``: their
+        word that the bot did not cause what differed; without it, and with no trade of theirs to
+        show it, the promotion gate takes the difference for the bot's (DECISIONS D257)."""
         reads = await self._read()
         if isinstance(reads, str):
             return await self._record(
@@ -244,9 +254,12 @@ class Reconciler:
         await self._worker.run(repo.upsert_fills, list(trades), at=self._now())
         await self._boundary.record_orders(list(live.orders))
         reads_taken = await self._snapshot(positions, cash)
+        findings = [_note(ACCEPTED, f"the broker's state accepted by {actor}: {reason}")]
+        if not_the_bots:
+            findings.append(_note(NOT_THE_BOTS, f"{actor} says the bot did not cause it"))
         return await self._record(
             ReconcileStatus.GREEN,
-            [_note(ACCEPTED, f"the broker's state accepted by {actor}: {reason}")],
+            findings,
             reads=reads_taken,
             anchor=True,
         )
@@ -324,7 +337,7 @@ class Reconciler:
             )
             if known is None:
                 findings.append(
-                    _freeze("foreign_order", f"order {order.order_id} was not placed by the bot")
+                    _freeze(FOREIGN_ORDER, f"order {order.order_id} was not placed by the bot")
                 )
                 continue
             intent = known.intent
@@ -386,8 +399,9 @@ class Reconciler:
             if known is None:
                 findings.append(
                     _freeze(
-                        "foreign_fill",
+                        FOREIGN_FILL,
                         f"execution {fill.execution_id} on conid {fill.conid} was not the bot's",
+                        conid=fill.conid,
                     )
                 )
         return findings
@@ -423,8 +437,9 @@ class Reconciler:
                 continue
             findings.append(
                 _freeze(
-                    "position_mismatch",
+                    POSITION_MISMATCH,
                     f"conid {conid}: the broker holds {held}, the store expects {shown}",
+                    conid=conid,
                 )
             )
         return findings
@@ -512,7 +527,7 @@ class Reconciler:
             if known is not None and line.cash >= known - self._margin(line.rate_to_base):
                 findings.append(_note("negative_cash_accepted", f"{detail} the owner accepted"))
             else:
-                findings.append(_freeze("negative_cash", detail))
+                findings.append(_freeze(NEGATIVE_CASH, detail))
         return findings
 
     def _margin(self, rate_to_base: Decimal | None) -> Decimal:

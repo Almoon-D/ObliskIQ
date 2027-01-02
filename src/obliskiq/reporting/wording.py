@@ -358,6 +358,21 @@ SPANISH: Final[Mapping[str, Words]] = {
         "No que se sepa. Las protecciones siguen puestas en IBKR.",
         f"No. Lo reintenta en unos minutos. Si mañana sigue igual, {_ASK}.",
     ),
+    "service.fell": Words(
+        "El bot se paró solo",
+        "La última señal que dio es del {seen}. Nadie lo apagó y el ordenador seguía encendido, o "
+        "no hay forma de saber que no. Es un fallo serio: los días sin fallos que pide el dinero "
+        "real vuelven a contar desde cero.",
+        "No que se sepa. Las protecciones siguieron puestas en IBKR.",
+        f"Sí: {_ASK} para encontrar la causa.",
+    ),
+    "service.fell:hung": Words(
+        "El bot se quedó colgado",
+        "La última señal que dio es del {seen}, con el ordenador encendido. Es un fallo serio: "
+        "los días sin fallos que pide el dinero real vuelven a contar desde cero.",
+        "No que se sepa. Las protecciones siguieron puestas en IBKR.",
+        f"Sí: {_ASK} para encontrar la causa.",
+    ),
     "service.downgraded": Words(
         "El bot ha pasado a modo simulado",
         "Han fallado varias revisiones seguidas. Deja de enviar órdenes y solo mantiene las "

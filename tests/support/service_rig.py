@@ -73,13 +73,18 @@ SERVICE_VENUES = (
 
 
 class SimClock:
-    """The service's clock over the rig's wall clock: sleeping jumps to the moment."""
+    """The service's clock over the rig's wall clock: sleeping jumps to the moment. ``asleep``:
+    the seconds of it the machine did not run."""
 
     def __init__(self, wall: WallClock) -> None:
         self.wall = wall
+        self.asleep = 0.0
 
     def now(self) -> datetime:
         return self.wall.now
+
+    def awake_seconds(self) -> float:
+        return self.wall.now.timestamp() - self.asleep
 
     async def sleep_until(self, moment: datetime, stop: asyncio.Event) -> None:
         await asyncio.sleep(0)

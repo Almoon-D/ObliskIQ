@@ -174,6 +174,7 @@ LEFT: Final[Mapping[str, tuple[str, ...]]] = {
         "mode_audit",
         "run_steps",
         "runs",
+        "service_stretches",
         "session_events",
     ),
     "exams and research, which have stores of their own": (

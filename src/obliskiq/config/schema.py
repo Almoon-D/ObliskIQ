@@ -8,6 +8,7 @@ with its first consumer.
 SPDX-License-Identifier: AGPL-3.0-or-later
 """
 
+from datetime import timedelta
 from decimal import Decimal, InvalidOperation
 from pathlib import PurePosixPath
 from typing import Annotated, Any, Literal, Self
@@ -114,6 +115,7 @@ class PathsConfig(FrozenModel):
     manual_incidents: DataFileName
     ibkr_gateway: DataFileName
     heartbeat_file: DataFileName
+    witness_file: DataFileName
     alert_state: DataFileName
     owner_messages: DataFileName
     service_lock: DataFileName
@@ -612,6 +614,23 @@ class ObliskConfig(FrozenModel):
                 f"execution.reconcile.max_age_seconds ({max_age}) must exceed "
                 f"runtime.heartbeat_seconds ({self.runtime.heartbeat_seconds}): reconciliation "
                 "runs once a heartbeat"
+            )
+        return self
+
+    @model_validator(mode="after")
+    def _clean_days_can_be_read(self) -> Self:
+        """A clean day asks for decision cycles the service runs, and a bot that beats in time is
+        never taken for one that is missing (DECISIONS D257)."""
+        unknown = set(self.promotion.day_cycles) - {cycle.name for cycle in self.runtime.cycles}
+        if unknown:
+            raise ValueError(
+                f"promotion.day_cycles: {', '.join(sorted(unknown))} not in runtime.cycles"
+            )
+        heartbeat = timedelta(seconds=self.runtime.heartbeat_seconds)
+        if timedelta(minutes=self.runtime.silent_after_minutes) <= heartbeat:
+            raise ValueError(
+                f"runtime.silent_after_minutes ({self.runtime.silent_after_minutes}) must exceed "
+                f"runtime.heartbeat_seconds ({self.runtime.heartbeat_seconds})"
             )
         return self
 

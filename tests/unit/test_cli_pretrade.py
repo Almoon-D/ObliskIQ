@@ -354,8 +354,8 @@ class FakeReconciler:
         finding = ReconcileFinding(kind="position_mismatch", detail="conid 1: 5 vs 4", freezes=True)
         return self._run(*(() if self.status is ReconcileStatus.GREEN else (finding,)))
 
-    async def accept(self, *, actor: str, reason: str) -> ReconcileRun:
-        self.accepted.append((actor, reason))
+    async def accept(self, *, actor: str, reason: str, not_the_bots: bool) -> ReconcileRun:
+        self.accepted.append((actor, reason, not_the_bots))
         return self._run(ReconcileFinding(kind="accepted", detail=reason, freezes=False))
 
 
@@ -379,8 +379,13 @@ def test_reconcile_accept_records_the_owners_reason(
     monkeypatch.setattr(app, "open_order_path", _open_with(fake))
     status, out, _ = _run("reconcile", "accept", "--reason", "a dividend")
     assert status == EXIT_OK
-    assert fake.accepted == [(app.OWNER_ACTOR, "a dividend")]
+    assert fake.accepted == [(app.OWNER_ACTOR, "a dividend", False)]
     assert "[note] accepted: a dividend" in out
+    assert "accept again with --not-the-bots" in out
+    status, out, _ = _run("reconcile", "accept", "--reason", "a merger", "--not-the-bots")
+    assert status == EXIT_OK
+    assert fake.accepted[1] == (app.OWNER_ACTOR, "a merger", True)
+    assert "accept again" not in out
 
 
 def test_reconcile_needs_the_broker(data_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:

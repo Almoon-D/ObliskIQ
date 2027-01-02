@@ -31,6 +31,11 @@ a change that validates stops the loop so the command line starts the service ag
 settings (the next cycle boundary); one that does not is alerted once and changes nothing. A cycle
 that falls due while the owner's pause holds (``orchestration/pause.py``) is recorded as skipped.
 
+**Attendance.** Each stretch the service is at its post is written down with how it ended
+(``orchestration/attendance.py``): the promotion gate reads there whether a day without the bot was
+a machine that was off or a bot that fell. A fall is alerted by the start or heartbeat that finds
+it.
+
 **Downgrade.** ``runtime.downgrade_after_failed_cycles`` cycles in a row that end ``error`` or
 ``partial`` move a writing mode down to shadow, audited and alerted (MASTER_PLAN §5.12: downgrades
 are automatic, upgrades an owner command); where the store cannot record it, the
@@ -72,14 +77,16 @@ from ..store import runs as run_repo
 from ..store.capital import cash_events
 from ..store.orders import get_intent
 from ..store.session_events import SessionEvent, SessionEventKind, record_session_event
+from ..store.stretches import Ending, Stretch
 from ..store.worker import StoreWorker
 from .analyst import PANEL, AnalystJob, judge_analyst, judge_panel
+from .attendance import Attendance
 from .clock import Clock
 from .compute import ALL, ComputeRunner
 from .health import write_heartbeat
 from .jobs import SESSION_ALERTS, CycleResult, Jobs
 from .pause import read_pause
-from .runlog import DEGRADED, ERROR, OK, PARTIAL, SKIPPED, RunRecord, StepOutcome
+from .runlog import DEGRADED, ERROR, OK, PARTIAL, SKIPPED, RunRecord, StepOutcome, raised_by
 from .schedule import (
     ANALYST,
     COLLECT,
@@ -258,6 +265,7 @@ class Service:
         reporter: Reporter,
         hooks: AlertHooks,
         clock: Clock,
+        attendance: Attendance,
         collector: MarketCollector | None = None,
         collect: CollectPlan | None = None,
         sources: SourceRunner | None = None,
@@ -287,6 +295,7 @@ class Service:
         self._reporter = reporter
         self._hooks = hooks
         self._clock = clock
+        self._attendance = attendance
         self._runtime = settings.runtime
         self._heartbeat = timedelta(seconds=settings.runtime.heartbeat_seconds)
         self._failures = 0
@@ -484,11 +493,55 @@ class Service:
     ) -> bool:
         """Start, then run heartbeats and jobs until ``stop`` (or the clock passes ``until``).
         ``True`` when it stopped because ``watch`` found a valid change of the owner's panel."""
+        await self._tell_fall(await self._attendance.begin())
+        asked = asyncio.create_task(self._attendance.until_asked(stop))
+        try:
+            changed = await self._run(stop, until, watch)
+        except Exception as exc:
+            own = raised_by(exc) == run_repo.OWN
+            await self._attendance.end(
+                Ending.DIED if own else Ending.STOPPED,
+                f"{'the service broke' if own else 'an outside service failed'}: "
+                f"{type(exc).__name__}",
+            )
+            raise
+        else:
+            await self._attendance.end(
+                Ending.STOPPED, "restarting on new settings" if changed else "asked to stop"
+            )
+            return changed
+        finally:
+            asked.cancel()
+            await self._attendance.leave()
+
+    async def _run(
+        self, stop: asyncio.Event, until: datetime | None, watch: SettingsWatch | None
+    ) -> bool:
         await self.start()
         try:
             return await self._loop(stop, until, watch)
         finally:
             await self.close()
+
+    async def _tell_fall(self, fell: Stretch | None) -> None:
+        """Tell the owner the bot fell: a serious fault, which starts the clean days again."""
+        if fell is None:
+            return
+        self._reporter.push(
+            Alert(
+                "service.fell",
+                f"service.fell:{fell.stretch_id}",
+                f"the service was last seen at {fell.seen_at.isoformat()}: {fell.detail}. The "
+                "clean days that real money asks for start again",
+                Severity.CRITICAL,
+                self._clock.now(),
+                condition=False,
+                case="hung" if fell.cause is Ending.HUNG else "",
+                facts={"seen": fell.seen_at},
+            ),
+            "startup",
+        )
+        await self._reporter.flush()
 
     async def _settings_changed(self, watch: SettingsWatch) -> bool:
         """Whether a valid change of the owner's panel waits; an invalid one is alerted."""
@@ -628,6 +681,10 @@ class Service:
             log.exception("a heartbeat failed")
         finally:
             self._hooks.source = None
+        try:
+            await self._tell_fall(await self._attendance.beat())
+        except Exception:  # unwritten, the stretch reads as ended here: never as attended
+            log.exception("the attendance could not be recorded")
 
     async def _read_halts(self) -> None:
         """The halt feed, when its refresh is due; repeated failures alert until a good read."""

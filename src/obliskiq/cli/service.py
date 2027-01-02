@@ -1,7 +1,8 @@
 """``obliskiq serve``, ``run-cycle``, ``status``, ``breakers reset``, ``intents list`` and
 ``holdings list|assign``.
 
-``serve`` runs the service until SIGTERM or SIGINT (``orchestration/service.py``). ``run-cycle
+``serve`` runs the service until SIGTERM, SIGINT or the close of its terminal
+(``orchestration/service.py``). ``run-cycle
 --mode shadow|paper`` runs one decision cycle now, in the mode the store holds (set it first with
 ``obliskiq mode set``); ``--dry-run`` reads the broker and prints the plan and writes nothing.
 Both take the service lock: one process talks to the broker and runs the executor at a time.
@@ -25,6 +26,7 @@ from typing import TYPE_CHECKING, TextIO
 
 from ..config import LoadedConfig
 from ..config.audit import SettingsAuditLog
+from ..config.schema import ObliskConfig
 from ..data.health import source_health
 from ..decision.breakers import book_of, release, stored_report
 from ..domain.orders import (
@@ -43,11 +45,13 @@ from ..execution.killswitch import file_flag_on
 from ..execution.modes import forced_shadow_on
 from ..jurisdiction import TAX_POLICIES, JurisdictionProfile
 from ..orchestration.assemble import build_notifier, build_reporter, open_service
+from ..orchestration.attendance import close_left
 from ..orchestration.clock import SystemClock
 from ..orchestration.health import read_heartbeat
 from ..orchestration.lock import ServiceLock, ServiceLockedError
 from ..orchestration.runlog import exit_code
 from ..orchestration.settings_watch import SettingsWatch, audit_unrecorded
+from ..orchestration.witness import read_witness
 from ..reporting.bar import hunt_reading
 from ..reporting.digest import breaker_lines
 from ..reporting.summary import CycleSummary, format_cycle
@@ -75,8 +79,18 @@ def _lock(loaded: Loaded, command: str) -> ServiceLock:
     return ServiceLock(data_dir / settings.paths.service_lock, command=command)
 
 
+def _close_left(settings: ObliskConfig, data_dir: Path) -> None:
+    """How the last run ended, written before the broker is reached (``attendance.close_left``)."""
+    with open_store(settings, data_dir) as store:
+        close_left(
+            store,
+            seen=read_witness(data_dir / settings.paths.witness_file),
+            silent_after=timedelta(minutes=settings.runtime.silent_after_minutes),
+        )
+
+
 def _serve(loaded: Loaded, out: TextIO) -> int:
-    """Run the service until SIGTERM or SIGINT; start it again on the owner's changed settings
+    """Run the service until it is asked to stop; start it again on the owner's changed settings
     at the next cycle boundary (``orchestration/settings_watch.py``)."""
     from .app import Loaded, _broker_refusal, load_all
 
@@ -107,14 +121,16 @@ def _serve(loaded: Loaded, out: TextIO) -> int:
             data_dir=data_dir,
             clock=SystemClock(),
             reporter=reporter,
+            watched=True,
         ) as service:
             return await service.run(stop, watch=watch)
 
     async def supervise() -> None:
         stop = asyncio.Event()
         loop = asyncio.get_running_loop()
-        for signum in (signal.SIGTERM, signal.SIGINT):
-            loop.add_signal_handler(signum, stop.set)
+        for signum in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+            if signal.getsignal(signum) is not signal.SIG_IGN:  # nohup keeps the hang-up ignored
+                loop.add_signal_handler(signum, stop.set)
         current = loaded
         while await serve(current, stop):
             current = Loaded(*_reloaded(current, config_dir), current.args)
@@ -122,6 +138,7 @@ def _serve(loaded: Loaded, out: TextIO) -> int:
 
     try:
         with _lock(loaded, "serve"):
+            _close_left(loaded.config.settings, data_dir)
             print("obliskiq service starting; SIGTERM or Ctrl-C stops it", file=out)
             asyncio.run(supervise())
     except ServiceLockedError as exc:

@@ -160,6 +160,20 @@ Session 4c (D61). Entries before Session 13 are in `docs/archive/ROADMAP_LOG.md`
 
 ## Session log
 
+### A machine that is not always on (2027-01-02, v1.39.0)
+
+- **Asked:** the owner cannot keep his computer on for months, and one missed trading day started the eight weeks again.
+- **Found:** the rule also started again on any failed source, on IBKR's nightly reset, on cash not yet classified and on a trade
+  by hand, and took a day recorded as missed for an attended one. It could neither be passed nor trusted.
+- **Landed (D257, migration 040):** 40 clean trading days, in a row or not. The service records each stretch it ran and how it
+  ended, a witness process tells a crash from a machine that went off, and `service.fell` tells the owner. A step that breaks
+  says whether an outside service or the bot broke it. `reconcile accept --not-the-bots`. A closed terminal stops in order.
+- **The live account's five days stay in a row;** the way back after a stand-down stays one day.
+- **The earliest date:** days count from the installation of this version, which begins the record. Installed on 5 January
+  2027 and on every trading day, 4 March; each trading day off adds one. The breaker drill goes first (RUNBOOK).
+- **Nothing of this turns on real money.** No IBKR call was made; the witness was tried against real processes, killed and hung.
+- **VERIFY-LIVE:** the first time the machine is switched off, and the first time it sleeps (the queue).
+
 ### Ideas held as options enter the idea ledger (2027-01-02, v1.37.5)
 
 - **Landed (D255):** an idea held as an option on a fund the account may not buy (28 of the 37 underlyings whose chain is
@@ -302,7 +316,7 @@ Session 4c (D61). Entries before Session 13 are in `docs/archive/ROADMAP_LOG.md`
 - **The ladder on that store:** shadow, live-small, live. From shadow it asks for the paper record (30 days old at most), five
   clean trading days on the live account and the capital. After a stand-down, one clean trading day back to the same level.
 - **What must be clean** is the latest stretch of the level's length, so a fault restarts the count instead of ending it.
-- **The earliest date:** eight clean weeks in a row with a run every trading day. Counted from 4 January 2027, 1 March.
+- **The earliest date:** see v1.39.0, whose rule (D257) took the place of eight weeks in a row.
 - **Nothing of this turns on real money,** asks IBKR anything or runs by itself.
 - **VERIFY-LIVE:** the first days of the live account's store in shadow (the queue).
 
@@ -1496,7 +1510,7 @@ it stopped, for every step that logs in (docs/RUNBOOK.md, "What runs").
 13. **Update rollback drill** (docs/DEPLOY.md §7): one `update.sh` to the current release that
     stays, and one with `OBLISK_UPDATE_TIMEOUT=1`, which must roll back, restart the previous
     tag, restore the store and alert on Telegram.
-14. **L0 to L1** when `obliskiq promotion status` passes, at least eight weeks of autonomous
+14. **L0 to L1** when `obliskiq promotion status` passes, at least 40 clean trading days of autonomous
     paper, then the owner's decision on L2 (MASTER_PLAN §10). The live account needs OAuth keys
     on the machine and is never reached from a cloud session.
 15. **The Hunter's data (D180): nothing to buy and nothing to configure.** If the owner later
@@ -1511,6 +1525,7 @@ settles it.
 
 | Item | Added | Settled by |
 |---|---|---|
+| A machine switched off under the running bot reads `off`, and one that slept reads `asleep`, not `hung`: the boot's id changes and the monotonic clock stands still, which on WSL2 depends on Windows (`VERIFY-LIVE(the machine's sleep and boot as the bot sees them)`, D257) | 2027-01-02 | `promotion status` after the first switch-off and the first sleep with v1.39.0 |
 | The analyst's sheet on the machine holds the curves, the currencies, the correlations and the options in words, and no section reads `failed` (`VERIFY-LIVE(the matrix on the analyst's sheet)`, D251) | 2027-01-01 | the second morning with v1.37.0: `llm facts`, `llm status` |
 | A share the simulated book holds loses its quote and its contract details on the day its contract is replaced, as Sysco's old one had by 21 December, and the book lets go of it two sessions later (`VERIFY-LIVE(the quote and the contract details of a share the simulated book holds, on the day its contract is replaced)`, D247) | 2027-01-01 | the first `shares.ended` alert on a share |
 | The analyst runs about 04:30 in Madrid on a night the machine is on, after the prices, the accounts and the filings, and its sheet carries that night's prices; if the machine was off it runs late in the morning, clear of the cycles (D243) | 2027-01-01 | the second morning with v1.31.1: `sources health`, `llm status` |

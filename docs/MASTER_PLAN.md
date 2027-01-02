@@ -924,7 +924,8 @@ calendars, none of which rebuilds the book (DECISIONS D151); collectors per venu
 measurement store's compute step and the analyst daily after the night's last source they read, hours
 before Europe's cycle (D166, D243); monthly core evaluation; weekly grading, DevilsAdvocate and digest. What reads data and was missed while the
 machine was off is read late, clear of the cycles (D231). Crash-safe through run records;
-idempotent intents.
+idempotent intents. Each stretch the service runs is recorded with how it ended, and a fall is told to
+the owner (D257).
 
 ### 5.15 Capital and cash flows
 
@@ -1112,12 +1113,29 @@ rule consumes it (§2).
 | Level | Entry criteria (operational, not alpha) |
 |---|---|
 | L0 shadow | Default after deployment. |
-| L1 paper | 10 consecutive trading days of shadow with no unhandled error, clean reconciliation, no stuck intent, every daily reset re-logged in unattended. Fully autonomous from here. |
-| L2 live-small | ≥ 8 weeks of paper: no rail violation, order success above threshold, slippage within the cost model's band, breaker, kill and cash-flow drills passed, and the capital named for the live account opens a normal idea in at least one configured example within the cost ceiling (D216). The analyst's ideas need three conditions more (§5.5). IBKR simulates paper fills, so real transaction costs are first measured at this level, with capital at the live-small cap. On the live account's own store: that paper record, read at most 30 days ago, and 5 clean trading days of shadow on the live account (§5.12). |
-| L3 live | ≥ 3 months of live-small, an owner command and a scoreboard report. |
+| L1 paper | 10 clean trading days of shadow, each with its daily reset re-logged in unattended, and no stuck intent. Fully autonomous from here. |
+| L2 live-small | 8 weeks of paper, which are 40 clean trading days, in a row or not: order success above threshold, slippage within the cost model's band, breaker, kill and cash-flow drills passed, and the capital named for the live account opens a normal idea in at least one configured example within the cost ceiling (D216). The analyst's ideas need three conditions more (§5.5). IBKR simulates paper fills, so real transaction costs are first measured at this level, with capital at the live-small cap. On the live account's own store: that paper record, read at most 30 days ago, and 5 clean trading days in a row of shadow on the live account (§5.12). |
+| L3 live | ≥ 3 months of live-small with their clean trading days (21 a month), an owner command and a scoreboard report. |
 
-What must be clean is the level's own stretch of days, weeks or months in a row, the latest ones: an
-older fault no longer counts, and a new one starts the stretch again (DECISIONS D246).
+**Clean trading days** (DECISIONS D257). A trading day that is over counts, does not count, or holds a
+serious fault, and only a fault starts the count again, the day after it.
+
+- **It counts** when every decision of Europe and New York ran whole, the account squared, and from the
+  first of them to the day's report the bot was missing, or could not read IBKR, for an hour at most.
+- **It does not count, and nothing earned is lost,** when the machine was off or asleep for longer, the
+  bot was stopped, IBKR was down, a decision was missed or the account did not square and the cause is
+  not the bot's. Asia's decision is not asked for; the gate says on how many days it ran.
+- **Serious faults are the bot's own:** it ended unasked or hung with the machine on; a decision broke
+  on an error of its own; a difference in the account had to be accepted and nothing shows that
+  another's hand made it; an order reached IBKR around the last check before it. A stand-down by the
+  hard breaker, or one the store could not record, starts paper's record again too.
+- **Off or fallen** is told by evidence: the service writes each stretch it ran and how it ended, and
+  the witness, a small process beside it, notes each minute whether it was still there. What nothing
+  shows is the bot's fault.
+- **In a row** only before money is at stake on the live account (the 5 days, and the way back's one):
+  what the book will hold must not be left unattended, and a day off there restarts five days, not
+  forty. While the machine is off the protective stops rest at IBKR; the first check after it must
+  square.
 
 **The way back.** A stand-down to shadow (the hard breaker, failed cycles) leaves a level. On the
 live account's store the owner may go back to it, or to the one below, after one clean whole trading

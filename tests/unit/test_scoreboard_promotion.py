@@ -6,11 +6,12 @@ Promotion never passes on missing data: an unmeasured criterion fails its level.
 SPDX-License-Identifier: AGPL-3.0-or-later
 """
 
-from dataclasses import replace
-from datetime import UTC, date, datetime, timedelta
+from dataclasses import fields, replace
+from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
 
 import pytest
+from attended import attended, drifted, on, ran, stretch, weekdays
 
 from obliskiq.capital.twr import ExternalFlow, Reading
 from obliskiq.capital.viability import FirstIdea
@@ -33,22 +34,19 @@ from obliskiq.scoreboard.performance import (
 )
 from obliskiq.scoreboard.promotion import (
     MONTHLY_REPORT_COMMAND,
-    RELOGIN,
-    Criterion,
     Evidence,
-    RunOutcome,
     Verdict,
-    _months_before,
     evaluate,
     mode_since,
     next_level,
-    relogins,
+    paper_record,
+    record_since,
 )
 from obliskiq.scoreboard.tca import Execution, analyse, measure
 from obliskiq.store.live_store import EvidenceItem, LiveStart, PaperEvidence
 from obliskiq.store.orders import IntentFill
 from obliskiq.store.scoreboard import Drill
-from obliskiq.store.session_events import SessionEvent
+from obliskiq.store.stretches import Ending
 
 D = Decimal
 NOW = datetime(2027, 3, 1, 12, tzinfo=UTC)
@@ -81,48 +79,27 @@ def execution(price: str, arrival: str | None = "100", modelled: str | None = "0
     )
 
 
-def ran(day: date, status: str = "ok", *, command: str = "cycle:eu", hour: int = 10) -> RunOutcome:
-    return RunOutcome(
-        day, command, status, datetime(day.year, day.month, day.day, hour, tzinfo=UTC)
-    )
-
-
 def evidence(mode: ExecutionMode, since: datetime, **changes: object) -> Evidence:
-    days = [since.date() + timedelta(days=i) for i in range((NOW - since).days + 1)]
-    sessions = tuple(d for d in days if d.weekday() < 5)
-    base = Evidence(
-        now=NOW,
-        mode=mode,
-        changes=(change(mode, since),)
+    """A healthy bot in ``mode`` since ``since``, every trading day attended."""
+    entry = (
+        change(mode, since)
         if mode is not ExecutionMode.SHADOW
-        else (
-            ModeChange(
-                at=since,
-                from_mode=ExecutionMode.PAPER,
-                to_mode=ExecutionMode.SHADOW,
-                direction="downgrade",
-                actor="o",
-                reason="r",
-            ),
-        ),
-        sessions=sessions,
-        runs=tuple(ran(d) for d in sessions),
-        reconciliations=tuple(
-            (datetime.combine(d, datetime.min.time(), UTC) + timedelta(hours=20), "green")
-            for d in sessions
-        ),
+        else ModeChange(
+            at=since,
+            from_mode=ExecutionMode.PAPER,
+            to_mode=ExecutionMode.SHADOW,
+            direction="downgrade",
+            actor="o",
+            reason="r",
+        )
+    )
+    record = attended(weekdays(since.date(), NOW.date()), NOW, mode=mode)
+    kept = {field.name: getattr(record, field.name) for field in fields(record)}
+    base = Evidence(
+        **{**kept, "changes": (entry,)},
         stuck_intents=0,
-        session_events=tuple(
-            SessionEvent(
-                datetime.combine(d, datetime.min.time(), UTC) + timedelta(hours=4, minutes=1),
-                "reauthenticated",
-                "the brokerage session was lost",
-            )
-            for d in days
-        ),
         placed=30,
         filled=29,
-        fills_without_clearance=0,
         tca=analyse([execution("100.1") for _ in range(25)]),
         drills=tuple(
             Drill(since + timedelta(days=3), kind, ExecutionMode.PAPER, True, "o", "done")
@@ -133,6 +110,14 @@ def evidence(mode: ExecutionMode, since: datetime, **changes: object) -> Evidenc
         hard_breaker_tripped=False,
     )
     return replace(base, **changes)  # type: ignore[arg-type]
+
+
+def failing(verdict: Verdict) -> set[str]:
+    return {c.name for c in verdict.criteria if c.passed is not True}
+
+
+def detail(verdict: Verdict, name: str) -> str:
+    return next(c.detail for c in verdict.criteria if c.name == name)
 
 
 # ── L1 paper ──
@@ -151,10 +136,11 @@ def test_l1_passes_with_ten_clean_trading_days_of_shadow(shipped_settings: Oblis
 @pytest.mark.parametrize(
     ("changes", "failing"),
     [
-        ({"session_events": ()}, "re-logged"),
+        ({"session_events": ()}, "10 clean trading days of shadow"),
         ({"stuck_intents": 1}, "stuck"),
-        ({"runs": ()}, "unhandled error"),
-        ({"reconciliations": ()}, "clean reconciliation"),
+        ({"runs": ()}, "10 clean trading days of shadow"),
+        ({"checks": ()}, "the account squares"),
+        ({"stretches": ()}, "how the bot last ended is known"),
         ({"hard_breaker_tripped": True}, "hard breaker"),
     ],
 )
@@ -170,38 +156,6 @@ def test_l1_cannot_pass_on_missing_data_or_a_fault(
     assert failing in found.summary()
 
 
-def _relogin(found_events: tuple[SessionEvent, ...], since: datetime) -> Criterion:
-    found = relogins(evidence(ExecutionMode.SHADOW, since, session_events=found_events), since)
-    assert found.name == RELOGIN
-    return found
-
-
-def test_l1_reads_the_recorded_re_logins() -> None:
-    since = NOW - timedelta(days=16)
-    every_day = evidence(ExecutionMode.SHADOW, since).session_events
-    assert _relogin(every_day, since).passed is True
-    # A reset that falls the evening before in UTC (Europe's midnight) still counts.
-    evening = tuple(replace(e, at=e.at - timedelta(hours=6)) for e in every_day)
-    assert _relogin(evening, since).passed is True
-    # A trading day with no re-login on it or the day before fails the criterion.
-    gap = tuple(e for e in every_day if e.at.date() not in {date(2027, 2, 24), date(2027, 2, 25)})
-    missed = _relogin(gap, since)
-    assert missed.passed is False
-    assert "2027-02-25" in missed.detail
-    # A failed re-login left without a successful one after it fails it.
-    failed = (*every_day, SessionEvent(NOW - timedelta(hours=1), "reauthentication_failed", "x"))
-    unrepaired = _relogin(failed, since)
-    assert unrepaired.passed is False
-    assert "not repaired" in unrepaired.detail
-    repaired = (*failed, SessionEvent(NOW - timedelta(minutes=5), "reauthenticated", "x"))
-    assert _relogin(repaired, since).passed is True
-    # Nothing recorded, or no whole trading day yet, is unmeasured: never passed.
-    assert _relogin((), since).passed is None
-    recent = (SessionEvent(NOW - timedelta(hours=1), "reauthenticated", "x"),)
-    assert _relogin(recent, NOW - timedelta(hours=2)).passed is None
-    assert relogins(evidence(ExecutionMode.SHADOW, since), None).passed is None
-
-
 def test_l1_needs_a_dated_entry_and_ten_sessions(shipped_settings: ObliskConfig) -> None:
     short = evaluate(
         ExecutionMode.PAPER,
@@ -209,7 +163,7 @@ def test_l1_needs_a_dated_entry_and_ten_sessions(shipped_settings: ObliskConfig)
         shipped_settings.promotion,
     )
     assert not short.passed
-    assert "10 trading days" in short.summary()
+    assert "10 clean trading days" in short.summary()
     undated = evaluate(
         ExecutionMode.PAPER,
         evidence(ExecutionMode.SHADOW, NOW - timedelta(days=16), changes=()),
@@ -217,17 +171,6 @@ def test_l1_needs_a_dated_entry_and_ten_sessions(shipped_settings: ObliskConfig)
     )
     assert not undated.passed
     assert any(c.passed is None for c in undated.criteria)
-    errors = evaluate(
-        ExecutionMode.PAPER,
-        evidence(
-            ExecutionMode.SHADOW,
-            NOW - timedelta(days=16),
-            runs=(ran(NOW.date(), "error"),),
-        ),
-        shipped_settings.promotion,
-    )
-    assert "a run every trading day" in errors.summary()
-    assert "unhandled error" in errors.summary()
 
 
 # ── L2 live-small ──
@@ -245,7 +188,7 @@ def test_l2_passes_after_eight_clean_weeks_of_paper(shipped_settings: ObliskConf
 @pytest.mark.parametrize(
     ("changes", "failing"),
     [
-        ({"fills_without_clearance": 1}, "no rail violation"),
+        ({"uncleared": (NOW - timedelta(days=3),)}, "40 clean trading days of paper"),
         ({"placed": 30, "filled": 20}, "order success"),
         ({"placed": 5, "filled": 5}, "order success"),
         ({"tca": None}, "slippage"),
@@ -292,6 +235,13 @@ def test_l2_reads_only_the_latest_drill_of_each_kind_in_paper(
     assert marks["the cash-flow drill"] is None
 
 
+def test_a_store_that_is_not_in_paper_has_no_paper_record(shipped_settings: ObliskConfig) -> None:
+    """What ``live evidence`` would carry of it."""
+    shadow = evidence(ExecutionMode.SHADOW, NOW - timedelta(weeks=9))
+    (only,) = paper_record(shadow, shipped_settings.promotion)
+    assert (only.name, only.passed) == ("the account is in paper", False)
+
+
 def test_l2_needs_eight_weeks(shipped_settings: ObliskConfig) -> None:
     found = evaluate(
         ExecutionMode.LIVE_SMALL,
@@ -299,7 +249,9 @@ def test_l2_needs_eight_weeks(shipped_settings: ObliskConfig) -> None:
         shipped_settings.promotion,
     )
     assert not found.passed
-    assert "8 weeks of paper" in found.summary()
+    name = "40 clean trading days of paper"
+    assert failing(found) == {name}
+    assert detail(found, name).startswith("14 of 40, 14 clean since 2027-02-08; asia ran on 0")
     undated = evaluate(
         ExecutionMode.LIVE_SMALL,
         evidence(ExecutionMode.PAPER, NOW - timedelta(weeks=9), changes=()),
@@ -330,7 +282,10 @@ def test_l3_needs_three_months_of_live_small_and_a_monthly_report(
         shipped_settings.promotion,
     )
     assert not young.passed
-    assert "3 months" in young.summary()
+    assert failing(young) >= {
+        "3 months of live-small",
+        "63 clean trading days of live-small",
+    }
     undated = evaluate(ExecutionMode.LIVE, replace(base, changes=()), shipped_settings.promotion)
     assert not undated.passed
 
@@ -359,57 +314,130 @@ def test_the_ladder_is_climbed_one_level_at_a_time(shipped_settings: ObliskConfi
         assert "one level at a time" in above.criteria[0].detail
 
 
-# ── what must be clean is the latest stretch of the level's own length ──
+# ── a machine that is off, and the faults that start the count again (DECISIONS D257) ──
+
+CLEAN = "40 clean trading days of paper"
 
 
-def failing(verdict: Verdict) -> set[str]:
-    return {c.name for c in verdict.criteria if c.passed is not True}
+def without(base: Evidence, first: date, last: date, cause: Ending) -> Evidence:
+    """``base`` with the bot missing from the night before ``first`` until ``last`` is over."""
+    gone = on(first - timedelta(days=1), time(23))
+    back = on(last + timedelta(days=1), time(6))
+    return replace(
+        base,
+        stretches=(
+            stretch(base.stretches[0].began_at, gone, cause),
+            stretch(back, base.now, number=2),
+        ),
+        checks=tuple(c for c in base.checks if not gone < c.at < back),
+        runs=tuple(r for r in base.runs if not first <= r.session_date <= last),
+    )
+
+
+def test_two_weeks_with_the_laptop_off_only_delay_real_money(
+    shipped_settings: ObliskConfig,
+) -> None:
+    first, last = date(2027, 1, 18), date(2027, 1, 29)
+    short = evidence(ExecutionMode.PAPER, NOW - timedelta(weeks=9))
+    off = without(short, first, last, Ending.OFF)
+    found = evaluate(ExecutionMode.LIVE_SMALL, off, shipped_settings.promotion)
+    assert failing(found) == {CLEAN}
+    assert detail(found, CLEAN).startswith("34 of 40, 34 clean since 2026-12-28")
+    assert "not counted, the machine was off: 2027-01-25" in detail(found, CLEAN)
+    longer = without(
+        evidence(ExecutionMode.PAPER, NOW - timedelta(weeks=11)), first, last, Ending.OFF
+    )
+    assert evaluate(ExecutionMode.LIVE_SMALL, longer, shipped_settings.promotion).passed
+
+
+def test_a_bot_that_fell_in_those_weeks_starts_them_again(shipped_settings: ObliskConfig) -> None:
+    base = evidence(ExecutionMode.PAPER, NOW - timedelta(weeks=11))
+    fell = without(base, date(2027, 1, 18), date(2027, 1, 29), Ending.DIED)
+    found = evaluate(ExecutionMode.LIVE_SMALL, fell, shipped_settings.promotion)
+    assert failing(found) == {CLEAN}
+    assert detail(found, CLEAN).startswith("20 of 40, 20 clean")
+    assert "the count started again after 2027-01-17: the bot fell" in detail(found, CLEAN)
+
+
+def test_a_bot_missing_now_is_unmeasured_until_it_says_why(shipped_settings: ObliskConfig) -> None:
+    base = evidence(ExecutionMode.PAPER, NOW - timedelta(weeks=9))
+    began = base.stretches[0].began_at
+    name = "how the bot last ended is known"
+    for seen, cause, known in (
+        (NOW - timedelta(minutes=10), None, True),
+        (NOW - timedelta(hours=2), None, None),
+        (NOW - timedelta(hours=2), Ending.STOPPED, True),
+    ):
+        found = evaluate(
+            ExecutionMode.LIVE_SMALL,
+            replace(base, stretches=(stretch(began, seen, cause),)),
+            shipped_settings.promotion,
+        )
+        assert {c.name: c.passed for c in found.criteria}[name] is known
+
+
+def test_an_account_that_does_not_square_now_opens_no_level(shipped_settings: ObliskConfig) -> None:
+    base = evidence(ExecutionMode.PAPER, NOW - timedelta(weeks=9))
+    found = evaluate(
+        ExecutionMode.LIVE_SMALL,
+        replace(base, checks=(*base.checks, drifted(NOW))),
+        shipped_settings.promotion,
+    )
+    assert failing(found) == {"the account squares"}
+
+
+def moved(
+    at: datetime, left: ExecutionMode, to: ExecutionMode, *, actor: str = "owner", reason: str = "r"
+) -> ModeChange:
+    direction = "upgrade" if to.rank > left.rank else "downgrade"
+    return ModeChange(
+        at=at, from_mode=left, to_mode=to, direction=direction, actor=actor, reason=reason
+    )
 
 
 @pytest.mark.parametrize(
-    ("target", "mode", "stretch"),
+    ("actor", "reason", "kept"),
     [
-        (ExecutionMode.PAPER, ExecutionMode.SHADOW, timedelta(days=16)),
-        (ExecutionMode.LIVE_SMALL, ExecutionMode.PAPER, timedelta(weeks=8)),
-        (ExecutionMode.LIVE, ExecutionMode.LIVE_SMALL, timedelta(days=92)),
+        ("owner", "a look at something", True),
+        ("service", "3 decision cycles in a row ended error or partial", True),
+        ("breaker", "the hard breaker tripped", False),
+        ("service", "recorded late, the store could not take it then (x)", False),
     ],
 )
-def test_a_fault_older_than_the_level_s_own_stretch_no_longer_counts(
-    shipped_settings: ObliskConfig, target: ExecutionMode, mode: ExecutionMode, stretch: timedelta
+def test_paper_keeps_its_record_through_a_stand_down_but_the_hard_breaker_s(
+    actor: str, reason: str, kept: bool
 ) -> None:
-    """DECISIONS D246: the plan asks for days, weeks or months in a row, not for none since ever."""
-    base = evidence(mode, NOW - timedelta(days=200))
-    report = ran(NOW.date() - timedelta(days=20), command=MONTHLY_REPORT_COMMAND)
-
-    def with_fault(at: datetime) -> set[str]:
-        faulty = replace(
-            base,
-            runs=(
-                *(r for r in base.runs if r.session_date != at.date()),
-                ran(at.date(), "error"),
-                report,
-            ),
-            reconciliations=(*base.reconciliations, (at, "amber")),
-        )
-        return failing(evaluate(target, faulty, shipped_settings.promotion))
-
-    assert with_fault(NOW - stretch - timedelta(days=3)) == set()
-    assert with_fault(NOW - timedelta(days=3)) == {"no unhandled error", "clean reconciliation"}
+    paper, shadow = ExecutionMode.PAPER, ExecutionMode.SHADOW
+    entered = NOW - timedelta(days=60)
+    changes = [moved(entered, shadow, paper)]
+    for day in (40, 20):
+        changes += [
+            moved(NOW - timedelta(days=day), paper, shadow, actor=actor, reason=reason),
+            moved(NOW - timedelta(days=day - 1), shadow, paper),
+        ]
+    assert record_since(changes, paper) == (entered if kept else NOW - timedelta(days=19))
+    assert record_since(changes[:2], paper) is None  # it is in shadow now
+    assert record_since([], paper) is None
 
 
-def test_the_last_three_months_end_on_a_shorter_month_s_last_day() -> None:
-    assert _months_before(datetime(2027, 5, 31, 12, tzinfo=UTC), 3) == datetime(
-        2027, 2, 28, 12, tzinfo=UTC
-    )
-    assert _months_before(datetime(2027, 1, 15, tzinfo=UTC), 3) == datetime(
-        2026, 10, 15, tzinfo=UTC
-    )
+def test_real_money_starts_its_months_again_after_any_stand_down() -> None:
+    small, shadow = ExecutionMode.LIVE_SMALL, ExecutionMode.SHADOW
+    back = NOW - timedelta(days=9)
+    changes = [
+        moved(NOW - timedelta(days=90), shadow, small),
+        moved(NOW - timedelta(days=10), small, shadow),
+        moved(back, shadow, small),
+    ]
+    assert record_since(changes, small) == back
 
 
 # ── the live account's own store ──
 
 SHADOW, SMALL, LIVE = ExecutionMode.SHADOW, ExecutionMode.LIVE_SMALL, ExecutionMode.LIVE
 STARTED = LiveStart(NOW - timedelta(days=30), "owner", "1.32.0")
+
+
+IN_A_ROW = "5 clean trading days in a row of shadow on the live account"
 
 
 def paper_says(*, passed: bool | None = True, age: int = 3) -> PaperEvidence:
@@ -443,7 +471,7 @@ def test_the_live_account_s_store_goes_from_shadow_to_live_small(
     assert found.passed, found.summary()
     names = [c.name for c in found.criteria]
     assert "paper: 8 weeks of paper" in names
-    assert "5 trading days of shadow on the live account" in names
+    assert IN_A_ROW in names
     assert "a capped book" in names
     assert next_level(on_live()) is SMALL
 
@@ -455,14 +483,14 @@ def test_the_live_account_s_store_goes_from_shadow_to_live_small(
         ({"paper": paper_says(age=31)}, "the paper account's record, read in the last 30 days"),
         ({"paper": paper_says(passed=False)}, "paper: 8 weeks of paper"),
         ({"paper": paper_says(passed=None)}, "paper: 8 weeks of paper"),
-        ({"session_events": ()}, RELOGIN),
-        ({"reconciliations": ()}, "clean reconciliation"),
+        ({"session_events": ()}, IN_A_ROW),
+        ({"stuck_intents": 1}, "no stuck intent"),
         ({"capped_book": False}, "a capped book"),
         ({"first_idea": FirstIdea(False, "too small")}, "the capital opens one normal idea"),
         ({"hard_breaker_tripped": True}, "the hard breaker is not latched"),
         (
             {"live_start": replace(STARTED, started_at=NOW - timedelta(days=4))},
-            "5 trading days of shadow on the live account",
+            IN_A_ROW,
         ),
     ],
 )
@@ -472,6 +500,16 @@ def test_real_money_waits_for_each_of_its_conditions(
     found = evaluate(SMALL, on_live(**changes), shipped_settings.promotion)
     assert not found.passed
     assert failing(found) == {fails}
+
+
+def test_a_day_off_starts_the_live_account_s_five_days_again(
+    shipped_settings: ObliskConfig,
+) -> None:
+    """Unlike paper's: what they show is that the book will not be left unattended."""
+    day = date(2027, 2, 24)
+    found = evaluate(SMALL, without(on_live(), day, day, Ending.OFF), shipped_settings.promotion)
+    assert failing(found) == {IN_A_ROW}
+    assert detail(found, IN_A_ROW).startswith("2 of 5 in a row, 19 clean since 2027-01-30")
 
 
 def test_the_live_account_s_store_has_no_paper_level_and_skips_none(
@@ -492,12 +530,11 @@ def test_the_live_account_s_store_has_no_paper_level_and_skips_none(
 def test_after_a_stand_down_one_clean_day_opens_the_way_back(
     shipped_settings: ObliskConfig, left: ExecutionMode
 ) -> None:
-    """The run that stood the account down ended in error that day: it is not held against the
-    day after it. Nothing of the paper record is asked again."""
-    at = NOW - timedelta(days=3)  # a Friday at noon; NOW is a Monday
-    friday = at.date()
+    """The decision that broke and stood the account down is not held against the days after it.
+    Nothing of the paper record is asked again."""
+    at = NOW - timedelta(days=6)  # a Tuesday at noon; NOW is a Monday
     found = stood_down(at, left)
-    found = replace(found, runs=(ran(friday, "error"), ran(NOW.date())))
+    found = replace(found, runs=(*found.runs, ran(at.date(), "cycle:us", "error", broke="x")))
     assert next_level(found) is left
     verdict = evaluate(left, found, shipped_settings.promotion)
     assert verdict.passed, verdict.summary()
@@ -507,13 +544,16 @@ def test_after_a_stand_down_one_clean_day_opens_the_way_back(
     assert evaluate(LIVE, found, shipped_settings.promotion).passed is (left is LIVE)
 
 
+BACK = "1 clean trading day of shadow since the stand-down"
+
+
 @pytest.mark.parametrize(
     ("changes", "fails"),
     [
-        ({"runs": (ran(NOW.date(), "error"),)}, "no unhandled error"),
-        ({"runs": ()}, "no unhandled error"),
-        ({"reconciliations": ((NOW - timedelta(hours=1), "amber"),)}, "clean reconciliation"),
-        ({"session_events": ()}, RELOGIN),
+        ({"runs": ()}, BACK),
+        ({"session_events": ()}, BACK),
+        ({"uncleared": (NOW - timedelta(hours=1),)}, BACK),
+        ({"checks": (drifted(NOW - timedelta(hours=1)),)}, "the account squares"),
         ({"hard_breaker_tripped": True}, "the hard breaker is not latched"),
         ({"stuck_intents": 1}, "no stuck intent"),
     ],
@@ -521,7 +561,7 @@ def test_after_a_stand_down_one_clean_day_opens_the_way_back(
 def test_the_way_back_stays_closed_while_the_fault_goes_on(
     shipped_settings: ObliskConfig, changes: dict[str, object], fails: str
 ) -> None:
-    found = stood_down(NOW - timedelta(days=3), SMALL, **changes)
+    found = stood_down(NOW - timedelta(days=6), SMALL, **changes)
     assert fails in failing(evaluate(SMALL, found, shipped_settings.promotion))
 
 
@@ -535,9 +575,8 @@ def test_only_a_stand_down_from_real_money_leaves_a_level_to_go_back_to() -> Non
 def test_the_day_of_the_stand_down_is_no_day_of_the_way_back(
     shipped_settings: ObliskConfig,
 ) -> None:
-    found = stood_down(NOW - timedelta(hours=3), SMALL)
-    verdict = evaluate(SMALL, found, shipped_settings.promotion)
-    assert "1 trading day of shadow since the stand-down" in failing(verdict)
+    found = stood_down(datetime(2027, 2, 26, 12, tzinfo=UTC), SMALL)  # a Friday at noon
+    assert failing(evaluate(SMALL, found, shipped_settings.promotion)) == {BACK}
 
 
 # ── transaction-cost analysis ──

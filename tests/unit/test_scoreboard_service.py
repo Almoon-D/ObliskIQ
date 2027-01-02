@@ -572,6 +572,13 @@ async def test_the_daily_and_monthly_runs_and_their_alerts(
     assert verdict.target is ExecutionMode.PAPER
     assert not verdict.passed
     assert len(board.sessions(date(2026, 11, 2), date(2026, 11, 8))) == 5
+    # Xetra shuts on Easter Monday and New York does not: that day asks for two decisions.
+    (easter,) = board.sessions(date(2027, 3, 29), date(2027, 3, 29))
+    assert list(easter.cycles) == ["us", "us_late"]
+    assert easter.ends > easter.cycles["us_late"] > easter.starts
+    (whole,) = board.sessions(date(2026, 11, 3), date(2026, 11, 3))
+    assert list(whole.cycles) == ["europe", "us", "us_late"]
+    assert whole.starts == whole.cycles["europe"] == datetime(2026, 11, 3, 9, tzinfo=UTC)
     assert previous_month(date(2026, 1, 15)) == "2025-12"
     assert board._venue("NOT-AN-EXCHANGE") is None
     assert board._venue("IBIS2") is not None
