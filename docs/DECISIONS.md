@@ -5244,3 +5244,20 @@ Rejected: choosing the unit by which one the quotes fit: the finer reading fits 
 
 Rejected: a group of its own for options (another test in H14's adjustment, which is registered); grading the premium in the
 ledger (the option beside its twin already does, D157).
+
+## A machine that is not always on (2027-01-02)
+
+### D257 · A day with the machine off does not count and costs nothing; only the bot's own fault starts the count again (§5.19; amends D172, D246)
+
+- **Asked:** the owner cannot keep his computer on for months. D246 asked for eight weeks in a row with a run every day, so one
+  day off, one source down, IBKR's nightly reset or a trade by hand started them again. Nobody could have passed.
+- **Rule (§5.19):** 40 clean trading days of paper, in a row or not. The count still says what eight weeks were for, forty whole
+  days of decisions, orders and checks; days off delay it one for one.
+- **A crash cannot pass as a day off.** A killed bot and a cut machine leave the same trace, so a second process watches the
+  first, and the boot's id tells a restart. Without evidence it is the bot's fault: earlier days, with none, do not count.
+- **Part of a day:** an hour away at most between Europe's decision and the report, since a day without one of its decisions
+  or checks proves less. Holdings left alone keep their stops at IBKR, and the first check after must square.
+- **Five days in a row stay** before money on the live account: they show that somebody will keep the machine on.
+
+Rejected: days that expire; the system's own logs as proof (they differ by machine); any failed source as a serious fault;
+asking for Asia's decision, at night in Madrid; taking an unexplained absence for a machine that was off.

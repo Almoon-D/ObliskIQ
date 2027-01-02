@@ -147,7 +147,7 @@ def test_promotion_status_and_a_drill(data_dir: Path) -> None:
     status, out = _run("promotion", "status")
     assert status == EXIT_OK
     assert "execution mode shadow; paper: not met" in out
-    assert "[UNMEASURED] every daily reset re-logged unattended" in out
+    assert "[UNMEASURED] 10 clean trading days of shadow: the audit does not date" in out
     # What the analyst's ideas ask of real money, each with its state (D232).
     assert "the ideas of the analyst (segment lite, gemini-3.1-flash-lite) are bought only" in out
     assert "  [UNTESTED] an exam its model passed: no exam of gemini-3.1-flash-lite" in out

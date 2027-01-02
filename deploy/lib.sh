@@ -96,6 +96,7 @@ restore_archive() {
                 "🚨 Esa copia de seguridad está dañada: no se ha recuperado nada. Pregúntale a Claude."
             return 1
         fi
+        end_copied_run "$work/data/$db"
     done
     for db in "${DATABASES[@]}"; do
         rm -f "$OBLISK_DATA/$db-wal" "$OBLISK_DATA/$db-shm"
@@ -116,4 +117,14 @@ restore_archive() {
     fi
     rm -rf "$work"
     chown -R "$OBLISK_UID:$OBLISK_UID" "$OBLISK_DATA" "$OBLISK_ETC/owner" 2>/dev/null || true
+}
+
+# end_copied_run <database>: a store copied while the service ran holds a run nobody closed, which the
+# next start would take for a bot that fell (DECISIONS D257). Putting a copy back is no fall.
+end_copied_run() {
+    local held
+    held=$("$SQLITE3" "$1" "SELECT count(*) FROM sqlite_master WHERE name = 'service_stretches';")
+    [ "$held" != 0 ] || return 0
+    "$SQLITE3" "$1" "UPDATE service_stretches SET cause = 'stopped', detail = 'the store was put back from a copy made while it ran' WHERE cause IS NULL;" \
+        || log "the copied run of $1 could not be closed"
 }

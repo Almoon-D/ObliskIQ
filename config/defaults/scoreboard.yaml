@@ -24,20 +24,28 @@ scoreboard:
   max_mark_age_days: 7
 
 promotion:
-  # L1 paper: this many consecutive trading days of shadow (on the digest's venue calendar) with
-  # no unhandled error, clean reconciliation and no stuck intent (runtime.stuck_after_minutes).
+  # A clean trading day (on the digest's venue calendar, DECISIONS D257): these decision cycles
+  # ran whole, those whose venue trades that day, and from the first of them to the digest the
+  # bot was missing, or could not read the broker, for at most this many minutes. Any other day
+  # adds nothing and costs nothing; only a serious fault of the bot starts the count again. Asia's
+  # cycle is not asked for: it falls at night where the bot runs. Judgements: a restart or IBKR's
+  # short cuts pass, a decision missed does not.
+  day_cycles: [europe, us, us_late]
+  away_max_minutes: 60
+  # L1 paper: this many clean trading days of shadow.
   shadow_days: 10
-  # L2 live-small: this many weeks of paper with no rail violation, the order success rate and
-  # slippage below, and a passed breaker, kill and cash-flow drill.
+  # L2 live-small: this many weeks of five clean trading days of paper, in a row or not, the order
+  # success rate and slippage below, and a passed breaker, kill and cash-flow drill.
   paper_weeks: 8
   # On the live account's own store: the paper account's record counts while its last reading is
   # at most this many days old (`obliskiq live evidence` reads it again), and the live account
-  # first runs this many clean trading days in shadow, which sends it no order. Judgements: a
-  # month, and one week of sessions, resets and re-logins on an account never used before.
+  # first runs this many clean trading days in a row in shadow, which sends it no order.
+  # Judgements: a month, and one week of sessions, resets and re-logins on an account never used
+  # before, in a row because what it holds later must not be left unattended.
   paper_evidence_days: 30
   live_shadow_days: 5
-  # L3 live: this many months of live-small, a monthly scoreboard report among them, and the
-  # owner's command.
+  # L3 live: this many months of live-small, with their clean trading days (21 a month), a monthly
+  # scoreboard report among them, and the owner's command.
   live_small_months: 3
   # The way back to live-small or live after a stand-down to shadow (the hard breaker, failed
   # cycles): this many clean whole trading days in shadow, and the owner's command. A judgement:

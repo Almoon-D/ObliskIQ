@@ -457,6 +457,11 @@ SHAPE = {
         "entry:TEXT!*, entry_id:INTEGER!*, outcome:TEXT!, detail:TEXT!, received_on:TEXT, "
         "gross:TEXT, withheld:TEXT, credited:TEXT, source_country:TEXT, taken_at:TEXT!"
     ),
+    # 040_service_stretches
+    "service_stretches": (
+        "stretch_id:INTEGER*, began_at:TEXT!, seen_at:TEXT!, version:TEXT!, boot:TEXT!, "
+        "cause:TEXT, detail:TEXT"
+    ),
     # 020_stock_incorporations
     "stock_incorporations": "cik:INTEGER*, code:TEXT, known_at:TEXT!",
     # 021_idea_ledger
@@ -628,6 +633,8 @@ INDEXES = {
     "ix_option_ledger_position",
     # 013_theses, rebuilt by 016_thesis_options
     "ix_theses_state",
+    # 040_service_stretches
+    "ux_service_stretches_open",
 }
 
 STAMP = "2026-10-09T22:30:00Z"

@@ -17,6 +17,9 @@ paths:
   # The heartbeat's health file: the service rewrites it each heartbeat, so a supervisor can tell a
   # live service from a hung one by its age.
   heartbeat_file: heartbeat.json
+  # What the service's witness last saw of it (orchestration/witness.py): whether the service was
+  # still there when the machine went off.
+  witness_file: witness.json
   # Which alerts the owner has already heard while their condition holds (reporting/alerts.py).
   alert_state: alert-state.json
   # Every message sent to the owner, one JSON object a line, append-only: the full English text, and

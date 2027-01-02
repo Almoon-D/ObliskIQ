@@ -77,6 +77,8 @@ class PromotionCheck:
     summary: str
 
 
+#: How the audit row of a stand-down the store could not take at the time begins.
+RECORDED_LATE: Final = "recorded late, the store could not take it then"
 #: The file that holds the mode at shadow when the store could not record a stand-down. Fixed,
 #: so it is read without configuration.
 FORCED_SHADOW_FILE: Final = "FORCED_SHADOW"
@@ -304,7 +306,7 @@ class Modes:
             to_mode=ExecutionMode.SHADOW,
             direction="downgrade",
             actor=actor,
-            reason=f"recorded late, the store could not take it then ({note})",
+            reason=f"{RECORDED_LATE} ({note})",
         )
         await self._worker.run(repo.record_mode_change, change)
         return change

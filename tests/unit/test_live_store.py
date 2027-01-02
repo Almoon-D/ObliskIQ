@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from attended import trading
 from ideas_rig import bought, sold, written_by
 from thesis_rig import thesis
 
@@ -219,9 +220,10 @@ def test_the_live_store_dates_its_shadow_from_its_start(
         shipped_settings,
         mode=ExecutionMode.SHADOW,
         now=NOW + timedelta(days=9),
-        sessions=lambda first, last: [first, last],
+        sessions=lambda first, last: [trading(first), trading(last)],
     )
-    assert found.sessions == (NOW.date(), NOW.date() + timedelta(days=9))
+    first = found.sessions[0]
+    assert (first.day, first.starts.date()) == (NOW.date(), NOW.date())
     assert found.live_start is not None
     assert found.paper == EVIDENCE
 

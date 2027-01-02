@@ -2,51 +2,54 @@
 ``promotion``).
 
 * **L0 shadow**: the default.
-* **L1 paper**: consecutive trading days of shadow with no unhandled error, clean reconciliation,
-  no stuck intent and every daily reset re-logged unattended.
-* **L2 live-small**: weeks of paper with no rail violation, order success and slippage inside
+* **L1 paper**: clean trading days of shadow, each with its daily reset re-logged unattended, and
+  no stuck intent.
+* **L2 live-small**: weeks of clean trading days of paper, order success and slippage inside
   their bounds, the breaker, kill and cash-flow drills passed, on a capped book whose stated
   size opens one normal idea within the thesis book's cost ceiling (DECISIONS D216).
-* **L3 live**: months of live-small, a monthly scoreboard report, the owner's command.
+* **L3 live**: months of live-small with their clean trading days, a monthly scoreboard report,
+  the owner's command.
 
 **The live account has a store of its own** (``store/live_store.py``, DECISIONS D246), which the
 paper account's record reaches as the gate read it there (:func:`paper_record`). On it there is no
 paper level:
 
-* **live-small** needs that record passed and read lately, some clean trading days of shadow on
-  the live account itself, and the capital, read with the live account's own settings;
+* **live-small** needs that record passed and read lately, some clean trading days in a row of
+  shadow on the live account itself, and the capital, read with the live account's own settings;
 * **after a stand-down to shadow** the way back is to the level the account fell from, after a
   clean whole trading day (``promotion.return_days``) with the breaker reset.
 
 The criteria are operational, not alpha: a pass says the machine ran cleanly, never that it
 earns anything. Every criterion is passed, failed or **unmeasured**; an unmeasured one fails the
-level, so **promotion never passes on missing data**. What must be clean (no error, every
-reconciliation green, a run and a re-login every trading day) is read over the latest stretch of
-the level's own length: its days, weeks or months in a row, not everything since the level was
-entered. Every upgrade is still an owner command (``obliskiq mode set``); this module only says
-whether the level's criteria are met.
+level, so **promotion never passes on missing data**. Which days are clean, and which faults start
+their count again, is ``clean_days.py``'s (DECISIONS D257). The days of paper and of live-small
+need not be in a row: a day the machine was off adds nothing and takes nothing. Those the live
+account asks before money is at stake must be: what they show is that somebody will be there to
+look after it. Every upgrade is still an owner command (``obliskiq mode set``); this module only
+says whether the level's criteria are met.
 
 SPDX-License-Identifier: AGPL-3.0-or-later
 """
 
-from calendar import monthrange
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import UTC, date, datetime, time, timedelta
+from datetime import datetime, timedelta
 from decimal import Decimal
 
-from ..capital.entry import DAYS_PER_WEEK, Criterion
+from ..capital.entry import Criterion
 from ..capital.viability import FirstIdea
 from ..config.schema_scoreboard import PromotionConfig
-from ..domain.orders import ExecutionMode, ModeChange, fallen_from
+from ..decision.breakers import BREAKER_ACTOR
+from ..domain.orders import ExecutionMode, ModeChange, ReconcileStatus, fallen_from
+from ..execution.modes import RECORDED_LATE
 from ..store.live_store import LiveStart, PaperEvidence
 from ..store.scoreboard import DRILL_KINDS, Drill
-from ..store.session_events import SessionEvent
+from .clean_days import Record, clean_days, other_cycles
 from .tca import TcaReport
 
 MONTHS_PER_YEAR = 12
-#: The run statuses that are an unhandled error.
-ERROR_STATUSES = frozenset({"error", "interrupted"})
+TRADING_DAYS_PER_WEEK = 5
+TRADING_DAYS_PER_MONTH = 21
 #: The command of the monthly scoreboard run (``orchestration/jobs.py``).
 MONTHLY_REPORT_COMMAND = "scoreboard:monthly"
 
@@ -70,30 +73,14 @@ class Verdict:
 
 
 @dataclass(frozen=True, slots=True)
-class RunOutcome:
-    session_date: date
-    command: str
-    status: str
-    started_at: datetime
-
-
-@dataclass(frozen=True, slots=True)
-class Evidence:
+class Evidence(Record):
     """What the store says about the current mode's period, read at ``now``. ``live_start`` and
     ``paper`` are the live account's store's: when it was started and what the paper account's
     said of its record (both ``None`` on any other)."""
 
-    now: datetime
-    mode: ExecutionMode
-    changes: tuple[ModeChange, ...]
-    sessions: tuple[date, ...]
-    runs: tuple[RunOutcome, ...]
-    reconciliations: tuple[tuple[datetime, str], ...]
     stuck_intents: int
-    session_events: tuple[SessionEvent, ...]
     placed: int
     filled: int
-    fills_without_clearance: int
     tca: TcaReport | None
     drills: tuple[Drill, ...]
     capped_book: bool
@@ -123,44 +110,50 @@ def mode_since(changes: Sequence[ModeChange], mode: ExecutionMode) -> datetime |
     return changes[-1].at
 
 
+def record_since(changes: Sequence[ModeChange], mode: ExecutionMode) -> datetime | None:
+    """When the account's record of ``mode`` begins. Outside paper it is the last entry into the
+    mode. Paper keeps its record through a stand-down and back (the owner's, or the service's
+    after failed cycles, which are judged day by day): only one of the hard breaker, or one the
+    store could not record at the time, ends it."""
+    since = mode_since(changes, mode)
+    if mode is not ExecutionMode.PAPER or since is None:
+        return since
+    back = len(changes) - 1
+    while back > 1:
+        stood_down = changes[back - 1]
+        if (
+            changes[back - 2].to_mode is not mode
+            or stood_down.to_mode is not ExecutionMode.SHADOW
+            or stood_down.actor == BREAKER_ACTOR
+            or stood_down.reason.startswith(RECORDED_LATE)
+        ):
+            break
+        back -= 2
+    return changes[back].at
+
+
 def _months_between(first: datetime, last: datetime) -> int:
     months = (last.year - first.year) * MONTHS_PER_YEAR + last.month - first.month
     return months - (1 if last.day < first.day else 0)
 
 
-def _months_before(at: datetime, months: int) -> datetime:
-    year, month = divmod(at.year * MONTHS_PER_YEAR + at.month - 1 - months, MONTHS_PER_YEAR)
-    day = min(at.day, monthrange(year, month + 1)[1])
-    return at.replace(year=year, month=month + 1, day=day)
-
-
-def _start_of(day: date) -> datetime:
-    return datetime.combine(day, time.min, UTC)
-
-
-def _clean_period(evidence: Evidence, since: datetime) -> list[Criterion]:
-    """What must hold from ``since`` on. A run counts as an error by when it began, so the one
-    that stood the account down is not held against the days after it."""
-    days = [d for d in evidence.sessions if d >= since.date()]
-    in_period = [r for r in evidence.runs if r.session_date >= since.date()]
-    begun = [r for r in evidence.runs if r.started_at >= since]
-    errors = [r for r in begun if r.status in ERROR_STATUSES]
-    reconciled = [(at, status) for at, status in evidence.reconciliations if at >= since]
-    dirty = [status for _, status in reconciled if status != "green"]
+def _standing(evidence: Evidence) -> list[Criterion]:
+    """What must hold now, whatever the days before it."""
+    read = [c for c in evidence.checks if c.status is not ReconcileStatus.INCOMPLETE]
+    last = read[-1] if read else None
+    running = evidence.stretches[-1] if evidence.stretches else None
+    lost = (
+        running is not None
+        and running.cause is None
+        and evidence.now - running.seen_at > evidence.silent_after
+    )
     return [
         Criterion(
-            "no unhandled error",
-            None if not begun else not errors,
-            "no run recorded in the period"
-            if not begun
-            else f"{len(errors)} of {len(begun)} runs ended in error or were interrupted",
-        ),
-        Criterion(
-            "clean reconciliation",
-            None if not reconciled else not dirty,
-            "no reconciliation in the period"
-            if not reconciled
-            else f"{len(dirty)} of {len(reconciled)} reconciliations were not green",
+            "the account squares",
+            None if last is None else last.status is ReconcileStatus.GREEN,
+            "no check of the account in the period"
+            if last is None
+            else f"the last check, at {last.at.isoformat()}, was {last.status.value}",
         ),
         Criterion(
             "no stuck intent",
@@ -168,79 +161,47 @@ def _clean_period(evidence: Evidence, since: datetime) -> list[Criterion]:
             f"{evidence.stuck_intents} intents still working after their expiry",
         ),
         Criterion(
-            "a run every trading day",
-            None if not days else {r.session_date for r in in_period} >= set(days),
-            f"{len({r.session_date for r in in_period} & set(days))} of {len(days)} sessions "
-            "had a run",
+            "how the bot last ended is known",
+            None if running is None or lost else True,
+            "no run of the service is recorded"
+            if running is None
+            else f"no heartbeat since {running.seen_at.isoformat()}: its next start says why"
+            if lost
+            else "it is running"
+            if running.cause is None
+            else f"{running.cause.value}: {running.detail}",
         ),
     ]
 
 
-RELOGIN = "every daily reset re-logged unattended"
-
-
-def relogins(evidence: Evidence, since: datetime | None) -> Criterion:
-    """L1's last criterion from the recorded session events (DECISIONS D172). IBKR's daily reset
-    is detected, not scheduled (docs/knowledge/ibkr.md), and falls at midnight of the connecting
-    region, the day before or of a trading day in UTC; so every whole trading day of the period
-    needs a successful re-login on it or the day before, and no failed re-login may be left
-    without a successful one after it. Every re-login recorded is the bot's own. Nothing recorded
-    is unmeasured, never passed."""
-    if since is None:
-        return Criterion(RELOGIN, None, "the audit does not date the entry into shadow")
-    events = [e for e in evidence.session_events if since <= e.at <= evidence.now]
-    days = [d for d in evidence.sessions if since.date() < d <= evidence.now.date()]
-    if not events:
-        return Criterion(
-            RELOGIN, None, "no broker session event is recorded in the period: nothing measured"
-        )
-    if not days:
-        return Criterion(RELOGIN, None, "no whole trading day in the period yet")
-    relogged = {e.at.date() for e in events if e.kind == "reauthenticated"}
-    missed = [d for d in days if not {d, d - timedelta(days=1)} & relogged]
-    last_failure = max((e.at for e in events if e.kind == "reauthentication_failed"), default=None)
-    last_success = max((e.at for e in events if e.kind == "reauthenticated"), default=None)
-    unrecovered = last_failure is not None and (last_success is None or last_success < last_failure)
-    problems: list[str] = []
-    if missed:
-        problems.append(
-            f"{len(missed)} of {len(days)} trading days without a re-login on the day or the day "
-            f"before (first {missed[0].isoformat()})"
-        )
-    if unrecovered and last_failure is not None:
-        problems.append(f"the re-login that failed at {last_failure.isoformat()} was not repaired")
-    if problems:
-        return Criterion(RELOGIN, False, "; ".join(problems))
-    return Criterion(
-        RELOGIN,
-        True,
-        f"re-logged unattended for each of {len(days)} trading days ({len(relogged)} "
-        "days with a re-login)",
-    )
-
-
-def _shadow_days(
-    evidence: Evidence, since: datetime | None, needed: int, *, entry_counts: bool, what: str
+def _clean(
+    evidence: Evidence,
+    since: datetime | None,
+    promotion: PromotionConfig,
+    *,
+    needed: int,
+    what: str,
+    in_a_row: bool = False,
 ) -> list[Criterion]:
-    """``needed`` trading days of shadow since ``since``, the latest of them clean and each with
-    its re-login. ``entry_counts``: the day the account entered shadow is the first of them."""
-    name = f"{needed} {'trading day' if needed == 1 else 'trading days'} of shadow{what}"
+    """``needed`` clean trading days since ``since``, and what must hold now. ``in_a_row``: the
+    latest ones, all of them clean; otherwise whatever lies between them."""
+    days_of = "trading day" if needed == 1 else f"trading days{' in a row' if in_a_row else ''}"
+    name = f"{needed} clean {days_of} of {what}"
     if since is None:
-        undated = "the audit does not date the entry into shadow"
-        return [Criterion(name, None, undated), relogins(evidence, None)]
-    first = since.date() if entry_counts else since.date() + timedelta(days=1)
-    days = [d for d in evidence.sessions if d >= first]
-    latest = _start_of(days[-needed]) if len(days) >= needed else since
-    return [
-        Criterion(
-            name,
-            len(days) >= needed,
-            f"{len(days)} trading days since {since.date().isoformat()}",
-        ),
-        *_clean_period(evidence, max(since, latest)),
-        # A day's reset may fall on the evening before it.
-        relogins(evidence, max(since, latest - timedelta(days=1))),
-    ]
+        undated = f"the audit does not date the entry into {evidence.mode.value}"
+        return [Criterion(name, None, undated), *_standing(evidence)]
+    days = clean_days(
+        evidence,
+        since=since,
+        away_max=timedelta(minutes=promotion.away_max_minutes),
+        relogin=evidence.mode is ExecutionMode.SHADOW,
+    )
+    reached = days.in_a_row if in_a_row else len(days.counted)
+    detail = f"{reached} of {needed}{' in a row' if in_a_row else ''}, {len(days.counted)} "
+    detail += f"clean since {since.date().isoformat()}{other_cycles(evidence, days.counted)}"
+    if why := days.why():
+        detail += f"; {why}"
+    return [Criterion(name, reached >= needed, detail), *_standing(evidence)]
 
 
 def _capital(evidence: Evidence) -> list[Criterion]:
@@ -280,28 +241,12 @@ def paper_record(evidence: Evidence, promotion: PromotionConfig) -> tuple[Criter
     """What the paper account's record must show before real money, whatever the capital."""
     if evidence.mode is not ExecutionMode.PAPER:
         return _not_in(ExecutionMode.PAPER, evidence)
-    criteria = _breaker(evidence)
-    since = mode_since(evidence.changes, ExecutionMode.PAPER)
-    weeks = None if since is None else (evidence.now - since).days // DAYS_PER_WEEK
-    criteria.append(
-        Criterion(
-            f"{promotion.paper_weeks} weeks of paper",
-            None if weeks is None else weeks >= promotion.paper_weeks,
-            "the audit does not date the entry into paper"
-            if weeks is None
-            else f"{weeks} weeks since {since.date().isoformat() if since else ''}",
-        )
-    )
-    if since is not None:
-        latest = evidence.now - timedelta(days=promotion.paper_weeks * DAYS_PER_WEEK)
-        criteria += _clean_period(evidence, max(since, latest))
-    criteria.append(
-        Criterion(
-            "no rail violation",
-            evidence.fills_without_clearance == 0,
-            f"{evidence.fills_without_clearance} broker fills of an intent with no spent clearance",
-        )
-    )
+    since = record_since(evidence.changes, ExecutionMode.PAPER)
+    needed = promotion.paper_weeks * TRADING_DAYS_PER_WEEK
+    criteria = [
+        *_breaker(evidence),
+        *_clean(evidence, since, promotion, needed=needed, what=ExecutionMode.PAPER.value),
+    ]
     enough = evidence.placed >= promotion.min_orders
     rate = Decimal(evidence.filled) / evidence.placed if enough else None
     criteria.append(
@@ -372,12 +317,13 @@ def _first_real_money(
         (
             *_breaker(evidence),
             *_carried(evidence, promotion),
-            *_shadow_days(
+            *_clean(
                 evidence,
                 since,
-                promotion.live_shadow_days,
-                entry_counts=False,
-                what=" on the live account",
+                promotion,
+                needed=promotion.live_shadow_days,
+                what="shadow on the live account",
+                in_a_row=True,
             ),
             *_capital(evidence),
         ),
@@ -392,12 +338,13 @@ def _way_back(
         target,
         (
             *_breaker(evidence),
-            *_shadow_days(
+            *_clean(
                 evidence,
                 since,
-                promotion.return_days,
-                entry_counts=False,
-                what=" since the stand-down",
+                promotion,
+                needed=promotion.return_days,
+                what="shadow since the stand-down",
+                in_a_row=True,
             ),
             *(_capital(evidence) if target is ExecutionMode.LIVE_SMALL else ()),
         ),
@@ -432,9 +379,9 @@ def _full_live(evidence: Evidence, promotion: PromotionConfig) -> Verdict:
             f"{len(reports)} monthly reports in live-small",
         )
     )
-    if since is not None:
-        latest = _months_before(evidence.now, promotion.live_small_months)
-        criteria += _clean_period(evidence, max(since, latest))
+    needed = promotion.live_small_months * TRADING_DAYS_PER_MONTH
+    what = ExecutionMode.LIVE_SMALL.value
+    criteria += _clean(evidence, since, promotion, needed=needed, what=what)
     return Verdict(ExecutionMode.LIVE, tuple(criteria))
 
 
@@ -469,7 +416,8 @@ def evaluate(target: ExecutionMode, evidence: Evidence, promotion: PromotionConf
         if evidence.mode is not ExecutionMode.SHADOW:
             return Verdict(target, _not_in(ExecutionMode.SHADOW, evidence))
         since = mode_since(evidence.changes, ExecutionMode.SHADOW)
-        days = _shadow_days(evidence, since, promotion.shadow_days, entry_counts=True, what="")
+        needed, what = promotion.shadow_days, ExecutionMode.SHADOW.value
+        days = _clean(evidence, since, promotion, needed=needed, what=what)
         return Verdict(target, (*_breaker(evidence), *days))
     if target is ExecutionMode.LIVE_SMALL:
         if evidence.mode is not ExecutionMode.PAPER:

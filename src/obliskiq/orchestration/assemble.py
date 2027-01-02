@@ -14,7 +14,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from functools import partial
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -59,6 +59,7 @@ from ..scoreboard.exams import exam_readings
 from ..scoreboard.service import Scoreboard
 from ..util.http import RetryPolicy
 from .analyst import AnalystJob, panel_rules
+from .attendance import Attendance
 from .clock import Clock
 from .compute import ComputeRunner
 from .correlations import ResearchCorrelationSource
@@ -70,6 +71,7 @@ from .schedule import CollectPlan, SourceMoment, SourcePlan
 from .scoreboard_jobs import ScoreboardJobs
 from .service import AlertHooks, Service
 from .share_guard import ShareRound
+from .witness import Witness
 
 
 def collect_plan(settings: ObliskConfig) -> CollectPlan:
@@ -272,10 +274,12 @@ def build_service(
     secrets: Callable[[str], str | None] | None = None,
     earnings: EarningsSource = yfinance_earnings,
     correlations: CorrelationSource | None = None,
+    witness: Witness | None = None,
 ) -> Service:
     """The service over an open order path; with ``http``, it runs the sources and reads the
     halt feed (``secrets`` resolves the credentials sources name); ``correlations`` hands the
-    core's vehicle selector its research correlations."""
+    core's vehicle selector its research correlations; ``witness`` looks at the service while it
+    runs."""
     parts = build_capital(settings, path, now=clock.now)
     rebalancer = build_rebalancer(settings, path, parts, now=clock.now, correlations=correlations)
     thesis = build_thesis_book(settings, path, parts, now=clock.now)
@@ -429,6 +433,12 @@ def build_service(
         reporter=reporter,
         hooks=hooks,
         clock=clock,
+        attendance=Attendance(
+            path.worker,
+            clock=clock,
+            silent_after=timedelta(minutes=settings.runtime.silent_after_minutes),
+            witness=witness,
+        ),
         collector=collector,
         collect=collect_plan(settings),
         sources=sources,
@@ -453,8 +463,10 @@ async def open_service(
     reporter: Reporter,
     transport: Transport | None = None,
     login_driver: LoginDriver | None = None,
+    watched: bool = False,
 ) -> AsyncIterator[Service]:
-    """The service over a freshly opened order path; the path closes when the block ends."""
+    """The service over a freshly opened order path; the path closes when the block ends.
+    ``watched``: a witness looks at it while it runs (``orchestration/witness.py``)."""
     hooks = AlertHooks(
         reporter,
         now=clock.now,
@@ -489,6 +501,11 @@ async def open_service(
                 http=http,
                 secrets=secret_reader(env),
                 correlations=correlations,
+                witness=Witness(
+                    data_dir / settings.paths.witness_file, data_dir / settings.paths.heartbeat_file
+                )
+                if watched
+                else None,
             )
         finally:
             await correlations.aclose()

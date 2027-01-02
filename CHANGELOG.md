@@ -5,6 +5,24 @@ All notable changes to ObliskIQ are recorded here. The format follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Every version below 1.0.0 is a
 pre-release; the release workflow publishes each version's section as its release notes.
 
+## [1.39.0] - 2027-01-02
+
+A trading day with the machine off no longer starts the weeks before real money again (D257). Real money stays off.
+Migration 040. The days count from the installation of this version.
+
+### Changed
+
+- Real money asks for 40 clean trading days on paper, in a row or not, instead of eight weeks without a miss. A day off, IBKR
+  down or a trade by hand adds nothing and takes nothing; only a serious fault of the bot starts the count again.
+- `promotion status` says how many days count, which do not and why, and the last fault.
+- The live account's five days stay in a row. Closing the service's terminal stops it in order.
+
+### Added
+
+- The service records when it was running and how it ended, and a witness process tells a crash from a machine that went off.
+- The alert `service.fell`: the bot ended or hung with the machine on.
+- `reconcile accept --not-the-bots`: what differed was not the bot's doing.
+
 ## [1.37.5] - 2027-01-02
 
 Ideas held as options are graded like the others (D255). Real money stays off. No migration.

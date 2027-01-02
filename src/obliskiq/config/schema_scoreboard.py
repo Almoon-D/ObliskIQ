@@ -7,7 +7,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 from decimal import Decimal
 from typing import Annotated, Self
 
-from pydantic import Field, PositiveInt, model_validator
+from pydantic import Field, NonNegativeInt, PositiveInt, model_validator
 
 from ..domain.base import Conid, NonEmptyText
 from .base import FrozenModel
@@ -44,6 +44,8 @@ class ScoreboardConfig(FrozenModel):
 class PromotionConfig(FrozenModel):
     """The operational entry criteria of the promotion ladder (MASTER_PLAN §5.19)."""
 
+    day_cycles: Annotated[tuple[NonEmptyText, ...], Field(min_length=1)]
+    away_max_minutes: NonNegativeInt
     shadow_days: PositiveInt
     paper_weeks: PositiveInt
     paper_evidence_days: PositiveInt

@@ -22,6 +22,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime
 from typing import Any
 
+from ..errors import UpstreamError
 from ..logging_setup import get_logger
 from ..store import runs as repo
 from ..store.worker import StoreWorker
@@ -45,6 +46,16 @@ EXIT_DEGRADED = 2
 
 #: Step verdicts that report something about the work (``skipped`` collected nothing).
 _COMPLETING = frozenset({OK, DEGRADED, PARTIAL, ERROR})
+
+
+def raised_by(exc: BaseException | None) -> str:
+    """Whose fault ``exc`` is: an outside service's when it, or what it was raised from, came from
+    one (``UpstreamError``); the bot's otherwise."""
+    while exc is not None:
+        if isinstance(exc, UpstreamError):
+            return repo.UPSTREAM
+        exc = exc.__cause__
+    return repo.OWN
 
 
 @dataclass(frozen=True, slots=True)
@@ -152,7 +163,9 @@ class RunRecord:
             result = done
         except Exception as exc:  # every step is guarded, deliberately broadly (lite)
             log.exception("a step failed", extra={"run": self.command, "step": name})
-            outcome = StepOutcome(name, ERROR, f"{type(exc).__name__}: {exc}")
+            outcome = StepOutcome(
+                name, ERROR, f"{type(exc).__name__}: {exc}", {repo.RAISED: raised_by(exc)}
+            )
             result = None
         self.outcomes.append(outcome)
         log.info(
@@ -177,6 +190,7 @@ class RunRecord:
         status = self.status if error is None else ERROR
         if error is not None:
             self.notes["error"] = repr(error)[:DETAIL_EXCERPT_CHARS]
+            self.notes[repo.RAISED] = raised_by(error)
         log.info(
             "run finished",
             extra={"run": self.command, "status": status, "steps": self.steps_completed},

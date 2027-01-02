@@ -4,16 +4,17 @@ up to live-small, stood down by the store's own failure, and back.
 SPDX-License-Identifier: AGPL-3.0-or-later
 """
 
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, datetime, time, timedelta
 from decimal import Decimal
 from pathlib import Path
 
 import pytest
+from attended import COMMANDS, checks, on
 from core_rig import eurusd
 
 from obliskiq.calendars.service import Calendars
 from obliskiq.config import ObliskConfig
-from obliskiq.domain.orders import ExecutionMode, ReconcileRun, ReconcileStatus
+from obliskiq.domain.orders import ExecutionMode, ReconcileRun
 from obliskiq.errors import ModeChangeRefusedError
 from obliskiq.execution.modes import Modes, PromotionCheck, forced_shadow_on
 from obliskiq.scoreboard.service import Scoreboard
@@ -22,6 +23,7 @@ from obliskiq.store import live_store as live_repo
 from obliskiq.store import orders as order_repo
 from obliskiq.store import runs as run_repo
 from obliskiq.store import session_events as session_repo
+from obliskiq.store import stretches as stretch_repo
 from obliskiq.store.live_store import EvidenceItem, LiveStart, PaperEvidence
 from obliskiq.store.session_events import SessionEvent
 from obliskiq.store.worker import StoreWorker
@@ -38,19 +40,36 @@ class Clock:
         return self.at
 
 
-def a_clean_day(store: Store, day: date, *, status: str = "ok") -> None:
-    at = datetime(day.year, day.month, day.day, 8, tzinfo=UTC)
-    run = f"{day.isoformat()}-{status}"
-    run_repo.begin_run(
-        store, run_id=run, command="cycle:eu", session_date=day, started_at=at, steps=()
+def a_day(store: Store, now: datetime, *, status: str = "ok") -> None:
+    """What the service writes on ``now``'s day until then, its decisions ended ``status``."""
+    day = now.date()
+    running = stretch_repo.latest_stretch(store)
+    if running is None:
+        running = stretch_repo.begin_stretch(store, at=on(day, time(6)), version="1", boot="b")
+    stretch_repo.see_stretch(store, running.stretch_id, at=now)
+    for command, due in COMMANDS.items():
+        if on(day, due) > now:
+            continue
+        run = f"{day.isoformat()}-{command}"
+        run_repo.begin_run(
+            store, run_id=run, command=command, session_date=day, started_at=on(day, due), steps=()
+        )
+        run_repo.finish_run(
+            store,
+            run_id=run,
+            finished_at=on(day, due),
+            status=status if command.startswith("cycle:") else "ok",
+            steps_completed=0,
+            exit_code=0,
+            detail={},
+        )
+    for check in checks(on(day, time(6)), now):
+        order_repo.record_reconciliation(
+            store, ReconcileRun(at=check.at, status=check.status, findings=())
+        )
+    session_repo.record_session_event(
+        store, SessionEvent(on(day, time(4)), "reauthenticated", "the daily reset")
     )
-    run_repo.finish_run(
-        store, run_id=run, finished_at=at, status=status, steps_completed=0, exit_code=0, detail={}
-    )
-    order_repo.record_reconciliation(
-        store, ReconcileRun(at=at, status=ReconcileStatus.GREEN, findings=())
-    )
-    session_repo.record_session_event(store, SessionEvent(at, "reauthenticated", "the daily reset"))
 
 
 async def test_from_the_paper_record_to_real_money_down_and_back(
@@ -90,18 +109,18 @@ async def test_from_the_paper_record_to_real_money_down_and_back(
             check = await ask()
             assert not check.passed
             clock.at = (
-                datetime(2026, 9, 28 + n, 20, tzinfo=UTC)
+                datetime(2026, 9, 28 + n, 21, tzinfo=UTC)
                 if n < 3
-                else datetime(2026, 10, n - 2, 20, tzinfo=UTC)
+                else datetime(2026, 10, n - 2, 21, tzinfo=UTC)
             )
-            await worker.run(a_clean_day, clock.at.date())
+            await worker.run(a_day, clock.at)
         check = await ask()
         assert check.passed, check.summary
         await modes.upgrade(SMALL, actor="owner", reason="my order", promotion=check)
 
         # Monday: cycles fail, and the store cannot even record the stand-down.
         clock.at = datetime(2026, 10, 5, 14, tzinfo=UTC)
-        await worker.run(a_clean_day, clock.at.date(), status="error")
+        await worker.run(a_day, clock.at, status="error")
 
         def broken(*_: object) -> None:
             raise OSError("disk full")
@@ -122,8 +141,8 @@ async def test_from_the_paper_record_to_real_money_down_and_back(
             await modes.upgrade(SMALL, actor="owner", reason="now", promotion=check)
 
         # One clean day later the owner may go back, and the file is gone.
-        clock.at = datetime(2026, 10, 6, 20, tzinfo=UTC)
-        await worker.run(a_clean_day, clock.at.date())
+        clock.at = datetime(2026, 10, 6, 21, tzinfo=UTC)
+        await worker.run(a_day, clock.at)
         check = await ask()
         assert check.passed, check.summary
         await modes.upgrade(SMALL, actor="owner", reason="mended", promotion=check)

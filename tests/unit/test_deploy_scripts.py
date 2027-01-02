@@ -21,6 +21,7 @@ from pathlib import Path
 import pytest
 
 DEPLOY = Path(__file__).resolve().parents[2] / "deploy"
+MIGRATIONS = DEPLOY.parent / "src" / "obliskiq" / "store" / "migrations"
 
 DOCKER = r"""#!/usr/bin/env bash
 # docker: pull, exec and run, answering from the stub's state files.
@@ -411,6 +412,30 @@ def test_a_restore_puts_the_store_and_the_settings_back(machine: Machine) -> Non
     assert not (machine.data / "KILL_SWITCH").exists()
     assert "D50" in (machine.etc / "owner" / "owner.yaml").read_text(encoding="utf-8")
     assert machine.calls()[-1] == "systemctl start obliskiq.service obliskiq-cockpit.service"
+
+
+def test_a_store_put_back_from_a_running_copy_is_no_fall(machine: Machine) -> None:
+    """The nightly copy holds the run that was open: the next start must not judge it (D257)."""
+    table = (MIGRATIONS / "040_service_stretches.sql").read_text(encoding="utf-8")
+    stamp = "2027-01-12T03:17:00Z"
+    with closing(sqlite3.connect(machine.data / "obliskiq.db")) as db:
+        db.executescript(table)
+        for cause, detail in (("off", "the machine went off"), (None, None)):
+            db.execute(
+                "INSERT INTO service_stretches (began_at, seen_at, version, boot, cause, detail) "
+                "VALUES (?, ?, '1', 'b', ?, ?)",
+                (stamp, stamp, cause, detail),
+            )
+        db.commit()
+    archive = Path(machine.run("backup.sh", "--local-only").stdout.strip())
+    done = machine.run("restore.sh", str(archive))
+    assert done.returncode == 0, done.stderr
+    with closing(sqlite3.connect(machine.data / "obliskiq.db")) as db:
+        found = db.execute("SELECT cause, detail, seen_at FROM service_stretches").fetchall()
+    assert found == [
+        ("off", "the machine went off", stamp),
+        ("stopped", "the store was put back from a copy made while it ran", stamp),
+    ]
 
 
 def test_a_damaged_archive_is_not_restored(machine: Machine) -> None:

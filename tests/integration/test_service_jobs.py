@@ -17,6 +17,7 @@ from obliskiq.calendars.status import BlockReason, Disagreement, DisagreementKin
 from obliskiq.config.schema_collectors import COLLECT_STEPS
 from obliskiq.domain.orders import IntentState
 from obliskiq.execution.killswitch import SweepReport
+from obliskiq.ibkr.errors import GatewayError
 from obliskiq.ibkr.schedule_source import IbkrTradingSchedule
 from obliskiq.ibkr.session import SessionAlert, SessionAlertKind
 from obliskiq.orchestration import jobs as jobs_module
@@ -24,9 +25,12 @@ from obliskiq.orchestration.health import read_heartbeat
 from obliskiq.orchestration.jobs import AUTHENTICATED
 from obliskiq.orchestration.schedule import Job
 from obliskiq.orchestration.service import LATE_COLLECT_STEPS, AlertHooks
+from obliskiq.orchestration.witness import boot_id
 from obliskiq.reporting.digest import VenueLine
 from obliskiq.store import orders as repo
 from obliskiq.store import runs as run_repo
+from obliskiq.store import stretches as stretch_repo
+from obliskiq.store.stretches import Ending
 
 MONDAY = date(2026, 10, 26)
 BEFORE_EUROPE = datetime(2026, 10, 26, 8, 55, tzinfo=UTC)
@@ -411,6 +415,7 @@ async def test_after_a_long_sleep_the_heartbeat_comes_first_and_a_stale_cycle_is
             slept.append(True)
             seen.append("woke")
             s.clock.wall.now = woke
+            s.clock.asleep = (woke - asleep).total_seconds()
             return
         await sleep_until(moment, stop)
 
@@ -425,6 +430,97 @@ async def test_after_a_long_sleep_the_heartbeat_comes_first_and_a_stale_cycle_is
     assert missed.status == "skipped"
     assert "asleep or busy" in str(missed.detail)
     assert seen[seen.index("woke") + 1] == "beat"  # the wake's heartbeat before any job
+    assert await endings(s) == [Ending.ASLEEP, Ending.STOPPED]
+    assert not s.notifier.alerts("service.fell")
+
+
+# ── the attendance (DECISIONS D257) ──
+
+
+async def endings(s: ServiceRig) -> list[Ending | None]:
+    found = await s.rig.store(
+        stretch_repo.stretches,
+        since=datetime(2026, 10, 1, tzinfo=UTC),
+        as_of=datetime(2026, 12, 31, tzinfo=UTC),
+    )
+    return [stretch.cause for stretch in found]
+
+
+@pytest.mark.parametrize(
+    ("error", "ending"),
+    [(RuntimeError("the start broke"), Ending.DIED), (GatewayError("no login"), Ending.STOPPED)],
+)
+async def test_a_service_that_ends_on_an_error_says_whose_it_was(
+    make: Any, monkeypatch: pytest.MonkeyPatch, error: Exception, ending: Ending
+) -> None:
+    s = await make()
+
+    async def broken() -> Any:
+        raise error
+
+    with monkeypatch.context() as breaking:
+        breaking.setattr(s.path.executor, "resume", broken)
+        with pytest.raises(type(error), match=str(error)):
+            await run_until(s, BEFORE_EUROPE, BEFORE_EUROPE)
+    assert await endings(s) == [ending]
+    await run_until(s, BEFORE_EUROPE, BEFORE_EUROPE)
+    assert await endings(s) == [ending, Ending.STOPPED]
+    assert len(s.notifier.alerts("service.fell")) == (ending is Ending.DIED)
+
+
+async def test_a_stretch_a_dead_process_left_open_is_told_to_the_owner(make: Any) -> None:
+    s = await make()
+    left = BEFORE_EUROPE - timedelta(hours=5)
+    await s.rig.store(stretch_repo.begin_stretch, at=left, version="1", boot=boot_id())
+    await run_until(s, BEFORE_EUROPE, BEFORE_EUROPE + timedelta(minutes=1))
+    assert await endings(s) == [Ending.DIED, Ending.STOPPED]
+    (told,) = s.notifier.alerts("service.fell")
+    assert "its process ended unasked" in told
+    assert "clean days that real money asks for start again" in told
+
+
+async def test_a_machine_on_and_no_heartbeat_reads_as_hung(
+    make: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    s = await make()
+    beats: list[datetime] = []
+
+    async def mute() -> None:
+        beats.append(s.clock.now())
+        if len(beats) == 2:  # this one takes forty minutes
+            s.clock.wall.now += timedelta(minutes=40)
+
+    monkeypatch.setattr(s.service.jobs, "heartbeat", mute)
+    await run_until(s, BEFORE_EUROPE, BEFORE_EUROPE + timedelta(minutes=50))
+    assert await endings(s) == [Ending.HUNG, Ending.STOPPED]
+    (told,) = s.notifier.alerts("service.fell")
+    assert "no heartbeat for 0:45:00 of a machine that was on" in told
+
+
+async def test_an_attendance_that_cannot_be_written_does_not_stop_the_heartbeat(
+    make: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    s = await make()
+
+    def refused(*_: Any, **__: Any) -> None:
+        raise OSError("disk full")
+
+    monkeypatch.setattr(stretch_repo, "see_stretch", refused)
+    await run_until(s, BEFORE_EUROPE, BEFORE_EUROPE + timedelta(minutes=6))
+    _, facts = read_heartbeat(s.rig.data_dir / "heartbeat.json")
+    assert facts["status"] == "stopped"
+
+
+@pytest.mark.parametrize("paper", [False, True])
+async def test_a_cycle_with_ibkr_down_is_not_broken_by_the_bot(make: Any, paper: bool) -> None:
+    s = await make(paper=paper)
+    s.rig.broker.unavailable = {"positions", "ledger", "snapshot", "orders", "trades", "rules"}
+    await run_until(s, BEFORE_EUROPE, BEFORE_EUROPE + timedelta(minutes=20))
+    (run,) = await s.rig.store(run_repo.runs_for, command="cycle:europe", session_date=MONDAY)
+    assert run.status in ("error", "partial")
+    raised = [step["raised"] for step in run.detail["steps"] if "raised" in step]
+    assert set(raised) <= {run_repo.UPSTREAM}
+    assert run.detail.get("raised") in (None, run_repo.UPSTREAM)
 
 
 async def test_the_heartbeat_keeps_its_cadence_beside_a_long_job(

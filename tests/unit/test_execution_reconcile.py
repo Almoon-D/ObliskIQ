@@ -5,6 +5,7 @@ green run; positions and cash are checked against the bot's own fills.
 SPDX-License-Identifier: AGPL-3.0-or-later
 """
 
+from datetime import timedelta
 from decimal import Decimal
 from typing import Any
 
@@ -237,9 +238,17 @@ async def test_a_fill_of_an_instrument_nobody_describes_cannot_be_explained(rig:
     assert {"cash_unpriced", "foreign_fill"} <= set(
         kinds(run)
     )  # its own fill explains the position
-    accepted = await rig.reconciler.accept(actor="owner", reason="my own trade")
+    accepted = await rig.reconciler.accept(actor="owner", reason="my own trade", not_the_bots=True)
     assert accepted.status is ReconcileStatus.GREEN
+    assert kinds(accepted) == ["accepted", "not_the_bots"]
     assert (await rig.reconciler.run()).status is ReconcileStatus.GREEN
+    # What the promotion gate reads: the findings of a drift and of an accept, with the contract.
+    found = await rig.store(
+        repo.account_checks, since=run.at, as_of=rig.clock.now + timedelta(days=1)
+    )
+    assert [check.status.value for check in found] == ["drift", "green", "green"]
+    assert {f.conid for f in found[0].findings if f.kind == "foreign_fill"} == {999}
+    assert [len(check.findings) for check in found[1:]] == [2, 0]
 
 
 async def test_an_unlisted_order_with_a_final_status_settles_and_accept_needs_the_broker(

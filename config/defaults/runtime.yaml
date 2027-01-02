@@ -46,6 +46,10 @@ runtime:
   # An intent submitted with no answer, or still open past its expiry, this long is stuck: the
   # digest lists it and the owner is alerted. Above reconcile.grace_seconds. A judgement.
   stuck_after_minutes: 30
+  # The bot is missing from its post after this long with no heartbeat: if the machine was on
+  # meanwhile it hung, a serious fault; if not, the machine slept. Well above the longest decision
+  # cycle, which runs with no heartbeat beside it. A judgement (DECISIONS D257).
+  silent_after_minutes: 30
   # How far back `obliskiq status` reads the run log: long enough that a weekend away is inside
   # it. lite (collectors.status_report_days).
   status_report_days: 7

@@ -6,8 +6,11 @@
 SPDX-License-Identifier: AGPL-3.0-or-later
 """
 
+import asyncio
 import io
 import logging
+import os
+import signal
 from collections.abc import AsyncIterator, Iterator
 from contextlib import asynccontextmanager
 from datetime import UTC, date, datetime, timedelta
@@ -36,11 +39,14 @@ from obliskiq.execution.intents import new_intent
 from obliskiq.execution.modes import FORCED_SHADOW_FILE
 from obliskiq.orchestration.health import write_heartbeat
 from obliskiq.orchestration.lock import ServiceLock
+from obliskiq.orchestration.witness import boot_id
 from obliskiq.store import breakers as breaker_repo
 from obliskiq.store import open_store
 from obliskiq.store import orders as repo
 from obliskiq.store import runs as run_repo
+from obliskiq.store import stretches as stretch_repo
 from obliskiq.store.breakers import BreakerEvent, ManagedReading
+from obliskiq.store.stretches import Ending
 
 
 @pytest.fixture(autouse=True)
@@ -215,6 +221,38 @@ def test_serve_runs_the_service_until_it_stops(
     monkeypatch.setattr(cli, "open_service", opened)
     status, out, _ = _run("serve")
     assert (status, ran) == (EXIT_OK, ["ran"])
+    assert "obliskiq service stopped" in out
+
+
+def test_closing_the_terminal_stops_the_service_in_order(
+    broker_env: FakeBroker, monkeypatch: pytest.MonkeyPatch, data_dir: Path, config_dir: Path
+) -> None:
+    import obliskiq.cli.service as cli
+
+    asked: list[bool] = []
+
+    class FakeService:
+        async def run(self, stop: asyncio.Event, *, watch: Any) -> bool:
+            os.kill(os.getpid(), signal.SIGHUP)
+            await asyncio.wait_for(stop.wait(), timeout=10)
+            asked.append(stop.is_set())
+            return False
+
+    @asynccontextmanager
+    async def opened(*args: Any, **kwargs: Any) -> AsyncIterator[FakeService]:
+        assert kwargs["watched"] is True
+        yield FakeService()
+
+    settings = _settings(config_dir)
+    with open_store(settings, data_dir) as store:  # a killed service's run, left open
+        stretch_repo.begin_stretch(store, at=datetime.now(UTC), version="1", boot=boot_id())
+    monkeypatch.setattr(cli, "open_service", opened)
+    status, out, _ = _run("serve")
+    assert (status, asked) == (EXIT_OK, [True])
+    with open_store(settings, data_dir) as store:
+        last = stretch_repo.latest_stretch(store)
+    assert last is not None
+    assert last.cause is Ending.DIED  # judged before the broker was reached
     assert "obliskiq service stopped" in out
 
 

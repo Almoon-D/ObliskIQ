@@ -19,7 +19,8 @@ from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
-from typing import Final
+from functools import partial
+from typing import Any, Final
 from uuid import UUID
 
 from ..domain.orders import (
@@ -1013,17 +1014,17 @@ def paper_account_orders(store: Store) -> int:
 
 def fills_without_clearance(
     store: Store, mode: ExecutionMode, *, since: datetime, as_of: datetime
-) -> int:
-    """The broker fills of ``mode``'s intents from ``since`` to ``as_of`` whose intent has no
-    spent clearance: an order that reached the broker around the pre-trade gate."""
-    row = store.execute(
-        "SELECT COUNT(*) FROM fills f JOIN intents i ON i.intent_id = f.intent_id "
+) -> list[datetime]:
+    """When ``mode``'s intents with no spent clearance were filled at the broker, from ``since``
+    to ``as_of``: each an order that reached it around the pre-trade gate."""
+    rows = store.execute(
+        "SELECT f.executed_at FROM fills f JOIN intents i ON i.intent_id = f.intent_id "
         "WHERE f.simulated = 0 AND i.mode = ? AND f.executed_at >= ? AND f.executed_at <= ? "
         "AND NOT EXISTS (SELECT 1 FROM clearances c WHERE c.intent_id = i.intent_id "
-        "AND c.used_at IS NOT NULL)",
+        "AND c.used_at IS NOT NULL) ORDER BY f.executed_at",
         (mode.value, stamp_text(since), stamp_text(as_of)),
-    ).fetchone()
-    return int(row[0])
+    ).fetchall()
+    return [read_stamp(row["executed_at"], "fills", "executed_at") for row in rows]
 
 
 def placement_clearance(store: Store, intent_id: UUID) -> PretradeClearance | None:
@@ -1265,16 +1266,34 @@ def record_reconciliation(
         )
 
 
-def reconciliation_statuses(
-    store: Store, *, since: datetime, as_of: datetime
-) -> list[tuple[datetime, str]]:
-    """When each reconciliation from ``since`` to ``as_of`` ran and its status, in the order
-    recorded."""
+@dataclass(frozen=True, slots=True)
+class AccountCheck:
+    """A reconciliation as the promotion gate reads it: ``findings`` are those of a drift or of
+    the owner's accept, the two it has to judge."""
+
+    at: datetime
+    status: ReconcileStatus
+    findings: tuple[ReconcileFinding, ...] = ()
+
+
+def _account_check(row: Any) -> AccountCheck:
+    found = json.loads(row["findings"] or "[]")
+    return AccountCheck(
+        read_stamp(row["at"], "reconciliations", "at"),
+        ReconcileStatus(row["status"]),
+        tuple(ReconcileFinding.model_validate(item) for item in found),
+    )
+
+
+def account_checks(store: Store, *, since: datetime, as_of: datetime) -> list[AccountCheck]:
+    """Every reconciliation from ``since`` to ``as_of``, in the order recorded."""
     rows = store.execute(
-        "SELECT at, status FROM reconciliations WHERE at >= ? AND at <= ? ORDER BY run_id",
-        (stamp_text(since), stamp_text(as_of)),
+        "SELECT at, status, CASE WHEN status = ? OR EXISTS (SELECT 1 FROM json_each(findings) "
+        "WHERE json_extract(value, '$.kind') = ?) THEN findings END AS findings "
+        "FROM reconciliations WHERE at >= ? AND at <= ? ORDER BY run_id",
+        (ReconcileStatus.DRIFT.value, ACCEPTED, stamp_text(since), stamp_text(as_of)),
     ).fetchall()
-    return [(read_stamp(row["at"], "reconciliations", "at"), row["status"]) for row in rows]
+    return [_build("reconciliations", partial(_account_check, row)) for row in rows]
 
 
 def latest_reconciliation(store: Store) -> ReconcileRun | None:
